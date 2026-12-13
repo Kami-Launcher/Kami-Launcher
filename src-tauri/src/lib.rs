@@ -41,7 +41,7 @@ use commands::{
     start_replay_buffer, stop_game, stop_replay_buffer, take_screenshot,
     test_overlay_notification, toggle_favorite, toggle_pin_capture, trim_clip, uninstall_app,
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
-    update_profile_customization, update_cloud_sync_settings, test_supabase_connection,
+    update_profile_customization, update_cloud_sync_settings, update_steam_api_key, test_supabase_connection,
     apply_clip_audio_volumes,
     extract_clip_audio_tracks,
     read_clip_audio_preview,
