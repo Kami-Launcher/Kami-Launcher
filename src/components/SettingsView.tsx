@@ -1377,6 +1377,7 @@ export function SettingsView({
                   <div>
                     <div className="text-sm font-semibold text-white">Steam Web API</div>
                     <div className="text-xs text-white/50 mt-1">Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.</div>
+                    <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API Steam <span aria-hidden="true">↗</span></a>
                   </div>
                   <label className="text-xs text-white/65 flex flex-col gap-1">Clé API Steam
                     <div className="flex gap-2">
