@@ -485,7 +485,7 @@ export interface CacheCleanResult {
   sources_cleaned: string[];
 }
 
-export type ViewMode = "hero" | "library" | "captures" | "settings";
+export type ViewMode = "hero" | "library" | "captures" | "activity" | "settings";
 
 export interface PlatformInfo {
   os: "windows" | "macos" | "linux";
