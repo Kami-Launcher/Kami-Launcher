@@ -188,6 +188,7 @@ export default function App() {
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const lang = normalizeLang(settings.language);
   const pick = (fr: string, en: string, es?: string, de?: string) =>
@@ -1183,7 +1184,7 @@ export default function App() {
               const scrolled = e.currentTarget.scrollTop > 60;
               if (scrolled !== heroScrolled) setHeroScrolled(scrolled);
             }}
-            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar"
+            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing"
             onTouchStart={(event) => {
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -1197,6 +1198,24 @@ export default function App() {
               const dy = touch.clientY - start.y;
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
+            }}
+            onPointerDown={(event) => {
+              if (event.pointerType !== "mouse" || event.button !== 0) return;
+              heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerUp={(event) => {
+              if (event.pointerType !== "mouse") return;
+              const start = heroMouseDragStartRef.current;
+              heroMouseDragStartRef.current = null;
+              if (!start) return;
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+              stepQuickDockGame(dx < 0 ? 1 : -1);
+            }}
+            onPointerCancel={() => {
+              heroMouseDragStartRef.current = null;
             }}
           >
             <main
