@@ -229,6 +229,10 @@ export const api = {
       systemVolume,
       microphoneVolume,
     }),
+  extractClipAudioTracks: (path: string) =>
+    invoke<{ system: string | null; microphone: string | null }>("extract_clip_audio_tracks", { path }),
+  readClipAudioPreview: (path: string) =>
+    invoke<ArrayBuffer>("read_clip_audio_preview", { path }),
   compressForDiscord: (path: string) =>
     invoke<CaptureItem>("compress_for_discord", { path }),
   shareClipLink: (path: string, expireMinutes: number) =>

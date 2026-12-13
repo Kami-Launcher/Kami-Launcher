@@ -1147,6 +1147,18 @@ fn macos_video_encoder_candidates(codec: &str, quality: &str) -> Vec<(String, Ve
     candidates
 }
 
+/// Display name of an audio track inside a Replay clip.
+/// "mix" is the pre-mixed track placed first so that players which only
+/// play the first audio track (WebView <video>, Discord, QuickTime) still
+/// let the user hear both the computer audio and the microphone.
+fn audio_track_title(source: &str) -> &'static str {
+    match source {
+        "mix" => "Son + microphone",
+        "system" => "Son de l'ordinateur",
+        _ => "Microphone",
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
     use crate::macos_capture::{MacCapturePipes, MacCaptureSession};
@@ -1240,34 +1252,67 @@ fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
         }
 
         command.args(["-map", "0:v:0"]);
-        // Keep each source as its own AAC stream. Do not use amix here:
-        // the computer audio and microphone must remain independently
-        // adjustable in the exported MP4.
-        for (track_index, (input_index, source)) in audio_input_indices.iter().enumerate() {
-            command.arg("-map").arg(format!("{input_index}:a:0"));
-
-            let mut filters = Vec::new();
-            if *source == "microphone" && cap_cfg.mic_noise_suppression {
-                filters.extend(["highpass=f=80", "afftdn=nf=-25"]);
-            }
-            filters.extend([
-                "aresample=48000:async=1:first_pts=0",
-                "aformat=sample_fmts=fltp:channel_layouts=stereo",
-            ]);
-            command
-                .arg(format!("-filter:a:{track_index}"))
-                .arg(filters.join(","));
-
-            let title = if *source == "system" {
-                "Son de l'ordinateur"
+        // Keep each source as its own AAC stream (no destructive mix) so the
+        // computer audio and microphone stay independently adjustable in the
+        // exported MP4. When both are present, a pre-mixed track goes FIRST:
+        // players only play the first audio track, which used to hide the mic.
+        let system_input = audio_input_indices
+            .iter()
+            .find(|(_, source)| *source == "system")
+            .map(|(index, _)| *index);
+        let microphone_input = audio_input_indices
+            .iter()
+            .find(|(_, source)| *source == "microphone")
+            .map(|(index, _)| *index);
+        if let (Some(system_input), Some(microphone_input)) = (system_input, microphone_input) {
+            let normalize = "aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo";
+            let mic_prefix = if cap_cfg.mic_noise_suppression {
+                "highpass=f=80,afftdn=nf=-25,"
             } else {
-                "Microphone"
+                ""
             };
-            command
-                .arg(format!("-metadata:s:a:{track_index}"))
-                .arg(format!("title={title}"))
-                .arg(format!("-metadata:s:a:{track_index}"))
-                .arg(format!("handler_name={title}"));
+            let graph = format!(
+                "[{system_input}:a]{normalize},asplit=2[sys_mix][sys_track];\
+                 [{microphone_input}:a]{mic_prefix}{normalize},asplit=2[mic_mix][mic_track];\
+                 [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
+            );
+            command.args([
+                "-filter_complex", &graph,
+                "-map", "[mixed]",
+                "-map", "[sys_track]",
+                "-map", "[mic_track]",
+            ]);
+            for (track_index, source) in ["mix", "system", "microphone"].iter().enumerate() {
+                let title = audio_track_title(source);
+                command
+                    .arg(format!("-metadata:s:a:{track_index}"))
+                    .arg(format!("title={title}"))
+                    .arg(format!("-metadata:s:a:{track_index}"))
+                    .arg(format!("handler_name={title}"));
+            }
+        } else {
+            for (track_index, (input_index, source)) in audio_input_indices.iter().enumerate() {
+                command.arg("-map").arg(format!("{input_index}:a:0"));
+
+                let mut filters = Vec::new();
+                if *source == "microphone" && cap_cfg.mic_noise_suppression {
+                    filters.extend(["highpass=f=80", "afftdn=nf=-25"]);
+                }
+                filters.extend([
+                    "aresample=48000:async=1:first_pts=0",
+                    "aformat=sample_fmts=fltp:channel_layouts=stereo",
+                ]);
+                command
+                    .arg(format!("-filter:a:{track_index}"))
+                    .arg(filters.join(","));
+
+                let title = audio_track_title(source);
+                command
+                    .arg(format!("-metadata:s:a:{track_index}"))
+                    .arg(format!("title={title}"))
+                    .arg(format!("-metadata:s:a:{track_index}"))
+                    .arg(format!("handler_name={title}"));
+            }
         }
         if !audio_input_indices.is_empty() {
             command.args(["-c:a", "aac", "-b:a", "160k", "-ac:a", "2"]);
@@ -1753,6 +1798,10 @@ pub fn save_replay_clip_with_meta(
     #[cfg(target_os = "macos")]
     let audio_tracks = {
         let mut tracks = Vec::new();
+        if status.audio_active && status.mic_active {
+            // Pre-mixed track first, see start_replay_buffer_macos.
+            tracks.push("mix".to_string());
+        }
         if status.audio_active {
             tracks.push("system".to_string());
         }
@@ -1862,7 +1911,7 @@ pub fn save_replay_clip_with_meta(
         .args(["-map", "0:v:0", "-map", "0:a?", "-c", "copy",
             "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]);
     for (track_index, source) in audio_tracks.iter().enumerate() {
-        let title = if source == "system" { "Son de l'ordinateur" } else { "Microphone" };
+        let title = audio_track_title(source);
         copy_command
             .arg(format!("-metadata:s:a:{track_index}"))
             .arg(format!("title={title}"))
@@ -1898,7 +1947,7 @@ pub fn save_replay_clip_with_meta(
                 "-movflags", "+faststart",
             ]);
         for (track_index, source) in audio_tracks.iter().enumerate() {
-            let title = if source == "system" { "Son de l'ordinateur" } else { "Microphone" };
+            let title = audio_track_title(source);
             fallback_command
                 .arg(format!("-metadata:s:a:{track_index}"))
                 .arg(format!("title={title}"))
@@ -2158,10 +2207,13 @@ pub fn apply_clip_audio_volumes(
                 .to_string(),
         );
     }
-    if audio_tracks.len() > 2
+    if audio_tracks.len() > 3
         || audio_tracks
             .iter()
-            .any(|track| track != "system" && track != "microphone")
+            .any(|track| track != "mix" && track != "system" && track != "microphone")
+        || !audio_tracks
+            .iter()
+            .any(|track| track == "system" || track == "microphone")
     {
         return Err("La disposition des pistes audio de ce clip n'est pas prise en charge.".into());
     }
@@ -2206,27 +2258,49 @@ pub fn apply_clip_audio_volumes(
             "-map_chapters", "0",
         ]);
 
-    for (track_index, source) in audio_tracks.iter().enumerate() {
-        let gain = match source.as_str() {
-            "system" => system_volume,
-            "microphone" => microphone_volume,
+    // Rebuild a pre-mixed first track from the adjusted system + microphone
+    // tracks (so the volumes are audible in any player), and keep the two
+    // adjusted source tracks behind it. Old two-track clips are upgraded too.
+    let system_index = audio_tracks.iter().position(|track| track == "system");
+    let microphone_index = audio_tracks.iter().position(|track| track == "microphone");
+    let new_tracks: Vec<String> = if let (Some(system_index), Some(microphone_index)) =
+        (system_index, microphone_index)
+    {
+        let graph = format!(
+            "[0:a:{system_index}]volume={system_volume:.3},asplit=2[sys_mix][sys_track];\
+             [0:a:{microphone_index}]volume={microphone_volume:.3},asplit=2[mic_mix][mic_track];\
+             [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
+        );
+        command.args([
+            "-filter_complex", &graph,
+            "-map", "[mixed]",
+            "-map", "[sys_track]",
+            "-map", "[mic_track]",
+        ]);
+        vec!["mix".to_string(), "system".to_string(), "microphone".to_string()]
+    } else {
+        let (index, source, gain) = match (system_index, microphone_index) {
+            (Some(index), _) => (index, "system", system_volume),
+            (_, Some(index)) => (index, "microphone", microphone_volume),
             _ => unreachable!("audio_tracks was validated above"),
-        };
-        let title = if source == "system" {
-            "Son de l'ordinateur"
-        } else {
-            "Microphone"
         };
         command
             .arg("-map")
-            .arg(format!("0:a:{track_index}"))
-            .arg(format!("-filter:a:{track_index}"))
-            .arg(format!("volume={gain:.3}"))
+            .arg(format!("0:a:{index}"))
+            .arg("-filter:a:0")
+            .arg(format!("volume={gain:.3}"));
+        vec![source.to_string()]
+    };
+    for (track_index, source) in new_tracks.iter().enumerate() {
+        let title = audio_track_title(source);
+        command
             .arg(format!("-metadata:s:a:{track_index}"))
             .arg(format!("title={title}"))
             .arg(format!("-metadata:s:a:{track_index}"))
             .arg(format!("handler_name={title}"));
     }
+    command.args(["-disposition:a:0", "default"]);
+    let audio_tracks = new_tracks;
 
     let status = command
         .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
@@ -2283,6 +2357,125 @@ pub fn apply_clip_audio_volumes(
         markers,
         audio_tracks,
     })
+}
+
+/// Per-source audio files extracted from a Replay clip, for the editor preview.
+#[derive(Debug, Clone, Serialize)]
+pub struct ClipAudioPreview {
+    pub system: Option<String>,
+    pub microphone: Option<String>,
+}
+
+/// Extracts each independent audio track of a Replay clip into a small cached
+/// .m4a (stream copy, no re-encode) so the clip editor can play them through
+/// separate <audio> elements and apply the volume sliders in real time.
+pub fn extract_clip_audio_tracks(
+    app: &AppHandle,
+    path: String,
+) -> Result<ClipAudioPreview, String> {
+    if !is_ffmpeg_available() {
+        return Err("FFmpeg introuvable dans le PATH système".to_string());
+    }
+    let base = captures_dir(app)?;
+    let src = PathBuf::from(&path);
+    let canon_base = fs::canonicalize(&base).map_err(|e| format!("Erreur dossier: {e}"))?;
+    let canon_src = fs::canonicalize(&src).map_err(|e| format!("Fichier introuvable: {e}"))?;
+    if !canon_src.starts_with(&canon_base) {
+        return Err("Chemin de clip invalide".to_string());
+    }
+
+    let src_name = src
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let audio_tracks = load_meta_map(&base)
+        .get(&src_name)
+        .map(|meta| meta.audio_tracks.clone())
+        .unwrap_or_default();
+    let system_index = audio_tracks.iter().position(|track| track == "system");
+    let microphone_index = audio_tracks.iter().position(|track| track == "microphone");
+    if system_index.is_none() && microphone_index.is_none() {
+        return Ok(ClipAudioPreview { system: None, microphone: None });
+    }
+
+    let cache_dir = base.join(".audio-preview");
+    fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("Création du cache audio impossible : {e}"))?;
+    // Keep the cache small: previews older than a day are rebuilt on demand.
+    if let Ok(entries) = fs::read_dir(&cache_dir) {
+        for entry in entries.flatten() {
+            let stale = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .map(|age| age > Duration::from_secs(24 * 3600))
+                .unwrap_or(false);
+            if stale {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    let src_modified = fs::metadata(&canon_src).and_then(|meta| meta.modified()).ok();
+    let stem = canon_src
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_else(|| "clip".to_string());
+
+    let extract = |source: &str, index: usize| -> Option<String> {
+        let out = cache_dir.join(format!("{stem}.{source}.m4a"));
+        let fresh = fs::metadata(&out)
+            .ok()
+            .filter(|meta| meta.len() > 1024)
+            .and_then(|meta| meta.modified().ok())
+            .zip(src_modified)
+            .map(|(out_time, src_time)| out_time >= src_time)
+            .unwrap_or(false);
+        if !fresh {
+            let status = Command::new("ffmpeg")
+                .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+                .arg(&canon_src)
+                .args([
+                    "-map", &format!("0:a:{index}"),
+                    "-vn", "-c:a", "copy",
+                    "-movflags", "+faststart",
+                ])
+                .arg(&out)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .no_window()
+                .status();
+            let ok = matches!(status, Ok(s) if s.success())
+                && fs::metadata(&out).map(|meta| meta.len() > 1024).unwrap_or(false);
+            if !ok {
+                let _ = fs::remove_file(&out);
+                return None;
+            }
+        }
+        Some(out.to_string_lossy().to_string())
+    };
+
+    Ok(ClipAudioPreview {
+        system: system_index.and_then(|index| extract("system", index)),
+        microphone: microphone_index.and_then(|index| extract("microphone", index)),
+    })
+}
+
+/// Reads one cached preview track (see `extract_clip_audio_tracks`) so the editor
+/// can play it through Web Audio from a same-origin blob: URL.
+pub fn read_clip_audio_preview(app: &AppHandle, path: String) -> Result<Vec<u8>, String> {
+    let cache_dir = captures_dir(app)?.join(".audio-preview");
+    let canon_cache = fs::canonicalize(&cache_dir)
+        .map_err(|e| format!("Cache audio introuvable : {e}"))?;
+    let canon = fs::canonicalize(PathBuf::from(&path))
+        .map_err(|e| format!("Fichier audio introuvable : {e}"))?;
+    let is_m4a = canon.extension().and_then(|ext| ext.to_str()) == Some("m4a");
+    if !canon.starts_with(&canon_cache) || !is_m4a {
+        return Err("Chemin audio invalide".to_string());
+    }
+    fs::read(&canon).map_err(|e| format!("Lecture audio impossible : {e}"))
 }
 
 /// Timestamp of a file's first packet (MPEG-TS segments start around 1.4s, not 0).
@@ -2508,13 +2701,19 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
         "scale=-2:1080"
     };
 
+    // Discord only plays the first audio track: when a pre-mixed track exists
+    // keep just that one (at a normal bitrate) instead of three weak tracks.
+    let has_mix_track = audio_tracks.first().map(String::as_str) == Some("mix");
+    let audio_map = if has_mix_track { "0:a:0" } else { "0:a?" };
+    let audio_bitrate = if audio_tracks.len() > 1 && !has_mix_track { "48k" } else { "96k" };
+
     let mut encoded = false;
     for (codec, preset) in [("h264_nvenc", "p4"), ("libx264", "veryfast")] {
         let status = Command::new("ffmpeg")
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(&canon_src)
             .args([
-                "-map", "0:v:0", "-map", "0:a?",
+                "-map", "0:v:0", "-map", audio_map,
                 "-vf",
                 scale,
                 "-c:v",
@@ -2530,7 +2729,7 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
                 "-c:a",
                 "aac",
                 "-b:a",
-                if audio_tracks.len() > 1 { "48k" } else { "96k" },
+                audio_bitrate,
                 "-movflags",
                 "+faststart",
             ])

@@ -2572,6 +2572,28 @@ pub fn apply_clip_audio_volumes(
 }
 
 #[tauri::command]
+pub async fn extract_clip_audio_tracks(
+    app: AppHandle,
+    path: String,
+) -> Result<capture::ClipAudioPreview, String> {
+    // ffmpeg stream copies are quick, but keep them off the main thread.
+    tauri::async_runtime::spawn_blocking(move || capture::extract_clip_audio_tracks(&app, path))
+        .await
+        .map_err(|error| format!("Extraction audio interrompue : {error}"))?
+}
+
+#[tauri::command]
+pub async fn read_clip_audio_preview(
+    app: AppHandle,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || capture::read_clip_audio_preview(&app, path))
+        .await
+        .map_err(|error| format!("Lecture audio interrompue : {error}"))??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
 pub fn take_screenshot(app: AppHandle) -> Result<CaptureItem, String> {
     capture::take_screenshot(&app)
 }
@@ -2592,20 +2614,26 @@ pub fn open_captures_folder(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_microphone_input_level(device_name: String) -> Result<f32, String> {
-    #[cfg(target_os = "macos")]
-    {
-        return crate::macos_capture::microphone_input_level(&device_name);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        return capture::microphone_input_level(&device_name);
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = device_name;
-        Err("Le vumètre microphone est disponible uniquement sur macOS et Windows.".to_string())
-    }
+pub async fn get_microphone_input_level(device_name: String) -> Result<f32, String> {
+    // The probe opens an audio stream and waits for samples: keep it off the
+    // main thread so the settings UI never stalls while polling.
+    tauri::async_runtime::spawn_blocking(move || -> Result<f32, String> {
+        #[cfg(target_os = "macos")]
+        {
+            return crate::macos_capture::microphone_input_level(&device_name);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            return capture::microphone_input_level(&device_name);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = device_name;
+            Err("Le vumètre microphone est disponible uniquement sur macOS et Windows.".to_string())
+        }
+    })
+    .await
+    .map_err(|error| format!("Sonde microphone interrompue : {error}"))?
 }
 
 #[tauri::command]

@@ -356,7 +356,7 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
     })?;
     let sample_format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
-    let (sender, receiver) = mpsc::sync_channel::<f32>(1);
+    let (sender, receiver) = mpsc::sync_channel::<f32>(32);
     let stream = device
         .build_input_stream_raw(
             &config,
@@ -384,11 +384,27 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
     stream
         .play()
         .map_err(|error| format!("Démarrage du microphone impossible : {error}"))?;
-    let level = receiver
-        .recv_timeout(Duration::from_millis(350))
-        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS.".to_string())?;
+    // The first CoreAudio buffers of some inputs (USB, Bluetooth, aggregate
+    // devices) are warm-up silence. Wait for the first buffer, then keep the
+    // loudest level seen over a short window instead of trusting that one buffer.
+    let first = receiver
+        .recv_timeout(Duration::from_millis(1200))
+        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
+    let mut peak = first;
+    let deadline = std::time::Instant::now() + Duration::from_millis(300);
+    while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match receiver.recv_timeout(remaining) {
+            Ok(level) => peak = peak.max(level),
+            Err(_) => break,
+        }
+    }
     drop(stream);
-    Ok(level)
+    // macOS does not report a denied Microphone permission: CoreAudio simply
+    // delivers exact digital silence. A real input always has a noise floor.
+    if peak <= 0.0 {
+        return Err("Signal totalement nul : autorisez Game Launcher dans Réglages Système > Confidentialité et sécurité > Microphone (puis relancez l'app), ou vérifiez que l'entrée n'est pas coupée.".to_string());
+    }
+    Ok(peak)
 }
 
 struct MacMicrophoneCapture {

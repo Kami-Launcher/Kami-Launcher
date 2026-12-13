@@ -43,6 +43,8 @@ use commands::{
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
     update_profile_customization, update_cloud_sync_settings, test_supabase_connection,
     apply_clip_audio_volumes,
+    extract_clip_audio_tracks,
+    read_clip_audio_preview,
 };
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -268,6 +270,8 @@ pub fn run() {
             save_replay_clip,
             trim_clip,
             apply_clip_audio_volumes,
+            extract_clip_audio_tracks,
+            read_clip_audio_preview,
             compress_for_discord,
             share_clip_link,
             get_clip_waveform,

@@ -136,6 +136,13 @@ export function CapturesView({
   const [applyingAudioVolumes, setApplyingAudioVolumes] = useState(false);
   const [audioVolumeError, setAudioVolumeError] = useState<string | null>(null);
   const [audioVolumeNotice, setAudioVolumeNotice] = useState<string | null>(null);
+  // Per-source audio files of the previewed clip, used to apply the volume
+  // sliders in real time (a <video> can only play its first audio track).
+  const [audioPreview, setAudioPreview] = useState<{
+    path: string;
+    system?: ArrayBuffer;
+    microphone?: ArrayBuffer;
+  } | null>(null);
   const [sendingPath, setSendingPath] = useState<string | null>(null);
   const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
   const [ffmpegInstalled, setFfmpegInstalled] = useState(false);
@@ -194,6 +201,28 @@ export function CapturesView({
     setAudioVolumes({ system: 100, microphone: 100 });
     setAudioVolumeError(null);
     setAudioVolumeNotice(null);
+  }, [previewItem?.path]);
+
+  useEffect(() => {
+    setAudioPreview(null);
+    if (!previewItem || previewItem.audio_tracks.length === 0) return;
+    const clipPath = previewItem.path;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await api.extractClipAudioTracks(clipPath);
+        const [system, microphone] = await Promise.all([
+          result.system ? api.readClipAudioPreview(result.system) : Promise.resolve(undefined),
+          result.microphone ? api.readClipAudioPreview(result.microphone) : Promise.resolve(undefined),
+        ]);
+        if (!cancelled) setAudioPreview({ path: clipPath, system, microphone });
+      } catch {
+        if (!cancelled) setAudioPreview(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [previewItem?.path]);
 
   useEffect(() => {
@@ -943,6 +972,11 @@ export function CapturesView({
                         src={resolveImageSrc(previewItem.path)}
                         markers={previewItem.markers}
                         loop
+                        audioSources={audioPreview?.path === previewItem.path ? audioPreview : undefined}
+                        audioGains={{
+                          system: audioVolumes.system / 100,
+                          microphone: audioVolumes.microphone / 100,
+                        }}
                       />
                       {previewItem.audio_tracks.length > 0 && (
                       <div className="shrink-0 mt-3 rounded-2xl border border-white/10 bg-black/55 backdrop-blur-xl px-5 py-4 shadow-xl">
