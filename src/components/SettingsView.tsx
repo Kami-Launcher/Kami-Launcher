@@ -1043,14 +1043,12 @@ export function SettingsView({
       initial="hidden"
       animate="shown"
       exit="leave"
-      className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
-        hasFriendsDock ? "pr-28" : "pr-10"
-      }`}
+      className="fixed inset-0 z-20 flex flex-col bg-black/82 px-28 pt-[74px] pb-8 overflow-hidden"
     >
-      <div className="max-w-5xl mx-auto w-full flex flex-col flex-1 min-h-0">
+      <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
       {/* Header with segmented pill */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/10">
-        <div className="flex flex-wrap items-center gap-6">
+      <div className="flex flex-nowrap items-center justify-between gap-4 pb-5 border-b border-white/10 min-w-0">
+        <div className="flex flex-nowrap items-center gap-6 min-w-0">
           <h2 className="text-lg font-semibold text-white tracking-tight">
             {standalone
               ? pick("Activité", "Activity", "Actividad", "Aktivität")
@@ -1060,7 +1058,7 @@ export function SettingsView({
           {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
-            className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
+            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
           >
             <span
               aria-hidden="true"
@@ -1099,7 +1097,7 @@ export function SettingsView({
         <button
           onClick={onClose}
           title="Fermer (Échap)"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
+          className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
         >
           <X className="w-4 h-4" />
         </button>
