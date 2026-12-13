@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 import { motion } from "framer-motion";
 import { Download, Gamepad2, LayoutGrid, List, Play, Plus, Search, Square, Star, X } from "lucide-react";
 import type { Game, GameSource, LibrarySortMode } from "../types";
@@ -49,7 +50,7 @@ function LibraryCard({
   onPlay: () => void;
   onStop: () => void;
   onToggleFavorite: () => void;
-  onContextMenu: (event: React.MouseEvent) => void;
+  onContextMenu: (event: MouseEvent) => void;
 }) {
   const { pick } = useI18n();
   const [imgIdx, setImgIdx] = useState(0);
