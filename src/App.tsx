@@ -1174,7 +1174,7 @@ export default function App() {
         />
 
         {/* Right Friends Dock */}
-        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} />}
+        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
 
         {/* Main Hero Foreground View + Scrollable Game Dossier below */}
         {viewMode === "hero" && (
