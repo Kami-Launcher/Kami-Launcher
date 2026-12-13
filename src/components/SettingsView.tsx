@@ -1054,6 +1054,14 @@ export function SettingsView({
       initial="hidden"
       animate="shown"
       exit="leave"
+      onWheel={(event) => {
+        // Keep wheel scrolling active when the pointer is over the empty side gutters.
+        const scrollArea = event.currentTarget.querySelector<HTMLElement>("[data-settings-scroll]");
+        if (scrollArea && !scrollArea.contains(event.target as Node)) {
+          scrollArea.scrollTop += event.deltaY;
+          scrollArea.scrollLeft += event.deltaX;
+        }
+      }}
       className="fixed inset-0 z-20 flex flex-col bg-black/82 px-28 pt-[74px] pb-8 overflow-hidden"
     >
       <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
@@ -1115,7 +1123,7 @@ export function SettingsView({
       </div>
 
       {/* Tab body */}
-      <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+      <div data-settings-scroll className="flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
