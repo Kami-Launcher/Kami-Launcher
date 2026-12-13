@@ -136,7 +136,6 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
         minHeight: 450,
         center: true,
         resizable: true,
-        maximizable: false,
         maximized: false,
         focus: true,
         decorations: true,
