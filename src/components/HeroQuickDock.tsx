@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Gamepad2, LayoutGrid } from "lucide-react";
 import type { Game } from "../types";
@@ -81,6 +81,27 @@ export function HeroQuickDock({
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
+  const [dockPosition, setDockPosition] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const saved = localStorage.getItem("game_launcher_quick_dock_position");
+      if (!saved) return null;
+      const parsed = JSON.parse(saved) as { x?: number; y?: number };
+      return typeof parsed.x === "number" && typeof parsed.y === "number"
+        ? { x: parsed.x, y: parsed.y }
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const draggingRef = useRef(false);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => () => {
+    if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+  }, []);
+
   if (games.length === 0) return null;
 
   const selectRelative = (delta: number) => {
@@ -89,14 +110,74 @@ export function HeroQuickDock({
     onSelectGame(games[(current + delta + games.length) % games.length]);
   };
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    pointerStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      left: rect.left,
+      top: rect.top,
+    };
+    draggingRef.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragTimerRef.current = setTimeout(() => {
+      draggingRef.current = true;
+      suppressClickRef.current = true;
+      setDockPosition({ x: rect.left, y: rect.top });
+    }, 500);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const start = pointerStartRef.current;
+    if (!start || !draggingRef.current) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(window.innerWidth - rect.width, start.left + event.clientX - start.x));
+    const y = Math.max(0, Math.min(window.innerHeight - rect.height, start.top + event.clientY - start.y));
+    setDockPosition({ x, y });
+  };
+
+  const handlePointerUp = () => {
+    if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+    dragTimerRef.current = null;
+    pointerStartRef.current = null;
+    draggingRef.current = false;
+    setDockPosition((position) => {
+      if (position) {
+        try {
+          localStorage.setItem("game_launcher_quick_dock_position", JSON.stringify(position));
+        } catch {
+          // Ignore unavailable local storage.
+        }
+      }
+      return position;
+    });
+    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+  };
+
   return (
-    <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-2rem)] pointer-events-none">
+    <div
+      className="fixed z-50 max-w-[calc(100%-2rem)] pointer-events-none"
+      style={dockPosition
+        ? { left: dockPosition.x, top: dockPosition.y }
+        : { left: "50%", bottom: "1.25rem", transform: "translateX(-50%)" }}>
       <motion.nav
         aria-label="Jeux rapides"
         initial={{ opacity: 0, y: 14, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-auto h-12 max-w-full flex items-center gap-2 px-2.5 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onClickCapture={(event) => {
+          if (suppressClickRef.current) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        title="Maintenir 0,5 seconde puis déplacer pour repositionner le dock"
+        className="pointer-events-auto h-12 max-w-full flex items-center gap-2 px-2.5 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl cursor-grab active:cursor-grabbing select-none touch-none"
       >
       <button
         type="button"
