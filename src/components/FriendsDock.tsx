@@ -81,6 +81,12 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const filteredFriends = sortedFriends.filter((friend) =>
     friend.persona_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   );
+  const onlineFriends = filteredFriends.filter(
+    (friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)
+  );
+  const offlineFriends = filteredFriends.filter(
+    (friend) => friend.persona_state <= 0 && !friend.game_extra_info
+  );
 
   const openSteamProfile = async (friend: SteamProfile) => {
     // SteamID64 is numeric; reject malformed IDs before building a navigation URL.
@@ -92,17 +98,43 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
         await existing.setFocus();
         return;
       }
-      new WebviewWindow(label, {
+      let rememberedSize = { width: 1120, height: 630 };
+      try {
+        const saved = localStorage.getItem("steam-profile-window-size");
+        if (saved) {
+          const parsed = JSON.parse(saved) as { width?: number; height?: number };
+          if (Number.isFinite(parsed.width) && Number.isFinite(parsed.height) && (parsed.width ?? 0) >= 800 && (parsed.height ?? 0) >= 450) {
+            rememberedSize = { width: Math.round(parsed.width!), height: Math.round(parsed.height!) };
+          }
+        }
+      } catch {
+        // Keep the 16:9 default when saved dimensions are unavailable.
+      }
+
+      const profileWindow = new WebviewWindow(label, {
         url: `https://steamcommunity.com/profiles/${friend.steam_id}`,
         title: `${friend.persona_name} — Steam`,
-        width: 1040,
-        height: 760,
-        minWidth: 720,
-        minHeight: 520,
+        width: rememberedSize.width,
+        height: rememberedSize.height,
+        minWidth: 800,
+        minHeight: 450,
         center: true,
         resizable: true,
         focus: true,
         decorations: true,
+      });
+
+      // Save the child window size in the launcher origin, not Steam localStorage.
+      void profileWindow.onResized(({ payload }) => {
+        try {
+          const width = Math.round(payload.width);
+          const height = Math.round(payload.height);
+          if (width >= 800 && height >= 450) {
+            localStorage.setItem("steam-profile-window-size", JSON.stringify({ width, height }));
+          }
+        } catch {
+          // Storage failures must not block profile windows.
+        }
       });
     } catch (error) {
       console.error("Unable to open Steam profile window:", error);
@@ -187,33 +219,43 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
               {filteredFriends.length === 0 ? (
                 <p className="text-sm text-white/45 text-center py-10">{pick("Aucun ami trouvé.", "No friends found.", "No se encontraron amigos.", "Keine Freunde gefunden.")}</p>
               ) : (
-                filteredFriends.map((friend) => {
-                  const inGame = Boolean(friend.game_extra_info);
-                  const online = friend.persona_state > 0;
-                  const dot = inGame ? "bg-emerald-400" : online ? "bg-sky-400" : "bg-zinc-500";
-                  const avatar = resolveImageSrc(friend.avatar_url);
-                  return (
-                    <button
-                      key={friend.steam_id}
-                      type="button"
-                      onClick={() => void openSteamProfile(friend)}
-                      className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.07] transition-colors"
-                    >
-                      <div className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden bg-zinc-800">
-                        {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs text-white/60">{friend.persona_name.slice(0, 2).toUpperCase()}</div>}
-                        <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#111] ${dot}`} />
+                <div className="space-y-3">
+                  {[
+                    { title: pick("Contacts en ligne", "Online", "En línea", "Online"), people: onlineFriends, online: true },
+                    { title: pick("Hors ligne", "Offline", "Desconectados", "Offline"), people: offlineFriends, online: false },
+                  ].map((group) => (
+                    <section key={group.title}>
+                      <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-[#111]/95 backdrop-blur border-b border-white/10">
+                        <h3 className="text-sm font-semibold text-white/75">{group.title} <span className="text-white/35 font-normal">({group.people.length})</span></h3>
                       </div>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-white">{friend.persona_name}</span>
-                        <span className="block truncate text-xs text-white/45 mt-0.5">{personaStateLabel(friend.persona_state, friend.game_extra_info)}</span>
-                      </span>
-                      <span className="text-xs text-white/35">{pick("Voir le profil", "View profile", "Ver perfil", "Profil ansehen")}</span>
-                    </button>
-                  );
-                })
+                      {group.people.length === 0 ? (
+                        <p className="px-3 py-4 text-xs text-white/35">{group.online ? pick("Aucun ami en ligne.", "No friends online.", "Nadie en línea.", "Keine Freunde online.") : pick("Aucun ami hors ligne.", "No friends offline.", "Nadie desconectado.", "Keine Freunde offline.")}</p>
+                      ) : (
+                        group.people.map((friend) => {
+                          const inGame = Boolean(friend.game_extra_info);
+                          const online = friend.persona_state > 0;
+                          const dot = inGame ? "bg-emerald-400" : online ? "bg-sky-400" : "bg-zinc-500";
+                          const avatar = resolveImageSrc(friend.avatar_url);
+                          return (
+                            <button key={friend.steam_id} type="button" onClick={() => void openSteamProfile(friend)} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.07] transition-colors">
+                              <div className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden bg-zinc-800">
+                                {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs text-white/60">{friend.persona_name.slice(0, 2).toUpperCase()}</div>}
+                                <span className={"absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#111] " + dot} />
+                              </div>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium text-white">{friend.persona_name}</span>
+                                <span className="block truncate text-xs text-white/45 mt-0.5">{personaStateLabel(friend.persona_state, friend.game_extra_info)}</span>
+                              </span>
+                              <span className="text-xs text-white/35">{pick("Voir le profil", "View profile", "Ver perfil", "Profil ansehen")}</span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </section>
+                  ))}
+                </div>
               )}
-            </div>
-          </section>
+
         </div>
       )}
     </>
