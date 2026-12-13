@@ -475,13 +475,18 @@ export default function App() {
     return copy;
   }, [games, settings.default_sort]);
 
+  const visibleGames = useMemo(
+    () => sortedGames.filter((game) => !(settings.hidden_game_ids ?? []).includes(game.id)),
+    [sortedGames, settings.hidden_game_ids]
+  );
+
   const quickListGames = useMemo(() => {
-    if (!settings.hide_unplayed_quick) return sortedGames;
-    const played = sortedGames.filter(
+    if (!settings.hide_unplayed_quick) return visibleGames;
+    const played = visibleGames.filter(
       (g) => g.last_played > 0 || g.playtime_minutes > 0 || g.source !== "steam"
     );
-    return played.length > 0 ? played : sortedGames;
-  }, [sortedGames, settings.hide_unplayed_quick]);
+    return played.length > 0 ? played : visibleGames;
+  }, [visibleGames, settings.hide_unplayed_quick]);
 
   const selectedGame = useMemo(
     () =>
@@ -493,7 +498,7 @@ export default function App() {
   );
 
   const quickDockGames = useMemo(() => {
-    const favs = sortedGames.filter((g) => g.is_favorite);
+    const favs = visibleGames.filter((g) => g.is_favorite);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -505,7 +510,7 @@ export default function App() {
     const configured = Math.min(16, Math.max(4, settings.right_list_count ?? 10));
     const limit = Math.min(16, Math.max(favs.length, configured));
     return merged.slice(0, limit);
-  }, [sortedGames, quickListGames, settings.right_list_count]);
+  }, [visibleGames, quickListGames, settings.right_list_count]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
