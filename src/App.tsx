@@ -1184,7 +1184,7 @@ export default function App() {
               const scrolled = e.currentTarget.scrollTop > 60;
               if (scrolled !== heroScrolled) setHeroScrolled(scrolled);
             }}
-            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing"
+            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar"
             onTouchStart={(event) => {
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -1199,30 +1199,34 @@ export default function App() {
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
             }}
-            onPointerDown={(event) => {
-              if (event.pointerType !== "mouse" || event.button !== 0) return;
-              heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerUp={(event) => {
-              if (event.pointerType !== "mouse") return;
-              const start = heroMouseDragStartRef.current;
-              heroMouseDragStartRef.current = null;
-              if (!start) return;
-              const dx = event.clientX - start.x;
-              const dy = event.clientY - start.y;
-              if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-              stepQuickDockGame(dx < 0 ? 1 : -1);
-            }}
-            onPointerCancel={() => {
-              heroMouseDragStartRef.current = null;
-            }}
           >
             <main
               className={`relative h-screen w-full flex items-center justify-between pl-28 pt-16 pb-20 ${
                 hasFriendsDock ? "pr-28" : "pr-10"
               }`}
             >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing"
+                onPointerDown={(event) => {
+                  if (event.pointerType !== "mouse" || event.button !== 0) return;
+                  heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerUp={(event) => {
+                  if (event.pointerType !== "mouse") return;
+                  const start = heroMouseDragStartRef.current;
+                  heroMouseDragStartRef.current = null;
+                  if (!start) return;
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
+                  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+                  stepQuickDockGame(dx < 0 ? 1 : -1);
+                }}
+                onPointerCancel={() => {
+                  heroMouseDragStartRef.current = null;
+                }}
+              />
               {(!initialLoading || selectedGame) && (
                 <HeroDetails
                   game={selectedGame}
