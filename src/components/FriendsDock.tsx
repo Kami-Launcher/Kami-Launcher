@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { LogicalSize } from "@tauri-apps/api/dpi";
-import { Search, User, Users, X } from "lucide-react";
+import { Gamepad2, Search, User, Users, X } from "lucide-react";
 import type { SteamProfile } from "../types";
 import { personaStateLabel, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
@@ -275,7 +275,10 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
                               </div>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-medium text-white">{friend.persona_name}</span>
-                                <span className="block truncate text-xs text-white/45 mt-0.5">{personaStateLabel(friend.persona_state, friend.game_extra_info)}</span>
+                                <span className={`flex min-w-0 items-center gap-1.5 truncate text-xs mt-0.5 ${inGame ? "text-emerald-400" : "text-white/45"}`}>
+                                  {inGame && <Gamepad2 className="w-3.5 h-3.5 shrink-0" />}
+                                  <span className="truncate">{personaStateLabel(friend.persona_state, friend.game_extra_info)}</span>
+                                </span>
                               </span>
                               <span className="text-xs text-white/35">{pick("Voir le profil", "View profile", "Ver perfil", "Profil ansehen")}</span>
                             </button>
