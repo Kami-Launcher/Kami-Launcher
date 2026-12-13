@@ -199,6 +199,8 @@ export interface AppSettings {
   steam_api_key: string;
   steam_id: string;
   favorites: string[];
+  hidden_game_ids?: string[];
+  stats_excluded_game_ids?: string[];
   custom_games: CustomGame[];
   playnite_import_completed?: boolean;
   activity_log: Record<string, number>;
