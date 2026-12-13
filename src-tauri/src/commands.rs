@@ -2056,8 +2056,11 @@ pub fn set_custom_game_logo(
 }
 
 #[tauri::command]
-pub async fn get_steam_social() -> Result<Option<SteamSocialData>, String> {
-    Ok(fetch_auto_steam_social().await)
+pub async fn get_steam_social(app: AppHandle) -> Result<Option<SteamSocialData>, String> {
+    let settings = load_settings(&app);
+    let api_key = settings.steam_api_key.trim().to_string();
+    let api_key = (!api_key.is_empty()).then_some(api_key);
+    Ok(fetch_auto_steam_social(api_key).await)
 }
 
 static HD_BACKDROP_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
