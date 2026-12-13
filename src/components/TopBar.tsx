@@ -564,7 +564,7 @@ export function TopBar({
               onPointerCancel={handleQuickDockPointerUp}
               onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
               title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
-              style={quickDockPosition ? { position: "fixed", left: quickDockPosition.x, top: quickDockPosition.y, right: "auto" } : { position: "fixed", top: "1rem", right: "1.25rem", left: "auto" }}
+              style={quickDockPosition ? { position: "fixed", left: quickDockPosition.x, top: quickDockPosition.y, right: "auto" } : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
               className="pointer-events-auto h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >
             <button
