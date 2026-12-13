@@ -111,7 +111,7 @@ pub async fn save_manager_status(app: AppHandle) -> Result<SaveManagerStatus, St
 }
 
 #[tauri::command]
-pub fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<SaveManagerStatus, String> {
+pub async fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<SaveManagerStatus, String> {
     let candidate = PathBuf::from(path.trim());
     if !candidate.is_file() {
         return Err("Le fichier Ludusavi sélectionné n'existe pas.".to_string());
@@ -127,7 +127,7 @@ pub fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<Sa
     let path = config_file(&app)?;
     fs::write(path, serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    Ok(save_manager_status(app))
+    save_manager_status(app).await
 }
 
 
