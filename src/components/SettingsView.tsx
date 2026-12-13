@@ -261,6 +261,7 @@ interface SettingsViewProps {
   ) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
   onRefreshBoostStatus?: () => void;
+  onRefreshSocial: () => Promise<void>;
   onAddCustomGame: (
     name: string,
     exePath: string,
@@ -300,6 +301,7 @@ export function SettingsView({
   onUpdateDiscordSettings,
   onResetCustomHeroes,
   onRefreshBoostStatus,
+  onRefreshSocial,
   onAddCustomGame,
   onSetCustomGameLogo,
   onSaveGameDiscordRpcProfile,
@@ -1386,7 +1388,7 @@ export function SettingsView({
                     </div>
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); setSteamApiKeyNotice("Clé API Steam enregistrée sur cet appareil."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                    <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice("Clé API Steam enregistrée. La liste d’amis a été actualisée."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
                     {steamApiKey && <button type="button" disabled={steamApiKeyBusy} onClick={() => setSteamApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
                     {steamApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamApiKeyNotice}</span>}
                   </div>
