@@ -101,7 +101,7 @@ export default function App() {
       overlay_position: "top-right",
     },
   });
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("activity");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const prevViewRef = useRef<ViewMode>("hero");
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
@@ -188,6 +188,7 @@ export default function App() {
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const lang = normalizeLang(settings.language);
   const pick = (fr: string, en: string, es?: string, de?: string) =>
@@ -474,13 +475,18 @@ export default function App() {
     return copy;
   }, [games, settings.default_sort]);
 
+  const visibleGames = useMemo(
+    () => sortedGames.filter((game) => !(settings.hidden_game_ids ?? []).includes(game.id)),
+    [sortedGames, settings.hidden_game_ids]
+  );
+
   const quickListGames = useMemo(() => {
-    if (!settings.hide_unplayed_quick) return sortedGames;
-    const played = sortedGames.filter(
+    if (!settings.hide_unplayed_quick) return visibleGames;
+    const played = visibleGames.filter(
       (g) => g.last_played > 0 || g.playtime_minutes > 0 || g.source !== "steam"
     );
-    return played.length > 0 ? played : sortedGames;
-  }, [sortedGames, settings.hide_unplayed_quick]);
+    return played.length > 0 ? played : visibleGames;
+  }, [visibleGames, settings.hide_unplayed_quick]);
 
   const selectedGame = useMemo(
     () =>
@@ -492,7 +498,7 @@ export default function App() {
   );
 
   const quickDockGames = useMemo(() => {
-    const favs = sortedGames.filter((g) => g.is_favorite);
+    const favs = visibleGames.filter((g) => g.is_favorite);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -504,7 +510,7 @@ export default function App() {
     const configured = Math.min(16, Math.max(4, settings.right_list_count ?? 10));
     const limit = Math.min(16, Math.max(favs.length, configured));
     return merged.slice(0, limit);
-  }, [sortedGames, quickListGames, settings.right_list_count]);
+  }, [visibleGames, quickListGames, settings.right_list_count]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
@@ -529,7 +535,7 @@ export default function App() {
   });
 
   const hasFriendsDock = Boolean(
-    (settings.show_friends ?? true) && (social?.friends?.length ?? 0) > 0
+    (settings.show_friends ?? true) && ((social?.all_friends?.length ?? 0) > 0 || (social?.friends?.length ?? 0) > 0)
   );
 
   const handlePlay = async (game: Game) => {
@@ -611,6 +617,11 @@ export default function App() {
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
       );
     }
+  };
+
+  const handleSetGameVisibility = async (game: Game, hideLibrary: boolean, hideStats: boolean) => {
+    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
+    catch (error) { showToast("Erreur de visibilité : " + String(error)); }
   };
 
   const handleUpdatePreferences = async (patch: Partial<LauncherPreferences>) => {
@@ -1143,7 +1154,7 @@ export default function App() {
           activeView={viewMode}
           onSelectView={(mode) => {
             if (mode === "library") setLibraryFilter("all");
-            if (mode === "settings") setSettingsTab("activity");
+            if (mode === "settings") setSettingsTab("account");
             setViewMode(mode);
           }}
           onRefresh={() => void loadLibrary()}
@@ -1173,7 +1184,7 @@ export default function App() {
         />
 
         {/* Right Friends Dock */}
-        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} />}
+        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
 
         {/* Main Hero Foreground View + Scrollable Game Dossier below */}
         {viewMode === "hero" && (
@@ -1204,6 +1215,28 @@ export default function App() {
                 hasFriendsDock ? "pr-28" : "pr-10"
               }`}
             >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing"
+                onPointerDown={(event) => {
+                  if (event.pointerType !== "mouse" || event.button !== 0) return;
+                  heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerUp={(event) => {
+                  if (event.pointerType !== "mouse") return;
+                  const start = heroMouseDragStartRef.current;
+                  heroMouseDragStartRef.current = null;
+                  if (!start) return;
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
+                  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+                  stepQuickDockGame(dx < 0 ? 1 : -1);
+                }}
+                onPointerCancel={() => {
+                  heroMouseDragStartRef.current = null;
+                }}
+              />
               {(!initialLoading || selectedGame) && (
                 <HeroDetails
                   game={selectedGame}
@@ -1282,6 +1315,9 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              hiddenGameIds={settings.hidden_game_ids ?? []}
+              statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
+              onSetGameVisibility={handleSetGameVisibility}
               onOpenSettings={() => {
                 setSettingsTab("local");
                 setViewMode("settings");
@@ -1319,14 +1355,16 @@ export default function App() {
             />
           )}
 
-          {/* Settings & Activity Overlay */}
-          {viewMode === "settings" && (
+          {/* Dedicated Activity page and Settings overlay */}
+          {(viewMode === "settings" || viewMode === "activity") && (
             <SettingsView
-              key="settings"
+              key={viewMode}
               settings={settings}
               analytics={analytics}
-              initialTab={settingsTab}
+              standalone={viewMode === "activity"}
+              initialTab={viewMode === "activity" ? "activity" : settingsTab}
               games={games}
+              onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
               epicPath={epicPath}
               profile={social?.profile ?? null}
@@ -1340,6 +1378,7 @@ export default function App() {
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
               onResetCustomHeroes={handleResetCustomHeroes}
               onRefreshBoostStatus={() => void loadRunningGames()}
+              onRefreshSocial={loadSocial}
               onAddCustomGame={handleAddCustomGame}
               onSetCustomGameLogo={handleSetCustomGameLogo}
               onSaveGameDiscordRpcProfile={handleSaveGameDiscordRpcProfile}

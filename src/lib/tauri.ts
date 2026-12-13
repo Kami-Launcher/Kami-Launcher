@@ -117,6 +117,8 @@ export const api = {
     invoke<boolean>("set_autostart_enabled", { enabled }),
   updateCloudSyncSettings: (config: import("../types").CloudSyncSettings) =>
     invoke<AppSettings>("update_cloud_sync_settings", { config }),
+  updateSteamApiKey: (apiKey: string) =>
+    invoke<AppSettings>("update_steam_api_key", { apiKey }),
   testSupabaseConnection: (url: string, anonKey: string) =>
     invoke<string>("test_supabase_connection", { url, anonKey }),
   gameLauncherSignUp: (email: string, password: string) =>
@@ -170,6 +172,8 @@ export const api = {
     invoke<AppSettings>("update_capture_settings", { captureSettings }),
   toggleFavorite: (gameId: string) =>
     invoke<string[]>("toggle_favorite", { gameId }),
+  setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
+    invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
   setIgdbCredentials: (clientId: string, clientSecret: string) =>
     invoke<IgdbStatus>("set_igdb_credentials", { clientId, clientSecret }),

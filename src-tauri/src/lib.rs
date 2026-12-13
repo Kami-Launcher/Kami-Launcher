@@ -39,9 +39,9 @@ use commands::{
     reset_custom_heroes, reset_local_playtime_data, restore_boost, run_manual_boost, save_replay_clip, save_settings,
     send_capture_to_discord_webhook, set_custom_hero, set_game_boost_config, share_clip_link,
     start_replay_buffer, stop_game, stop_replay_buffer, take_screenshot,
-    test_overlay_notification, toggle_favorite, toggle_pin_capture, trim_clip, uninstall_app,
+    test_overlay_notification, toggle_favorite, set_game_visibility, toggle_pin_capture, trim_clip, uninstall_app,
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
-    update_profile_customization, update_cloud_sync_settings, test_supabase_connection,
+    update_profile_customization, update_cloud_sync_settings, update_steam_api_key, test_supabase_connection,
     apply_clip_audio_volumes,
     extract_clip_audio_tracks,
     read_clip_audio_preview,
@@ -97,6 +97,37 @@ pub fn run() {
                 }
             });
             let handle = app.handle().clone();
+
+            // Reset the app's Screen Recording TCC entry once per installed app
+            // version. This runs on first launch after install/update, not on every
+            // normal launch, and leaves other applications' permissions untouched.
+            #[cfg(target_os = "macos")]
+            {
+                let permission_handle = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    use std::process::Command;
+                    let version = env!("CARGO_PKG_VERSION");
+                    let marker = permission_handle
+                        .path()
+                        .app_config_dir()
+                        .ok()
+                        .map(|dir| dir.join("screen-capture-tcc-reset-version"));
+                    let Some(marker) = marker else { return; };
+                    if std::fs::read_to_string(&marker).ok().as_deref() == Some(version) {
+                        return;
+                    }
+                    let result = Command::new("/usr/bin/tccutil")
+                        .args(["reset", "ScreenCapture", "com.personal.steamlauncher"])
+                        .status();
+                    if matches!(result, Ok(status) if status.success()) {
+                        if let Some(parent) = marker.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let _ = std::fs::write(marker, version);
+                    }
+                });
+            }
+
             let settings = storage::load_settings(&handle);
 
             // Keep the process alive when the main window is closed. The tray
@@ -211,6 +242,7 @@ pub fn run() {
             save_settings,
             update_preferences,
             update_cloud_sync_settings,
+            update_steam_api_key,
             test_supabase_connection,
             auth::game_launcher_sign_up,
             auth::game_launcher_sync_now,
@@ -235,6 +267,7 @@ pub fn run() {
             get_game_achievements,
             update_capture_settings,
             toggle_favorite,
+            set_game_visibility,
             add_custom_game,
             import_playnite_custom_games,
             remove_custom_game,

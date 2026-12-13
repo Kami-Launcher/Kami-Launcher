@@ -2,6 +2,21 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+fn hidden_command(command: Command) -> Command {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let mut command = command;
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        command
+    }
+}
 use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,7 +103,7 @@ fn resolve_rclone() -> Option<PathBuf> {
 }
 
 fn version(path: &Path) -> Option<String> {
-    let output = Command::new(path).arg("--version").output().ok()?;
+    let output = hidden_command(Command::new(path)).arg("--version").output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -97,24 +112,26 @@ fn version(path: &Path) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn save_manager_status(app: AppHandle) -> SaveManagerStatus {
-    let ludusavi = resolve_ludusavi(&app);
-    let rclone = resolve_rclone();
-    SaveManagerStatus {
-        ludusavi_path: ludusavi.as_ref().map(|p| p.to_string_lossy().to_string()),
-        ludusavi_version: ludusavi.as_deref().and_then(version),
-        rclone_path: rclone.as_ref().map(|p| p.to_string_lossy().to_string()),
-        rclone_version: rclone.as_deref().and_then(version),
-    }
+pub async fn save_manager_status(app: AppHandle) -> Result<SaveManagerStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ludusavi = resolve_ludusavi(&app);
+        let rclone = resolve_rclone();
+        SaveManagerStatus {
+            ludusavi_path: ludusavi.as_ref().map(|p| p.to_string_lossy().to_string()),
+            ludusavi_version: ludusavi.as_deref().and_then(version),
+            rclone_path: rclone.as_ref().map(|p| p.to_string_lossy().to_string()),
+            rclone_version: rclone.as_deref().and_then(version),
+        }
+    }).await.map_err(|e| format!("Vérification des outils de sauvegarde impossible : {e}"))
 }
 
 #[tauri::command]
-pub fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<SaveManagerStatus, String> {
+pub async fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<SaveManagerStatus, String> {
     let candidate = PathBuf::from(path.trim());
     if !candidate.is_file() {
         return Err("Le fichier Ludusavi sélectionné n'existe pas.".to_string());
     }
-    let output = Command::new(&candidate).arg("--version").output()
+    let output = hidden_command(Command::new(&candidate)).arg("--version").output()
         .map_err(|e| format!("Impossible d'exécuter Ludusavi : {e}"))?;
     if !output.status.success() {
         return Err("Le fichier sélectionné ne semble pas être l'exécutable Ludusavi.".to_string());
@@ -125,7 +142,7 @@ pub fn save_manager_set_ludusavi_path(app: AppHandle, path: String) -> Result<Sa
     let path = config_file(&app)?;
     fs::write(path, serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    Ok(save_manager_status(app))
+    save_manager_status(app).await
 }
 
 
@@ -218,13 +235,10 @@ fn extract_zip(bytes: &[u8], target: &Path) -> Result<(), String> {
 pub async fn save_manager_install_ludusavi(app: AppHandle) -> Result<SaveManagerStatus, String> {
     if let Some(current) = resolve_ludusavi(&app) {
         if version(&current).is_some() {
-            let manifest = Command::new(&current).args(["manifest", "update"]).output()
-                .map_err(|e| format!("Mise à jour du manifeste Ludusavi impossible : {e}"))?;
-            if !manifest.status.success() {
-                return Err(format!("Ludusavi est détecté, mais la mise à jour du manifeste a échoué : {}",
-                    String::from_utf8_lossy(&manifest.stderr)));
-            }
-            return Ok(save_manager_status(app));
+            // The executable path is already persisted. Reuse it and only verify
+            // that it still runs; never refresh the large manifest just by opening
+            // the save manager or pressing the install/check action.
+            return save_manager_status(app).await;
         }
     }
 
@@ -265,7 +279,7 @@ pub async fn save_manager_install_ludusavi(app: AppHandle) -> Result<SaveManager
     let executable = find_executable(&install_dir, &["ludusavi"])
         .ok_or_else(|| "Exécutable Ludusavi introuvable dans l'archive.".to_string())?;
 
-    let check = Command::new(&executable).arg("--version").output()
+    let check = hidden_command(Command::new(&executable)).arg("--version").output()
         .map_err(|e| format!("Ludusavi téléchargé ne peut pas être exécuté : {e}"))?;
     if !check.status.success() {
         return Err("La vérification de l'exécutable Ludusavi a échoué.".to_string());
@@ -275,13 +289,13 @@ pub async fn save_manager_install_ludusavi(app: AppHandle) -> Result<SaveManager
     };
     fs::write(config_file(&app)?, serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    let manifest = Command::new(&executable).args(["manifest", "update"]).output()
+    let manifest = hidden_command(Command::new(&executable)).args(["manifest", "update"]).output()
         .map_err(|e| format!("Initialisation du manifeste Ludusavi impossible : {e}"))?;
     if !manifest.status.success() {
         return Err(format!("Ludusavi est installé, mais l'initialisation du manifeste a échoué : {}",
             String::from_utf8_lossy(&manifest.stderr)));
     }
-    Ok(save_manager_status(app))
+    save_manager_status(app).await
 }
 
 #[tauri::command]
@@ -315,7 +329,7 @@ pub async fn download_playnite_exporter() -> Result<String, String> {
 pub fn save_manager_launch_gui(app: AppHandle) -> Result<(), String> {
     let executable = resolve_ludusavi(&app)
         .ok_or_else(|| "Ludusavi est introuvable. Sélectionnez son exécutable dans Game Launcher.".to_string())?;
-    Command::new(executable)
+    hidden_command(Command::new(executable))
         .arg("gui")
         .spawn()
         .map(|_| ())
@@ -323,7 +337,8 @@ pub fn save_manager_launch_gui(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn save_manager_run(app: AppHandle, action: String, game_name: Option<String>) -> Result<SaveManagerCommandResult, String> {
+pub async fn save_manager_run(app: AppHandle, action: String, game_name: Option<String>) -> Result<SaveManagerCommandResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
     let executable = resolve_ludusavi(&app)
         .ok_or_else(|| "Ludusavi est introuvable. Sélectionnez son exécutable dans Game Launcher.".to_string())?;
 
@@ -345,7 +360,7 @@ pub fn save_manager_run(app: AppHandle, action: String, game_name: Option<String
         }
     }
 
-    let output = Command::new(executable)
+    let output = hidden_command(Command::new(executable))
         .args(&args)
         .output()
         .map_err(|e| format!("Échec du lancement de Ludusavi : {e}"))?;
@@ -356,4 +371,5 @@ pub fn save_manager_run(app: AppHandle, action: String, game_name: Option<String
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
     })
+    }).await.map_err(|e| format!("Exécution Ludusavi interrompue : {e}"))?
 }

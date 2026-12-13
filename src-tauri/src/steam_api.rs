@@ -78,77 +78,166 @@ async fn fetch_public_profile_xml(client: &reqwest::Client, steam_id: &str) -> O
     })
 }
 
-pub async fn fetch_auto_steam_social() -> Option<SteamSocialData> {
+async fn fetch_player_summaries(
+    client: &reqwest::Client,
+    api_key: &str,
+    steam_ids: &[String],
+) -> Option<HashMap<String, SteamProfile>> {
+    if api_key.trim().is_empty() || steam_ids.is_empty() {
+        return None;
+    }
+
+    let mut profiles = HashMap::new();
+    for batch in steam_ids.chunks(100) {
+        let ids = batch.join(",");
+        let response = client
+            .get("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/")
+            .query(&[("key", api_key), ("steamids", ids.as_str())])
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let payload = response.json::<serde_json::Value>().await.ok()?;
+        let players = payload
+            .get("response")
+            .and_then(|value| value.get("players"))
+            .and_then(|value| value.as_array())?;
+
+        for player in players {
+            let Some(steam_id) = player.get("steamid").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            let persona_name = player
+                .get("personaname")
+                .and_then(|value| value.as_str())
+                .unwrap_or(steam_id)
+                .to_string();
+            let avatar_url = player
+                .get("avatarfull")
+                .and_then(|value| value.as_str())
+                .or_else(|| player.get("avatarmedium").and_then(|value| value.as_str()))
+                .unwrap_or_default()
+                .to_string();
+            let persona_state = player
+                .get("personastate")
+                .and_then(|value| value.as_u64())
+                .unwrap_or(0) as u32;
+            let game_extra_info = player
+                .get("gameextrainfo")
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string);
+            let game_id = player.get("gameid").and_then(|value| {
+                value.as_str().map(str::to_string).or_else(|| {
+                    value.as_u64().map(|number| number.to_string())
+                })
+            });
+            profiles.insert(steam_id.to_string(), SteamProfile {
+                steam_id: steam_id.to_string(),
+                persona_name,
+                avatar_url,
+                persona_state,
+                game_extra_info,
+                game_id,
+            });
+        }
+    }
+
+    if profiles.is_empty() { None } else { Some(profiles) }
+}
+
+pub async fn fetch_auto_steam_social(api_key: Option<String>) -> Option<SteamSocialData> {
     let steam_path = detect_steam_path()?;
     let account = detect_active_steam_account()?;
 
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(6))
+        .timeout(std::time::Duration::from_secs(8))
         .user_agent("SteamLauncher/1.0")
         .build()
         .ok()?;
 
     let local_user_avatar = local_avatar_path(&steam_path, &account.steam_id).unwrap_or_default();
-
-    let profile = match fetch_public_profile_xml(&client, &account.steam_id).await {
-        Some(mut p) => {
-            if p.avatar_url.is_empty() {
-                p.avatar_url = local_user_avatar;
-            }
-            p
-        }
-        None => SteamProfile {
-            steam_id: account.steam_id.clone(),
-            persona_name: account.persona_name.clone(),
-            avatar_url: local_user_avatar,
-            persona_state: 1,
-            game_extra_info: None,
-            game_id: None,
-        },
-    };
-
     let local_friends = read_local_friends(&steam_path, account.account_id);
     let total_friends = local_friends.len();
 
-    let mut tasks = Vec::new();
+    let mut requested_ids = vec![account.steam_id.clone()];
+    requested_ids.extend(local_friends.iter().take(24).map(|friend| friend.steam_id.clone()));
+    requested_ids.sort();
+    requested_ids.dedup();
+
+    // An absent or rejected API key transparently falls back to the existing public-profile path.
+    let api_profiles = if let Some(key) = api_key.as_deref() {
+        fetch_player_summaries(&client, key, &requested_ids).await
+    } else {
+        None
+    };
+
+    let profile = if let Some(mut profile) = api_profiles
+        .as_ref()
+        .and_then(|profiles| profiles.get(&account.steam_id))
+        .cloned()
+    {
+        if profile.avatar_url.is_empty() {
+            profile.avatar_url = local_user_avatar.clone();
+        }
+        profile
+    } else {
+        match fetch_public_profile_xml(&client, &account.steam_id).await {
+            Some(mut profile) => {
+                if profile.avatar_url.is_empty() {
+                    profile.avatar_url = local_user_avatar.clone();
+                }
+                profile
+            }
+            None => SteamProfile {
+                steam_id: account.steam_id.clone(),
+                persona_name: account.persona_name.clone(),
+                avatar_url: local_user_avatar,
+                persona_state: 1,
+                game_extra_info: None,
+                game_id: None,
+            },
+        }
+    };
+
+    let mut all_friends = Vec::new();
     for friend in local_friends.into_iter().take(24) {
-        let client_ref = client.clone();
         let fallback_avatar = if !friend.avatar_hash.is_empty()
             && friend.avatar_hash != "0000000000000000000000000000000000000000"
         {
-            format!(
-                "https://avatars.steamstatic.com/{}_full.jpg",
-                friend.avatar_hash
-            )
+            format!("https://avatars.steamstatic.com/{}_full.jpg", friend.avatar_hash)
         } else {
             local_avatar_path(&steam_path, &friend.steam_id).unwrap_or_default()
         };
 
-        tasks.push(tauri::async_runtime::spawn(async move {
-            match fetch_public_profile_xml(&client_ref, &friend.steam_id).await {
-                Some(mut p) => {
-                    if p.avatar_url.is_empty() {
-                        p.avatar_url = fallback_avatar;
-                    }
-                    p
-                }
-                None => SteamProfile {
-                    steam_id: friend.steam_id,
-                    persona_name: friend.persona_name,
-                    avatar_url: fallback_avatar,
-                    persona_state: 0,
-                    game_extra_info: None,
-                    game_id: None,
-                },
-            }
-        }));
-    }
+        let mut resolved = api_profiles
+            .as_ref()
+            .and_then(|profiles| profiles.get(&friend.steam_id))
+            .cloned();
 
-    let mut all_friends = Vec::new();
-    for task in tasks {
-        if let Ok(p) = task.await {
-            all_friends.push(p);
+        if resolved.is_none() {
+            resolved = fetch_public_profile_xml(&client, &friend.steam_id).await;
         }
+
+        let mut resolved = resolved.unwrap_or_else(|| SteamProfile {
+            steam_id: friend.steam_id.clone(),
+            persona_name: friend.persona_name.clone(),
+            avatar_url: fallback_avatar.clone(),
+            persona_state: 0,
+            game_extra_info: None,
+            game_id: None,
+        });
+        if resolved.avatar_url.is_empty() {
+            resolved.avatar_url = fallback_avatar;
+        }
+        // Keep the locally stored friend name if Steam returns an empty display name.
+        if resolved.persona_name.trim().is_empty() {
+            resolved.persona_name = friend.persona_name;
+        }
+        all_friends.push(resolved);
     }
 
     all_friends.sort_by(|a, b| {
@@ -157,33 +246,22 @@ pub async fn fetch_auto_steam_social() -> Option<SteamSocialData> {
         b_ingame
             .cmp(&a_ingame)
             .then_with(|| (b.persona_state > 0).cmp(&(a.persona_state > 0)))
-            .then_with(|| {
-                a.persona_name
-                    .to_ascii_lowercase()
-                    .cmp(&b.persona_name.to_ascii_lowercase())
-            })
+            .then_with(|| a.persona_name.to_ascii_lowercase().cmp(&b.persona_name.to_ascii_lowercase()))
     });
 
     let online_friends: Vec<SteamProfile> = all_friends
         .iter()
-        .filter(|f| f.persona_state > 0 || f.game_extra_info.is_some())
+        .filter(|friend| friend.persona_state > 0 || friend.game_extra_info.is_some())
         .cloned()
         .collect();
-
     let friends = if !online_friends.is_empty() {
         online_friends
     } else {
         all_friends.iter().take(8).cloned().collect()
     };
 
-    Some(SteamSocialData {
-        profile,
-        friends,
-        all_friends,
-        total_friends,
-    })
+    Some(SteamSocialData { profile, friends, all_friends, total_friends })
 }
-
 /// Resolve names for Steam app IDs that are not in the locally installed library.
 /// Steam Store appdetails accepts a comma-separated list and returns entries keyed by app ID.
 pub async fn fetch_steam_app_names(appids: &[String]) -> HashMap<String, String> {

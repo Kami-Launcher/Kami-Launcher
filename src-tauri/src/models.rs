@@ -287,6 +287,10 @@ pub struct AppSettings {
     pub steam_api_key: String,
     pub steam_id: String,
     pub favorites: Vec<String>,
+    #[serde(default)]
+    pub hidden_game_ids: Vec<String>,
+    #[serde(default)]
+    pub stats_excluded_game_ids: Vec<String>,
     pub custom_games: Vec<CustomGame>,
     #[serde(default)]
     pub playnite_import_completed: bool,
@@ -385,6 +389,8 @@ impl Default for AppSettings {
             steam_api_key: String::new(),
             steam_id: String::new(),
             favorites: Vec::new(),
+            hidden_game_ids: Vec::new(),
+            stats_excluded_game_ids: Vec::new(),
             custom_games: Vec::new(),
             playnite_import_completed: false,
             activity_log: HashMap::new(),

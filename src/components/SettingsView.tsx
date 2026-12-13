@@ -77,7 +77,6 @@ export type SettingsTab =
   | "about";
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "activity", label: "Activité" },
   { id: "account", label: "Compte" },
   { id: "captures", label: "Captures" },
   { id: "boost", label: "Performance" },
@@ -239,8 +238,10 @@ function HotkeyRecorder({
 interface SettingsViewProps {
   settings: AppSettings;
   analytics: PlaytimeAnalytics;
+  standalone?: boolean;
   initialTab?: SettingsTab;
   games: Game[];
+  onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
   epicPath: string | null;
   profile: SteamProfile | null;
@@ -261,6 +262,7 @@ interface SettingsViewProps {
   ) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
   onRefreshBoostStatus?: () => void;
+  onRefreshSocial: () => Promise<void>;
   onAddCustomGame: (
     name: string,
     exePath: string,
@@ -284,12 +286,13 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   analytics,
-  initialTab = "activity",
+  standalone = false,
+  initialTab = "account",
   games,
+  onSetGameVisibility,
   steamPath,
   epicPath,
   profile,
-  hasFriendsDock,
   gamepadNavigationEnabled,
   onGamepadNavigationChange,
   onUpdatePreferences,
@@ -299,6 +302,7 @@ export function SettingsView({
   onUpdateDiscordSettings,
   onResetCustomHeroes,
   onRefreshBoostStatus,
+  onRefreshSocial,
   onAddCustomGame,
   onSetCustomGameLogo,
   onSaveGameDiscordRpcProfile,
@@ -402,6 +406,10 @@ export function SettingsView({
   const [cleanResult, setCleanResult] = useState<CacheCleanResult | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [syncMode, setSyncMode] = useState<"local" | "custom">(settings.sync_mode ?? "local");
+  const [steamApiKey, setSteamApiKey] = useState(settings.steam_api_key ?? "");
+  const [showSteamApiKey, setShowSteamApiKey] = useState(false);
+  const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
+  const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
   const [supabaseKey, setSupabaseKey] = useState(settings.supabase_anon_key ?? "");
   const [deviceName, setDeviceName] = useState(settings.device_name ?? "Mon PC");
@@ -424,7 +432,8 @@ export function SettingsView({
   const selectedDeviceAnalytics = selectedDeviceId === "all"
     ? undefined
     : analytics.device_analytics?.find((device) => device.device_id === selectedDeviceId);
-  const activityAnalytics: PlaytimeAnalytics = selectedDeviceAnalytics
+  const excludedStatIds = new Set(settings.stats_excluded_game_ids ?? []);
+  const activityAnalyticsRaw: PlaytimeAnalytics = selectedDeviceAnalytics
     ? {
         ...analytics,
         daily_totals: selectedDeviceAnalytics.daily_totals,
@@ -439,6 +448,14 @@ export function SettingsView({
         game_metadata: selectedDeviceAnalytics.game_metadata ?? {},
       }
     : analytics;
+  const activityAnalytics: PlaytimeAnalytics = {
+    ...activityAnalyticsRaw,
+    game_daily_minutes: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_daily_minutes ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    daily_totals: Object.values(Object.fromEntries(Object.entries(activityAnalyticsRaw.game_daily_minutes ?? {}).filter(([id]) => !excludedStatIds.has(id)))).reduce((totals, days) => { for (const [day, minutes] of Object.entries(days)) totals[day] = (totals[day] ?? 0) + minutes; return totals; }, {} as Record<string, number>),
+    game_lifetime_minutes: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_lifetime_minutes ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    game_metadata: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_metadata ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    recent_sessions: (activityAnalyticsRaw.recent_sessions ?? []).filter((session) => !excludedStatIds.has(session.game_id)),
+  };
 
   useEffect(() => {
     if (
@@ -459,6 +476,7 @@ export function SettingsView({
     ]);
     const result: Game[] = [];
     for (const gameId of gameIds) {
+      if (excludedStatIds.has(gameId)) continue;
       const days = activityAnalytics.game_daily_minutes?.[gameId] ?? {};
       const current = localGames.get(gameId);
       const metadata = activityAnalytics.game_metadata?.[gameId];
@@ -1036,22 +1054,22 @@ export function SettingsView({
       initial="hidden"
       animate="shown"
       exit="leave"
-      className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
-        hasFriendsDock ? "pr-28" : "pr-10"
-      }`}
+      className="fixed inset-0 z-20 flex flex-col bg-black/82 px-28 pt-[74px] pb-8 overflow-hidden"
     >
-      <div className="max-w-5xl mx-auto w-full flex flex-col flex-1 min-h-0">
+      <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
       {/* Header with segmented pill */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/10">
-        <div className="flex flex-wrap items-center gap-6">
+      <div className="flex flex-nowrap items-center justify-between gap-4 pb-5 border-b border-white/10 min-w-0">
+        <div className="flex flex-nowrap items-center gap-6 min-w-0">
           <h2 className="text-lg font-semibold text-white tracking-tight">
-            {pick("Paramètres", "Settings", "Ajustes", "Einstellungen")}
+            {standalone
+              ? pick("Activité", "Activity", "Actividad", "Aktivität")
+              : pick("Paramètres", "Settings", "Ajustes", "Einstellungen")}
           </h2>
 
-          <div
+          {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
-            className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
+            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
           >
             <span
               aria-hidden="true"
@@ -1084,13 +1102,13 @@ export function SettingsView({
                 </button>
               );
             })}
-          </div>
+          </div>}
         </div>
 
         <button
           onClick={onClose}
           title="Fermer (Échap)"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
+          className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
         >
           <X className="w-4 h-4" />
         </button>
@@ -1319,34 +1337,45 @@ export function SettingsView({
                         <h4 className="text-sm font-semibold text-white">{pick("Jeux installés sur cet ordinateur", "Games installed on this computer")}</h4>
                         <p className="mt-1 text-xs text-white/40">{pick("Chaque jeu détecté et sa taille sur le disque.", "Every detected game and its disk size.")}</p>
                       </div>
-                      {games.filter((game) => game.size_on_disk > 0).length === 0 ? (
-                        <p className="py-4 text-xs text-white/40">{pick("Aucune taille de jeu détectée pour le moment.", "No game sizes detected yet.")}</p>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-                          {[...games].filter((game) => {
-                            if (game.size_on_disk <= 0) return false;
-                            if (selectedStorageDisks === null) return true;
-                            const rawPath = game.install_dir || game.exe_path?.replace(/[\\/][^\\/]+$/, "") || "";
-                            const normalized = rawPath.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
-                            return storageOverview.disks.some((disk) => {
-                              if (!selectedStorageDisks.includes(disk.mount_point)) return false;
-                              const mount = disk.mount_point.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
-                              return normalized === mount || normalized.startsWith(mount + "/");
-                            });
-                          }).sort((a, b) => b.size_on_disk - a.size_on_disk).map((game) => {
-                            const imageUrl = resolveImageSrc(game.icon_url || game.cover_url || game.hero_url);
-                            return <div key={game.id} className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.04]">
-                              {imageUrl ? (
-                                <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover bg-white/[0.06]" />
-                              ) : (
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
-                              )}
-                              <span className="min-w-0 flex-1 truncate text-sm text-white/80">{game.name}</span>
-                              <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(game.size_on_disk)}</span>
-                            </div>;
-                          })}
-                        </div>
-                      )}
+                      {(() => {
+                        const storageGames = [...games].filter((game) => {
+                          if (game.size_on_disk <= 0) return false;
+                          if (selectedStorageDisks === null) return true;
+                          const rawPath = game.install_dir || game.exe_path?.replace(/[\\/][^\\/]+$/, "") || "";
+                          const normalized = rawPath.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+                          return storageOverview.disks.some((disk) => {
+                            if (!selectedStorageDisks.includes(disk.mount_point)) return false;
+                            const mount = disk.mount_point.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+                            return normalized === mount || normalized.startsWith(mount + "/");
+                          });
+                        });
+                        const hiddenIds = new Set(settings.hidden_game_ids ?? []);
+                        const visibleGames = storageGames.filter((game) => !hiddenIds.has(game.id)).sort((a, b) => b.size_on_disk - a.size_on_disk);
+                        const hiddenGamesSize = storageGames.filter((game) => hiddenIds.has(game.id)).reduce((total, game) => total + game.size_on_disk, 0);
+                        return storageGames.length === 0 ? (
+                          <p className="py-4 text-xs text-white/40">{pick("Aucune taille de jeu détectée pour le moment.", "No game sizes detected yet.")}</p>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+                            {visibleGames.map((game) => {
+                              const imageUrl = resolveImageSrc(game.icon_url || game.cover_url || game.hero_url);
+                              return <div key={game.id} className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.04]">
+                                {imageUrl ? (
+                                  <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover bg-white/[0.06]" />
+                                ) : (
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
+                                )}
+                                <span className="min-w-0 flex-1 truncate text-sm text-white/80">{game.name}</span>
+                                <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(game.size_on_disk)}</span>
+                              </div>;
+                            })}
+                            {hiddenGamesSize > 0 && <div className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.04] px-2 py-2">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
+                              <span className="min-w-0 flex-1 truncate text-sm text-white/65">{pick("Jeux masqués", "Hidden games")}</span>
+                              <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(hiddenGamesSize)}</span>
+                            </div>}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-white/45">
                       <span>{pick("Total des jeux sur les disques affichés", "Games total on displayed drives")}</span>
@@ -1366,6 +1395,25 @@ export function SettingsView({
 
             {tab === "account" && (
               <div className="flex flex-col gap-5 pb-6">
+                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">Steam Web API</div>
+                    <div className="text-xs text-white/50 mt-1">Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.</div>
+                    <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API Steam <span aria-hidden="true">↗</span></a>
+                  </div>
+                  <label className="text-xs text-white/65 flex flex-col gap-1">Clé API Steam
+                    <div className="flex gap-2">
+                      <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder="Votre clé Steam Web API" autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                      <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
+                    </div>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice("Clé API Steam enregistrée. La liste d’amis a été actualisée."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                    {steamApiKey && <button type="button" disabled={steamApiKeyBusy} onClick={() => setSteamApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
+                    {steamApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamApiKeyNotice}</span>}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
+                </div>
                 <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                   <div>
                     <div className="text-sm font-semibold text-white">Compte Game Launcher & synchronisation</div>
@@ -4135,6 +4183,28 @@ export function SettingsView({
               </div>
             )}
 
+            {tab === "appearance" && (
+              <div className="flex flex-col gap-3">
+                <details className="group rounded-2xl bg-white/[0.05] p-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({(settings.hidden_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>
+                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
+                  </summary>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Réafficher", "Unhide")}</button></div>; })}
+                  </div>
+                </details>
+                <details className="group rounded-2xl bg-white/[0.05] p-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux exclus des statistiques", "Games excluded from statistics")} <span className="ml-1 text-white/40">({(settings.stats_excluded_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Ces jeux ne sont pas pris en compte dans vos statistiques d’activité.", "These games are omitted from your activity statistics.")}</p></div>
+                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
+                  </summary>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {(settings.stats_excluded_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu exclu des statistiques.", "No games excluded from statistics.")}</p> : (settings.stats_excluded_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, (settings.hidden_game_ids ?? []).includes(id), false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Inclure dans les stats", "Include in stats")}</button></div>; })}
+                  </div>
+                </details>
+              </div>
+            )}
             {tab === "system" && (
               <div className="flex flex-col gap-5 pb-6">
                 {/* Startup & background behavior */}

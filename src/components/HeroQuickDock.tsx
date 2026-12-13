@@ -81,8 +81,6 @@ export function HeroQuickDock({
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
-  if (games.length === 0) return null;
-
   const selectRelative = (delta: number) => {
     const index = games.findIndex((game) => game.id === selectedGameId);
     const current = index >= 0 ? index : 0;

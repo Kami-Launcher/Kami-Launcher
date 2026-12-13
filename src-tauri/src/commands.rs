@@ -1489,6 +1489,18 @@ pub fn update_cloud_sync_settings(
 }
 
 #[tauri::command]
+pub fn update_steam_api_key(app: AppHandle, api_key: String) -> Result<AppSettings, String> {
+    let key = api_key.trim();
+    if key.len() > 256 {
+        return Err("La clé API Steam est trop longue".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.steam_api_key = key.to_string();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub async fn test_supabase_connection(url: String, anon_key: String) -> Result<String, String> {
     let base = url.trim().trim_end_matches('/');
     let parsed = reqwest::Url::parse(base).map_err(|_| "URL Supabase invalide".to_string())?;
@@ -1653,6 +1665,15 @@ pub fn save_settings(
     let mut settings = load_settings(&app);
     settings.steam_api_key = steam_api_key.trim().to_string();
     settings.steam_id = steam_id.trim().to_string();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn set_game_visibility(app: AppHandle, game_id: String, hide_library: bool, hide_stats: bool) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    if hide_library { if !settings.hidden_game_ids.contains(&game_id) { settings.hidden_game_ids.push(game_id.clone()); } } else { settings.hidden_game_ids.retain(|id| id != &game_id); }
+    if hide_stats { if !settings.stats_excluded_game_ids.contains(&game_id) { settings.stats_excluded_game_ids.push(game_id.clone()); } } else { settings.stats_excluded_game_ids.retain(|id| id != &game_id); }
     save_settings_to_disk(&app, &settings)?;
     Ok(settings)
 }
@@ -2056,8 +2077,11 @@ pub fn set_custom_game_logo(
 }
 
 #[tauri::command]
-pub async fn get_steam_social() -> Result<Option<SteamSocialData>, String> {
-    Ok(fetch_auto_steam_social().await)
+pub async fn get_steam_social(app: AppHandle) -> Result<Option<SteamSocialData>, String> {
+    let settings = load_settings(&app);
+    let api_key = settings.steam_api_key.trim().to_string();
+    let api_key = (!api_key.is_empty()).then_some(api_key);
+    Ok(fetch_auto_steam_social(api_key).await)
 }
 
 static HD_BACKDROP_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();

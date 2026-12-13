@@ -199,6 +199,8 @@ export interface AppSettings {
   steam_api_key: string;
   steam_id: string;
   favorites: string[];
+  hidden_game_ids?: string[];
+  stats_excluded_game_ids?: string[];
   custom_games: CustomGame[];
   playnite_import_completed?: boolean;
   activity_log: Record<string, number>;
@@ -485,7 +487,7 @@ export interface CacheCleanResult {
   sources_cleaned: string[];
 }
 
-export type ViewMode = "hero" | "library" | "captures" | "settings";
+export type ViewMode = "hero" | "library" | "captures" | "activity" | "settings";
 
 export interface PlatformInfo {
   os: "windows" | "macos" | "linux";

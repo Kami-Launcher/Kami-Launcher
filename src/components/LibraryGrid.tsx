@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 import { motion } from "framer-motion";
 import { Download, Gamepad2, LayoutGrid, List, Play, Plus, Search, Square, Star, X } from "lucide-react";
 import type { Game, GameSource, LibrarySortMode } from "../types";
@@ -25,6 +26,9 @@ interface LibraryGridProps {
   onPlayGame: (game: Game) => void;
   onStopGame: (game: Game) => void;
   onToggleFavorite: (game: Game) => void;
+  hiddenGameIds?: string[];
+  statsExcludedGameIds?: string[];
+  onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
@@ -38,6 +42,7 @@ function LibraryCard({
   onPlay,
   onStop,
   onToggleFavorite,
+  onContextMenu,
 }: {
   game: Game;
   isRunning: boolean;
@@ -45,6 +50,7 @@ function LibraryCard({
   onPlay: () => void;
   onStop: () => void;
   onToggleFavorite: () => void;
+  onContextMenu: (event: MouseEvent) => void;
 }) {
   const { pick } = useI18n();
   const [imgIdx, setImgIdx] = useState(0);
@@ -78,6 +84,7 @@ function LibraryCard({
       data-pad-library-card
       tabIndex={0}
       aria-label={game.name}
+      onContextMenu={onContextMenu}
       onClick={onSelect}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -182,6 +189,9 @@ export function LibraryGrid({
   onPlayGame,
   onStopGame,
   onToggleFavorite,
+  hiddenGameIds = [],
+  statsExcludedGameIds = [],
+  onSetGameVisibility,
   onOpenSettings,
   onClose,
 }: LibraryGridProps) {
@@ -191,6 +201,9 @@ export function LibraryGrid({
   }, []);
   const { pick } = useI18n();
   const [search, setSearch] = useState("");
+  const [contextGame, setContextGame] = useState<Game | null>(null);
+  const [contextPoint, setContextPoint] = useState({ x: 0, y: 0 });
+  const openGameMenu = (event: React.MouseEvent, game: Game) => { event.preventDefault(); event.stopPropagation(); setContextGame(game); setContextPoint({ x: Math.min(event.clientX, window.innerWidth - 250), y: Math.min(event.clientY, window.innerHeight - 130) }); };
   const [filter, setFilter] = useState<FilterKind>(initialFilter);
   const [sort, setSort] = useState<LibrarySortMode>(defaultSort);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(() => {
@@ -227,6 +240,7 @@ export function LibraryGrid({
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = combinedGames.filter((g) => {
+      if (hiddenGameIds.includes(g.id)) return false;
       if (filter === "favorites" && !g.is_favorite) return false;
       if (filter !== "all" && filter !== "favorites" && g.source !== filter) {
         return false;
@@ -246,7 +260,7 @@ export function LibraryGrid({
       return b.last_played - a.last_played || a.name.localeCompare(b.name);
     });
     return list;
-  }, [combinedGames, search, filter, sort]);
+  }, [combinedGames, search, filter, sort, hiddenGameIds]);
 
   const filters = useMemo<{ id: FilterKind; label: string }[]>(() => {
     const present = new Set<GameSource>(games.map((g) => g.source));
@@ -445,6 +459,7 @@ export function LibraryGrid({
                   onPlay={() => onPlayGame(game)}
                   onStop={() => onStopGame(game)}
                   onToggleFavorite={() => onToggleFavorite(game)}
+                  onContextMenu={(event) => openGameMenu(event, game)}
                 />
               ))}
             </div>
@@ -460,6 +475,7 @@ export function LibraryGrid({
                     data-pad-library-card
                     tabIndex={0}
                     aria-label={game.name}
+                    onContextMenu={(event) => openGameMenu(event, game)}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
@@ -562,6 +578,7 @@ export function LibraryGrid({
           )}
         </div>
       </div>
+      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div><button type="button" onClick={() => { onSetGameVisibility(contextGame, !hiddenGameIds.includes(contextGame.id), statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{hiddenGameIds.includes(contextGame.id) ? "Afficher dans la bibliothèque" : "Cacher de la bibliothèque"}</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, hiddenGameIds.includes(contextGame.id), !statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{statsExcludedGameIds.includes(contextGame.id) ? "Inclure dans les statistiques" : "Exclure des statistiques"}</button></div></>}
     </motion.section>
   );
 }

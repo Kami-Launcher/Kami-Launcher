@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { motion } from "framer-motion";
-import { Compass, LayoutGrid, RotateCw, SlidersHorizontal } from "lucide-react";
+import { Activity, Compass, LayoutGrid, RotateCw, SlidersHorizontal } from "lucide-react";
 import type { ViewMode } from "../types";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { useI18n } from "../lib/i18n";
@@ -48,13 +48,13 @@ export function LeftDock({
       icon: ClipIcon,
     },
     {
+      id: "activity",
+      label: pick("Activité", "Activity", "Actividad", "Aktivität"),
+      icon: Activity,
+    },
+    {
       id: "settings",
-      label: pick(
-        "Statistiques & Paramètres",
-        "Stats & Settings",
-        "Estadísticas y Ajustes",
-        "Statistiken & Einstellungen"
-      ),
+      label: pick("Paramètres", "Settings", "Ajustes", "Einstellungen"),
       icon: SlidersHorizontal,
     },
   ];
