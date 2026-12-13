@@ -97,6 +97,37 @@ pub fn run() {
                 }
             });
             let handle = app.handle().clone();
+
+            // Reset the app's Screen Recording TCC entry once per installed app
+            // version. This runs on first launch after install/update, not on every
+            // normal launch, and leaves other applications' permissions untouched.
+            #[cfg(target_os = "macos")]
+            {
+                let permission_handle = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    use std::process::Command;
+                    let version = env!("CARGO_PKG_VERSION");
+                    let marker = permission_handle
+                        .path()
+                        .app_config_dir()
+                        .ok()
+                        .map(|dir| dir.join("screen-capture-tcc-reset-version"));
+                    let Some(marker) = marker else { return; };
+                    if std::fs::read_to_string(&marker).ok().as_deref() == Some(version) {
+                        return;
+                    }
+                    let result = Command::new("/usr/bin/tccutil")
+                        .args(["reset", "ScreenCapture", "com.personal.steamlauncher"])
+                        .status();
+                    if matches!(result, Ok(status) if status.success()) {
+                        if let Some(parent) = marker.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let _ = std::fs::write(marker, version);
+                    }
+                });
+            }
+
             let settings = storage::load_settings(&handle);
 
             // Keep the process alive when the main window is closed. The tray
