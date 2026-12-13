@@ -77,7 +77,6 @@ export type SettingsTab =
   | "about";
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "activity", label: "Activité" },
   { id: "account", label: "Compte" },
   { id: "captures", label: "Captures" },
   { id: "boost", label: "Performance" },
@@ -239,6 +238,7 @@ function HotkeyRecorder({
 interface SettingsViewProps {
   settings: AppSettings;
   analytics: PlaytimeAnalytics;
+  standalone?: boolean;
   initialTab?: SettingsTab;
   games: Game[];
   steamPath: string | null;
@@ -284,7 +284,8 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   analytics,
-  initialTab = "activity",
+  standalone = false,
+  initialTab = "account",
   games,
   steamPath,
   epicPath,
@@ -1045,10 +1046,12 @@ export function SettingsView({
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/10">
         <div className="flex flex-wrap items-center gap-6">
           <h2 className="text-lg font-semibold text-white tracking-tight">
-            {pick("Paramètres", "Settings", "Ajustes", "Einstellungen")}
+            {standalone
+              ? pick("Activité", "Activity", "Actividad", "Aktivität")
+              : pick("Paramètres", "Settings", "Ajustes", "Einstellungen")}
           </h2>
 
-          <div
+          {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
             className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
@@ -1084,11 +1087,11 @@ export function SettingsView({
                 </button>
               );
             })}
-          </div>
+          </div>}
         </div>
 
         <button
-          onClick={onClose}
+          onClick={onClose
           title="Fermer (Échap)"
           className="w-8 h-8 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
         >
