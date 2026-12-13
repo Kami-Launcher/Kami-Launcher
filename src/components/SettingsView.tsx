@@ -291,7 +291,6 @@ export function SettingsView({
   steamPath,
   epicPath,
   profile,
-  hasFriendsDock,
   gamepadNavigationEnabled,
   onGamepadNavigationChange,
   onUpdatePreferences,
