@@ -1,14 +1,22 @@
-import { useState } from "react";
-import { User, Users } from "lucide-react";
+import { useMemo, useState } from "react";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { Search, User, Users, X } from "lucide-react";
 import type { SteamProfile } from "../types";
 import { personaStateLabel, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 
 interface FriendsDockProps {
   friends: SteamProfile[];
+  allFriends: SteamProfile[];
 }
 
-function FriendAvatar({ friend }: { friend: SteamProfile }) {
+function FriendAvatar({
+  friend,
+  onClick,
+}: {
+  friend: SteamProfile;
+  onClick: (friend: SteamProfile) => void;
+}) {
   const [failed, setFailed] = useState(false);
   const src = resolveImageSrc(friend.avatar_url);
   const inGame = Boolean(friend.game_extra_info);
@@ -20,7 +28,12 @@ function FriendAvatar({ friend }: { friend: SteamProfile }) {
       : "bg-zinc-500";
 
   return (
-    <div className="group relative">
+    <button
+      type="button"
+      onClick={() => onClick(friend)}
+      aria-label={`Steam: ${friend.persona_name}`}
+      className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
       <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 group-hover:scale-110 transition-transform">
         {src && !failed ? (
           <img
@@ -40,54 +53,169 @@ function FriendAvatar({ friend }: { friend: SteamProfile }) {
       <span
         className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-black ${dotClass}`}
       />
-
-      {/* Hover Tooltip */}
-      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-14 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left">
-        <div className="text-xs font-semibold text-white">
-          {friend.persona_name}
-        </div>
-        <div className="flex items-center gap-1.5 text-[11px] text-white/70 mt-0.5">
+      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-14 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left">
+        <span className="block text-xs font-semibold text-white">{friend.persona_name}</span>
+        <span className="flex items-center gap-1.5 text-[11px] text-white/70 mt-0.5">
           <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-          <span>
-            {personaStateLabel(friend.persona_state, friend.game_extra_info)}
-          </span>
-        </div>
-      </div>
-    </div>
+          {personaStateLabel(friend.persona_state, friend.game_extra_info)}
+        </span>
+      </span>
+    </button>
   );
 }
 
-export function FriendsDock({ friends }: FriendsDockProps) {
+export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const { pick } = useI18n();
-  if (friends.length === 0) {
-    return null;
-  }
+  const [listOpen, setListOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const completeFriends = allFriends.length > 0 ? allFriends : friends;
+  const sortedFriends = useMemo(
+    () =>
+      [...completeFriends].sort((a, b) => {
+        const aOnline = a.persona_state > 0 ? 1 : 0;
+        const bOnline = b.persona_state > 0 ? 1 : 0;
+        return bOnline - aOnline || a.persona_name.localeCompare(b.persona_name);
+      }),
+    [completeFriends]
+  );
+  const filteredFriends = sortedFriends.filter((friend) =>
+    friend.persona_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+  );
 
-  // Cap at 7 avatars so the vertical pill never collides with TopBar on 768px-820px heights
+  const openSteamProfile = async (friend: SteamProfile) => {
+    // SteamID64 is numeric; reject malformed IDs before building a navigation URL.
+    if (!/^\\d+$/.test(friend.steam_id)) return;
+    const label = `steam-profile-${friend.steam_id}`;
+    try {
+      const existing = await WebviewWindow.getByLabel(label);
+      if (existing) {
+        await existing.setFocus();
+        return;
+      }
+      new WebviewWindow(label, {
+        url: `https://steamcommunity.com/profiles/${friend.steam_id}`,
+        title: `${friend.persona_name} — Steam`,
+        width: 1040,
+        height: 760,
+        minWidth: 720,
+        minHeight: 520,
+        center: true,
+        resizable: true,
+        focus: true,
+        decorations: true,
+      });
+    } catch (error) {
+      console.error("Unable to open Steam profile window:", error);
+    }
+  };
+
+  if (completeFriends.length === 0) return null;
+
+  const onlineCount = completeFriends.filter((friend) => friend.persona_state > 0).length;
   const visibleFriends = friends.slice(0, 7);
 
   return (
-    <aside
-      aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
-      className="fixed right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-3 px-2.5 py-3.5 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
-    >
-      <div
-        title={`${friends.length} ${pick("ami(s) en ligne", "friend(s) online", "amigo(s) en línea", "Freund(e) online")}`}
-        className="w-10 h-7 flex items-center justify-center text-white/85"
+    <>
+      <aside
+        aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
+        className="fixed right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-3 px-2.5 py-3.5 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
       >
-        <Users className="w-[18px] h-[18px]" />
-      </div>
+        <button
+          type="button"
+          onClick={() => setListOpen(true)}
+          title={`${completeFriends.length} ${pick("amis", "friends", "amigos", "Freunde")}`}
+          className="w-10 h-7 flex items-center justify-center gap-1.5 text-white/85 hover:text-white"
+          aria-label={pick("Ouvrir la liste complète des amis", "Open the full friends list", "Abrir la lista completa de amigos", "Vollständige Freundesliste öffnen")}
+        >
+          <Users className="w-[18px] h-[18px]" />
+          <span className="text-[10px] tabular-nums">{completeFriends.length}</span>
+        </button>
 
-      <div className="flex flex-col items-center gap-2.5">
-        {visibleFriends.map((friend) => (
-          <FriendAvatar key={friend.steam_id} friend={friend} />
-        ))}
-        {friends.length > visibleFriends.length && (
-          <span className="text-[11px] font-semibold text-white/60 pt-0.5">
-            +{friends.length - visibleFriends.length}
-          </span>
-        )}
-      </div>
-    </aside>
+        <div className="flex flex-col items-center gap-2.5">
+          {visibleFriends.map((friend) => (
+            <FriendAvatar key={friend.steam_id} friend={friend} onClick={(selected) => void openSteamProfile(selected)} />
+          ))}
+          {completeFriends.length > visibleFriends.length && (
+            <button
+              type="button"
+              onClick={() => setListOpen(true)}
+              className="text-[11px] font-semibold text-white/60 hover:text-white pt-0.5"
+              aria-label={pick("Afficher tous les amis", "Show all friends", "Mostrar todos los amigos", "Alle Freunde anzeigen")}
+            >
+              +{completeFriends.length - visibleFriends.length}
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {listOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setListOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={pick("Liste complète des amis Steam", "Full Steam friends list", "Lista completa de amigos de Steam", "Vollständige Steam-Freundesliste")}
+            className="w-full max-w-xl max-h-[ min(780px, 85vh)] rounded-2xl border border-white/10 bg-[#111] shadow-2xl flex flex-col overflow-hidden"
+          >
+            <header className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
+              <div>
+                <h2 className="text-base font-semibold text-white">{pick("Amis Steam", "Steam friends", "Amigos de Steam", "Steam-Freunde")}</h2>
+                <p className="text-xs text-white/50 mt-1">
+                  {onlineCount} {pick("en ligne", "online", "en línea", "online")} · {completeFriends.length} {pick("au total", "total", "en total", "insgesamt")}
+                </p>
+              </div>
+              <button type="button" onClick={() => setListOpen(false)} className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/10" aria-label={pick("Fermer", "Close", "Cerrar", "Schließen")}>
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+            <div className="px-5 py-3 border-b border-white/10">
+              <div className="flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-2">
+                <Search className="w-4 h-4 text-white/40" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={pick("Rechercher un ami…", "Search friends…", "Buscar amigos…", "Freunde suchen…")}
+                  className="w-full bg-transparent outline-none text-sm text-white placeholder:text-white/35"
+                />
+              </div>
+            </div>
+            <div className="overflow-y-auto p-3">
+              {filteredFriends.length === 0 ? (
+                <p className="text-sm text-white/45 text-center py-10">{pick("Aucun ami trouvé.", "No friends found.", "No se encontraron amigos.", "Keine Freunde gefunden.")}</p>
+              ) : (
+                filteredFriends.map((friend) => {
+                  const inGame = Boolean(friend.game_extra_info);
+                  const online = friend.persona_state > 0;
+                  const dot = inGame ? "bg-emerald-400" : online ? "bg-sky-400" : "bg-zinc-500";
+                  const avatar = resolveImageSrc(friend.avatar_url);
+                  return (
+                    <button
+                      key={friend.steam_id}
+                      type="button"
+                      onClick={() => void openSteamProfile(friend)}
+                      className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.07] transition-colors"
+                    >
+                      <div className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden bg-zinc-800">
+                        {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs text-white/60">{friend.persona_name.slice(0, 2).toUpperCase()}</div>}
+                        <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#111] ${dot}`} />
+                      </div>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-white">{friend.persona_name}</span>
+                        <span className="block truncate text-xs text-white/45 mt-0.5">{personaStateLabel(friend.persona_state, friend.game_extra_info)}</span>
+                      </span>
+                      <span className="text-xs text-white/35">{pick("Voir le profil", "View profile", "Ver perfil", "Profil ansehen")}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
