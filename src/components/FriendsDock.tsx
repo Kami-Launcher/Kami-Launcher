@@ -72,8 +72,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const sortedFriends = useMemo(
     () =>
       [...completeFriends].sort((a, b) => {
-        const aOnline = a.persona_state > 0 ? 1 : 0;
-        const bOnline = b.persona_state > 0 ? 1 : 0;
+        const aOnline = a.persona_state > 0 || a.game_extra_info ? 1 : 0;
+        const bOnline = b.persona_state > 0 || b.game_extra_info ? 1 : 0;
         return bOnline - aOnline || a.persona_name.localeCompare(b.persona_name);
       }),
     [completeFriends]
@@ -143,7 +143,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
 
   if (completeFriends.length === 0) return null;
 
-  const onlineCount = completeFriends.filter((friend) => friend.persona_state > 0).length;
+  const onlineCount = completeFriends.filter((friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)).length;
   const visibleFriends = friends.slice(0, 7);
 
   return (
