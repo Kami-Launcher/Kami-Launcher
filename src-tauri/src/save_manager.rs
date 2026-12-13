@@ -280,7 +280,7 @@ pub async fn save_manager_install_ludusavi(app: AppHandle) -> Result<SaveManager
         return Err(format!("Ludusavi est installé, mais l'initialisation du manifeste a échoué : {}",
             String::from_utf8_lossy(&manifest.stderr)));
     }
-    Ok(save_manager_status(app))
+    save_manager_status(app).await
 }
 
 #[tauri::command]
