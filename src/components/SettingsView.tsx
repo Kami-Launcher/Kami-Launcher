@@ -241,6 +241,7 @@ interface SettingsViewProps {
   standalone?: boolean;
   initialTab?: SettingsTab;
   games: Game[];
+  onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
   epicPath: string | null;
   profile: SteamProfile | null;
@@ -288,6 +289,7 @@ export function SettingsView({
   standalone = false,
   initialTab = "account",
   games,
+  onSetGameVisibility,
   steamPath,
   epicPath,
   profile,
@@ -430,7 +432,8 @@ export function SettingsView({
   const selectedDeviceAnalytics = selectedDeviceId === "all"
     ? undefined
     : analytics.device_analytics?.find((device) => device.device_id === selectedDeviceId);
-  const activityAnalytics: PlaytimeAnalytics = selectedDeviceAnalytics
+  const excludedStatIds = new Set(settings.stats_excluded_game_ids ?? []);
+  const activityAnalyticsRaw: PlaytimeAnalytics = selectedDeviceAnalytics
     ? {
         ...analytics,
         daily_totals: selectedDeviceAnalytics.daily_totals,
@@ -445,6 +448,13 @@ export function SettingsView({
         game_metadata: selectedDeviceAnalytics.game_metadata ?? {},
       }
     : analytics;
+  const activityAnalytics: PlaytimeAnalytics = {
+    ...activityAnalyticsRaw,
+    game_daily_minutes: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_daily_minutes ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    game_lifetime_minutes: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_lifetime_minutes ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    game_metadata: Object.fromEntries(Object.entries(activityAnalyticsRaw.game_metadata ?? {}).filter(([id]) => !excludedStatIds.has(id))),
+    recent_sessions: (activityAnalyticsRaw.recent_sessions ?? []).filter((session) => !excludedStatIds.has(session.game_id)),
+  };
 
   useEffect(() => {
     if (
@@ -465,6 +475,7 @@ export function SettingsView({
     ]);
     const result: Game[] = [];
     for (const gameId of gameIds) {
+      if (excludedStatIds.has(gameId)) continue;
       const days = activityAnalytics.game_daily_minutes?.[gameId] ?? {};
       const current = localGames.get(gameId);
       const metadata = activityAnalytics.game_metadata?.[gameId];
@@ -4160,6 +4171,7 @@ export function SettingsView({
               </div>
             )}
 
+            <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-3"><div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")}</h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>{(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20">{pick("Réafficher", "Unhide")}</button></div>; })}</div>
             {tab === "system" && (
               <div className="flex flex-col gap-5 pb-6">
                 {/* Startup & background behavior */}
