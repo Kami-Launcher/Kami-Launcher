@@ -1091,7 +1091,7 @@ export function SettingsView({
         </div>
 
         <button
-          onClick={onClose
+          onClick={onClose}
           title="Fermer (Échap)"
           className="w-8 h-8 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
         >
