@@ -256,6 +256,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
                 </div>
               )}
 
+            </div>
+          </section>
         </div>
       )}
     </>
