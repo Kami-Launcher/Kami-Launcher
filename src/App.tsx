@@ -1364,6 +1364,7 @@ export default function App() {
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
               onResetCustomHeroes={handleResetCustomHeroes}
               onRefreshBoostStatus={() => void loadRunningGames()}
+              onRefreshSocial={loadSocial}
               onAddCustomGame={handleAddCustomGame}
               onSetCustomGameLogo={handleSetCustomGameLogo}
               onSaveGameDiscordRpcProfile={handleSaveGameDiscordRpcProfile}
