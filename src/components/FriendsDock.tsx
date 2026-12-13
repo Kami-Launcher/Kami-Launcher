@@ -84,7 +84,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
 
   const openSteamProfile = async (friend: SteamProfile) => {
     // SteamID64 is numeric; reject malformed IDs before building a navigation URL.
-    if (!/^\\d+$/.test(friend.steam_id)) return;
+    if (!/^\d+$/.test(friend.steam_id)) return;
     const label = `steam-profile-${friend.steam_id}`;
     try {
       const existing = await WebviewWindow.getByLabel(label);
