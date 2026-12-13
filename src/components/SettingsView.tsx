@@ -1337,34 +1337,45 @@ export function SettingsView({
                         <h4 className="text-sm font-semibold text-white">{pick("Jeux installés sur cet ordinateur", "Games installed on this computer")}</h4>
                         <p className="mt-1 text-xs text-white/40">{pick("Chaque jeu détecté et sa taille sur le disque.", "Every detected game and its disk size.")}</p>
                       </div>
-                      {games.filter((game) => game.size_on_disk > 0).length === 0 ? (
-                        <p className="py-4 text-xs text-white/40">{pick("Aucune taille de jeu détectée pour le moment.", "No game sizes detected yet.")}</p>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-                          {[...games].filter((game) => {
-                            if (game.size_on_disk <= 0) return false;
-                            if (selectedStorageDisks === null) return true;
-                            const rawPath = game.install_dir || game.exe_path?.replace(/[\\/][^\\/]+$/, "") || "";
-                            const normalized = rawPath.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
-                            return storageOverview.disks.some((disk) => {
-                              if (!selectedStorageDisks.includes(disk.mount_point)) return false;
-                              const mount = disk.mount_point.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
-                              return normalized === mount || normalized.startsWith(mount + "/");
-                            });
-                          }).sort((a, b) => b.size_on_disk - a.size_on_disk).map((game) => {
-                            const imageUrl = resolveImageSrc(game.icon_url || game.cover_url || game.hero_url);
-                            return <div key={game.id} className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.04]">
-                              {imageUrl ? (
-                                <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover bg-white/[0.06]" />
-                              ) : (
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
-                              )}
-                              <span className="min-w-0 flex-1 truncate text-sm text-white/80">{game.name}</span>
-                              <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(game.size_on_disk)}</span>
-                            </div>;
-                          })}
-                        </div>
-                      )}
+                      {(() => {
+                        const storageGames = [...games].filter((game) => {
+                          if (game.size_on_disk <= 0) return false;
+                          if (selectedStorageDisks === null) return true;
+                          const rawPath = game.install_dir || game.exe_path?.replace(/[\\/][^\\/]+$/, "") || "";
+                          const normalized = rawPath.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+                          return storageOverview.disks.some((disk) => {
+                            if (!selectedStorageDisks.includes(disk.mount_point)) return false;
+                            const mount = disk.mount_point.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+                            return normalized === mount || normalized.startsWith(mount + "/");
+                          });
+                        });
+                        const hiddenIds = new Set(settings.hidden_game_ids ?? []);
+                        const visibleGames = storageGames.filter((game) => !hiddenIds.has(game.id)).sort((a, b) => b.size_on_disk - a.size_on_disk);
+                        const hiddenGamesSize = storageGames.filter((game) => hiddenIds.has(game.id)).reduce((total, game) => total + game.size_on_disk, 0);
+                        return storageGames.length === 0 ? (
+                          <p className="py-4 text-xs text-white/40">{pick("Aucune taille de jeu détectée pour le moment.", "No game sizes detected yet.")}</p>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+                            {visibleGames.map((game) => {
+                              const imageUrl = resolveImageSrc(game.icon_url || game.cover_url || game.hero_url);
+                              return <div key={game.id} className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.04]">
+                                {imageUrl ? (
+                                  <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover bg-white/[0.06]" />
+                                ) : (
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
+                                )}
+                                <span className="min-w-0 flex-1 truncate text-sm text-white/80">{game.name}</span>
+                                <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(game.size_on_disk)}</span>
+                              </div>;
+                            })}
+                            {hiddenGamesSize > 0 && <div className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.04] px-2 py-2">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Gamepad2 className="h-5 w-5 text-white/45" /></div>
+                              <span className="min-w-0 flex-1 truncate text-sm text-white/65">{pick("Jeux masqués", "Hidden games")}</span>
+                              <span className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatSize(hiddenGamesSize)}</span>
+                            </div>}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-white/45">
                       <span>{pick("Total des jeux sur les disques affichés", "Games total on displayed drives")}</span>
@@ -4172,7 +4183,28 @@ export function SettingsView({
               </div>
             )}
 
-            {tab === "appearance" && <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-3"><div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")}</h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>{(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20">{pick("Réafficher", "Unhide")}</button></div>; })}</div>}
+            {tab === "appearance" && (
+              <div className="flex flex-col gap-3">
+                <details className="group rounded-2xl bg-white/[0.05] p-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({(settings.hidden_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>
+                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
+                  </summary>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Réafficher", "Unhide")}</button></div>; })}
+                  </div>
+                </details>
+                <details className="group rounded-2xl bg-white/[0.05] p-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux exclus des statistiques", "Games excluded from statistics")} <span className="ml-1 text-white/40">({(settings.stats_excluded_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Ces jeux ne sont pas pris en compte dans vos statistiques d’activité.", "These games are omitted from your activity statistics.")}</p></div>
+                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
+                  </summary>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {(settings.stats_excluded_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu exclu des statistiques.", "No games excluded from statistics.")}</p> : (settings.stats_excluded_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, (settings.hidden_game_ids ?? []).includes(id), false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Inclure dans les stats", "Include in stats")}</button></div>; })}
+                  </div>
+                </details>
+              </div>
+            )}
             {tab === "system" && (
               <div className="flex flex-col gap-5 pb-6">
                 {/* Startup & background behavior */}
