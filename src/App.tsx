@@ -530,7 +530,7 @@ export default function App() {
   });
 
   const hasFriendsDock = Boolean(
-    (settings.show_friends ?? true) && (social?.friends?.length ?? 0) > 0
+    (settings.show_friends ?? true) && ((social?.all_friends?.length ?? 0) > 0 || (social?.friends?.length ?? 0) > 0)
   );
 
   const handlePlay = async (game: Game) => {
