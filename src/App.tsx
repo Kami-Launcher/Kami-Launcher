@@ -101,7 +101,7 @@ export default function App() {
       overlay_position: "top-right",
     },
   });
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("activity");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const prevViewRef = useRef<ViewMode>("hero");
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
@@ -1144,7 +1144,7 @@ export default function App() {
           activeView={viewMode}
           onSelectView={(mode) => {
             if (mode === "library") setLibraryFilter("all");
-            if (mode === "settings") setSettingsTab("activity");
+            if (mode === "settings") setSettingsTab("account");
             setViewMode(mode);
           }}
           onRefresh={() => void loadLibrary()}
@@ -1342,13 +1342,14 @@ export default function App() {
             />
           )}
 
-          {/* Settings & Activity Overlay */}
-          {viewMode === "settings" && (
+          {/* Dedicated Activity page and Settings overlay */}
+          {(viewMode === "settings" || viewMode === "activity") && (
             <SettingsView
-              key="settings"
+              key={viewMode}
               settings={settings}
               analytics={analytics}
-              initialTab={settingsTab}
+              standalone={viewMode === "activity"}
+              initialTab={viewMode === "activity" ? "activity" : settingsTab}
               games={games}
               steamPath={steamPath}
               epicPath={epicPath}
