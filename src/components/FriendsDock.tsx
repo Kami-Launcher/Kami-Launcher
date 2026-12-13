@@ -161,11 +161,9 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
         }
       };
 
-      // Save both while resizing and immediately before the window closes.
+      // Persist dimensions while resizing. Do not subscribe to close-requested:
+      // the native title-bar close action must remain fully handled by Tauri.
       void profileWindow.onResized(() => {
-        void persistWindowSize();
-      });
-      void profileWindow.onCloseRequested(() => {
         void persistWindowSize();
       });
     } catch (error) {
