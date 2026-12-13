@@ -1670,6 +1670,15 @@ pub fn save_settings(
 }
 
 #[tauri::command]
+pub fn set_game_visibility(app: AppHandle, game_id: String, hide_library: bool, hide_stats: bool) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    if hide_library { if !settings.hidden_game_ids.contains(&game_id) { settings.hidden_game_ids.push(game_id.clone()); } } else { settings.hidden_game_ids.retain(|id| id != &game_id); }
+    if hide_stats { if !settings.stats_excluded_game_ids.contains(&game_id) { settings.stats_excluded_game_ids.push(game_id.clone()); } } else { settings.stats_excluded_game_ids.retain(|id| id != &game_id); }
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub fn toggle_favorite(app: AppHandle, game_id: String) -> Result<Vec<String>, String> {
     let mut settings = load_settings(&app);
     if let Some(pos) = settings.favorites.iter().position(|id| id == &game_id) {
