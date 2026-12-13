@@ -1,0 +1,373 @@
+diff --git a/src-tauri/entitlements.plist b/src-tauri/entitlements.plist
+new file mode 100644
+index 0000000..85fc865
+--- /dev/null
++++ b/src-tauri/entitlements.plist
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++  <!-- Required for microphone capture once the app is signed with the hardened runtime. -->
++  <key>com.apple.security.device.audio-input</key>
++  <true/>
++</dict>
++</plist>
+diff --git a/src-tauri/src/capture.rs b/src-tauri/src/capture.rs
+index 2723db1..bbc726a 100644
+--- a/src-tauri/src/capture.rs
++++ b/src-tauri/src/capture.rs
+@@ -1147,6 +1147,18 @@ fn macos_video_encoder_candidates(codec: &str, quality: &str) -> Vec<(String, Ve
+     candidates
+ }
+ 
++/// Display name of an audio track inside a Replay clip.
++/// "mix" is the pre-mixed track placed first so that players which only
++/// play the first audio track (WebView <video>, Discord, QuickTime) still
++/// let the user hear both the computer audio and the microphone.
++fn audio_track_title(source: &str) -> &'static str {
++    match source {
++        "mix" => "Son + microphone",
++        "system" => "Son de l'ordinateur",
++        _ => "Microphone",
++    }
++}
++
+ #[cfg(target_os = "macos")]
+ fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
+     use crate::macos_capture::{MacCapturePipes, MacCaptureSession};
+@@ -1240,34 +1252,67 @@ fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
+         }
+ 
+         command.args(["-map", "0:v:0"]);
+-        // Keep each source as its own AAC stream. Do not use amix here:
+-        // the computer audio and microphone must remain independently
+-        // adjustable in the exported MP4.
+-        for (track_index, (input_index, source)) in audio_input_indices.iter().enumerate() {
+-            command.arg("-map").arg(format!("{input_index}:a:0"));
+-
+-            let mut filters = Vec::new();
+-            if *source == "microphone" && cap_cfg.mic_noise_suppression {
+-                filters.extend(["highpass=f=80", "afftdn=nf=-25"]);
+-            }
+-            filters.extend([
+-                "aresample=48000:async=1:first_pts=0",
+-                "aformat=sample_fmts=fltp:channel_layouts=stereo",
+-            ]);
+-            command
+-                .arg(format!("-filter:a:{track_index}"))
+-                .arg(filters.join(","));
+-
+-            let title = if *source == "system" {
+-                "Son de l'ordinateur"
++        // Keep each source as its own AAC stream (no destructive mix) so the
++        // computer audio and microphone stay independently adjustable in the
++        // exported MP4. When both are present, a pre-mixed track goes FIRST:
++        // players only play the first audio track, which used to hide the mic.
++        let system_input = audio_input_indices
++            .iter()
++            .find(|(_, source)| *source == "system")
++            .map(|(index, _)| *index);
++        let microphone_input = audio_input_indices
++            .iter()
++            .find(|(_, source)| *source == "microphone")
++            .map(|(index, _)| *index);
++        if let (Some(system_input), Some(microphone_input)) = (system_input, microphone_input) {
++            let normalize = "aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo";
++            let mic_prefix = if cap_cfg.mic_noise_suppression {
++                "highpass=f=80,afftdn=nf=-25,"
+             } else {
+-                "Microphone"
++                ""
+             };
+-            command
+-                .arg(format!("-metadata:s:a:{track_index}"))
+-                .arg(format!("title={title}"))
+-                .arg(format!("-metadata:s:a:{track_index}"))
+-                .arg(format!("handler_name={title}"));
++            let graph = format!(
++                "[{system_input}:a]{normalize},asplit=2[sys_mix][sys_track];\
++                 [{microphone_input}:a]{mic_prefix}{normalize},asplit=2[mic_mix][mic_track];\
++                 [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
++            );
++            command.args([
++                "-filter_complex", &graph,
++                "-map", "[mixed]",
++                "-map", "[sys_track]",
++                "-map", "[mic_track]",
++            ]);
++            for (track_index, source) in ["mix", "system", "microphone"].iter().enumerate() {
++                let title = audio_track_title(source);
++                command
++                    .arg(format!("-metadata:s:a:{track_index}"))
++                    .arg(format!("title={title}"))
++                    .arg(format!("-metadata:s:a:{track_index}"))
++                    .arg(format!("handler_name={title}"));
++            }
++        } else {
++            for (track_index, (input_index, source)) in audio_input_indices.iter().enumerate() {
++                command.arg("-map").arg(format!("{input_index}:a:0"));
++
++                let mut filters = Vec::new();
++                if *source == "microphone" && cap_cfg.mic_noise_suppression {
++                    filters.extend(["highpass=f=80", "afftdn=nf=-25"]);
++                }
++                filters.extend([
++                    "aresample=48000:async=1:first_pts=0",
++                    "aformat=sample_fmts=fltp:channel_layouts=stereo",
++                ]);
++                command
++                    .arg(format!("-filter:a:{track_index}"))
++                    .arg(filters.join(","));
++
++                let title = audio_track_title(source);
++                command
++                    .arg(format!("-metadata:s:a:{track_index}"))
++                    .arg(format!("title={title}"))
++                    .arg(format!("-metadata:s:a:{track_index}"))
++                    .arg(format!("handler_name={title}"));
++            }
+         }
+         if !audio_input_indices.is_empty() {
+             command.args(["-c:a", "aac", "-b:a", "160k", "-ac:a", "2"]);
+@@ -1753,6 +1798,10 @@ pub fn save_replay_clip_with_meta(
+     #[cfg(target_os = "macos")]
+     let audio_tracks = {
+         let mut tracks = Vec::new();
++        if status.audio_active && status.mic_active {
++            // Pre-mixed track first, see start_replay_buffer_macos.
++            tracks.push("mix".to_string());
++        }
+         if status.audio_active {
+             tracks.push("system".to_string());
+         }
+@@ -1862,7 +1911,7 @@ pub fn save_replay_clip_with_meta(
+         .args(["-map", "0:v:0", "-map", "0:a?", "-c", "copy",
+             "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]);
+     for (track_index, source) in audio_tracks.iter().enumerate() {
+-        let title = if source == "system" { "Son de l'ordinateur" } else { "Microphone" };
++        let title = audio_track_title(source);
+         copy_command
+             .arg(format!("-metadata:s:a:{track_index}"))
+             .arg(format!("title={title}"))
+@@ -1898,7 +1947,7 @@ pub fn save_replay_clip_with_meta(
+                 "-movflags", "+faststart",
+             ]);
+         for (track_index, source) in audio_tracks.iter().enumerate() {
+-            let title = if source == "system" { "Son de l'ordinateur" } else { "Microphone" };
++            let title = audio_track_title(source);
+             fallback_command
+                 .arg(format!("-metadata:s:a:{track_index}"))
+                 .arg(format!("title={title}"))
+@@ -2158,10 +2207,13 @@ pub fn apply_clip_audio_volumes(
+                 .to_string(),
+         );
+     }
+-    if audio_tracks.len() > 2
++    if audio_tracks.len() > 3
+         || audio_tracks
+             .iter()
+-            .any(|track| track != "system" && track != "microphone")
++            .any(|track| track != "mix" && track != "system" && track != "microphone")
++        || !audio_tracks
++            .iter()
++            .any(|track| track == "system" || track == "microphone")
+     {
+         return Err("La disposition des pistes audio de ce clip n'est pas prise en charge.".into());
+     }
+@@ -2206,27 +2258,49 @@ pub fn apply_clip_audio_volumes(
+             "-map_chapters", "0",
+         ]);
+ 
+-    for (track_index, source) in audio_tracks.iter().enumerate() {
+-        let gain = match source.as_str() {
+-            "system" => system_volume,
+-            "microphone" => microphone_volume,
++    // Rebuild a pre-mixed first track from the adjusted system + microphone
++    // tracks (so the volumes are audible in any player), and keep the two
++    // adjusted source tracks behind it. Old two-track clips are upgraded too.
++    let system_index = audio_tracks.iter().position(|track| track == "system");
++    let microphone_index = audio_tracks.iter().position(|track| track == "microphone");
++    let new_tracks: Vec<String> = if let (Some(system_index), Some(microphone_index)) =
++        (system_index, microphone_index)
++    {
++        let graph = format!(
++            "[0:a:{system_index}]volume={system_volume:.3},asplit=2[sys_mix][sys_track];\
++             [0:a:{microphone_index}]volume={microphone_volume:.3},asplit=2[mic_mix][mic_track];\
++             [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
++        );
++        command.args([
++            "-filter_complex", &graph,
++            "-map", "[mixed]",
++            "-map", "[sys_track]",
++            "-map", "[mic_track]",
++        ]);
++        vec!["mix".to_string(), "system".to_string(), "microphone".to_string()]
++    } else {
++        let (index, source, gain) = match (system_index, microphone_index) {
++            (Some(index), _) => (index, "system", system_volume),
++            (_, Some(index)) => (index, "microphone", microphone_volume),
+             _ => unreachable!("audio_tracks was validated above"),
+         };
+-        let title = if source == "system" {
+-            "Son de l'ordinateur"
+-        } else {
+-            "Microphone"
+-        };
+         command
+             .arg("-map")
+-            .arg(format!("0:a:{track_index}"))
+-            .arg(format!("-filter:a:{track_index}"))
+-            .arg(format!("volume={gain:.3}"))
++            .arg(format!("0:a:{index}"))
++            .arg("-filter:a:0")
++            .arg(format!("volume={gain:.3}"));
++        vec![source.to_string()]
++    };
++    for (track_index, source) in new_tracks.iter().enumerate() {
++        let title = audio_track_title(source);
++        command
+             .arg(format!("-metadata:s:a:{track_index}"))
+             .arg(format!("title={title}"))
+             .arg(format!("-metadata:s:a:{track_index}"))
+             .arg(format!("handler_name={title}"));
+     }
++    command.args(["-disposition:a:0", "default"]);
++    let audio_tracks = new_tracks;
+ 
+     let status = command
+         .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+@@ -2508,13 +2582,19 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
+         "scale=-2:1080"
+     };
+ 
++    // Discord only plays the first audio track: when a pre-mixed track exists
++    // keep just that one (at a normal bitrate) instead of three weak tracks.
++    let has_mix_track = audio_tracks.first().map(String::as_str) == Some("mix");
++    let audio_map = if has_mix_track { "0:a:0" } else { "0:a?" };
++    let audio_bitrate = if audio_tracks.len() > 1 && !has_mix_track { "48k" } else { "96k" };
++
+     let mut encoded = false;
+     for (codec, preset) in [("h264_nvenc", "p4"), ("libx264", "veryfast")] {
+         let status = Command::new("ffmpeg")
+             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+             .arg(&canon_src)
+             .args([
+-                "-map", "0:v:0", "-map", "0:a?",
++                "-map", "0:v:0", "-map", audio_map,
+                 "-vf",
+                 scale,
+                 "-c:v",
+@@ -2530,7 +2610,7 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
+                 "-c:a",
+                 "aac",
+                 "-b:a",
+-                if audio_tracks.len() > 1 { "48k" } else { "96k" },
++                audio_bitrate,
+                 "-movflags",
+                 "+faststart",
+             ])
+diff --git a/src-tauri/src/commands.rs b/src-tauri/src/commands.rs
+index 6e6e563..821c029 100644
+--- a/src-tauri/src/commands.rs
++++ b/src-tauri/src/commands.rs
+@@ -2592,20 +2592,26 @@ pub fn open_captures_folder(app: AppHandle) -> Result<(), String> {
+ }
+ 
+ #[tauri::command]
+-pub fn get_microphone_input_level(device_name: String) -> Result<f32, String> {
+-    #[cfg(target_os = "macos")]
+-    {
+-        return crate::macos_capture::microphone_input_level(&device_name);
+-    }
+-    #[cfg(target_os = "windows")]
+-    {
+-        return capture::microphone_input_level(&device_name);
+-    }
+-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+-    {
+-        let _ = device_name;
+-        Err("Le vumètre microphone est disponible uniquement sur macOS et Windows.".to_string())
+-    }
++pub async fn get_microphone_input_level(device_name: String) -> Result<f32, String> {
++    // The probe opens an audio stream and waits for samples: keep it off the
++    // main thread so the settings UI never stalls while polling.
++    tauri::async_runtime::spawn_blocking(move || -> Result<f32, String> {
++        #[cfg(target_os = "macos")]
++        {
++            return crate::macos_capture::microphone_input_level(&device_name);
++        }
++        #[cfg(target_os = "windows")]
++        {
++            return capture::microphone_input_level(&device_name);
++        }
++        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
++        {
++            let _ = device_name;
++            Err("Le vumètre microphone est disponible uniquement sur macOS et Windows.".to_string())
++        }
++    })
++    .await
++    .map_err(|error| format!("Sonde microphone interrompue : {error}"))?
+ }
+ 
+ #[tauri::command]
+diff --git a/src-tauri/src/macos_capture.rs b/src-tauri/src/macos_capture.rs
+index db7cc1c..39cd398 100644
+--- a/src-tauri/src/macos_capture.rs
++++ b/src-tauri/src/macos_capture.rs
+@@ -356,7 +356,7 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
+     })?;
+     let sample_format = supported.sample_format();
+     let config: cpal::StreamConfig = supported.into();
+-    let (sender, receiver) = mpsc::sync_channel::<f32>(1);
++    let (sender, receiver) = mpsc::sync_channel::<f32>(32);
+     let stream = device
+         .build_input_stream_raw(
+             &config,
+@@ -384,11 +384,27 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
+     stream
+         .play()
+         .map_err(|error| format!("Démarrage du microphone impossible : {error}"))?;
+-    let level = receiver
+-        .recv_timeout(Duration::from_millis(350))
+-        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS.".to_string())?;
++    // The first CoreAudio buffers of some inputs (USB, Bluetooth, aggregate
++    // devices) are warm-up silence. Wait for the first buffer, then keep the
++    // loudest level seen over a short window instead of trusting that one buffer.
++    let first = receiver
++        .recv_timeout(Duration::from_millis(1200))
++        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
++    let mut peak = first;
++    let deadline = std::time::Instant::now() + Duration::from_millis(300);
++    while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
++        match receiver.recv_timeout(remaining) {
++            Ok(level) => peak = peak.max(level),
++            Err(_) => break,
++        }
++    }
+     drop(stream);
+-    Ok(level)
++    // macOS does not report a denied Microphone permission: CoreAudio simply
++    // delivers exact digital silence. A real input always has a noise floor.
++    if peak <= 0.0 {
++        return Err("Signal totalement nul : autorisez Game Launcher dans Réglages Système > Confidentialité et sécurité > Microphone (puis relancez l'app), ou vérifiez que l'entrée n'est pas coupée.".to_string());
++    }
++    Ok(peak)
+ }
+ 
+ struct MacMicrophoneCapture {
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 7fb9d32..4c516fb 100644
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -49,7 +49,8 @@
+       "icons/icon.ico"
+     ],
+     "macOS": {
+-      "minimumSystemVersion": "13.0"
++      "minimumSystemVersion": "13.0",
++      "entitlements": "entitlements.plist"
+     }
+   },
+   "plugins": {

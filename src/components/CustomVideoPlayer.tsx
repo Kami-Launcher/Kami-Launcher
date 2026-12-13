@@ -20,6 +20,10 @@ interface CustomVideoPlayerProps {
   onTrimModeChange?: (next: boolean) => void;
   onTimeUpdate?: (timeSec: number) => void;
   onTrimClip?: (startSec: number, endSec: number) => Promise<void>;
+  /** Encoded (m4a) per-source audio. Once decoded they replace the video's own audio. */
+  audioSources?: { system?: ArrayBuffer; microphone?: ArrayBuffer };
+  /** Live gain per source (1 = original level, up to 2). */
+  audioGains?: { system: number; microphone: number };
 }
 
 function formatClock(sec: number): string {
@@ -43,12 +47,19 @@ export function CustomVideoPlayer({
   onTrimModeChange,
   onTimeUpdate,
   onTrimClip,
+  audioSources,
+  audioGains,
 }: CustomVideoPlayerProps) {
   const { pick } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const volBarRef = useRef<HTMLDivElement>(null);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const gainsRef = useRef<{ system?: GainNode; microphone?: GainNode }>({});
+  const buffersRef = useRef<{ system?: AudioBuffer; microphone?: AudioBuffer }>({});
+  const sourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const anchorRef = useRef<{ ctxTime: number; videoTime: number; rate: number } | null>(null);
 
   const [playing, setPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -108,6 +119,182 @@ export function CustomVideoPlayer({
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
+  const systemGain = audioGains?.system ?? 1;
+  const microphoneGain = audioGains?.microphone ?? 1;
+  const [buffersReady, setBuffersReady] = useState(false);
+  const [ctxRunning, setCtxRunning] = useState(false);
+  // The decoded tracks replace the video's own audio only once they are ready
+  // AND the AudioContext is running; otherwise the video keeps its mixed audio.
+  const externalAudio = buffersReady && ctxRunning;
+
+  const getAudioContext = useCallback((): AudioContext | null => {
+    if (ctxRef.current) return ctxRef.current;
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    const ctx = new Ctor();
+    ctx.onstatechange = () => setCtxRunning(ctx.state === "running");
+    for (const key of ["system", "microphone"] as const) {
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+      gainsRef.current[key] = gain;
+    }
+    ctxRef.current = ctx;
+    return ctx;
+  }, []);
+
+  const stopSources = useCallback(() => {
+    for (const source of sourcesRef.current) {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        // already stopped
+      }
+      source.disconnect();
+    }
+    sourcesRef.current = [];
+  }, []);
+
+  // Start every track at the video's position. Web Audio schedules on the
+  // sample-accurate audio clock, so playback is only restarted on seeks, rate
+  // changes or real drift, never continuously.
+  const startSources = useCallback(
+    (videoTime: number, rate: number) => {
+      const ctx = ctxRef.current;
+      if (!ctx || ctx.state !== "running") return;
+      stopSources();
+      const when = ctx.currentTime + 0.02;
+      const offset = Math.max(0, videoTime + 0.02 * rate);
+      for (const key of ["system", "microphone"] as const) {
+        const buffer = buffersRef.current[key];
+        const gain = gainsRef.current[key];
+        if (!buffer || !gain || offset >= buffer.duration) continue;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = rate;
+        source.connect(gain);
+        source.start(when, offset);
+        sourcesRef.current.push(source);
+      }
+      anchorRef.current = { ctxTime: when, videoTime: offset, rate };
+    },
+    [stopSources]
+  );
+
+  useEffect(() => {
+    setBuffersReady(false);
+    stopSources();
+    buffersRef.current = {};
+    if (!audioSources?.system && !audioSources?.microphone) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        setCtxRunning(ctx.state === "running");
+        void ctx.resume().catch(() => {});
+        const decode = (data?: ArrayBuffer) =>
+          data ? ctx.decodeAudioData(data.slice(0)) : Promise.resolve(undefined);
+        const [system, microphone] = await Promise.all([
+          decode(audioSources.system),
+          decode(audioSources.microphone),
+        ]);
+        if (cancelled) return;
+        buffersRef.current = { system, microphone };
+        setBuffersReady(true);
+      } catch {
+        // keep the video's own (mixed) audio
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopSources();
+    };
+  }, [audioSources, getAudioContext, stopSources]);
+
+  // WebKit keeps an AudioContext suspended until a user gesture.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const resume = () => {
+      const ctx = ctxRef.current;
+      if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+    };
+    el.addEventListener("pointerdown", resume);
+    el.addEventListener("keydown", resume);
+    return () => {
+      el.removeEventListener("pointerdown", resume);
+      el.removeEventListener("keydown", resume);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      stopSources();
+      void ctxRef.current?.close().catch(() => {});
+      ctxRef.current = null;
+      gainsRef.current = {};
+    },
+    [stopSources]
+  );
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) {
+      v.volume = volume;
+      v.muted = externalAudio || muted;
+    }
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    // GainNodes are not capped at 1, so a source can really be boosted to 200%.
+    const master = muted ? 0 : volume;
+    gainsRef.current.system?.gain.setTargetAtTime(master * systemGain, ctx.currentTime, 0.015);
+    gainsRef.current.microphone?.gain.setTargetAtTime(
+      master * microphoneGain,
+      ctx.currentTime,
+      0.015
+    );
+  }, [externalAudio, buffersReady, muted, volume, systemGain, microphoneGain]);
+
+  // Follow the video: restart on play/seek/rate change, stop on pause/stall,
+  // and only correct genuine drift (rarely, with a cooldown).
+  useEffect(() => {
+    if (!externalAudio) return;
+    const v = videoRef.current;
+    if (!v) return;
+    let lastResync = 0;
+    const restart = () => {
+      if (v.paused || v.seeking || v.readyState < 3) stopSources();
+      else startSources(v.currentTime, v.playbackRate);
+    };
+    const stop = () => stopSources();
+    const checkDrift = () => {
+      const ctx = ctxRef.current;
+      const anchor = anchorRef.current;
+      if (!ctx || !anchor || v.paused || sourcesRef.current.length === 0) return;
+      const expected = anchor.videoTime + (ctx.currentTime - anchor.ctxTime) * anchor.rate;
+      const now = performance.now();
+      if (Math.abs(expected - v.currentTime) > 0.25 && now - lastResync > 1000) {
+        lastResync = now;
+        startSources(v.currentTime, v.playbackRate);
+      }
+    };
+    const restartEvents = ["playing", "seeked", "ratechange"];
+    const stopEvents = ["pause", "waiting", "seeking"];
+    restartEvents.forEach((name) => v.addEventListener(name, restart));
+    stopEvents.forEach((name) => v.addEventListener(name, stop));
+    v.addEventListener("timeupdate", checkDrift);
+    restart();
+    return () => {
+      restartEvents.forEach((name) => v.removeEventListener(name, restart));
+      stopEvents.forEach((name) => v.removeEventListener(name, stop));
+      v.removeEventListener("timeupdate", checkDrift);
+      stopSources();
+    };
+  }, [externalAudio, startSources, stopSources]);
+
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -147,10 +334,9 @@ export function CustomVideoPlayer({
   );
 
   const toggleMute = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setMuted(v.muted);
+    // State-driven: the effect above applies it to the video or to the
+    // separate audio elements, whichever is currently the audible source.
+    setMuted((current) => !current);
     bumpIdle();
   }, [bumpIdle]);
 
@@ -253,10 +439,6 @@ export function CustomVideoPlayer({
     const val = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     setVolume(val);
     setMuted(val === 0);
-    if (videoRef.current) {
-      videoRef.current.volume = val;
-      videoRef.current.muted = val === 0;
-    }
   }, []);
 
   useEffect(() => {
@@ -327,7 +509,7 @@ export function CustomVideoPlayer({
           setTrimStart(0);
           setTrimEnd(d);
           v.volume = volume;
-          v.muted = muted;
+          v.muted = externalAudio || muted;
           v.playbackRate = speed;
         }}
         onTimeUpdate={(e) => {
