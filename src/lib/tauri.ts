@@ -172,6 +172,8 @@ export const api = {
     invoke<AppSettings>("update_capture_settings", { captureSettings }),
   toggleFavorite: (gameId: string) =>
     invoke<string[]>("toggle_favorite", { gameId }),
+  setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
+    invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
   setIgdbCredentials: (clientId: string, clientSecret: string) =>
     invoke<IgdbStatus>("set_igdb_credentials", { clientId, clientSecret }),
