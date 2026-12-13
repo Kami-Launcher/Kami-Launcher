@@ -211,6 +211,7 @@ pub fn run() {
             save_settings,
             update_preferences,
             update_cloud_sync_settings,
+            update_steam_api_key,
             test_supabase_connection,
             auth::game_launcher_sign_up,
             auth::game_launcher_sync_now,
