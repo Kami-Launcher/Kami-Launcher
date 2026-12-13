@@ -82,8 +82,9 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const filteredFriends = sortedFriends.filter((friend) =>
     friend.persona_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   );
+  const inGameFriends = filteredFriends.filter((friend) => Boolean(friend.game_extra_info));
   const onlineFriends = filteredFriends.filter(
-    (friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)
+    (friend) => !friend.game_extra_info && friend.persona_state > 0
   );
   const offlineFriends = filteredFriends.filter(
     (friend) => friend.persona_state <= 0 && !friend.game_extra_info
@@ -252,7 +253,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
               ) : (
                 <div className="space-y-1">
                   {[
-                    { title: pick("Contacts en ligne", "Online", "En línea", "Online"), people: onlineFriends, online: true },
+                    { title: pick("En jeu", "In game", "En juego", "Im Spiel"), people: inGameFriends, online: true },
+                    { title: pick("En ligne", "Online", "En línea", "Online"), people: onlineFriends, online: true },
                     { title: pick("Hors ligne", "Offline", "Desconectados", "Offline"), people: offlineFriends, online: false },
                   ].map((group) => (
                     <section key={group.title}>
@@ -260,7 +262,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
                         <h3 className="text-sm font-semibold text-white/75">{group.title} <span className="text-white/35 font-normal">({group.people.length})</span></h3>
                       </div>
                       {group.people.length === 0 ? (
-                        <p className="px-3 py-4 text-xs text-white/35">{group.online ? pick("Aucun ami en ligne.", "No friends online.", "Nadie en línea.", "Keine Freunde online.") : pick("Aucun ami hors ligne.", "No friends offline.", "Nadie desconectado.", "Keine Freunde offline.")}</p>
+                        <p className="px-3 py-4 text-xs text-white/35">{group.title === pick("En jeu", "In game", "En juego", "Im Spiel") ? pick("Personne ne joue actuellement.", "Nobody is playing right now.", "Nadie está jugando.", "Niemand spielt gerade.") : group.online ? pick("Aucun ami en ligne.", "No friends online.", "Nadie en línea.", "Keine Freunde online.") : pick("Aucun ami hors ligne.", "No friends offline.", "Nadie desconectado.", "Keine Freunde offline.")}</p>
                       ) : (
                         group.people.map((friend) => {
                           const inGame = Boolean(friend.game_extra_info);
