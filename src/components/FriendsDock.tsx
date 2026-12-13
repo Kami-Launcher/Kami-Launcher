@@ -113,7 +113,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   };
 
   const openSteamProfile = async (friend: SteamProfile) => {
-    if (!/^\\d+$/.test(friend.steam_id)) return;
+    if (!/^\d+$/.test(friend.steam_id)) return;
     const label = `steam-profile-${friend.steam_id}`;
     const rememberedSize = readRememberedSize();
 
