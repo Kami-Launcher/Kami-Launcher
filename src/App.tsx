@@ -614,6 +614,11 @@ export default function App() {
     }
   };
 
+  const handleSetGameVisibility = async (game: Game, hideLibrary: boolean, hideStats: boolean) => {
+    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
+    catch (error) { showToast("Erreur de visibilité : " + String(error)); }
+  };
+
   const handleUpdatePreferences = async (patch: Partial<LauncherPreferences>) => {
     const nextPrefs: LauncherPreferences = {
       accent_palette: patch.accent_palette ?? settings.accent_palette ?? "mono",
@@ -1305,6 +1310,9 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              hiddenGameIds={settings.hidden_game_ids ?? []}
+              statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
+              onSetGameVisibility={handleSetGameVisibility}
               onOpenSettings={() => {
                 setSettingsTab("local");
                 setViewMode("settings");
@@ -1351,6 +1359,7 @@ export default function App() {
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
               games={games}
+              onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
               epicPath={epicPath}
               profile={social?.profile ?? null}
