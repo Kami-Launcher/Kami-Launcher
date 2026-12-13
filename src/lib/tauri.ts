@@ -117,6 +117,8 @@ export const api = {
     invoke<boolean>("set_autostart_enabled", { enabled }),
   updateCloudSyncSettings: (config: import("../types").CloudSyncSettings) =>
     invoke<AppSettings>("update_cloud_sync_settings", { config }),
+  updateSteamApiKey: (apiKey: string) =>
+    invoke<AppSettings>("update_steam_api_key", { apiKey }),
   testSupabaseConnection: (url: string, anonKey: string) =>
     invoke<string>("test_supabase_connection", { url, anonKey }),
   gameLauncherSignUp: (email: string, password: string) =>
