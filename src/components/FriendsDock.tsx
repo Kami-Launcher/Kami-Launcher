@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import { Search, User, Users, X } from "lucide-react";
 import type { SteamProfile } from "../types";
 import { personaStateLabel, resolveImageSrc } from "../lib/tauri";
@@ -88,27 +89,42 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
     (friend) => friend.persona_state <= 0 && !friend.game_extra_info
   );
 
+  const readRememberedSize = () => {
+    try {
+      const saved = localStorage.getItem("steam-profile-window-size");
+      if (saved) {
+        const parsed = JSON.parse(saved) as { width?: number; height?: number };
+        if (
+          Number.isFinite(parsed.width) &&
+          Number.isFinite(parsed.height) &&
+          (parsed.width ?? 0) >= 800 &&
+          (parsed.height ?? 0) >= 450
+        ) {
+          return {
+            width: Math.round(parsed.width!),
+            height: Math.round(parsed.height!),
+          };
+        }
+      }
+    } catch {
+      // Use the 16:9 default when saved dimensions are unavailable.
+    }
+    return { width: 1120, height: 630 };
+  };
+
   const openSteamProfile = async (friend: SteamProfile) => {
-    // SteamID64 is numeric; reject malformed IDs before building a navigation URL.
-    if (!/^\d+$/.test(friend.steam_id)) return;
+    if (!/^\\d+$/.test(friend.steam_id)) return;
     const label = `steam-profile-${friend.steam_id}`;
+    const rememberedSize = readRememberedSize();
+
     try {
       const existing = await WebviewWindow.getByLabel(label);
       if (existing) {
+        await existing.unmaximize();
+        await existing.setSize(new LogicalSize(rememberedSize.width, rememberedSize.height));
+        await existing.center();
         await existing.setFocus();
         return;
-      }
-      let rememberedSize = { width: 1120, height: 630 };
-      try {
-        const saved = localStorage.getItem("steam-profile-window-size");
-        if (saved) {
-          const parsed = JSON.parse(saved) as { width?: number; height?: number };
-          if (Number.isFinite(parsed.width) && Number.isFinite(parsed.height) && (parsed.width ?? 0) >= 800 && (parsed.height ?? 0) >= 450) {
-            rememberedSize = { width: Math.round(parsed.width!), height: Math.round(parsed.height!) };
-          }
-        }
-      } catch {
-        // Keep the 16:9 default when saved dimensions are unavailable.
       }
 
       const profileWindow = new WebviewWindow(label, {
@@ -120,21 +136,37 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
         minHeight: 450,
         center: true,
         resizable: true,
+        maximizable: false,
+        maximized: false,
         focus: true,
         decorations: true,
       });
 
-      // Save the child window size in the launcher origin, not Steam localStorage.
-      void profileWindow.onResized(({ payload }) => {
+      const persistWindowSize = async () => {
         try {
-          const width = Math.round(payload.width);
-          const height = Math.round(payload.height);
+          const [physicalSize, scaleFactor] = await Promise.all([
+            profileWindow.innerSize(),
+            profileWindow.scaleFactor(),
+          ]);
+          const width = Math.round(physicalSize.width / scaleFactor);
+          const height = Math.round(physicalSize.height / scaleFactor);
           if (width >= 800 && height >= 450) {
-            localStorage.setItem("steam-profile-window-size", JSON.stringify({ width, height }));
+            localStorage.setItem(
+              "steam-profile-window-size",
+              JSON.stringify({ width, height })
+            );
           }
-        } catch {
-          // Storage failures must not block profile windows.
+        } catch (error) {
+          console.warn("Unable to remember Steam profile window size:", error);
         }
+      };
+
+      // Save both while resizing and immediately before the window closes.
+      void profileWindow.onResized(() => {
+        void persistWindowSize();
+      });
+      void profileWindow.onCloseRequested(() => {
+        void persistWindowSize();
       });
     } catch (error) {
       console.error("Unable to open Steam profile window:", error);
@@ -219,13 +251,13 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
               {filteredFriends.length === 0 ? (
                 <p className="text-sm text-white/45 text-center py-10">{pick("Aucun ami trouvé.", "No friends found.", "No se encontraron amigos.", "Keine Freunde gefunden.")}</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-1">
                   {[
                     { title: pick("Contacts en ligne", "Online", "En línea", "Online"), people: onlineFriends, online: true },
                     { title: pick("Hors ligne", "Offline", "Desconectados", "Offline"), people: offlineFriends, online: false },
                   ].map((group) => (
                     <section key={group.title}>
-                      <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-[#111]/95 backdrop-blur border-b border-white/10">
+                      <div className="flex items-center justify-between px-3 py-2 border-b border-white/10">
                         <h3 className="text-sm font-semibold text-white/75">{group.title} <span className="text-white/35 font-normal">({group.people.length})</span></h3>
                       </div>
                       {group.people.length === 0 ? (
