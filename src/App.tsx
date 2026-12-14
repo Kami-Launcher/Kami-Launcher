@@ -1254,7 +1254,6 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
-                  onCustomizeRpc={setRpcEditorGame}
                   onOpenSettings={() => setViewMode("settings")}
                 />
               )}
@@ -1296,6 +1295,7 @@ export default function App() {
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
               onOpenFolder={handleOpenFolder}
+              onCustomizeRpc={setRpcEditorGame}
             />
           </div>
         )}
@@ -1325,7 +1325,6 @@ export default function App() {
               hiddenGameIds={settings.hidden_game_ids ?? []}
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
-              onCustomizeRpc={setRpcEditorGame}
               onOpenSettings={() => {
                 setSettingsTab("local");
                 setViewMode("settings");
