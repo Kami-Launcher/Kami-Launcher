@@ -83,11 +83,14 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
   },
 };
 
-export const GAME_LAUNCHER_LINKS = {
+export const KAMI_LAUNCHER_LINKS = {
   discord: "https://discord.gg/mnvFkqQ7j",
   github: "https://github.com/LeNomade75/game-launcher",
   release: "https://github.com/LeNomade75/game-launcher/releases/latest",
 } as const;
+
+// Backwards-compatible export name for existing website components.
+export const GAME_LAUNCHER_LINKS = KAMI_LAUNCHER_LINKS;
 
 export const ECOSYSTEM_CARDS = [
   {
