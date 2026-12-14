@@ -249,51 +249,42 @@ export function TopBar({
   const profileContainerRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  // Persist the dock center as viewport percentages so it remains anchored to the interface when resized.
   const [quickDockPosition, setQuickDockPosition] = useState<{ x: number; y: number } | null>(() => {
     try {
       const saved = localStorage.getItem("game_launcher_secondary_dock_position");
       if (!saved) return null;
       const parsed = JSON.parse(saved) as { x?: number; y?: number };
       if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
-      return { x: Math.max(0, Math.min(1, parsed.x)), y: Math.max(0, Math.min(1, parsed.y)) };
+      const wasNormalized = parsed.x >= 0 && parsed.x <= 1 && parsed.y >= 0 && parsed.y <= 1;
+      return wasNormalized
+        ? { x: parsed.x * window.innerWidth, y: parsed.y * window.innerHeight }
+        : { x: parsed.x, y: parsed.y };
     } catch { return null; }
   });
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const quickDockPointerStart = useRef<{ grabX: number; grabY: number } | null>(null);
+  const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const quickDockDragging = useRef(false);
   const suppressQuickDockClick = useRef(false);
   const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    const dockElement = event.currentTarget;
-    const rect = dockElement.getBoundingClientRect();
-    quickDockPointerStart.current = { grabX: event.clientX - rect.left, grabY: event.clientY - rect.top };
-    dockElement.setPointerCapture(event.pointerId);
-    quickDockDragTimer.current = setTimeout(() => {
-      const currentRect = dockElement.getBoundingClientRect();
-      quickDockDragging.current = true;
-      suppressQuickDockClick.current = true;
-      setQuickDockPosition({
-        x: (currentRect.left + currentRect.width / 2) / Math.max(1, window.innerWidth),
-        y: (currentRect.top + currentRect.height / 2) / Math.max(1, window.innerHeight),
-      });
-    }, 500);
+    const rect = event.currentTarget.getBoundingClientRect();
+    quickDockPointerStart.current = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    quickDockDragTimer.current = setTimeout(() => { quickDockDragging.current = true; suppressQuickDockClick.current = true; setQuickDockPosition({ x: rect.left, y: rect.top }); }, 500);
   };
   const handleQuickDockPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const grab = quickDockPointerStart.current;
-    if (!grab || !quickDockDragging.current) return;
+    const start = quickDockPointerStart.current;
+    if (!start || !quickDockDragging.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const minX = rect.width / 2;
-    const minY = rect.height / 2;
-    const maxX = Math.max(minX, window.innerWidth - rect.width / 2);
-    const maxY = Math.max(minY, window.innerHeight - rect.height / 2);
-    const centerX = Math.max(minX, Math.min(maxX, event.clientX - grab.grabX + rect.width / 2));
-    const centerY = Math.max(minY, Math.min(maxY, event.clientY - grab.grabY + rect.height / 2));
-    setQuickDockPosition({
-      x: centerX / Math.max(1, window.innerWidth),
-      y: centerY / Math.max(1, window.innerHeight),
-    });
+    setQuickDockPosition({ x: Math.max(0, Math.min(window.innerWidth - rect.width, start.left + event.clientX - start.x)), y: Math.max(0, Math.min(window.innerHeight - rect.height, start.top + event.clientY - start.y)) });
   };
+  const handleQuickDockPointerUp = () => {
+    if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
+    quickDockDragTimer.current = null; quickDockPointerStart.current = null; quickDockDragging.current = false;
+    setQuickDockPosition((position) => { if (position) { try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(position)); } catch {} } return position; });
+    window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
+  };
+
   useEffect(() => {
     const resetDockPosition = () => {
       try { localStorage.removeItem("game_launcher_secondary_dock_position"); } catch {}
@@ -302,20 +293,6 @@ export function TopBar({
     window.addEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
     return () => window.removeEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
   }, []);
-
-  const handleQuickDockPointerUp = () => {
-    if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
-    quickDockDragTimer.current = null;
-    quickDockPointerStart.current = null;
-    quickDockDragging.current = false;
-    setQuickDockPosition((position) => {
-      if (position) {
-        try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(position)); } catch {}
-      }
-      return position;
-    });
-    window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
-  };
   const activeCustom = profileCustom ?? DEFAULT_PROFILE_CUSTOM;
 
   useEffect(() => {
@@ -638,16 +615,7 @@ export function TopBar({
               onPointerCancel={handleQuickDockPointerUp}
               onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
               title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
-              style={quickDockPosition
-                ? {
-                    position: "fixed",
-                    left: `${quickDockPosition.x * 100}%`,
-                    top: `${quickDockPosition.y * 100}%`,
-                    right: "auto",
-                    transform: "translate(-50%, -50%)",
-                    transition: quickDockDragging.current ? "none" : "left 160ms ease-out, top 160ms ease-out",
-                  }
-                : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
+              style={quickDockPosition ? { position: "fixed", left: quickDockPosition.x, top: quickDockPosition.y, right: "auto" } : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
               className="pointer-events-auto h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >
             <button
