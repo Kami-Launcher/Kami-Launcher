@@ -83,7 +83,7 @@ export function LeftDock({
       {/* Center floating pill with navigation + integrated refresh button */}
       <nav
         aria-label="Navigation principale"
-        className="pointer-events-auto my-auto w-[52px] py-2 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex flex-col items-center gap-1.5"
+        className="gl-nav-dock pointer-events-auto my-auto w-[52px] py-2 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex flex-col items-center gap-1.5"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -96,7 +96,7 @@ export function LeftDock({
               aria-current={isActive ? "page" : undefined}
               className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                 isActive
-                  ? "text-zinc-950"
+                  ? "gl-nav-selected text-zinc-950"
                   : "text-white/60 hover:text-white hover:bg-white/10"
               }`}
             >
@@ -104,7 +104,7 @@ export function LeftDock({
                 <motion.span
                   layoutId="left-dock-pill"
                   transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                  className="absolute inset-0 rounded-full bg-white shadow-sm"
+                  className="gl-nav-selection absolute inset-0 rounded-full bg-white shadow-sm"
                 />
               )}
               <Icon className="relative z-10 w-[18px] h-[18px]" strokeWidth={1.75} />

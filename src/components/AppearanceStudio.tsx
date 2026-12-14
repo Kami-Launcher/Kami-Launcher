@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
+import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import type { Game, PlaytimeAnalytics } from "../types";
+import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
+
+type Profile = {
+  id: string; name: string; font: string; accent: string; surface: string;
+  surfaceOpacity: number; text: string; muted: string; border: string;
+  borderOpacity: number; glass: string; glassOpacity: number;
+  charts: [string, string, string, string, string];
+  selectionBg: string; selectionText: string; dock: string;
+  selectorA: string; selectorB: string; selectorC: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string;
+};
+const KEY = "game-launcher.appearance-profiles.v1";
+const ACTIVE = "game-launcher.appearance-active.v1";
+
+// Les palettes intégrées sont chargées depuis des fichiers .glprofile.json.
+type ProfileFile = { format: string; version: number; profile: Profile };
+const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", {
+  eager: true,
+  import: "default",
+}) as Record<string, ProfileFile>;
+const PRESETS: Profile[] = Object.entries(presetFiles)
+  .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
+  .sort(([a], [b]) => {
+    const order = ["mono", "ocean", "sage", "amber"];
+    const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
+    const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
+  })
+  .map(([, file]) => file.profile);
+const base = PRESETS.find(p => p.id === "mono") || PRESETS[0];
+const read = (): Profile[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
+    const custom = Array.isArray(saved) ? saved as Profile[] : [];
+    // Migration douce : les profils intégrés sont ajoutés sans écraser les profils personnels.
+    return [...PRESETS, ...custom.filter(p => !PRESETS.some(preset => preset.id === p.id)).map(p => ({ ...base, ...p, charts: p.charts || base.charts }))];
+  } catch { return [...PRESETS]; }
+};
+function tint(hex: string, alpha: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+function apply(p: Profile) {
+  const root = document.documentElement;
+  root.classList.add("gl-custom-appearance");
+  for (const [key, value] of Object.entries({
+    "font-family": p.font, accent: p.accent, surface: tint(p.surface, p.surfaceOpacity),
+    "text-primary": p.text, "text-secondary": p.muted,
+    border: tint(p.border, p.borderOpacity), "glass-tint": tint(p.glass, p.glassOpacity),
+    "selection-bg": p.selectionBg || p.accent, "selection-text": p.selectionText || "#101116",
+    "dock-bg": p.dock || "#08090d", "selector-a": p.selectorA || p.charts[0],
+    "selector-b": p.selectorB || p.charts[1], "selector-c": p.selectorC || p.charts[2],
+    "status-online": p.statusOnline || "#38bdf8", "status-ingame": p.statusInGame || "#34d399",
+    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent,
+  })) root.style.setProperty("--gl-" + key, value);
+  p.charts.forEach((color, i) => {
+    root.style.setProperty("--gl-chart-" + (i + 1), color);
+    root.style.setProperty("--gl-heat-" + (i + 1), color);
+  });
+}
+export function restoreAppearanceProfile() {
+  try {
+    const profiles = read();
+    const activeId = localStorage.getItem(ACTIVE);
+    apply(profiles.find(p => p.id === activeId) || base);
+  } catch { /* localStorage may be unavailable */ }
+}
+
+export function AppearanceStudio({ games, analytics }: { games: Game[]; analytics: PlaytimeAnalytics }) {
+  const [profiles, setProfiles] = useState<Profile[]>(read);
+  const [active, setActive] = useState(() => localStorage.getItem(ACTIVE) || base.id);
+  const [edit, setEdit] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [draft, setDraft] = useState<Profile>(() => read().find(p => p.id === active) || base);
+  useEffect(() => {
+    const custom = profiles.filter(p => !PRESETS.some(preset => preset.id === p.id));
+    localStorage.setItem(KEY, JSON.stringify(custom));
+  }, [profiles]);
+  useEffect(() => {
+    const profile = profiles.find(p => p.id === active);
+    if (profile) { apply(profile); localStorage.setItem(ACTIVE, active); }
+  }, [profiles, active]);
+  const gamesPreview = useMemo(() => games.slice(0, 4), [games]);
+  const patch = (key: keyof Profile, value: any) => setDraft(p => ({ ...p, [key]: value }));
+  const begin = (profile: Profile) => {
+    setDraft({ ...profile, charts: [...profile.charts] as Profile["charts"] });
+    setEdit(true);
+  };
+  const save = () => {
+    setProfiles(current => current.some(p => p.id === draft.id)
+      ? current.map(p => p.id === draft.id ? draft : p) : [...current, draft]);
+    setActive(draft.id);
+    setEdit(false);
+  };
+  const applyPreset = (profile: Profile) => {
+    setProfiles(current => current.some(p => p.id === profile.id)
+      ? current.map(p => p.id === profile.id ? profile : p) : [...current, profile]);
+    setActive(profile.id);
+  };
+  const importProfile = async (file: File) => {
+    try {
+      const payload: unknown = JSON.parse(await file.text());
+      if (!payload || typeof payload !== "object") throw new Error("Fichier JSON invalide.");
+      const data = payload as { format?: string; version?: number; profile?: Partial<Profile> };
+      if (data.format !== "game-launcher-appearance-profile" || data.version !== 1 || !data.profile || typeof data.profile !== "object") {
+        throw new Error("Ce fichier n'est pas un profil Game Launcher compatible (format/version 1).");
+      }
+      const incoming = data.profile;
+      if (typeof incoming.name !== "string" || !incoming.name.trim() ||
+          !Array.isArray(incoming.charts) || incoming.charts.length !== 5 ||
+          !incoming.charts.every(color => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) {
+        throw new Error("Le profil est incomplet ou contient une palette de graphiques invalide.");
+      }
+      const imported = {
+        ...base,
+        ...incoming,
+        id: crypto.randomUUID(),
+        name: incoming.name.trim(),
+        charts: [...incoming.charts] as Profile["charts"],
+      } as Profile;
+      setProfiles(current => [...current, imported]);
+      setActive(imported.id);
+      setImportError("");
+      setEdit(false);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Impossible d'importer ce fichier.");
+    }
+  };
+  const exportProfile = (profile: Profile) => {
+    const payload = {
+      format: "game-launcher-appearance-profile",
+      version: 1,
+      profile,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = profile.name.trim().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "profil";
+    link.href = url;
+    link.download = `game-launcher-${safeName}.glprofile.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice") => (
+    <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
+      {label}<input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
+        onChange={e => patch(key, e.target.value)} className="h-7 w-10 bg-transparent" />
+    </label>
+  );
+  const isPreset = (id: string) => PRESETS.some(p => p.id === id);
+
+  return (
+    <section className="rounded-2xl border border-white/[0.09] bg-white/[0.045] p-5 backdrop-blur-xl">
+      {!edit ? <>
+        <div className="flex items-center justify-between gap-3">
+          <div><div className="text-sm font-semibold text-white">Profils d’apparence</div>
+            <p className="mt-1 text-xs text-white/45">Compose ton apparence sans toucher aux données de tes jeux : accent des actions, fonds des cartes, lisibilité des textes, contours, transparence du verre, typographie et couleurs des graphiques. Les palettes Mono, Ocean, Sage et Amber servent de points de départ ; tu peux les modifier puis enregistrer tes propres profils.</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15">
+              <Upload size={14} />Importer un JSON
+              <input type="file" accept=".json,.glprofile.json,application/json" className="hidden"
+                onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importProfile(file); e.currentTarget.value = ""; }} />
+            </label>
+            <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
+          </div>
+        </div>
+        {importError && <p role="alert" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{importError}</p>}
+        <p className="mt-2 text-[11px] text-white/40">Importe un fichier .glprofile.json exporté depuis le launcher pour l’ajouter à tes profils.</p>
+        <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Palettes d’origine · application en un clic</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {PRESETS.map(p => <button key={p.id} type="button" onClick={() => applyPreset(p)}
+            aria-pressed={active === p.id}
+            className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+            <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
+              {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
+            </span>
+            <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
+            {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
+            <span role="button" tabIndex={0} title={`Exporter ${p.name}`} aria-label={`Exporter ${p.name}`}
+              onClick={e => { e.stopPropagation(); exportProfile(p); }}
+              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); exportProfile(p); } }}
+              className="ml-auto rounded-full p-1.5 text-white/55 hover:bg-white/10 hover:text-white">
+              <Download size={13} />
+            </span>
+          </button>)}
+        </div>
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => begin(profiles.find(p => p.id === active) || base)}
+            className="text-[11px] text-white/45 transition hover:text-white/80">Personnaliser la palette sélectionnée</button>
+        </div>
+        {profiles.some(p => !isPreset(p.id)) && <>
+          <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
+          <div className="grid gap-2 sm:grid-cols-2">{profiles.filter(p => !isPreset(p.id)).map(p =>
+            <div key={p.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
+              <div className="flex gap-1">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
+              <div className="mt-2 flex items-center justify-between gap-2"><b className="truncate text-sm text-white">{p.name}</b>
+                <div className="flex gap-1">
+                  <button onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
+                  <button onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
+                  <button aria-label={`Exporter ${p.name}`} title="Exporter en fichier" onClick={() => exportProfile(p)} className="p-1 text-white/60 hover:text-white"><Download size={13} /></button>
+                  <button aria-label="Dupliquer" onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="p-1 text-white/60"><Copy size={13} /></button>
+                  <button aria-label="Supprimer" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="p-1 text-white/60"><Trash2 size={13} /></button>
+                </div>
+              </div>
+            </div>)}</div>
+        </>}
+      </> : <>
+        <div className="flex justify-between"><button onClick={() => setEdit(false)} className="flex items-center gap-2 text-xs text-white/65"><ArrowLeft size={14} />Retour aux profils</button>
+          <button onClick={() => setDraft({ ...base, id: draft.id, name: draft.name })} className="flex items-center gap-1 text-xs text-white/50"><RotateCcw size={13} />Réinitialiser</button></div>
+        <div className="mt-4 flex flex-col gap-5">
+          <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xs font-semibold text-white/75">Ce que modifient les réglages</p><p className="mt-1 text-xs leading-relaxed text-white/45">Accent : boutons et éléments mis en avant. Surfaces : fonds des panneaux. Texte principal et secondaire : hiérarchie et contraste. Contours : séparation des cartes. Teinte et transparence du verre : panneaux translucides. Police : typographie globale. Palette des graphiques : courbes, barres et calendrier d’activité.</p></div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
+            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white"><option>Inter</option><option>Segoe UI</option><option>Arial</option><option>Roboto</option><option>system-ui</option><option>Georgia</option><option>Trebuchet MS</option></select></label>
+            {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
+            {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
+            {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
+            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
+            <label className="block text-xs text-white/55">Opacité des contours · {Math.round(draft.borderOpacity * 100)}%<input type="range" min="0.04" max="0.5" step="0.01" value={draft.borderOpacity} onChange={e => patch("borderOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
+            <label className="block text-xs text-white/55">Transparence du verre · {Math.round(draft.glassOpacity * 100)}%<input type="range" min="0.04" max="0.42" step="0.01" value={draft.glassOpacity} onChange={e => patch("glassOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
+          </div>
+          <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques</p>
+            <div className="grid grid-cols-5 gap-2">{draft.charts.map((c, i) => <label key={i} className="rounded-lg bg-white/[0.04] p-2 text-center text-[10px] text-white/50"><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} className="h-8 w-full bg-transparent" />{i + 1}</label>)}</div>
+          </div>
+          <div className="flex justify-end gap-2"><button onClick={() => setEdit(false)} className="rounded-full bg-white/10 px-4 py-2 text-xs text-white">Annuler</button>
+            <button onClick={save} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Save size={13} />Enregistrer et appliquer</button></div>
+          <div className="border-t border-white/10 pt-5">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Aperçu interactif · mise à jour instantanée</p>
+                <p className="mt-1 text-[11px] text-white/40">Les réglages actualisent cette maquette immédiatement. Elle réutilise les cartes et graphiques réels du launcher, avec tes données de jeu quand elles sont disponibles.</p></div>
+              <span className="rounded-full px-3 py-1 text-[10px] font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Style en cours</span>
+            </div>
+            <div className="gl-custom-appearance w-full min-w-0 space-y-4 rounded-2xl border p-4 sm:p-5"
+              style={{
+                fontFamily: draft.font, color: draft.text,
+                backgroundColor: tint(draft.glass, draft.glassOpacity),
+                borderColor: tint(draft.border, draft.borderOpacity),
+                "--gl-font-family": draft.font, "--gl-accent": draft.accent,
+                "--gl-surface": tint(draft.surface, draft.surfaceOpacity),
+                "--gl-text-primary": draft.text, "--gl-text-secondary": draft.muted,
+                "--gl-border": tint(draft.border, draft.borderOpacity),
+                "--gl-glass-tint": tint(draft.glass, draft.glassOpacity),
+                "--gl-selection-bg": draft.selectionBg || draft.accent, "--gl-selection-text": draft.selectionText || "#101116",
+                "--gl-dock-bg": draft.dock || "#08090d", "--gl-selector-a": draft.selectorA || draft.charts[0],
+                "--gl-selector-b": draft.selectorB || draft.charts[1], "--gl-selector-c": draft.selectorC || draft.charts[2],
+                "--gl-status-online": draft.statusOnline || "#38bdf8", "--gl-status-ingame": draft.statusInGame || "#34d399",
+                "--gl-status-offline": draft.statusOffline || "#71717a", "--gl-status-device": draft.statusDevice || draft.accent,
+                "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
+                "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
+                "--gl-chart-5": draft.charts[4],
+                "--gl-heat-1": draft.charts[0], "--gl-heat-2": draft.charts[1],
+                "--gl-heat-3": draft.charts[2], "--gl-heat-4": draft.charts[3],
+                "--gl-heat-5": draft.charts[4],
+              } as unknown as CSSProperties}>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
+                <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
+                <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</button><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
+              </div>
+              <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
+                <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" /></div>
+              <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <p className="mb-3 text-xs font-semibold">Temps de jeu par titre</p>
+                  <PerGameInteractiveChart games={gamesPreview} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} palette="mono" />
+                </div>
+                <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
+                </div>
+              </div>
+              {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                <RecentSessionsList sessions={analytics.recent_sessions} games={gamesPreview} />
+              </div>}
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <p className="mb-2 text-xs font-semibold">Dock et navigation</p>
+                  <div className="inline-flex items-center gap-1 rounded-full p-1.5" style={{ background: draft.dock || "#08090d" }}>
+                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>⌂</span>
+                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>▦</span>
+                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>⚙</span>
+                  </div>
+                  <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Fond du dock · couleur et texte de l’élément sélectionné</p>
+                </div>
+                <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <p className="mb-2 text-xs font-semibold">Sélecteur à trois états</p>
+                  <div className="flex overflow-hidden rounded-lg">
+                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorA || draft.charts[0], color: "#101116" }}>Option 1</span>
+                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorB || draft.charts[1], color: "#101116" }}>Option 2</span>
+                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorC || draft.charts[2], color: "#101116" }}>Option 3</span>
+                  </div>
+                  <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Chaque état possède sa propre couleur.</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                <div><p className="text-xs font-semibold">État des composants</p><p className="mt-0.5 text-[11px]" style={{ color: draft.muted }}>Texte secondaire, contour, surface et accent</p></div>
+                <div className="flex flex-wrap items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOnline || "#38bdf8", .16), color: draft.statusOnline || "#38bdf8" }}>En ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusInGame || "#34d399", .16), color: draft.statusInGame || "#34d399" }}>En jeu</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOffline || "#71717a", .16), color: draft.statusOffline || "#71717a" }}>Hors ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusDevice || draft.accent, .16), color: draft.statusDevice || draft.accent }}>Cet appareil</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </>}
+    </section>
+  );
+}

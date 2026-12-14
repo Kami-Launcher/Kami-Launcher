@@ -1,0 +1,35 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "amber",
+    "name": "Amber",
+    "font": "Inter",
+    "accent": "#d69429",
+    "surface": "#d69429",
+    "surfaceOpacity": 0.055,
+    "text": "#fff8eb",
+    "muted": "rgba(239,218,180,.62)",
+    "border": "#f6c96c",
+    "borderOpacity": 0.18,
+    "glass": "#664410",
+    "glassOpacity": 0.18,
+    "charts": [
+      "#664410",
+      "#9c6818",
+      "#d69429",
+      "#f6c96c",
+      "#f6c96c"
+    ],
+    "selectionBg": "#664410",
+    "selectionText": "#fff8eb",
+    "dock": "#2b1c08",
+    "selectorA": "#d69429",
+    "selectorB": "#f6c96c",
+    "selectorC": "#f59e0b",
+    "statusOnline": "#38bdf8",
+    "statusInGame": "#fbbf24",
+    "statusOffline": "#8b7355",
+    "statusDevice": "#fcd34d"
+  }
+}

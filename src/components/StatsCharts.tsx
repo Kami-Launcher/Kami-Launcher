@@ -225,7 +225,7 @@ export function ActivityKpiGrid({
   palette: AccentPalette;
 }) {
   const { pick, lang } = useI18n();
-  const colors = PALETTE_HEX[palette];
+  const colors = PALETTE_HEX[palette].map((color, index) => `var(--gl-chart-${index + 1}, ${color})`) as typeof PALETTE_HEX[AccentPalette];
   const uid = useId().replace(/:/g, "");
 
   const [hoveredBar3, setHoveredBar3] = useState<number | null>(null);
@@ -762,7 +762,7 @@ export function ActivityPerformanceGauge({
 }) {
   const { pick } = useI18n();
   const uid = useId().replace(/:/g, "");
-  const colors = PALETTE_HEX[palette];
+  const colors = PALETTE_HEX[palette].map((color, index) => `var(--gl-chart-${index + 1}, ${color})`) as typeof PALETTE_HEX[AccentPalette];
 
   const [focusMetric, setFocusMetric] = useState<"all" | "regularity" | "volume">(
     "all"
@@ -1149,7 +1149,7 @@ export function PerGameInteractiveChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [pinnedIdx, setPinnedIdx] = useState<number>(0);
 
-  const colors = PALETTE_HEX[palette];
+  const colors = PALETTE_HEX[palette].map((color, index) => `var(--gl-chart-${index + 1}, ${color})`) as typeof PALETTE_HEX[AccentPalette];
 
   const rows = useMemo(() => {
     return games
@@ -1504,7 +1504,7 @@ export function PlaytimeByHourHeatmap({
   const { pick, lang } = useI18n();
   const weekdayLabels = WEEKDAY_LABELS_BY_LANG[lang];
   const daypartLabels = DAYPART_LABELS_BY_LANG[lang];
-  const heatColors = HEAT_PALETTES[palette];
+  const heatColors = HEAT_PALETTES[palette].map((color, index) => `var(--gl-heat-${index + 1}, ${color})`) as typeof HEAT_PALETTES[AccentPalette];
   const [hovered, setHovered] = useState<{
     r: number;
     c: number;
@@ -1684,7 +1684,7 @@ export function StorageBreakdownDonut({
   freeSpaceBytes?: number;
 }) {
   const { pick } = useI18n();
-  const colors = PALETTE_HEX[palette];
+  const colors = PALETTE_HEX[palette].map((color, index) => `var(--gl-chart-${index + 1}, ${color})`) as typeof PALETTE_HEX[AccentPalette];
   const [focusIdx, setFocusIdx] = useState<number>(-1);
   const [coverColors, setCoverColors] = useState<Record<string, string>>({});
   const [zoomGames, setZoomGames] = useState(false);
@@ -2052,7 +2052,7 @@ export function MonthlyWrappedCard({
 }) {
   const { pick, lang, locale } = useI18n();
   const [monthOffset, setMonthOffset] = useState<0 | -1>(0);
-  const colors = PALETTE_HEX[palette];
+  const colors = PALETTE_HEX[palette].map((color, index) => `var(--gl-chart-${index + 1}, ${color})`) as typeof PALETTE_HEX[AccentPalette];
 
   const currentMonth = useMemo(() => monthKeyOffset(monthOffset, locale), [monthOffset, locale]);
   const prevMonth = useMemo(() => monthKeyOffset(monthOffset - 1, locale), [monthOffset, locale]);

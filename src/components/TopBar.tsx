@@ -549,7 +549,7 @@ export function TopBar({
         {showGameAndProfile && (
           <div ref={searchContainerRef} className="pointer-events-auto relative">
             <div
-              className={`h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
+              className={`gl-nav-dock h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
                 heroScrolled || searchOpen || searchQuery ? "w-64" : "w-48"
               }`}
             >
@@ -680,7 +680,7 @@ export function TopBar({
                 }
               }}
               title={pick("Personnaliser le profil", "Customize profile", "Personalizar perfil", "Profil anpassen")}
-              className="h-11 flex items-center gap-2.5 pl-2.5 pr-4 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-pointer hover:bg-zinc-950 transition-colors"
+              className="gl-nav-dock h-11 flex items-center gap-2.5 pl-2.5 pr-4 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-pointer hover:bg-zinc-950 transition-colors"
             >
               <button
                 type="button"
@@ -977,7 +977,7 @@ export function TopBar({
         )}
 
         {/* Discreet Frameless Window Controls */}
-        <div className="pointer-events-auto h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+        <div className="pointer-events-auto gl-nav-dock h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
@@ -1028,7 +1028,7 @@ export function TopBar({
                 ? { position: "absolute", left: `${quickDockPosition.x * 100}%`, top: `${quickDockPosition.y * 100}%`, right: "auto" }
                 : { position: "absolute", top: "1rem", right: "7.5rem", left: "auto" }}
               ref={quickDockElementRef}
-              className="pointer-events-auto z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
+              className="pointer-events-auto gl-nav-dock z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >
             <button
               type="button"

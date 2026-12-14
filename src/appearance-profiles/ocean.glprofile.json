@@ -1,0 +1,35 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "ocean",
+    "name": "Ocean",
+    "font": "Inter",
+    "accent": "#56a3d9",
+    "surface": "#56a3d9",
+    "surfaceOpacity": 0.055,
+    "text": "#f0f8ff",
+    "muted": "rgba(190,220,242,.62)",
+    "border": "#9cd3f8",
+    "borderOpacity": 0.18,
+    "glass": "#173f5f",
+    "glassOpacity": 0.18,
+    "charts": [
+      "#173f5f",
+      "#56a3d9",
+      "#9cd3f8",
+      "#8fc6d6",
+      "#8fc6d6"
+    ],
+    "selectionBg": "#173f5f",
+    "selectionText": "#f0f8ff",
+    "dock": "#071b2b",
+    "selectorA": "#56a3d9",
+    "selectorB": "#8fc6d6",
+    "selectorC": "#9cd3f8",
+    "statusOnline": "#38bdf8",
+    "statusInGame": "#34d399",
+    "statusOffline": "#718096",
+    "statusDevice": "#7dd3fc"
+  }
+}

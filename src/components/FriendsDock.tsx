@@ -180,7 +180,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
     <>
       <aside
         aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
-        className="fixed right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-3 px-2.5 py-3.5 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
+        className="gl-nav-dock fixed right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-3 px-2.5 py-3.5 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
       >
         <button
           type="button"

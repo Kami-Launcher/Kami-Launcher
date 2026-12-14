@@ -1,0 +1,35 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "56c91493-f5d5-45d5-ae67-a069ad66491e",
+    "name": "Mono",
+    "font": "system-ui",
+    "accent": "#ffffff",
+    "surface": "#000000",
+    "surfaceOpacity": 0.24,
+    "text": "#ffffff",
+    "muted": "#aaaaaa",
+    "border": "#929292",
+    "borderOpacity": 0.24,
+    "glass": "#000000",
+    "glassOpacity": 0.3,
+    "charts": [
+      "#ffffff",
+      "#d6d6d6",
+      "#aaaaaa",
+      "#444444",
+      "#232323"
+    ],
+    "selectionBg": "#ffffff",
+    "selectionText": "#101116",
+    "dock": "#08090d",
+    "selectorA": "#56a3d9",
+    "selectorB": "#96dbb6",
+    "selectorC": "#d69429",
+    "statusOnline": "#0061ff",
+    "statusInGame": "#00f900",
+    "statusOffline": "#71717a",
+    "statusDevice": "#77bb41"
+  }
+}
