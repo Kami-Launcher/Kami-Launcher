@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArrowLeft, Copy, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -93,6 +93,23 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
       ? current.map(p => p.id === profile.id ? profile : p) : [...current, profile]);
     setActive(profile.id);
   };
+  const exportProfile = (profile: Profile) => {
+    const payload = {
+      format: "game-launcher-appearance-profile",
+      version: 1,
+      profile,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = profile.name.trim().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "profil";
+    link.href = url;
+    link.download = `game-launcher-${safeName}.glprofile.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
   const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
       {label}<input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
@@ -120,6 +137,12 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             </span>
             <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
             {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
+            <span role="button" tabIndex={0} title={`Exporter ${p.name}`} aria-label={`Exporter ${p.name}`}
+              onClick={e => { e.stopPropagation(); exportProfile(p); }}
+              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); exportProfile(p); } }}
+              className="ml-auto rounded-full p-1.5 text-white/55 hover:bg-white/10 hover:text-white">
+              <Download size={13} />
+            </span>
           </button>)}
         </div>
         <div className="mt-2 flex justify-end">
@@ -135,6 +158,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 <div className="flex gap-1">
                   <button onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
                   <button onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
+                  <button aria-label={`Exporter ${p.name}`} title="Exporter en fichier" onClick={() => exportProfile(p)} className="p-1 text-white/60 hover:text-white"><Download size={13} /></button>
                   <button aria-label="Dupliquer" onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="p-1 text-white/60"><Copy size={13} /></button>
                   <button aria-label="Supprimer" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="p-1 text-white/60"><Trash2 size={13} /></button>
                 </div>
