@@ -46,6 +46,12 @@ const CapturesView = lazy(() => import("./components/CapturesView").then((m) => 
 
 const BACK_BUTTON_AUTO_HIDE_KEY = "game-launcher.back-button-auto-hide-seconds";
 const BACK_BUTTON_AUTO_HIDE_OPTIONS = [0, 3, 5, 8, 15] as const;
+const SETTINGS_TAB_MEMORY_KEY = "game-launcher.settings-last-tab";
+const SETTINGS_TAB_MEMORY_SECONDS_KEY = "game-launcher.settings-tab-memory-seconds";
+const SETTINGS_TAB_MEMORY_OPTIONS = [30, 60, 300, 900, 1800, 0] as const;
+const SETTINGS_TAB_IDS: SettingsTab[] = [
+  "account", "captures", "boost", "local", "saves", "appearance", "system", "about",
+];
 
 type NavigationSnapshot = {
   viewMode: ViewMode;
@@ -139,6 +145,17 @@ export default function App() {
       return 5;
     }
   });
+  const [settingsTabMemorySeconds, setSettingsTabMemorySeconds] = useState<number>(() => {
+    try {
+      const stored = window.localStorage.getItem(SETTINGS_TAB_MEMORY_SECONDS_KEY);
+      const parsed = stored === null ? 300 : Number(stored);
+      return SETTINGS_TAB_MEMORY_OPTIONS.includes(parsed as (typeof SETTINGS_TAB_MEMORY_OPTIONS)[number])
+        ? parsed
+        : 300;
+    } catch {
+      return 300;
+    }
+  });
   const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
@@ -157,6 +174,17 @@ export default function App() {
   useEffect(() => {
     const from = prevViewRef.current;
     if (from !== viewMode) {
+      if (from === "settings" && viewMode !== "settings") {
+        try {
+          localStorage.setItem(SETTINGS_TAB_MEMORY_KEY, JSON.stringify({
+            tab: previousNavigationSnapshotRef.current.settingsTab,
+            leftAt: Date.now(),
+          }));
+        } catch {
+          // The in-memory navigation history still works if storage is unavailable.
+        }
+      }
+
       if (restoringNavigationRef.current) {
         restoringNavigationRef.current = false;
       } else {
@@ -216,6 +244,48 @@ export default function App() {
       // Keep the in-memory preference if local storage is unavailable.
     }
   }, []);
+
+  const handleSettingsTabMemoryChange = useCallback((seconds: number) => {
+    if (!SETTINGS_TAB_MEMORY_OPTIONS.includes(seconds as (typeof SETTINGS_TAB_MEMORY_OPTIONS)[number])) {
+      return;
+    }
+    setSettingsTabMemorySeconds(seconds);
+    try {
+      localStorage.setItem(SETTINGS_TAB_MEMORY_SECONDS_KEY, String(seconds));
+    } catch {
+      // Keep the in-memory preference if local storage is unavailable.
+    }
+  }, []);
+
+  const openSettings = useCallback((requestedTab?: SettingsTab) => {
+    if (viewMode === "settings") {
+      if (requestedTab) setSettingsTab(requestedTab);
+      return;
+    }
+
+    let targetTab = requestedTab ?? "account";
+    if (!requestedTab) {
+      try {
+        const raw = localStorage.getItem(SETTINGS_TAB_MEMORY_KEY);
+        const saved = raw ? JSON.parse(raw) as { tab?: unknown; leftAt?: unknown } : null;
+        const validTab = saved && SETTINGS_TAB_IDS.includes(saved.tab as SettingsTab);
+        const validTimestamp = saved && typeof saved.leftAt === "number" && Number.isFinite(saved.leftAt);
+        const ageMs = validTimestamp ? Date.now() - (saved!.leftAt as number) : Number.POSITIVE_INFINITY;
+        const withinDelay = settingsTabMemorySeconds === 0 || ageMs <= settingsTabMemorySeconds * 1000;
+
+        if (validTab && validTimestamp && ageMs >= 0 && withinDelay) {
+          targetTab = saved!.tab as SettingsTab;
+        } else {
+          localStorage.removeItem(SETTINGS_TAB_MEMORY_KEY);
+        }
+      } catch {
+        try { localStorage.removeItem(SETTINGS_TAB_MEMORY_KEY); } catch { /* Ignore storage errors. */ }
+      }
+    }
+
+    setSettingsTab(targetTab);
+    setViewMode("settings");
+  }, [viewMode, settingsTabMemorySeconds]);
 
   const handleNavigateBack = useCallback(() => {
     const previous = navigationHistoryRef.current.pop();
@@ -646,8 +716,7 @@ export default function App() {
   }, [quickDockGames, selectedGameId]);
 
   useGamepadNavigation(gamepadNavigationEnabled, () => {
-    setSettingsTab("system");
-    setViewMode("settings");
+    openSettings("system");
   }, (delta) => {
     if (viewMode !== "hero") return false;
     stepQuickDockGame(delta);
@@ -1070,8 +1139,7 @@ export default function App() {
           "Konfiguriere deinen Discord-Webhook unter Einstellungen → System"
         )
       );
-      setSettingsTab("system");
-      setViewMode("settings");
+      openSettings("system");
       return;
     }
     try {
@@ -1273,8 +1341,15 @@ export default function App() {
         <LeftDock
           activeView={viewMode}
           onSelectView={(mode) => {
-            if (mode === "library") setLibraryFilter("all");
-            if (mode === "settings") setSettingsTab("account");
+            if (mode === "library") {
+              setLibraryFilter("all");
+              setViewMode("library");
+              return;
+            }
+            if (mode === "settings") {
+              openSettings();
+              return;
+            }
             setViewMode(mode);
           }}
           onRefresh={() => void loadLibrary()}
@@ -1369,7 +1444,7 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
-                  onOpenSettings={() => setViewMode("settings")}
+                  onOpenSettings={() => openSettings()}
                 />
               )}
 
@@ -1458,10 +1533,7 @@ export default function App() {
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
               onCustomizeRpc={setRpcEditorGame}
-              onOpenSettings={() => {
-                setSettingsTab("local");
-                setViewMode("settings");
-              }}
+              onOpenSettings={() => openSettings("local")}
               onClose={() => setViewMode("hero")}
             /></Suspense>
           )}
@@ -1487,10 +1559,7 @@ export default function App() {
               onDeleteCapture={handleDeleteCapture}
               onApplyAudioVolumes={handleApplyCaptureAudioVolumes}
               onOpenFolder={handleOpenCapturesFolder}
-              onOpenCaptureSettings={() => {
-                setSettingsTab("captures");
-                setViewMode("settings");
-              }}
+              onOpenCaptureSettings={() => openSettings("captures")}
               onClose={() => setViewMode("hero")}
             /></Suspense>
           )}
@@ -1506,6 +1575,8 @@ export default function App() {
               onTabChange={setSettingsTab}
               backButtonAutoHideSeconds={backButtonAutoHideSeconds}
               onBackButtonAutoHideSecondsChange={handleBackButtonAutoHideChange}
+              settingsTabMemorySeconds={settingsTabMemorySeconds}
+              onSettingsTabMemorySecondsChange={handleSettingsTabMemoryChange}
               games={games}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
