@@ -1299,11 +1299,19 @@ export default function App() {
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
               onRpcModeChange={async (mode) => {
                 if (!selectedGame) return;
+                const gameId = selectedGame.id;
                 try {
-                  const next = await api.setGameDiscordRpcMode(selectedGame.id, mode);
-                  setSettings(next);
+                  await api.setGameDiscordRpcMode(gameId, mode);
+                  setSettings((current) => ({
+                    ...current,
+                    game_discord_rpc_modes: {
+                      ...(current.game_discord_rpc_modes ?? {}),
+                      [gameId]: mode,
+                    },
+                  }));
                 } catch (error) {
                   showToast("Erreur de configuration RPC : " + String(error));
+                  throw error;
                 }
               }}
             />
