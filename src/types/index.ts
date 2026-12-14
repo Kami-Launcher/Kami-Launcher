@@ -201,6 +201,7 @@ export interface AppSettings {
   steam_api_key: string;
   steam_id: string;
   favorites: string[];
+  tray_pinned_favorites?: string[];
   hidden_game_ids?: string[];
   stats_excluded_game_ids?: string[];
   custom_games: CustomGame[];

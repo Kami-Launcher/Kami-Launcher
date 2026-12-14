@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
 import type {
   AppSettings,
   IgdbGameMetadata,
@@ -28,14 +29,36 @@ import { HeroQuickDock } from "./components/HeroQuickDock";
 import { LeftDock } from "./components/LeftDock";
 import { TopBar } from "./components/TopBar";
 import { FriendsDock } from "./components/FriendsDock";
-import { LibraryGrid } from "./components/LibraryGrid";
-import { SettingsView, type SettingsTab } from "./components/SettingsView";
-import { GameDossier } from "./components/GameDossier";
-import { GameRpcEditor } from "./components/GameRpcEditor";
-import { CapturesView } from "./components/CapturesView";
+
+import type { SettingsTab } from "./components/SettingsView";
+
+
+
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
-import { restoreAppearanceProfile } from "./components/AppearanceStudio";
+import { restoreAppearanceProfile } from "./lib/appearanceProfile";
+
+const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
+const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
+const GameDossier = lazy(() => import("./components/GameDossier").then((m) => ({ default: m.GameDossier })));
+const GameRpcEditor = lazy(() => import("./components/GameRpcEditor").then((m) => ({ default: m.GameRpcEditor })));
+const CapturesView = lazy(() => import("./components/CapturesView").then((m) => ({ default: m.CapturesView })));
+
+const BACK_BUTTON_AUTO_HIDE_KEY = "game-launcher.back-button-auto-hide-seconds";
+const BACK_BUTTON_AUTO_HIDE_OPTIONS = [0, 3, 5, 8, 15] as const;
+const SETTINGS_TAB_MEMORY_KEY = "game-launcher.settings-last-tab";
+const SETTINGS_TAB_MEMORY_SECONDS_KEY = "game-launcher.settings-tab-memory-seconds";
+const SETTINGS_TAB_MEMORY_OPTIONS = [30, 60, 300, 900, 1800, 0] as const;
+const SETTINGS_TAB_IDS: SettingsTab[] = [
+  "account", "captures", "boost", "local", "saves", "appearance", "system", "about",
+];
+
+type NavigationSnapshot = {
+  viewMode: ViewMode;
+  settingsTab: SettingsTab;
+  libraryFilter: "all" | "favorites";
+  selectedGameId: string | null;
+};
 
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
@@ -108,6 +131,39 @@ export default function App() {
   });
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [backButtonVisible, setBackButtonVisible] = useState(false);
+  const [backButtonActivity, setBackButtonActivity] = useState(0);
+  const [backButtonAutoHideSeconds, setBackButtonAutoHideSeconds] = useState<number>(() => {
+    try {
+      const stored = window.localStorage.getItem(BACK_BUTTON_AUTO_HIDE_KEY);
+      const parsed = stored === null ? 5 : Number(stored);
+      return BACK_BUTTON_AUTO_HIDE_OPTIONS.includes(parsed as (typeof BACK_BUTTON_AUTO_HIDE_OPTIONS)[number])
+        ? parsed
+        : 5;
+    } catch {
+      return 5;
+    }
+  });
+  const [settingsTabMemorySeconds, setSettingsTabMemorySeconds] = useState<number>(() => {
+    try {
+      const stored = window.localStorage.getItem(SETTINGS_TAB_MEMORY_SECONDS_KEY);
+      const parsed = stored === null ? 300 : Number(stored);
+      return SETTINGS_TAB_MEMORY_OPTIONS.includes(parsed as (typeof SETTINGS_TAB_MEMORY_OPTIONS)[number])
+        ? parsed
+        : 300;
+    } catch {
+      return 300;
+    }
+  });
+  const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
+  const restoringNavigationRef = useRef(false);
+  const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
+    viewMode: "hero",
+    settingsTab: "account",
+    libraryFilter: "all",
+    selectedGameId: null,
+  });
   const prevViewRef = useRef<ViewMode>("hero");
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
   const [nav, setNav] = useState({ cur: "hero" as ViewMode, instant: false });
@@ -118,6 +174,27 @@ export default function App() {
   useEffect(() => {
     const from = prevViewRef.current;
     if (from !== viewMode) {
+      if (from === "settings" && viewMode !== "settings") {
+        try {
+          localStorage.setItem(SETTINGS_TAB_MEMORY_KEY, JSON.stringify({
+            tab: previousNavigationSnapshotRef.current.settingsTab,
+            leftAt: Date.now(),
+          }));
+        } catch {
+          // The in-memory navigation history still works if storage is unavailable.
+        }
+      }
+
+      if (restoringNavigationRef.current) {
+        restoringNavigationRef.current = false;
+      } else {
+        navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
+        if (navigationHistoryRef.current.length > 40) {
+          navigationHistoryRef.current.shift();
+        }
+        setBackButtonActivity((activity) => activity + 1);
+      }
+
       dlog("nav", `view ${from} -> ${viewMode}`, { settingsTab });
       watchFrames(`${from}->${viewMode}`);
       if (
@@ -128,9 +205,103 @@ export default function App() {
         setHeroSelectionNonce((n) => n + 1);
       }
       prevViewRef.current = viewMode;
+      setCanGoBack(navigationHistoryRef.current.length > 0);
     }
+
+    previousNavigationSnapshotRef.current = {
+      viewMode,
+      settingsTab,
+      libraryFilter,
+      selectedGameId,
+    };
     prevSelectedGameRef.current = selectedGameId;
-  }, [viewMode, settingsTab, selectedGameId]);
+  }, [viewMode, settingsTab, libraryFilter, selectedGameId]);
+
+  useEffect(() => {
+    if (!canGoBack) {
+      setBackButtonVisible(false);
+      return;
+    }
+
+    setBackButtonVisible(true);
+    if (backButtonAutoHideSeconds === 0) return;
+
+    const timer = window.setTimeout(() => {
+      setBackButtonVisible(false);
+    }, backButtonAutoHideSeconds * 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [canGoBack, backButtonActivity, backButtonAutoHideSeconds]);
+
+  const handleBackButtonAutoHideChange = useCallback((seconds: number) => {
+    if (!BACK_BUTTON_AUTO_HIDE_OPTIONS.includes(seconds as (typeof BACK_BUTTON_AUTO_HIDE_OPTIONS)[number])) {
+      return;
+    }
+    setBackButtonAutoHideSeconds(seconds);
+    try {
+      window.localStorage.setItem(BACK_BUTTON_AUTO_HIDE_KEY, String(seconds));
+    } catch {
+      // Keep the in-memory preference if local storage is unavailable.
+    }
+  }, []);
+
+  const handleSettingsTabMemoryChange = useCallback((seconds: number) => {
+    if (!SETTINGS_TAB_MEMORY_OPTIONS.includes(seconds as (typeof SETTINGS_TAB_MEMORY_OPTIONS)[number])) {
+      return;
+    }
+    setSettingsTabMemorySeconds(seconds);
+    try {
+      localStorage.setItem(SETTINGS_TAB_MEMORY_SECONDS_KEY, String(seconds));
+    } catch {
+      // Keep the in-memory preference if local storage is unavailable.
+    }
+  }, []);
+
+  const openSettings = useCallback((requestedTab?: SettingsTab) => {
+    if (viewMode === "settings") {
+      if (requestedTab) setSettingsTab(requestedTab);
+      return;
+    }
+
+    let targetTab = requestedTab ?? "account";
+    if (!requestedTab) {
+      try {
+        const raw = localStorage.getItem(SETTINGS_TAB_MEMORY_KEY);
+        const saved = raw ? JSON.parse(raw) as { tab?: unknown; leftAt?: unknown } : null;
+        const validTab = saved && SETTINGS_TAB_IDS.includes(saved.tab as SettingsTab);
+        const validTimestamp = saved && typeof saved.leftAt === "number" && Number.isFinite(saved.leftAt);
+        const ageMs = validTimestamp ? Date.now() - (saved!.leftAt as number) : Number.POSITIVE_INFINITY;
+        const withinDelay = settingsTabMemorySeconds === 0 || ageMs <= settingsTabMemorySeconds * 1000;
+
+        if (validTab && validTimestamp && ageMs >= 0 && withinDelay) {
+          targetTab = saved!.tab as SettingsTab;
+        } else {
+          localStorage.removeItem(SETTINGS_TAB_MEMORY_KEY);
+        }
+      } catch {
+        try { localStorage.removeItem(SETTINGS_TAB_MEMORY_KEY); } catch { /* Ignore storage errors. */ }
+      }
+    }
+
+    setSettingsTab(targetTab);
+    setViewMode("settings");
+  }, [viewMode, settingsTabMemorySeconds]);
+
+  const handleNavigateBack = useCallback(() => {
+    const previous = navigationHistoryRef.current.pop();
+    if (!previous) {
+      setCanGoBack(false);
+      return;
+    }
+
+    restoringNavigationRef.current = true;
+    setBackButtonActivity((activity) => activity + 1);
+    setSettingsTab(previous.settingsTab);
+    setLibraryFilter(previous.libraryFilter);
+    setSelectedGameId(previous.selectedGameId);
+    setViewMode(previous.viewMode);
+    setCanGoBack(navigationHistoryRef.current.length > 0);
+  }, []);
   useEffect(() => {
     dlog("nav", `settingsTab = ${settingsTab}`);
   }, [settingsTab]);
@@ -194,6 +365,7 @@ export default function App() {
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const activeLibraryScansRef = useRef(0);
 
   const lang = normalizeLang(settings.language);
   const pick = (fr: string, en: string, es?: string, de?: string) =>
@@ -259,7 +431,9 @@ export default function App() {
   }, [showUninstalledSteam, uninstalledSteamLoaded, loadUninstalledSteam]);
 
   const loadLibrary = useCallback(async () => {
+    activeLibraryScansRef.current += 1;
     setRefreshingLibrary(true);
+    const scanStartedAt = Date.now();
     try {
       const [
         fetchedGames,
@@ -286,7 +460,18 @@ export default function App() {
     } catch (err) {
       showToast(`Erreur de scan: ${String(err)}`);
     } finally {
-      setRefreshingLibrary(false);
+      // Keep the visual scan indicator on screen long enough to be perceived,
+      // even when the parallel library scan completes very quickly.
+      const minIndicatorDurationMs = 350;
+      const remainingMs = minIndicatorDurationMs - (Date.now() - scanStartedAt);
+      if (remainingMs > 0) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, remainingMs));
+      }
+
+      activeLibraryScansRef.current = Math.max(0, activeLibraryScansRef.current - 1);
+      if (activeLibraryScansRef.current === 0) {
+        setRefreshingLibrary(false);
+      }
     }
   }, [showToast]);
 
@@ -357,6 +542,24 @@ export default function App() {
       active = false;
     };
   }, [loadLibrary, loadSocial, loadRunningGames, loadCaptures]);
+
+  // Keep the native tray's favorite-game submenu in sync with the library and favorite toggles.
+  useEffect(() => {
+    if (initialLoading) return;
+
+    const knownGames = new Map<string, Game>();
+    for (const game of [...games, ...uninstalledSteamGames]) {
+      knownGames.set(game.id, game);
+    }
+    const favoriteGames = settings.favorites.flatMap((gameId) => {
+      const game = knownGames.get(gameId);
+      return game ? [{ ...game, is_favorite: true }] : [];
+    });
+
+    void api.syncTrayFavorites(favoriteGames).catch((error) => {
+      dlog("tray", "Could not sync favorite games with tray menu", error);
+    });
+  }, [games, uninstalledSteamGames, settings.favorites, settings.tray_pinned_favorites, initialLoading, settings.language]);
 
   // Inertial wheel smoothing across every scrollable container
   useEffect(() => {
@@ -531,8 +734,7 @@ export default function App() {
   }, [quickDockGames, selectedGameId]);
 
   useGamepadNavigation(gamepadNavigationEnabled, () => {
-    setSettingsTab("system");
-    setViewMode("settings");
+    openSettings("system");
   }, (delta) => {
     if (viewMode !== "hero") return false;
     stepQuickDockGame(delta);
@@ -616,11 +818,31 @@ export default function App() {
       setGames((prev) =>
         prev.map((g) => ({ ...g, is_favorite: favSet.has(g.id) }))
       );
-      setSettings((prev) => ({ ...prev, favorites: updatedFavs }));
+      setSettings((prev) => ({
+        ...prev,
+        favorites: updatedFavs,
+        tray_pinned_favorites: updatedFavs.includes(game.id)
+          ? prev.tray_pinned_favorites
+          : (prev.tray_pinned_favorites ?? []).filter((id) => id !== game.id),
+      }));
     } catch (err) {
       showToast(
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
       );
+    }
+  };
+
+  const handleToggleTrayPin = async (game: Game) => {
+    try {
+      const pinnedIds = await api.toggleTrayFavoritePin(game.id);
+      setSettings((prev) => ({ ...prev, tray_pinned_favorites: pinnedIds }));
+      showToast(
+        pinnedIds.includes(game.id)
+          ? `${game.name} épinglé au menu tray`
+          : `${game.name} retiré du menu tray`
+      );
+    } catch (err) {
+      showToast(`Erreur d’épinglage tray : ${String(err)}`);
     }
   };
 
@@ -955,8 +1177,7 @@ export default function App() {
           "Konfiguriere deinen Discord-Webhook unter Einstellungen → System"
         )
       );
-      setSettingsTab("system");
-      setViewMode("settings");
+      openSettings("system");
       return;
     }
     try {
@@ -1158,8 +1379,15 @@ export default function App() {
         <LeftDock
           activeView={viewMode}
           onSelectView={(mode) => {
-            if (mode === "library") setLibraryFilter("all");
-            if (mode === "settings") setSettingsTab("account");
+            if (mode === "library") {
+              setLibraryFilter("all");
+              setViewMode("library");
+              return;
+            }
+            if (mode === "settings") {
+              openSettings();
+              return;
+            }
             setViewMode(mode);
           }}
           onRefresh={() => void loadLibrary()}
@@ -1254,7 +1482,7 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
-                  onOpenSettings={() => setViewMode("settings")}
+                  onOpenSettings={() => openSettings()}
                 />
               )}
 
@@ -1271,7 +1499,7 @@ export default function App() {
               ) : null}
             </main>
 
-            <GameDossier
+            <Suspense fallback={null}><GameDossier
               game={selectedGame}
               gameDailyMinutes={
                 selectedGame
@@ -1313,7 +1541,7 @@ export default function App() {
                   showToast("Erreur de configuration RPC : " + String(error));
                 }
               }}
-            />
+            /></Suspense>
           </div>
         )}
 
@@ -1324,7 +1552,7 @@ export default function App() {
         >
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
-            <LibraryGrid
+            <Suspense fallback={null}><LibraryGrid
               key="library"
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
@@ -1339,21 +1567,20 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
+              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
               onCustomizeRpc={setRpcEditorGame}
-              onOpenSettings={() => {
-                setSettingsTab("local");
-                setViewMode("settings");
-              }}
+              onOpenSettings={() => openSettings("local")}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
 
           {/* Captures & Clips Overlay */}
           {viewMode === "captures" && (
-            <CapturesView
+            <Suspense fallback={null}><CapturesView
               key="captures"
               captures={captures}
               replayStatus={replayStatus}
@@ -1372,22 +1599,24 @@ export default function App() {
               onDeleteCapture={handleDeleteCapture}
               onApplyAudioVolumes={handleApplyCaptureAudioVolumes}
               onOpenFolder={handleOpenCapturesFolder}
-              onOpenCaptureSettings={() => {
-                setSettingsTab("captures");
-                setViewMode("settings");
-              }}
+              onOpenCaptureSettings={() => openSettings("captures")}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
 
           {/* Dedicated Activity page and Settings overlay */}
           {(viewMode === "settings" || viewMode === "activity") && (
-            <SettingsView
+            <Suspense fallback={null}><SettingsView
               key={viewMode}
               settings={settings}
               analytics={analytics}
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
+              onTabChange={setSettingsTab}
+              backButtonAutoHideSeconds={backButtonAutoHideSeconds}
+              onBackButtonAutoHideSecondsChange={handleBackButtonAutoHideChange}
+              settingsTabMemorySeconds={settingsTabMemorySeconds}
+              onSettingsTabMemorySecondsChange={handleSettingsTabMemoryChange}
               games={games}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
@@ -1414,7 +1643,7 @@ export default function App() {
               onInstallUpdate={handleInstallUpdate}
               onRescanSteam={() => void loadLibrary()}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
         </AnimatePresence>
 
@@ -1426,7 +1655,8 @@ export default function App() {
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[120] bg-black flex flex-col items-center justify-center gap-6 select-none"
+              className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-6 select-none"
+              style={{ backgroundColor: "var(--gl-dock-bg, #08090d)" }}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.92 }}
@@ -1440,7 +1670,8 @@ export default function App() {
               <div className="flex flex-col items-center gap-3 pointer-events-none">
                 <div className="w-40 h-[2px] rounded-full bg-white/10 overflow-hidden relative">
                   <motion.div
-                    className="absolute inset-y-0 w-16 rounded-full bg-white"
+                    className="absolute inset-y-0 w-16 rounded-full"
+                    style={{ backgroundColor: "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
                     animate={{ x: 160 }}
                     transition={{
@@ -1512,7 +1743,31 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}
+        <Suspense fallback={null}>{rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
+
+        {/* Visible progress indicator while the library is rescanned after startup. */}
+        <AnimatePresence>
+          {refreshingLibrary && !initialLoading && (
+            <motion.div
+              role="progressbar"
+              aria-label={pick("Scan des bibliothèques en cours", "Scanning game libraries")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="pointer-events-none fixed inset-x-0 top-0 z-[110] h-[3px] overflow-hidden bg-white/10"
+            >
+              <motion.div
+                className="absolute inset-y-0 w-1/3 rounded-full bg-white/90"
+                initial={{ x: "-100%" }}
+                animate={{ x: "400%" }}
+                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Discreet toast notification */}
         <AnimatePresence>
@@ -1527,6 +1782,39 @@ export default function App() {
             >
               {toast}
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {!initialLoading && canGoBack && backButtonVisible && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.82, x: -8, y: 10, filter: "blur(4px)" }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                x: 0,
+                y: 0,
+                filter: "blur(0px)",
+                transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+              }}
+              exit={{
+                opacity: 0,
+                scale: 0.78,
+                x: -14,
+                y: 10,
+                rotate: -8,
+                filter: "blur(5px)",
+                transition: { duration: 0.32, ease: [0.4, 0, 1, 1] },
+              }}
+              style={{ transformOrigin: "bottom left" }}
+              onClick={handleNavigateBack}
+              title={pick("Revenir à la fenêtre précédente", "Return to the previous view")}
+              aria-label={pick("Retour à la fenêtre précédente", "Back to previous view")}
+              className="fixed bottom-5 left-5 z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80"
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={2} />
+            </motion.button>
           )}
         </AnimatePresence>
       </div>

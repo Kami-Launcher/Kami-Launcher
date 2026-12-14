@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::ocr::OcrWord;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 struct RiotApi {
@@ -53,12 +53,15 @@ fn riot_api() -> Option<RiotApi> {
 
 fn get_json(path: &str) -> Option<Value> {
     let api = riot_api()?;
-    let client = reqwest::Client::builder()
-        // The local API uses Riot's self-signed certificate on 127.0.0.1 only.
-        .danger_accept_invalid_certs(true)
-        .timeout(Duration::from_millis(1500))
-        .build()
-        .ok()?;
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            // Riot's local API uses a self-signed certificate on loopback only.
+            .danger_accept_invalid_certs(true)
+            .timeout(Duration::from_millis(1500))
+            .build()
+            .ok()
+    }).as_ref()?;
     let url = format!("https://127.0.0.1:{}{path}", api.port);
     tauri::async_runtime::block_on(async {
         let resp = client.get(url).header("Authorization", api.auth).send().await.ok()?;

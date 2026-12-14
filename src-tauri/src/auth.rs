@@ -551,7 +551,7 @@ pub(crate) fn migrate_legacy_session_ownership(
     true
 }
 
-fn build_local_device_game_stats(
+async fn build_local_device_game_stats(
     app: &tauri::AppHandle,
     settings: &crate::models::AppSettings,
     device_id: &str,
@@ -561,7 +561,7 @@ fn build_local_device_game_stats(
     let now = chrono::Utc::now().timestamp().max(0) as u64;
     // A close event for one game may happen while another is still running.
     // Do not publish a possibly stale Steam localconfig value for that active game.
-    let games = crate::commands::get_games(app.clone());
+    let games = crate::commands::get_games(app.clone()).await.unwrap_or_default();
     let by_id: std::collections::HashMap<String, crate::models::Game> =
         games.into_iter().map(|game| (game.id.clone(), game)).collect();
     let mut stats = std::collections::HashMap::<String, CloudDeviceGameStat>::new();
@@ -785,7 +785,7 @@ pub async fn sync_play_sessions(app: tauri::AppHandle) -> Result<usize, String> 
 
     // Load this installation's catalogue. Only sessions explicitly created by
     // the Game Launcher watcher are eligible for dated activity and cloud upload.
-    let local_games = crate::commands::get_games(app.clone());
+    let local_games = crate::commands::get_games(app.clone()).await?;
     let local_by_id: std::collections::HashMap<String, crate::models::Game> =
         local_games.iter().cloned().map(|game| (game.id.clone(), game)).collect();
 
@@ -802,7 +802,7 @@ pub async fn sync_play_sessions(app: tauri::AppHandle) -> Result<usize, String> 
         &device_id,
         &device_name,
         &active_game_ids,
-    );
+    ).await;
     for stat in &mut local_stats {
         stat.user_id = user_id.clone();
     }

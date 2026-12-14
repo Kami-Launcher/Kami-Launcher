@@ -274,6 +274,7 @@ export function TopBar({
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const quickDockDragging = useRef(false);
+  const quickDockDragReady = useRef(false);
   const suppressQuickDockClick = useRef(false);
   const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || !dockPortalContainer) return;
@@ -286,29 +287,34 @@ export function TopBar({
       left: rect.left - containerRect.left,
       top: rect.top - containerRect.top,
     };
-    dockElement.setPointerCapture(event.pointerId);
+    // Do not capture on pointer-down: it retargets clicks from child buttons to the dock.
+    // Arm dragging after a hold, then capture only once the pointer actually moves.
+    quickDockDragReady.current = false;
     quickDockDragTimer.current = setTimeout(() => {
-      const currentRect = dockElement.getBoundingClientRect();
-      const currentContainer = dockPortalContainer.getBoundingClientRect();
-      setQuickDockPosition({
-        x: (currentRect.left - currentContainer.left) / Math.max(1, currentContainer.width),
-        y: (currentRect.top - currentContainer.top) / Math.max(1, currentContainer.height),
-      });
-      quickDockDragging.current = true;
-      suppressQuickDockClick.current = true;
+      quickDockDragReady.current = true;
     }, 500);
   };
   const handleQuickDockPointerMove = (event: React.PointerEvent<HTMLElement>) => {
     const start = quickDockPointerStart.current;
-    if (!start || !quickDockDragging.current || !dockPortalContainer) return;
+    if (!start || !dockPortalContainer) return;
     const containerRect = dockPortalContainer.getBoundingClientRect();
+    const pointerX = event.clientX - containerRect.left;
+    const pointerY = event.clientY - containerRect.top;
+
+    if (!quickDockDragging.current) {
+      if (!quickDockDragReady.current) return;
+      // A hold alone is still a click; require a small real movement to start dragging.
+      if (Math.hypot(pointerX - start.x, pointerY - start.y) < 4) return;
+      quickDockDragging.current = true;
+      suppressQuickDockClick.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
     const rect = event.currentTarget.getBoundingClientRect();
     const width = Math.max(1, containerRect.width);
     const height = Math.max(1, containerRect.height);
     const maxLeft = Math.max(0, width - rect.width);
     const maxTop = Math.max(0, height - rect.height);
-    const pointerX = event.clientX - containerRect.left;
-    const pointerY = event.clientY - containerRect.top;
     const left = Math.max(0, Math.min(maxLeft, start.left + pointerX - start.x));
     const top = Math.max(0, Math.min(maxTop, start.top + pointerY - start.y));
     setQuickDockPosition({ x: left / width, y: top / height });
@@ -316,6 +322,7 @@ export function TopBar({
   const handleQuickDockPointerUp = () => {
     if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
     quickDockDragTimer.current = null;
+    quickDockDragReady.current = false;
     quickDockPointerStart.current = null;
     quickDockDragging.current = false;
     setQuickDockPosition((position) => {

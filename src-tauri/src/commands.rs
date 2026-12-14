@@ -303,47 +303,58 @@ pub struct StorageOverview {
 }
 
 #[tauri::command]
-pub fn get_storage_overview(app: AppHandle) -> StorageOverview {
-    let games = get_games(app);
-    let mut disks = Disks::new_with_refreshed_list();
-    disks.refresh(true);
-    let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
-        let total = disk.total_space();
-        let available = disk.available_space().min(total);
-        StorageDiskSummary {
-            name: disk.name().to_string_lossy().to_string(),
-            mount_point: disk.mount_point().to_string_lossy().to_string(),
-            file_system: disk.file_system().to_string_lossy().to_string(),
-            total_bytes: total,
-            used_bytes: total.saturating_sub(available),
-            available_bytes: available,
-            games_bytes: 0,
-            other_bytes: 0,
-        }
-    }).collect();
+pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, String> {
+    // Library discovery already runs asynchronously; recursive size walks and
+    // disk enumeration are blocking OS work and belong on Tauri's blocking pool.
+    let games = get_games(app.clone()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut disks = Disks::new_with_refreshed_list();
+        disks.refresh(true);
+        let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
+            let total = disk.total_space();
+            let available = disk.available_space().min(total);
+            StorageDiskSummary {
+                name: disk.name().to_string_lossy().to_string(),
+                mount_point: disk.mount_point().to_string_lossy().to_string(),
+                file_system: disk.file_system().to_string_lossy().to_string(),
+                total_bytes: total,
+                used_bytes: total.saturating_sub(available),
+                available_bytes: available,
+                games_bytes: 0,
+                other_bytes: 0,
+            }
+        }).collect();
 
-    for game in &games {
-        let inferred_parent = game.exe_path.as_deref()
-            .and_then(|path| Path::new(path).parent())
-            .map(|path| path.to_string_lossy().to_string());
-        let install_path = game.install_dir.as_deref().or(inferred_parent.as_deref()).unwrap_or_default();
-        if install_path.is_empty() { continue; }
-        let path = Path::new(install_path);
-        if !path.exists() { continue; }
-        let bytes = if game.size_on_disk > 0 { game.size_on_disk } else { directory_size_bytes(path) };
-        if let Some((index, _)) = summaries.iter().enumerate()
-            .filter(|(_, disk)| path.starts_with(Path::new(&disk.mount_point)))
-            .max_by_key(|(_, disk)| disk.mount_point.len())
-        {
-            summaries[index].games_bytes = summaries[index].games_bytes.saturating_add(bytes);
+        for game in &games {
+            let inferred_parent = game.exe_path.as_deref()
+                .and_then(|path| Path::new(path).parent())
+                .map(|path| path.to_string_lossy().to_string());
+            let install_path = game.install_dir.as_deref()
+                .or(inferred_parent.as_deref()).unwrap_or_default();
+            if install_path.is_empty() { continue; }
+            let path = Path::new(install_path);
+            if !path.exists() { continue; }
+            let bytes = if game.size_on_disk > 0 {
+                game.size_on_disk
+            } else {
+                directory_size_bytes(path)
+            };
+            if let Some((index, _)) = summaries.iter().enumerate()
+                .filter(|(_, disk)| path.starts_with(Path::new(&disk.mount_point)))
+                .max_by_key(|(_, disk)| disk.mount_point.len())
+            {
+                summaries[index].games_bytes = summaries[index].games_bytes.saturating_add(bytes);
+            }
         }
-    }
-    for disk in &mut summaries {
-        disk.games_bytes = disk.games_bytes.min(disk.used_bytes);
-        disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
-    }
-    let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
-    StorageOverview { disks: summaries, total_games_bytes }
+        for disk in &mut summaries {
+            disk.games_bytes = disk.games_bytes.min(disk.used_bytes);
+            disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
+        }
+        let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
+        StorageOverview { disks: summaries, total_games_bytes }
+    })
+    .await
+    .map_err(|error| format!("Storage overview task failed: {error}"))
 }
 
 #[tauri::command]
@@ -424,11 +435,32 @@ pub fn set_plugin_enabled(
 }
 
 #[tauri::command]
-pub fn get_games(app: AppHandle) -> Vec<Game> {
+pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
+    // Independent launcher databases can be scanned concurrently. Keep the
+    // merge order in the function body stable for duplicate/artwork precedence.
     let settings = load_settings(&app);
+    let enabled_plugins = settings.enabled_plugins.clone();
+    let (steam_games, epic_games, other_games, plugin_games) =
+        tauri::async_runtime::spawn_blocking(move || {
+            std::thread::scope(|scope| {
+                let steam = scope.spawn(scan_steam_games);
+                let epic = scope.spawn(scan_epic_games);
+                let other = scope.spawn(scan_other_launcher_games_without_prism);
+                let plugins = scope.spawn(move || crate::plugins::scan_plugin_games(&enabled_plugins));
+                (
+                    steam.join().unwrap_or_default(),
+                    epic.join().unwrap_or_default(),
+                    other.join().unwrap_or_default(),
+                    plugins.join().unwrap_or_default(),
+                )
+            })
+        })
+        .await
+        .map_err(|error| format!("Game discovery task failed: {error}"))?;
+
     let fav_set: HashSet<String> = settings.favorites.into_iter().collect();
 
-    let mut games = scan_steam_games();
+    let mut games = steam_games;
     let mut seen_ids: HashSet<String> = games.iter().map(|g| g.id.clone()).collect();
     let mut title_index: HashMap<String, usize> = HashMap::new();
     for (idx, g) in games.iter().enumerate() {
@@ -438,9 +470,7 @@ pub fn get_games(app: AppHandle) -> Vec<Game> {
         }
     }
 
-    let plugin_games = crate::plugins::scan_plugin_games(&settings.enabled_plugins);
-    let other_games = scan_other_launcher_games_without_prism();
-    for g in scan_epic_games().into_iter()
+    for g in epic_games.into_iter()
         .chain(other_games)
         .chain(plugin_games)
     {
@@ -599,7 +629,7 @@ pub fn get_games(app: AppHandle) -> Vec<Game> {
         }
     }
 
-    games
+    Ok(games)
 }
 
 fn trigger_launch_boost_if_enabled(
@@ -1683,6 +1713,7 @@ pub fn toggle_favorite(app: AppHandle, game_id: String) -> Result<Vec<String>, S
     let mut settings = load_settings(&app);
     if let Some(pos) = settings.favorites.iter().position(|id| id == &game_id) {
         settings.favorites.remove(pos);
+        settings.tray_pinned_favorites.retain(|pinned_id| pinned_id != &game_id);
     } else {
         settings.favorites.push(game_id);
     }
@@ -1845,7 +1876,7 @@ fn copy_playnite_art(value: Option<String>, import_dir: &Path, app_data_dir: &Pa
 }
 
 #[tauri::command]
-pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result<PlayniteImportResult, String> {
+pub async fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result<PlayniteImportResult, String> {
     let mut settings = load_settings(&app);
     if settings.playnite_import_completed {
         return Ok(PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: true });
@@ -1871,7 +1902,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
         .map(|g| normalize_game_title(&g.name))
         .filter(|s| !s.is_empty())
         .collect();
-    let discovered_library = get_games(app.clone());
+    let discovered_library = get_games(app.clone()).await?;
     let mut result = PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: false };
 
     for game in payload.games {
@@ -2789,8 +2820,7 @@ pub fn update_capture_settings(
 pub fn detect_active_game_name(app: &AppHandle) -> Option<String> {
     let running = get_running_games(app.clone());
     if let Some(first_id) = running.first() {
-        if let Some(name) = get_games(app.clone())
-            .into_iter()
+        if let Some(name) = tauri::async_runtime::block_on(get_games(app.clone())).ok()?.into_iter()
             .find(|g| &g.id == first_id)
             .map(|g| g.name)
         {
@@ -2849,14 +2879,14 @@ fn csv_escape(value: &str) -> String {
 }
 
 #[tauri::command]
-pub fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
+pub async fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
     let output = PathBuf::from(output_path);
     if output.file_name().is_none() {
         return Err("Chemin d'export invalide.".to_string());
     }
 
     let settings = load_settings(&app);
-    let games = get_games(app.clone());
+    let games = get_games(app.clone()).await?;
     let names: HashMap<String, String> = games
         .into_iter()
         .map(|game| (game.id, game.name))
@@ -2939,7 +2969,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
         let _ = save_settings_to_disk(&app, &settings);
     }
 
-    let games = get_games(app.clone());
+    let games = get_games(app.clone()).await.unwrap_or_default();
     let mut name_lookup: HashMap<String, String> = HashMap::new();
 
     // Prefer real titles from the installed catalogue, then reuse the persistent

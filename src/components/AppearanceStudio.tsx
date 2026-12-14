@@ -154,66 +154,97 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     </label>
   );
   const isPreset = (id: string) => PRESETS.some(p => p.id === id);
+  const presetDescriptions: Record<string, string> = {
+    mono: "Un style monochrome sobre, basé sur les nuances de gris et de blanc.",
+    ocean: "Une ambiance bleue et aquatique, avec des accents cyan.",
+    sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
+    amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
+  };
 
   return (
     <section className="rounded-2xl border border-white/[0.09] bg-white/[0.045] p-5 backdrop-blur-xl">
       {!edit ? <>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div><div className="text-sm font-semibold text-white">Profils d’apparence</div>
-            <p className="mt-1 text-xs text-white/45">Compose ton apparence sans toucher aux données de tes jeux : accent des actions, fonds des cartes, lisibilité des textes, contours, transparence du verre, typographie et couleurs des graphiques. Les palettes Mono, Ocean, Sage et Amber servent de points de départ ; tu peux les modifier puis enregistrer tes propres profils.</p></div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15">
-              <Upload size={14} />Importer un JSON
-              <input type="file" accept=".json,.glprofile.json,application/json" className="hidden"
-                onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importProfile(file); e.currentTarget.value = ""; }} />
-            </label>
-            <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
+            <p className="mt-1 text-xs text-white/45">Personnalise les couleurs, les surfaces, la typographie et les graphiques du launcher, sans modifier tes données de jeu.</p></div>
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex flex-col items-center gap-1">
+              <label title="Ajoute un profil d’apparence depuis un fichier .glprofile.json exporté." className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15">
+                <Upload size={14} />Importer un JSON
+                <input type="file" accept=".json,.glprofile.json,application/json" className="hidden"
+                  onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importProfile(file); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <button title="Ouvre un nouveau profil à personnaliser sans modifier les autres." onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
+                className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
+            </div>
           </div>
         </div>
         {importError && <p role="alert" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{importError}</p>}
-        <p className="mt-2 text-[11px] text-white/40">Importe un fichier .glprofile.json exporté depuis le launcher pour l’ajouter à tes profils.</p>
         <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Palettes d’origine · application en un clic</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PRESETS.map(p => <button key={p.id} type="button" onClick={() => applyPreset(p)}
-            aria-pressed={active === p.id}
-            className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
-            <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
-              {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
-            </span>
-            <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
-            {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
-            <span role="button" tabIndex={0} title={`Exporter ${p.name}`} aria-label={`Exporter ${p.name}`}
-              onClick={e => { e.stopPropagation(); exportProfile(p); }}
-              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); exportProfile(p); } }}
-              className="ml-auto rounded-full p-1.5 text-white/55 hover:bg-white/10 hover:text-white">
-              <Download size={13} />
-            </span>
-          </button>)}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {PRESETS.map(p => <div key={p.id} className="flex min-w-0 flex-col gap-1">
+            <button type="button" title={presetDescriptions[p.id] || "Applique cette palette au launcher. Cliquer pour l’appliquer."} onClick={() => applyPreset(p)} aria-pressed={active === p.id}
+              className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+              <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
+                {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
+              </span>
+              <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
+              {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
+            </button>
+            <div className="flex justify-end">
+              <div className="flex flex-col items-end gap-0.5">
+                <button type="button" title={`Télécharge la palette ${p.name} en fichier JSON.`} aria-label={`Exporter ${p.name}`}
+                  onClick={() => exportProfile(p)}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-white/65 transition hover:bg-white/10 hover:text-white">
+                  <Download size={12} />Exporter
+                </button>
+              </div>
+            </div>
+          </div>)}
         </div>
-        <div className="mt-2 flex justify-end">
-          <button type="button" onClick={() => begin(profiles.find(p => p.id === active) || base)}
-            className="text-[11px] text-white/45 transition hover:text-white/80">Personnaliser la palette sélectionnée</button>
+        <div className="mt-3 flex justify-end">
+          <div className="flex flex-col items-end gap-1">
+            <button type="button" title="Ouvre l’éditeur pour ajuster les couleurs, la typographie et les effets de la palette sélectionnée." onClick={() => begin(profiles.find(p => p.id === active) || base)}
+              className="text-[11px] text-white/55 transition hover:text-white/80">Personnaliser la palette sélectionnée</button>
+          </div>
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
           <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
           <div className="grid gap-2 sm:grid-cols-2">{profiles.filter(p => !isPreset(p.id)).map(p =>
             <div key={p.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
               <div className="flex gap-1">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
-              <div className="mt-2 flex items-center justify-between gap-2"><b className="truncate text-sm text-white">{p.name}</b>
-                <div className="flex gap-1">
-                  <button onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
-                  <button onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
-                  <button aria-label={`Exporter ${p.name}`} title="Exporter en fichier" onClick={() => exportProfile(p)} className="p-1 text-white/60 hover:text-white"><Download size={13} /></button>
-                  <button aria-label="Dupliquer" onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="p-1 text-white/60"><Copy size={13} /></button>
-                  <button aria-label="Supprimer" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="p-1 text-white/60"><Trash2 size={13} /></button>
+              <div className="mt-2 flex flex-col gap-3"><b className="truncate text-sm text-white">{p.name}</b>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="flex flex-col items-center gap-1">
+                    <button title="Active ce profil dans le launcher." onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
+                  </div>
+                  <div className="flex flex-col items-center gap-1">
+                    <button title="Ouvre l’éditeur pour modifier ce profil." onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
+                  </div>
+                  <div className="flex flex-col items-center gap-1">
+                    <button aria-label={`Exporter ${p.name}`} title="Télécharge une copie JSON de ce profil." onClick={() => exportProfile(p)} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Download size={11} />Exporter</button>
+                  </div>
+                  <div className="flex flex-col items-center gap-1">
+                    <button aria-label="Dupliquer" title="Crée une copie indépendante et modifiable de ce profil." onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Copy size={11} />Dupliquer</button>
+                  </div>
+                  <div className="flex flex-col items-center gap-1">
+                    <button aria-label="Supprimer" title="Supprime ce profil enregistré." onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Trash2 size={11} />Supprimer</button>
+                  </div>
                 </div>
               </div>
             </div>)}</div>
         </>}
       </> : <>
-        <div className="flex justify-between"><button onClick={() => setEdit(false)} className="flex items-center gap-2 text-xs text-white/65"><ArrowLeft size={14} />Retour aux profils</button>
-          <button onClick={() => setDraft({ ...base, id: draft.id, name: draft.name })} className="flex items-center gap-1 text-xs text-white/50"><RotateCcw size={13} />Réinitialiser</button></div>
+        <div className="flex flex-wrap justify-between gap-3">
+          <div className="flex flex-col items-start gap-1">
+            <button title="Quitte l’éditeur et revient à la liste des profils sans enregistrer les changements." onClick={() => setEdit(false)} className="flex items-center gap-2 text-xs text-white/65"><ArrowLeft size={14} />Retour aux profils</button>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <button title="Restaure les réglages par défaut de ce profil." onClick={() => setDraft({ ...base, id: draft.id, name: draft.name })} className="flex items-center gap-1 text-xs text-white/50"><RotateCcw size={13} />Réinitialiser</button>
+          </div>
+        </div>
         <div className="mt-4 flex flex-col gap-5">
           <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xs font-semibold text-white/75">Ce que modifient les réglages</p><p className="mt-1 text-xs leading-relaxed text-white/45">Accent : boutons et éléments mis en avant. Surfaces : fonds des panneaux. Texte principal et secondaire : hiérarchie et contraste. Contours : séparation des cartes. Teinte et transparence du verre : panneaux translucides. Police : typographie globale. Palette des graphiques : courbes, barres et calendrier d’activité.</p></div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -232,8 +263,14 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques</p>
             <div className="grid grid-cols-5 gap-2">{draft.charts.map((c, i) => <label key={i} className="rounded-lg bg-white/[0.04] p-2 text-center text-[10px] text-white/50"><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} className="h-8 w-full bg-transparent" />{i + 1}</label>)}</div>
           </div>
-          <div className="flex justify-end gap-2"><button onClick={() => setEdit(false)} className="rounded-full bg-white/10 px-4 py-2 text-xs text-white">Annuler</button>
-            <button onClick={save} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Save size={13} />Enregistrer et appliquer</button></div>
+          <div className="flex flex-wrap justify-end gap-3">
+            <div className="flex flex-col items-end gap-1">
+              <button title="Ferme l’éditeur sans enregistrer les modifications en cours." onClick={() => setEdit(false)} className="rounded-full bg-white/10 px-4 py-2 text-xs text-white">Annuler</button>
+            </div>
+            <div className="flex flex-col items-end gap-1">
+              <button title="Sauvegarde tes réglages et active ce profil dans le launcher." onClick={save} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Save size={13} />Enregistrer et appliquer</button>
+            </div>
+          </div>
           <div className="border-t border-white/10 pt-5">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Aperçu interactif · mise à jour instantanée</p>
@@ -264,7 +301,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
               } as unknown as CSSProperties}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
                 <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
-                <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</button><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
+                <div className="flex flex-wrap gap-2"><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</span><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</span><span className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</span></div>
               </div>
               <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
                 <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" /></div>

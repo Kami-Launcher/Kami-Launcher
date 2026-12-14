@@ -106,6 +106,10 @@ export const api = {
     invoke<string>("export_playtime_csv", { outputPath }),
   launchGame: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("launch_game", { id, source, exePath }),
+  syncTrayFavorites: (games: Game[]) =>
+    invoke<void>("sync_tray_favorites", { games }),
+  toggleTrayFavoritePin: (gameId: string) =>
+    invoke<string[]>("toggle_tray_favorite_pin", { gameId }),
   getRunningGames: () => invoke<string[]>("get_running_games"),
   stopGame: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("stop_game", { id, source, exePath }),
