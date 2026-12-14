@@ -1437,6 +1437,95 @@ pub fn update_preferences(
         "en" | "es" | "de" | "fr" | "pl" => preferences.language.trim().to_ascii_lowercase(),
         _ => "fr".to_string(),
     };
+
+    let default_chart = [
+        "#ffffff", "#d4d4d8", "#a1a1aa", "#71717a", "#52525b",
+    ];
+    let default_heatmap = [
+        "#262626", "#3f3f46", "#71717a", "#a1a1aa", "#f4f4f5",
+    ];
+    let allowed_fonts = [
+        "Inter", "Segoe UI", "system-ui", "Arial", "Trebuchet MS",
+        "Georgia", "Courier New",
+    ];
+    let mut profile_ids = std::collections::HashSet::new();
+    settings.appearance_profiles = preferences
+        .appearance_profiles
+        .into_iter()
+        .take(32)
+        .enumerate()
+        .filter_map(|(index, mut profile)| {
+            profile.id = profile.id.trim().chars().take(80).collect();
+            if profile.id.is_empty() {
+                profile.id = format!("appearance-{index}");
+            }
+            if !profile_ids.insert(profile.id.clone()) {
+                return None;
+            }
+            profile.name = profile.name.trim().chars().take(40).collect();
+            if profile.name.is_empty() {
+                profile.name = format!("Profil {}", index + 1);
+            }
+            if !allowed_fonts.contains(&profile.font_family.as_str()) {
+                profile.font_family = "Inter".to_string();
+            }
+            profile.glass_tint_strength = profile.glass_tint_strength.min(40);
+            let valid_hex = |value: &str| {
+                value.len() == 7
+                    && value.starts_with('#')
+                    && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+            };
+            let colors = &mut profile.colors;
+            let color_defaults = crate::models::AppearanceElementColors::default();
+            macro_rules! sanitize_color {
+                ($field:ident) => {
+                    if !valid_hex(&colors.$field) {
+                        colors.$field = color_defaults.$field.clone();
+                    }
+                };
+            }
+            sanitize_color!(background);
+            sanitize_color!(surface);
+            sanitize_color!(surface_elevated);
+            sanitize_color!(text);
+            sanitize_color!(text_muted);
+            sanitize_color!(accent);
+            sanitize_color!(accent_foreground);
+            sanitize_color!(border);
+            sanitize_color!(button);
+            sanitize_color!(button_text);
+            sanitize_color!(input);
+            sanitize_color!(input_text);
+            sanitize_color!(nav_active);
+            sanitize_color!(nav_inactive);
+            sanitize_color!(success);
+            sanitize_color!(warning);
+            sanitize_color!(danger);
+            if !valid_hex(&profile.glass_tint) {
+                profile.glass_tint = "#ffffff".to_string();
+            }
+            for (color, fallback) in profile.chart_colors.iter_mut().zip(default_chart) {
+                if !valid_hex(color) {
+                    *color = fallback.to_string();
+                }
+            }
+            for (color, fallback) in profile.heatmap_colors.iter_mut().zip(default_heatmap) {
+                if !valid_hex(color) {
+                    *color = fallback.to_string();
+                }
+            }
+            Some(profile)
+        })
+        .collect();
+    settings.active_appearance_profile_id = if settings
+        .appearance_profiles
+        .iter()
+        .any(|profile| profile.id == preferences.active_appearance_profile_id)
+    {
+        preferences.active_appearance_profile_id
+    } else {
+        settings.appearance_profiles.first().map(|profile| profile.id.clone()).unwrap_or_default()
+    };
     save_settings_to_disk(&app, &settings)?;
     Ok(settings)
 }
