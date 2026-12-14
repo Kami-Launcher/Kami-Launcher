@@ -63,7 +63,7 @@ fn show_main_window(app: &tauri::AppHandle) {
             eprintln!("Could not restore regular macOS activation policy: {error}");
         }
         if let Err(error) = app.set_dock_visibility(true) {
-            eprintln!("Could not show Game Launcher in the macOS Dock: {error}");
+            eprintln!("Could not show Kami Launcher in the macOS Dock: {error}");
         }
     }
 
@@ -113,7 +113,7 @@ pub fn run() {
                     eprintln!("Could not set regular macOS activation policy: {error}");
                 }
                 if let Err(error) = handle.set_dock_visibility(true) {
-                    eprintln!("Could not show Game Launcher in the macOS Dock: {error}");
+                    eprintln!("Could not show Kami Launcher in the macOS Dock: {error}");
                 }
             }
 
@@ -169,10 +169,10 @@ pub fn run() {
             // Info.plist marks the app as an agent so it lives in the menu bar, not the Dock.
             let (open_label, screenshot_label, replay_label, captures_label, quit_label) =
                 match settings.language.as_str() {
-                    "fr" => ("Ouvrir Game Launcher", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Game Launcher"),
-                    "es" => ("Abrir Game Launcher", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Game Launcher"),
-                    "de" => ("Game Launcher öffnen", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Game Launcher beenden"),
-                    _ => ("Open Game Launcher", "Take screenshot", "Save replay clip", "Open captures", "Quit Game Launcher"),
+                    "fr" => ("Ouvrir Kami Launcher", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
+                    "es" => ("Abrir Kami Launcher", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
+                    "de" => ("Kami Launcher öffnen", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
+                    _ => ("Open Kami Launcher", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
                 };
             let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
             let screenshot_item = MenuItem::with_id(
@@ -193,7 +193,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("Game Launcher")
+                .tooltip("Kami Launcher")
                 .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
@@ -246,7 +246,7 @@ pub fn run() {
                                 eprintln!("Could not switch to macOS accessory activation policy: {error}");
                             }
                             if let Err(error) = app.set_dock_visibility(false) {
-                                eprintln!("Could not hide Game Launcher from the macOS Dock: {error}");
+                                eprintln!("Could not hide Kami Launcher from the macOS Dock: {error}");
                             }
                         }
                     }
@@ -269,7 +269,7 @@ pub fn run() {
                 let auth_app = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = auth::restore_session(auth_app).await {
-                        eprintln!("Game Launcher account restore failed: {error}");
+                        eprintln!("Kami Launcher account restore failed: {error}");
                     }
                 });
             }

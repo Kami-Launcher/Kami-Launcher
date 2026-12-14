@@ -1,4 +1,4 @@
-name: Release Game Launcher (Windows, macOS & Linux)
+name: Release Kami Launcher (Windows, macOS & Linux)
 
 on:
   push:
@@ -163,8 +163,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
-          releaseName: "Game Launcher ${{ env.RELEASE_TAG }}"
-          releaseBody: "Game Launcher Desktop — Windows, macOS & Linux builds."
+          releaseName: "Kami Launcher ${{ env.RELEASE_TAG }}"
+          releaseBody: "Kami Launcher Desktop — Windows, macOS & Linux builds."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
@@ -214,11 +214,11 @@ jobs:
             throw "Built Playnite exporter DLL was not found at $dll."
           }
 
-          $packageDir = Join-Path $env:RUNNER_TEMP "GameLauncherCustomGamesExporter"
+          $packageDir = Join-Path $env:RUNNER_TEMP "KamiLauncherCustomGamesExporter"
           New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
           Copy-Item $dll $packageDir
           Copy-Item (Join-Path $projectDir "extension.yaml") $packageDir
-          $package = Join-Path $env:GITHUB_WORKSPACE "GameLauncherCustomGamesExporter.pext"
+          $package = Join-Path $env:GITHUB_WORKSPACE "KamiLauncherCustomGamesExporter.pext"
           Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $package -Force
 
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -238,5 +238,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          files: GameLauncherCustomGamesExporter.pext
+          files: KamiLauncherCustomGamesExporter.pext
           fail_on_unmatched_files: true

@@ -58,7 +58,7 @@ export function HeroSection({
             </span>
             <span className="inline-flex items-center gap-1.5 pr-1">
               <Sparkles className="w-3.5 h-3.5" style={{ color: palette.accentHex }} />
-              <span>Introducing Game Launcher Desktop</span>
+              <span>Introducing Kami Launcher</span>
             </span>
           </motion.a>
 
@@ -70,7 +70,7 @@ export function HeroSection({
             className="font-semibold text-[#f5f5f5] text-[48px] sm:text-[68px] lg:text-[92px] leading-[0.96] tracking-[-0.052em]"
             style={{ textWrap: "balance" }}
           >
-            Meet Game Launcher Desktop
+            Meet Kami Launcher
           </motion.h1>
 
           {/* 2-line subtitle */}
@@ -107,7 +107,7 @@ export function HeroSection({
                   className="game-launcher-press inline-flex items-center gap-2.5 pl-[22px] pr-3 min-h-[58px] text-[15px] font-semibold leading-none tracking-[0.01em] hover:opacity-90"
                 >
                   <WindowsIcon className="w-[18px] h-[18px]" />
-                  <span>Download Game Launcher</span>
+                  <span>Download Kami Launcher</span>
                 </button>
                 <button
                   type="button"
@@ -219,7 +219,7 @@ export function HeroSection({
           </motion.div>
         </div>
 
-        {/* Real Game Launcher Desktop App Screenshot inside Luminous Studio Frame */}
+        {/* Real Kami Launcher App Screenshot inside Luminous Studio Frame */}
         <motion.div
           initial={{ opacity: 0, y: 22 }}
           animate={{ opacity: 1, y: 0 }}
@@ -231,9 +231,9 @@ export function HeroSection({
             onClick={() =>
               onOpenLightbox({
                 src: `${import.meta.env.BASE_URL}screenshots/game-launcher-hero.png`,
-                alt: "Game Launcher Desktop home screen featuring ELDEN RING",
+                alt: "Kami Launcher home screen featuring ELDEN RING",
                 caption:
-                  "Game Launcher Desktop — Home screen, HD artwork slideshow, favorites bar, and active Game Launcher Boost",
+                  "Kami Launcher — Home screen, HD artwork slideshow, favorites bar, and active Game Launcher Boost",
               })
             }
             className="group relative block w-full rounded-[24px] p-3 sm:p-6 md:p-8 overflow-hidden text-left cursor-zoom-in"
@@ -241,7 +241,7 @@ export function HeroSection({
           >
             <img
               src={`${import.meta.env.BASE_URL}screenshots/game-launcher-hero.png`}
-              alt="Game Launcher Desktop home screen screenshot"
+              alt="Kami Launcher home screen screenshot"
               width={1360}
               height={820}
               {...({ fetchpriority: "high" } as Record<string, string>)}

@@ -1,12 +1,12 @@
 [package]
-name = "game-launcher"
+name = "kami-launcher"
 version = "2.0.0"
-description = "Game Launcher — PC game library, optimizer & GPU replay studio"
+description = "Kami Launcher — PC game library, optimizer & GPU replay studio"
 authors = ["blasteur1916"]
 edition = "2021"
 
 [[bin]]
-name = "game-launcher"
+name = "kami-launcher"
 path = "src/main.rs"
 
 [lib]

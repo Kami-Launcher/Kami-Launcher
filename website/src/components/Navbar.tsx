@@ -47,12 +47,12 @@ export function Navbar({
           >
             <img
               src={`${import.meta.env.BASE_URL}game-launcher-logo.png`}
-              alt="Game Launcher logo"
+              alt="Kami Launcher logo"
               width={36}
               height={36}
               className="w-9 h-9 rounded-full object-cover"
             />
-            <span>Game Launcher</span>
+            <span>Kami Launcher</span>
           </a>
 
           {/* Center-right links */}
@@ -110,8 +110,8 @@ export function Navbar({
                 href={GAME_LAUNCHER_LINKS.discord}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Join Game Launcher on Discord"
-                title="Join Game Launcher on Discord"
+                aria-label="Join Kami Launcher on Discord"
+                title="Join Kami Launcher on Discord"
                 className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#d4d4d4] hover:text-white hover:bg-white/10 transition-colors"
               >
                 <DiscordIcon className="w-4 h-4" />
@@ -122,8 +122,8 @@ export function Navbar({
               href={GAME_LAUNCHER_LINKS.github}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Game Launcher on GitHub"
-              title="Game Launcher on GitHub"
+              aria-label="Kami Launcher on GitHub"
+              title="Kami Launcher on GitHub"
               className="hidden sm:inline-flex items-center justify-center gap-1.5 h-[38px] px-[13px] rounded-full bg-black/40 hover:bg-black/55 text-[#f5f5f5] text-[13px] font-semibold tracking-[0.01em] transition-colors whitespace-nowrap"
             >
               <GitHubIcon className="w-4 h-4 text-[#f5f5f5]" />

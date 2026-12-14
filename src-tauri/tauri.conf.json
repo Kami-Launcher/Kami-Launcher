@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Game Launcher",
+  "productName": "Kami Launcher",
   "version": "2.0.0",
   "identifier": "com.personal.steamlauncher",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Game Launcher",
+        "title": "Kami Launcher",
         "width": 1360,
         "height": 820,
         "minWidth": 1080,
