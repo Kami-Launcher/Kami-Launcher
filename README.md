@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="website/public/game-launcher-logo.png" alt="Game Launcher logo" width="84" />
-  <h1>Game Launcher</h1>
+  <img src="website/public/game-launcher-logo.png" alt="Kami Launcher logo" width="84" />
+  <h1>Kami Launcher</h1>
   <p>
     <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><img src="https://img.shields.io/github/v/release/LeNomade75/game-launcher?display_name=tag" alt="Latest release" /></a>
     <a href="https://github.com/LeNomade75/game-launcher/blob/master/LICENSE"><img src="https://img.shields.io/github/license/LeNomade75/game-launcher" alt="License" /></a>
@@ -13,14 +13,14 @@
     <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><strong>Download</strong></a> ·
     <a href="https://github.com/LeNomade75/game-launcher/issues"><strong>Issues</strong></a>
   </p>
-  <img src="website/public/screenshots/game-launcher-hero.png" alt="Game Launcher desktop interface" width="100%" />
+  <img src="website/public/screenshots/game-launcher-hero.png" alt="Kami Launcher desktop interface" width="100%" />
 </div>
 
 ---
 
 ## Overview
 
-**Game Launcher** is a native desktop application built with **Tauri 2, Rust, React and TypeScript**. It brings games from supported storefronts and custom executable paths into one library, then provides game launching, local playtime tracking, activity analytics, optional multi-device synchronization, save management and a capture studio.
+**Kami Launcher** is a native desktop application built with **Tauri 2, Rust, React and TypeScript**. It brings games from supported storefronts and custom executable paths into one library, then provides game launching, local playtime tracking, activity analytics, optional multi-device synchronization, save management and a capture studio.
 
 The application is designed to work locally without requiring an account. Connecting a Supabase project is optional and enables account-based synchronization between computers.
 
@@ -47,7 +47,7 @@ Detection and launch behavior depend on the platform and installed launcher.
 | **Linux** | Steam, Epic Games and GOG through Heroic Games Launcher, and custom local games |
 | **macOS** | Steam, Epic Games, and custom local games |
 
-**Playnite migration:** a companion Playnite extension can export custom Playnite games to JSON for import into Game Launcher. It does not export entries managed by Playnite's storefront integrations. See [the Playnite exporter guide](tools/playnite-exporter/README.md).
+**Playnite migration:** a companion Playnite extension can export custom Playnite games to JSON for import into Kami Launcher. It does not export entries managed by Playnite's storefront integrations. See [the Playnite exporter guide](tools/playnite-exporter/README.md).
 
 ### Playtime and activity analytics
 
@@ -58,14 +58,14 @@ Detection and launch behavior depend on the platform and installed launcher.
 - Export locally stored daily totals and tracked sessions to CSV.
 - Filter synchronized activity by device when cloud sync is configured.
 
-**How totals work:** dated activity is based on sessions recorded by Game Launcher. Imported Playnite totals and Steam lifetime playtime are cumulative snapshots; they contribute to lifetime totals but do not recreate historical daily or monthly sessions that the application never recorded.
+**How totals work:** dated activity is based on sessions recorded by Kami Launcher. Imported Playnite totals and Steam lifetime playtime are cumulative snapshots; they contribute to lifetime totals but do not recreate historical daily or monthly sessions that the application never recorded.
 
 ### Optional account and multi-device sync
 
-Game Launcher supports three data modes:
+Kami Launcher supports three data modes:
 
 - **Local only:** no account or remote service is required. Local history remains available on the computer.
-- **Official service:** connect to the Supabase project operated for Game Launcher, when available to you.
+- **Official service:** connect to the Supabase project operated for Kami Launcher, when available to you.
 - **Personal Supabase:** use your own hosted or self-hosted Supabase project.
 
 With synchronization configured, the app can register devices, upload locally tracked sessions and share per-device game-stat snapshots. Offline changes are retained locally and can be synchronized later.
@@ -75,7 +75,7 @@ To configure a personal project:
 1. Create a Supabase project.
 2. Apply the SQL migrations in [supabase/migrations](supabase/migrations) in timestamp order.
 3. In **Settings → Account**, choose the custom Supabase server and enter the project URL and its public publishable (or legacy `anon`) key.
-4. Create or sign in to the same Game Launcher account on each computer.
+4. Create or sign in to the same Kami Launcher account on each computer.
 5. Use automatic synchronization or **Sync now**.
 
 **Security:** never enter a Supabase `service_role` or secret key in the desktop app. Keep Row Level Security enabled. See [supabase/README.md](supabase/README.md) for the schema, migration process and synchronization contract.
@@ -92,7 +92,7 @@ The Save Manager integrates [Ludusavi](https://github.com/mtkennerly/ludusavi) f
 - Back up and restore individual games or multiple games.
 - Access Ludusavi cloud upload and download actions.
 
-Cloud providers are configured through Ludusavi and [Rclone](https://rclone.org/). Game Launcher does not create cloud-provider accounts or configure provider credentials on your behalf.
+Cloud providers are configured through Ludusavi and [Rclone](https://rclone.org/). Kami Launcher does not create cloud-provider accounts or configure provider credentials on your behalf.
 
 ### Replay, clips and screenshots
 
@@ -151,7 +151,7 @@ IGDB credentials are stored in the operating system's credential vault. The serv
 
 ## Mobile companion
 
-**[Game Launcher Activity Mobile](https://github.com/LeNomade75/game-launcher-mobile)** is a companion mobile-first web application that can also be installed as a Progressive Web App (PWA).
+**[Kami Launcher Activity Mobile](https://github.com/LeNomade75/game-launcher-mobile)** is a companion mobile-first web application that can also be installed as a Progressive Web App (PWA).
 
 It connects to the same Supabase project as the desktop app and provides a read-only view of synchronized gaming activity:
 
@@ -160,9 +160,9 @@ It connects to the same Supabase project as the desktop app and provides a read-
 - Activity and library views filtered by one PC or across synchronized devices.
 - Device status and per-device library snapshots.
 
-The mobile companion does not launch games or access local computer files. It requires a network connection and a Game Launcher account configured for Supabase synchronization.
+The mobile companion does not launch games or access local computer files. It requires a network connection and a Kami Launcher account configured for Supabase synchronization.
 
-**Open:** [Game Launcher Activity Mobile](https://lenomade75.github.io/game-launcher-mobile/)  
+**Open:** [Kami Launcher Activity Mobile](https://lenomade75.github.io/game-launcher-mobile/)  
 **Source and setup:** [game-launcher-mobile repository](https://github.com/LeNomade75/game-launcher-mobile)
 
 ---
@@ -302,7 +302,7 @@ Availability depends on platform, installation and configuration. Missing option
 - Supabase migrations use Row Level Security. Never place a Supabase administrator, `service_role` or secret key in the desktop client.
 - The updater currently requires stronger signed-release or trusted-digest verification before downloaded installers can be considered fully verified.
 - Performance controls can change process priorities and selected operating-system settings.
-- CSV exports contain locally stored activity data. They do not reconstruct Steam sessions that were never recorded by Game Launcher.
+- CSV exports contain locally stored activity data. They do not reconstruct Steam sessions that were never recorded by Kami Launcher.
 
 Read [SECURITY_NOTES.md](SECURITY_NOTES.md) before sharing diagnostic information or configuring integrations. Do not publish passwords, access tokens, API secrets or webhook URLs in issues.
 
