@@ -1,5 +1,42 @@
 export type AccentPalette = "mono" | "ocean" | "sage" | "amber";
 export type GlassIntensity = "subtle" | "normal" | "strong";
+export interface AppearanceElementColors {
+  background: string;
+  surface: string;
+  surface_elevated: string;
+  text: string;
+  text_muted: string;
+  accent: string;
+  accent_foreground: string;
+  border: string;
+  button: string;
+  button_text: string;
+  input: string;
+  input_text: string;
+  nav_active: string;
+  nav_inactive: string;
+  success: string;
+  warning: string;
+  danger: string;
+}
+
+export interface AppearanceProfile {
+  id: string;
+  name: string;
+  font_family: string;
+  colors: AppearanceElementColors;
+  chart_colors: [string, string, string, string, string];
+  heatmap_colors: [string, string, string, string, string];
+  glass_tint: string;
+  glass_tint_strength: number;
+}
+
+export interface ActivityAppearancePalette {
+  chart: [string, string, string, string, string];
+  heatmap: [string, string, string, string, string];
+}
+
+export type ActivityChartPalette = AccentPalette | ActivityAppearancePalette;
 export type HeroVignette = "light" | "normal" | "dark";
 export type LibrarySortMode = "recent" | "playtime" | "name" | "size";
 export type AppLanguage = "fr" | "en" | "es" | "de" | "pl";
