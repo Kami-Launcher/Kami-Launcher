@@ -379,6 +379,8 @@ pub fn suppress_for_native_rpc(game_name: &str) {
     }
     guard.pipe = None;
     guard.connected = false;
+    guard.pipe = None;
+    guard.connected = false;
     guard.last_game = None;
     guard.last_profile = None;
     guard.session_start_unix = None;
