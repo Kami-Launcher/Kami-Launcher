@@ -44,6 +44,9 @@ const GameDossier = lazy(() => import("./components/GameDossier").then((m) => ({
 const GameRpcEditor = lazy(() => import("./components/GameRpcEditor").then((m) => ({ default: m.GameRpcEditor })));
 const CapturesView = lazy(() => import("./components/CapturesView").then((m) => ({ default: m.CapturesView })));
 
+const BACK_BUTTON_AUTO_HIDE_KEY = "game-launcher.back-button-auto-hide-seconds";
+const BACK_BUTTON_AUTO_HIDE_OPTIONS = [0, 3, 5, 8, 15] as const;
+
 type NavigationSnapshot = {
   viewMode: ViewMode;
   settingsTab: SettingsTab;
@@ -123,6 +126,19 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [backButtonVisible, setBackButtonVisible] = useState(false);
+  const [backButtonActivity, setBackButtonActivity] = useState(0);
+  const [backButtonAutoHideSeconds, setBackButtonAutoHideSeconds] = useState<number>(() => {
+    try {
+      const stored = window.localStorage.getItem(BACK_BUTTON_AUTO_HIDE_KEY);
+      const parsed = stored === null ? 5 : Number(stored);
+      return BACK_BUTTON_AUTO_HIDE_OPTIONS.includes(parsed as (typeof BACK_BUTTON_AUTO_HIDE_OPTIONS)[number])
+        ? parsed
+        : 5;
+    } catch {
+      return 5;
+    }
+  });
   const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
@@ -148,6 +164,7 @@ export default function App() {
         if (navigationHistoryRef.current.length > 40) {
           navigationHistoryRef.current.shift();
         }
+        setBackButtonActivity((activity) => activity + 1);
       }
 
       dlog("nav", `view ${from} -> ${viewMode}`, { settingsTab });
@@ -172,6 +189,34 @@ export default function App() {
     prevSelectedGameRef.current = selectedGameId;
   }, [viewMode, settingsTab, libraryFilter, selectedGameId]);
 
+  useEffect(() => {
+    if (!canGoBack) {
+      setBackButtonVisible(false);
+      return;
+    }
+
+    setBackButtonVisible(true);
+    if (backButtonAutoHideSeconds === 0) return;
+
+    const timer = window.setTimeout(() => {
+      setBackButtonVisible(false);
+    }, backButtonAutoHideSeconds * 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [canGoBack, backButtonActivity, backButtonAutoHideSeconds]);
+
+  const handleBackButtonAutoHideChange = useCallback((seconds: number) => {
+    if (!BACK_BUTTON_AUTO_HIDE_OPTIONS.includes(seconds as (typeof BACK_BUTTON_AUTO_HIDE_OPTIONS)[number])) {
+      return;
+    }
+    setBackButtonAutoHideSeconds(seconds);
+    try {
+      window.localStorage.setItem(BACK_BUTTON_AUTO_HIDE_KEY, String(seconds));
+    } catch {
+      // Keep the in-memory preference if local storage is unavailable.
+    }
+  }, []);
+
   const handleNavigateBack = useCallback(() => {
     const previous = navigationHistoryRef.current.pop();
     if (!previous) {
@@ -180,6 +225,7 @@ export default function App() {
     }
 
     restoringNavigationRef.current = true;
+    setBackButtonActivity((activity) => activity + 1);
     setSettingsTab(previous.settingsTab);
     setLibraryFilter(previous.libraryFilter);
     setSelectedGameId(previous.selectedGameId);
@@ -1458,6 +1504,8 @@ export default function App() {
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
               onTabChange={setSettingsTab}
+              backButtonAutoHideSeconds={backButtonAutoHideSeconds}
+              onBackButtonAutoHideSecondsChange={handleBackButtonAutoHideChange}
               games={games}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
@@ -1627,7 +1675,7 @@ export default function App() {
         </AnimatePresence>
 
         <AnimatePresence>
-          {!initialLoading && canGoBack && (
+          {!initialLoading && canGoBack && backButtonVisible && (
             <motion.button
               type="button"
               initial={{ opacity: 0, scale: 0.85, y: 8 }}
