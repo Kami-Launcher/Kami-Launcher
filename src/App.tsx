@@ -1749,10 +1749,25 @@ export default function App() {
           {!initialLoading && canGoBack && backButtonVisible && (
             <motion.button
               type="button"
-              initial={{ opacity: 0, scale: 0.85, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.85, y: 8 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, scale: 0.82, x: -8, y: 10, filter: "blur(4px)" }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                x: 0,
+                y: 0,
+                filter: "blur(0px)",
+                transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+              }}
+              exit={{
+                opacity: 0,
+                scale: 0.78,
+                x: -14,
+                y: 10,
+                rotate: -8,
+                filter: "blur(5px)",
+                transition: { duration: 0.32, ease: [0.4, 0, 1, 1] },
+              }}
+              style={{ transformOrigin: "bottom left" }}
               onClick={handleNavigateBack}
               title={pick("Revenir à la fenêtre précédente", "Return to the previous view")}
               aria-label={pick("Retour à la fenêtre précédente", "Back to previous view")}
