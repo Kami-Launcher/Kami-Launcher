@@ -60,3 +60,11 @@ body,
 .pad-mode body:focus {
   outline: none !important;
 }
+
+/* Advanced appearance profiles retain the frosted-glass interface. */
+.gl-custom-appearance { font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif !important; }
+.gl-custom-appearance [class*="backdrop-blur"] { background-color: var(--gl-glass-tint, rgba(255,255,255,.055)) !important; border-color: var(--gl-border, rgba(255,255,255,.12)) !important; }
+.gl-custom-appearance [class*="text-white"]:not(svg):not(path) { color: var(--gl-text-primary, #fff); }
+.gl-custom-appearance [class*="text-white/"][class*="text-"] { color: var(--gl-text-secondary, rgba(255,255,255,.58)); }
+.gl-custom-appearance [class*="border-white/"] { border-color: var(--gl-border, rgba(255,255,255,.12)) !important; }
+.gl-custom-appearance [class*="bg-white/"]:not([class*="backdrop-blur"]) { background-color: var(--gl-surface, rgba(255,255,255,.055)); }
