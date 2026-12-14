@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Lock,
+  Sparkles,
   RotateCcw,
   Trophy,
   Upload,
@@ -27,6 +28,7 @@ interface GameDossierProps {
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  onCustomizeRpc: (game: Game) => void;
 }
 
 export function GameDossier({
@@ -39,6 +41,7 @@ export function GameDossier({
   hasFriendsDock,
   onSetCustomHero,
   onOpenFolder,
+  onCustomizeRpc,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [details, setDetails] = useState<GameDetails | null>(null);
@@ -552,6 +555,29 @@ export function GameDossier({
               </p>
             )
           )}
+        </div>
+
+        {/* Discord Rich Presence customization */}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-white/60" />
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onCustomizeRpc(game)}
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
+            </button>
+          </div>
+          <p className="text-xs text-white/45">
+            {pick("Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "Customize the information and images shown on your Discord profile while playing this game.", "Personaliza la información e imágenes que aparecen en tu perfil de Discord al jugar.", "Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
+          </p>
         </div>
       </div>
     </section>
