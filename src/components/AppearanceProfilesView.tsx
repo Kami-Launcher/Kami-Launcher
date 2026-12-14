@@ -482,7 +482,7 @@ export function AppearanceProfilesView({
               style={appearanceProfileToCssVariables(selectedProfile)}
               className="overflow-hidden rounded-2xl border border-white/10 p-3 sm:p-4"
             >
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3">
                 <div className="min-w-0 overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.035] p-2">
                   <ActivityKpiGrid
                     games={previewGames}
