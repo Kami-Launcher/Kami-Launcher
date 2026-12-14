@@ -496,7 +496,7 @@ export function SettingsView({
         source: current?.source ?? (metadata?.source as Game["source"] | undefined) ?? (isSteamId ? "steam" : "local"),
         size_on_disk: current?.size_on_disk ?? 0,
         // These catalogue fields are not period sources in the activity view.
-        // Period charts read only the selected device's Game Launcher session buckets.
+        // Period charts read only the selected device's Kami Launcher session buckets.
         last_played: 0,
         playtime_minutes: lifetimeMinutes,
         playtime_2weeks_minutes: 0,
@@ -3373,10 +3373,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/45 mt-0.5">
                         {pick(
-                          "Coupe la capture cachée Windows Game Bar si vous utilisez Game Launcher Replay",
-                          "Disables hidden Windows Game Bar capture when using Game Launcher Replay",
-                          "Desactiva la captura oculta de Windows Game Bar si usas Game Launcher Replay",
-                          "Deaktiviert versteckte Windows Game Bar-Aufnahme bei Nutzung von Game Launcher Replay"
+                          "Coupe la capture cachée Windows Game Bar si vous utilisez Kami Launcher Replay",
+                          "Disables hidden Windows Game Bar capture when using Kami Launcher Replay",
+                          "Desactiva la captura oculta de Windows Game Bar si usas Kami Launcher Replay",
+                          "Deaktiviert versteckte Windows Game Bar-Aufnahme bei Nutzung von Kami Launcher Replay"
                         )}
                       </div>
                     </div>
@@ -3800,7 +3800,7 @@ export function SettingsView({
                           <button type="button" onClick={() => openGameRpcEditor(cg.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10"><Sparkles className="h-3 w-3" /> {editingRpcGameId === cg.id ? pick("Fermer RPC", "Close RPC") : pick("Personnaliser Discord RPC", "Customize Discord RPC")}</button>
                           {editingRpcGameId === cg.id && <div className="mt-3 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3">
                             <label className="flex items-center gap-2 text-[11px] font-medium text-white/80"><input type="checkbox" checked={rpcDraft.enabled} onChange={(e) => setRpcDraft((p) => ({ ...p, enabled: e.target.checked }))} /> {pick("Activer ce profil lorsque le jeu est lancé", "Use this profile while the game is running")}</label>
-                            <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Game Launcher)", "Discord Application ID (leave blank to use Game Launcher)")}
+                            <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
                               <input value={rpcDraft.application_id ?? ""} onChange={(e) => setRpcDraft((p) => ({ ...p, application_id: e.target.value.replace(/[^0-9]/g, "") }))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" />
                             </label>
                             <div className="flex flex-wrap items-center gap-2">
@@ -4490,10 +4490,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Partage votre jeu et votre activité Game Launcher sur Discord uniquement si activé.",
-                          "Shares your game and Game Launcher activity on Discord only when enabled.",
-                          "Comparte tu juego y actividad de Game Launcher en Discord solo si está activado.",
-                          "Teilt dein Spiel und deine Game Launcher-Aktivität auf Discord nur, wenn aktiviert."
+                          "Partage votre jeu et votre activité Kami Launcher sur Discord uniquement si activé.",
+                          "Shares your game and Kami Launcher activity on Discord only when enabled.",
+                          "Comparte tu juego y actividad de Kami Launcher en Discord solo si está activado.",
+                          "Teilt dein Spiel und deine Kami Launcher-Aktivität auf Discord nur, wenn aktiviert."
                         )}
                       </div>
                     </div>
@@ -4512,12 +4512,12 @@ export function SettingsView({
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-medium text-white/75">{pick("Application ID Discord par défaut", "Default Discord Application ID")}</label>
-                    <input type="text" inputMode="numeric" value={discordClientId} onChange={(e) => setDiscordClientId(e.target.value.replace(/[^0-9]/g, ""))} maxLength={24} placeholder={pick("Vide = application Game Launcher", "Empty = Game Launcher application")} className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition" />
+                    <input type="text" inputMode="numeric" value={discordClientId} onChange={(e) => setDiscordClientId(e.target.value.replace(/[^0-9]/g, ""))} maxLength={24} placeholder={pick("Vide = application Kami Launcher", "Empty = Kami Launcher application")} className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition" />
                     <p className="text-[10px] text-white/35">{pick("Un Application ID personnalisé peut aussi être défini individuellement dans chaque jeu local.", "A custom Application ID can also be set separately for each local game.")}</p>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
-                    <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Game Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Game Launcher on Discord while browsing your library.")}</div></div>
+                    <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
                     <CorbelSwitch on={discordShowIdle} label={pick("RPC au repos", "Idle Rich Presence")} onChange={setDiscordShowIdle} />
                   </div>
 
