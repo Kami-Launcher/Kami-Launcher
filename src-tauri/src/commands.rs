@@ -303,7 +303,6 @@ pub struct StorageOverview {
 }
 
 #[tauri::command]
-#[tauri::command]
 pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, String> {
     // Library discovery already runs asynchronously; recursive size walks and
     // disk enumeration are blocking OS work and belong on Tauri's blocking pool.
