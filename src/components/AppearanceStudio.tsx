@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { ArrowLeft, Copy, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
-import { ActivityKpiGrid } from "./StatsCharts";
+import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
 type Profile = {
   id: string; name: string; font: string; accent: string; surface: string;
@@ -98,7 +98,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
       {!edit ? <>
         <div className="flex items-center justify-between gap-3">
           <div><div className="text-sm font-semibold text-white">Profils d’apparence</div>
-            <p className="mt-1 text-xs text-white/45">Retrouve les ambiances d’origine et applique un style en un clic.</p></div>
+            <p className="mt-1 text-xs text-white/45">Compose ton apparence sans toucher aux données de tes jeux : accent des actions, fonds des cartes, lisibilité des textes, contours, transparence du verre, typographie et couleurs des graphiques. Les palettes Mono, Ocean, Sage et Amber servent de points de départ ; tu peux les modifier puis enregistrer tes propres profils.</p></div>
           <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
             className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
         </div>
@@ -136,7 +136,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
       </> : <>
         <div className="flex justify-between"><button onClick={() => setEdit(false)} className="flex items-center gap-2 text-xs text-white/65"><ArrowLeft size={14} />Retour aux profils</button>
           <button onClick={() => setDraft({ ...base, id: draft.id, name: draft.name })} className="flex items-center gap-1 text-xs text-white/50"><RotateCcw size={13} />Réinitialiser</button></div>
-        <div className="mt-4 flex flex-col gap-5">
+        <div className="mt-4 flex flex-col gap-5">\n          <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xs font-semibold text-white/75">Ce que modifient les réglages</p><p className="mt-1 text-xs leading-relaxed text-white/45">Accent : boutons et éléments mis en avant. Surfaces : fonds des panneaux. Texte principal et secondaire : hiérarchie et contraste. Contours : séparation des cartes. Teinte et transparence du verre : panneaux translucides. Police : typographie globale. Palette des graphiques : courbes, barres et calendrier d’activité.</p></div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
             <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white"><option>Inter</option><option>Segoe UI</option><option>Arial</option><option>Roboto</option><option>system-ui</option><option>Georgia</option><option>Trebuchet MS</option></select></label>
@@ -153,13 +153,49 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <div className="flex justify-end gap-2"><button onClick={() => setEdit(false)} className="rounded-full bg-white/10 px-4 py-2 text-xs text-white">Annuler</button>
             <button onClick={save} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Save size={13} />Enregistrer et appliquer</button></div>
           <div className="border-t border-white/10 pt-5">
-            <div className="mb-3"><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Aperçu réel · taille naturelle</p>
-              <p className="mt-1 text-[11px] text-white/40">Composant de statistiques de l’application, affiché à sa largeur normale sans réduction ni mise à l’échelle.</p></div>
-            <div className="w-full min-w-0 rounded-2xl border p-5" style={{ background: tint(draft.glass, draft.glassOpacity), borderColor: tint(draft.border, draft.borderOpacity), fontFamily: draft.font, color: draft.text }}>
-              <div className="mb-4 flex items-center justify-between gap-3"><div><b className="text-sm">Activité récente</b><p className="text-xs" style={{ color: draft.muted }}>Aperçu des composants réels du launcher</p></div>
-                <span className="rounded-full px-3 py-1 text-[10px]" style={{ background: tint(draft.surface, draft.surfaceOpacity), color: draft.accent }}>Aperçu</span></div>
-              <div className="w-full min-w-0" style={{ "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1], "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3], "--gl-chart-5": draft.charts[4] } as unknown as CSSProperties}>
-                <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" />
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Aperçu interactif · mise à jour instantanée</p>
+                <p className="mt-1 text-[11px] text-white/40">Les réglages actualisent cette maquette immédiatement. Elle réutilise les cartes et graphiques réels du launcher, avec tes données de jeu quand elles sont disponibles.</p></div>
+              <span className="rounded-full px-3 py-1 text-[10px] font-semibold" style={{ background: draft.accent, color: "#111827" }}>Style en cours</span>
+            </div>
+            <div className="gl-custom-appearance w-full min-w-0 space-y-4 rounded-2xl border p-4 sm:p-5"
+              style={{
+                fontFamily: draft.font, color: draft.text,
+                backgroundColor: tint(draft.glass, draft.glassOpacity),
+                borderColor: tint(draft.border, draft.borderOpacity),
+                "--gl-font-family": draft.font, "--gl-accent": draft.accent,
+                "--gl-surface": tint(draft.surface, draft.surfaceOpacity),
+                "--gl-text-primary": draft.text, "--gl-text-secondary": draft.muted,
+                "--gl-border": tint(draft.border, draft.borderOpacity),
+                "--gl-glass-tint": tint(draft.glass, draft.glassOpacity),
+                "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
+                "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
+                "--gl-chart-5": draft.charts[4],
+                "--gl-heat-1": tint(draft.glass, .18), "--gl-heat-2": draft.charts[0],
+                "--gl-heat-3": draft.charts[1], "--gl-heat-4": draft.charts[2],
+                "--gl-heat-5": draft.charts[3],
+              } as CSSProperties}>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
+                <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
+                <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#111827" }}>Lancer un jeu</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
+              </div>
+              <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
+                <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" /></div>
+              <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <p className="mb-3 text-xs font-semibold">Temps de jeu par titre</p>
+                  <PerGameInteractiveChart games={gamesPreview} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} palette="mono" />
+                </div>
+                <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                  <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
+                </div>
+              </div>
+              {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                <RecentSessionsList sessions={analytics.recent_sessions} games={gamesPreview} />
+              </div>}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                <div><p className="text-xs font-semibold">État des composants</p><p className="mt-0.5 text-[11px]" style={{ color: draft.muted }}>Texte secondaire, contour, surface et accent</p></div>
+                <div className="flex items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.accent, .18), color: draft.accent }}>En ligne</span><span className="h-2 w-2 rounded-full" style={{ background: draft.accent }} /></div>
               </div>
             </div>
           </div>
