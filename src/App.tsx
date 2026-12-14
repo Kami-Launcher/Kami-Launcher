@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -28,14 +28,20 @@ import { HeroQuickDock } from "./components/HeroQuickDock";
 import { LeftDock } from "./components/LeftDock";
 import { TopBar } from "./components/TopBar";
 import { FriendsDock } from "./components/FriendsDock";
-import { LibraryGrid } from "./components/LibraryGrid";
-import { SettingsView, type SettingsTab } from "./components/SettingsView";
-import { GameDossier } from "./components/GameDossier";
-import { GameRpcEditor } from "./components/GameRpcEditor";
-import { CapturesView } from "./components/CapturesView";
+
+import type { SettingsTab } from "./components/SettingsView";
+
+
+
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./components/AppearanceStudio";
+
+const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
+const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
+const GameDossier = lazy(() => import("./components/GameDossier").then((m) => ({ default: m.GameDossier })));
+const GameRpcEditor = lazy(() => import("./components/GameRpcEditor").then((m) => ({ default: m.GameRpcEditor })));
+const CapturesView = lazy(() => import("./components/CapturesView").then((m) => ({ default: m.CapturesView })));
 
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
@@ -1141,6 +1147,7 @@ export default function App() {
 
   return (
     <I18nProvider language={lang}>
+      <Suspense fallback={null}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
@@ -1531,6 +1538,7 @@ export default function App() {
         </AnimatePresence>
       </div>
     </MotionConfig>
+      </Suspense>
     </I18nProvider>
   );
 }
