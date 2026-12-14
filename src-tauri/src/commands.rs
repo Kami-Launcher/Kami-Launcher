@@ -1875,7 +1875,7 @@ fn copy_playnite_art(value: Option<String>, import_dir: &Path, app_data_dir: &Pa
 }
 
 #[tauri::command]
-pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result<PlayniteImportResult, String> {
+pub async fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result<PlayniteImportResult, String> {
     let mut settings = load_settings(&app);
     if settings.playnite_import_completed {
         return Ok(PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: true });
@@ -1901,7 +1901,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
         .map(|g| normalize_game_title(&g.name))
         .filter(|s| !s.is_empty())
         .collect();
-    let discovered_library = tauri::async_runtime::block_on(get_games(app.clone()))?;
+    let discovered_library = get_games(app.clone()).await?;
     let mut result = PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: false };
 
     for game in payload.games {
@@ -2878,14 +2878,14 @@ fn csv_escape(value: &str) -> String {
 }
 
 #[tauri::command]
-pub fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
+pub async fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
     let output = PathBuf::from(output_path);
     if output.file_name().is_none() {
         return Err("Chemin d'export invalide.".to_string());
     }
 
     let settings = load_settings(&app);
-    let games = tauri::async_runtime::block_on(get_games(app.clone()))?;
+    let games = get_games(app.clone()).await?;
     let names: HashMap<String, String> = games
         .into_iter()
         .map(|game| (game.id, game.name))
