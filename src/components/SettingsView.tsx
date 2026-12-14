@@ -387,7 +387,7 @@ export function SettingsView({
     settings.discord_webhook_url ?? ""
   );
   const [discordEnabled, setDiscordEnabled] = useState<boolean>(settings.discord_rpc_enabled ?? false);
-  const [discordClientId, setDiscordClientId] = useState(settings.discord_client_id ?? "");
+  const discordClientId = "1582047517388968051";
   const [discordShowIdle, setDiscordShowIdle] = useState(settings.discord_rpc_show_idle ?? true);
   const [discordOnlySelected, setDiscordOnlySelected] = useState(settings.discord_rpc_only_selected_games ?? false);
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
@@ -578,11 +578,10 @@ export function SettingsView({
   useEffect(() => {
     setWebhookUrl(settings.discord_webhook_url ?? "");
     setDiscordEnabled(settings.discord_rpc_enabled ?? false);
-    setDiscordClientId(settings.discord_client_id ?? "");
     setDiscordShowIdle(settings.discord_rpc_show_idle ?? true);
     setDiscordOnlySelected(settings.discord_rpc_only_selected_games ?? false);
     setDiscordSelectedGames(settings.discord_rpc_selected_games ?? []);
-  }, [settings.discord_webhook_url, settings.discord_rpc_enabled, settings.discord_client_id, settings.discord_rpc_show_idle, settings.discord_rpc_only_selected_games, settings.discord_rpc_selected_games]);
+  }, [settings.discord_webhook_url, settings.discord_rpc_enabled, settings.discord_rpc_show_idle, settings.discord_rpc_only_selected_games, settings.discord_rpc_selected_games]);
 
   useEffect(() => {
     if (tab !== "system") return;
@@ -4513,8 +4512,8 @@ export function SettingsView({
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-medium text-white/75">{pick("Application ID Discord par défaut", "Default Discord Application ID")}</label>
-                    <input type="text" inputMode="numeric" value={discordClientId} onChange={(e) => setDiscordClientId(e.target.value.replace(/[^0-9]/g, ""))} maxLength={24} placeholder={pick("Vide = application Kami Launcher", "Empty = Kami Launcher application")} className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition" />
-                    <p className="text-[10px] text-white/35">{pick("Un Application ID personnalisé peut aussi être défini individuellement dans chaque jeu local.", "A custom Application ID can also be set separately for each local game.")}</p>
+                    <div className="flex h-9 items-center rounded-xl border border-white/10 bg-black/20 px-3.5 font-mono text-xs text-white/65 select-text">1582047517388968051</div>
+                    <p className="text-[10px] text-white/35">{pick("L’Application ID de Kami Launcher est fixe et ne peut pas être modifié. Un Application ID personnalisé peut toujours être défini individuellement dans chaque profil de jeu.", "Kami Launcher's Application ID is fixed and cannot be changed. You can still set a custom Application ID in each game's RPC profile.")}</p>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
