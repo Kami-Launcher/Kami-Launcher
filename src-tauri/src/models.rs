@@ -288,6 +288,8 @@ pub struct AppSettings {
     pub steam_id: String,
     pub favorites: Vec<String>,
     #[serde(default)]
+    pub tray_pinned_favorites: Vec<String>,
+    #[serde(default)]
     pub hidden_game_ids: Vec<String>,
     #[serde(default)]
     pub stats_excluded_game_ids: Vec<String>,
@@ -391,6 +393,7 @@ impl Default for AppSettings {
             steam_api_key: String::new(),
             steam_id: String::new(),
             favorites: Vec::new(),
+            tray_pinned_favorites: Vec::new(),
             hidden_game_ids: Vec::new(),
             stats_excluded_game_ids: Vec::new(),
             custom_games: Vec::new(),
