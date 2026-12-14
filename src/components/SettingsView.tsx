@@ -1214,7 +1214,7 @@ export function SettingsView({
                     games={activityGames}
                     gameDailyMinutes={activityAnalytics.game_daily_minutes}
                     gameLifetimeMinutes={activityAnalytics.game_lifetime_minutes ?? {}}
-                    palette={settings.accent_palette ?? "mono"}
+                    palette={activityPalette}
                   />
                 </div>
 
@@ -1222,14 +1222,14 @@ export function SettingsView({
                 <MonthlyWrappedCard
                   games={activityGames}
                   analytics={activityAnalytics}
-                  palette={settings.accent_palette ?? "mono"}
+                  palette={activityPalette}
                 />
 
                 {/* 52-week Real Minutes Heatmap */}
                 <div className="rounded-2xl bg-white/[0.05] backdrop-blur-xl border border-white/[0.08] p-5">
                   <ActivityHeatmap
                     dailyMinutes={activityAnalytics.daily_totals}
-                    palette={settings.accent_palette ?? "mono"}
+                    palette={activityPalette}
                   />
                 </div>
 
@@ -1238,7 +1238,7 @@ export function SettingsView({
                   games={activityGames}
                   dailyTotals={activityAnalytics.daily_totals}
                   gameDailyMinutes={activityAnalytics.game_daily_minutes}
-                  palette={settings.accent_palette ?? "mono"}
+                  palette={activityPalette}
                   onSeeDetails={() =>
                     perGameChartRef.current?.scrollIntoView({ behavior: "smooth" })
                   }
@@ -1249,13 +1249,13 @@ export function SettingsView({
                   <div className="lg:col-span-7">
                     <PlaytimeByHourHeatmap
                       hourlyMatrix={activityAnalytics.hourly_matrix}
-                      palette={settings.accent_palette ?? "mono"}
+                      palette={activityPalette}
                     />
                   </div>
                   <div className="lg:col-span-5">
                     <StorageBreakdownDonut
                       games={games}
-                      palette={settings.accent_palette ?? "mono"}
+                      palette={activityPalette}
                       freeSpaceBytes={storageOverview?.disks.reduce((total, disk) => total + disk.available_bytes, 0) ?? 0}
                     />
                   </div>
