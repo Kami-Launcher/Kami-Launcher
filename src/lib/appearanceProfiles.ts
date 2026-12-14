@@ -84,7 +84,7 @@ export function appearanceProfileToCssVariables(profile: AppearanceProfile): CSS
   return {
     backgroundColor: colors.background,
     color: colors.text,
-    fontFamily: profile.font_family,
+    fontFamily: `"${profile.font_family}", system-ui, sans-serif`,
     ["--appearance-background" as string]: colors.background,
     ["--appearance-surface" as string]: colors.surface,
     ["--appearance-surface-elevated" as string]: colors.surface_elevated,
