@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Gamepad2, LayoutGrid, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gamepad2, LayoutGrid } from "lucide-react";
 import type { Game } from "../types";
 import { fallbackArt } from "../lib/fallbackArt";
 import { resolveImageSrc } from "../lib/tauri";
@@ -9,12 +9,10 @@ function GameDockIcon({
   game,
   isSelected,
   onClick,
-  onContextMenu,
 }: {
   game: Game;
   isSelected: boolean;
   onClick: () => void;
-  onContextMenu: (event: React.MouseEvent) => void;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
 
@@ -46,7 +44,6 @@ function GameDockIcon({
       <button
         type="button"
         onClick={onClick}
-        onContextMenu={onContextMenu}
         aria-label={game.name}
         className={`relative w-7 h-7 rounded-full overflow-hidden transition-opacity duration-150 flex items-center justify-center bg-zinc-900 ${
           isSelected
@@ -78,16 +75,12 @@ export function HeroQuickDock({
   selectedGameId,
   onSelectGame,
   onOpenLibrary,
-  onCustomizeRpc,
 }: {
   games: Game[];
   selectedGameId: string | null;
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
-  onCustomizeRpc: (game: Game) => void;
 }) {
-  const [contextGame, setContextGame] = useState<Game | null>(null);
-  const [contextPoint, setContextPoint] = useState({ x: 0, y: 0 });
   const selectRelative = (delta: number) => {
     const index = games.findIndex((game) => game.id === selectedGameId);
     const current = index >= 0 ? index : 0;
@@ -121,7 +114,6 @@ export function HeroQuickDock({
             game={game}
             isSelected={game.id === selectedGameId}
             onClick={() => onSelectGame(game)}
-            onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); setContextGame(game); setContextPoint({ x: Math.min(event.clientX, window.innerWidth - 230), y: Math.min(event.clientY, window.innerHeight - 100) }); }}
           />
         ))}
       </div>
@@ -149,7 +141,6 @@ export function HeroQuickDock({
         <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
       </button>
       </motion.nav>
-      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div><button type="button" onClick={() => { onCustomizeRpc(contextGame); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10"><Sparkles className="mr-2 inline h-3.5 w-3.5" />Personnaliser Discord RPC</button></div></>}
     </div>
   );
 }
