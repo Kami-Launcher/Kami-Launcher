@@ -1901,7 +1901,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
         .map(|g| normalize_game_title(&g.name))
         .filter(|s| !s.is_empty())
         .collect();
-    let discovered_library = get_games(app.clone()).await?;
+    let discovered_library = tauri::async_runtime::block_on(get_games(app.clone()))?;
     let mut result = PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: false };
 
     for game in payload.games {
@@ -2968,7 +2968,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
         let _ = save_settings_to_disk(&app, &settings);
     }
 
-    let games = tauri::async_runtime::block_on(get_games(app.clone()))?;
+    let games = get_games(app.clone()).await.unwrap_or_default();
     let mut name_lookup: HashMap<String, String> = HashMap::new();
 
     // Prefer real titles from the installed catalogue, then reuse the persistent
