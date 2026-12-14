@@ -81,6 +81,20 @@ export function HeroQuickDock({
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
+  const [dockPosition, setDockPosition] = useState(() => {
+    try {
+      const saved = localStorage.getItem("game-quick-dock-position");
+      if (saved) {
+        const parsed = JSON.parse(saved) as { x?: number; y?: number };
+        if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+          return { x: parsed.x as number, y: parsed.y as number };
+        }
+      }
+    } catch {
+      // Ignore invalid or unavailable saved dock positions.
+    }
+    return { x: 0, y: 0 };
+  });
   const selectRelative = (delta: number) => {
     const index = games.findIndex((game) => game.id === selectedGameId);
     const current = index >= 0 ? index : 0;
@@ -90,11 +104,26 @@ export function HeroQuickDock({
   return (
     <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-2rem)] pointer-events-none">
       <motion.nav
+        drag
+        dragMomentum={false}
+        dragElastic={0.08}
+        onDragEnd={(_, info) => {
+          setDockPosition((current) => {
+            const next = { x: current.x + info.offset.x, y: current.y + info.offset.y };
+            try {
+              localStorage.setItem("game-quick-dock-position", JSON.stringify(next));
+            } catch {
+              // The dock remains movable for this session if storage is unavailable.
+            }
+            return next;
+          });
+        }}
+        style={{ x: dockPosition.x, y: dockPosition.y }}
         aria-label="Jeux rapides"
         initial={{ opacity: 0, y: 14, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-auto gl-nav-dock h-12 max-w-full flex items-center gap-2 px-2.5 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+        className="pointer-events-auto gl-nav-dock cursor-grab active:cursor-grabbing h-12 max-w-full flex items-center gap-2 px-2.5 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl"
       >
       <button
         type="button"
