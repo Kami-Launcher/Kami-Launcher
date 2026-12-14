@@ -90,7 +90,7 @@ body,
 
 
 /* Fine-grained appearance studio tokens */
-.gl-custom-appearance .gl-nav-dock {
+.gl-nav-dock {
   background-color: var(--gl-dock-bg, #08090d) !important;
 }
 .gl-custom-appearance .gl-nav-selection {
