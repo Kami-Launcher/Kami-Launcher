@@ -33,6 +33,7 @@ import { GameDossier } from "./components/GameDossier";
 import { CapturesView } from "./components/CapturesView";
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
+import { appearanceProfileToCssVariables, getActiveAppearanceProfile } from "./lib/appearanceProfiles";
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([]);
@@ -58,6 +59,8 @@ export default function App() {
     activity_log: {},
     game_daily_playtime: {},
     accent_palette: "mono",
+    appearance_profiles: [],
+    active_appearance_profile_id: "",
     show_friends: true,
     show_favorites_bar: true,
     show_profile_pill: true,
@@ -190,6 +193,14 @@ export default function App() {
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  const activeAppearanceProfile = useMemo(
+    () => getActiveAppearanceProfile(settings),
+    [settings.appearance_profiles, settings.active_appearance_profile_id, settings.accent_palette]
+  );
+  const appearanceStyle = useMemo(
+    () => appearanceProfileToCssVariables(activeAppearanceProfile),
+    [activeAppearanceProfile]
+  );
   const lang = normalizeLang(settings.language);
   const pick = (fr: string, en: string, es?: string, de?: string) =>
     pickText(lang, fr, en, es, de);
@@ -627,6 +638,8 @@ export default function App() {
   const handleUpdatePreferences = async (patch: Partial<LauncherPreferences>) => {
     const nextPrefs: LauncherPreferences = {
       accent_palette: patch.accent_palette ?? settings.accent_palette ?? "mono",
+      appearance_profiles: patch.appearance_profiles ?? settings.appearance_profiles ?? [],
+      active_appearance_profile_id: patch.active_appearance_profile_id ?? settings.active_appearance_profile_id ?? "",
       show_friends: patch.show_friends ?? settings.show_friends ?? true,
       show_favorites_bar:
         patch.show_favorites_bar ?? settings.show_favorites_bar ?? true,
@@ -1137,7 +1150,7 @@ export default function App() {
   return (
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
-      <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
+      <div id="game-launcher-app-shell" data-appearance-active="true" style={appearanceStyle} className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop
           game={selectedGame}
