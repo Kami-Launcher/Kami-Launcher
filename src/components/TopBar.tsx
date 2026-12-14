@@ -265,11 +265,12 @@ export function TopBar({
   const suppressQuickDockClick = useRef(false);
   const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    const dockElement = event.currentTarget;
+    const rect = dockElement.getBoundingClientRect();
     quickDockPointerStart.current = { grabX: event.clientX - rect.left, grabY: event.clientY - rect.top };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    dockElement.setPointerCapture(event.pointerId);
     quickDockDragTimer.current = setTimeout(() => {
-      const currentRect = event.currentTarget.getBoundingClientRect();
+      const currentRect = dockElement.getBoundingClientRect();
       quickDockDragging.current = true;
       suppressQuickDockClick.current = true;
       setQuickDockPosition({
