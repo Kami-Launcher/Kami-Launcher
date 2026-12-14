@@ -161,8 +161,15 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
         <div className="flex items-center justify-between gap-3">
           <div><div className="text-sm font-semibold text-white">Profils d’apparence</div>
             <p className="mt-1 text-xs text-white/45">Compose ton apparence sans toucher aux données de tes jeux : accent des actions, fonds des cartes, lisibilité des textes, contours, transparence du verre, typographie et couleurs des graphiques. Les palettes Mono, Ocean, Sage et Amber servent de points de départ ; tu peux les modifier puis enregistrer tes propres profils.</p></div>
-          <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15">
+              <Upload size={14} />Importer un JSON
+              <input type="file" accept=".json,.glprofile.json,application/json" className="hidden"
+                onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void importProfile(file); e.currentTarget.value = ""; }} />
+            </label>
+            <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
+          </div>
         </div>
         {importError && <p role="alert" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{importError}</p>}
         <p className="mt-2 text-[11px] text-white/40">Importe un fichier .glprofile.json exporté depuis le launcher pour l’ajouter à tes profils.</p>
