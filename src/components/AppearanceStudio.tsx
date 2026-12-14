@@ -16,15 +16,22 @@ type Profile = {
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
 
-// Profils prêts à l'emploi : ils restent disponibles même si les profils personnels changent.
-const PRESETS: Profile[] = [
-  // Les quatre palettes historiques de SettingsView (swatches d'origine conservés).
-  { id: "mono", name: "Mono", font: "Inter", accent: "#ffffff", surface: "#080808", surfaceOpacity: .10, text: "#ffffff", muted: "rgba(220,220,220,.62)", border: "#ffffff", borderOpacity: .20, glass: "#000000", glassOpacity: .24, charts: ["#101010", "#ffffff", "#cfcfcf", "#858585", "#4b4b4b"], selectionBg: "#ffffff", selectionText: "#080808", dock: "#050505", selectorA: "#ffffff", selectorB: "#bdbdbd", selectorC: "#686868", statusOnline: "#d9d9d9", statusInGame: "#ffffff", statusOffline: "#686868", statusDevice: "#a8a8a8" },
-  { id: "ocean", name: "Ocean", font: "Inter", accent: "#56a3d9", surface: "#56a3d9", surfaceOpacity: .055, text: "#f0f8ff", muted: "rgba(190,220,242,.62)", border: "#9cd3f8", borderOpacity: .18, glass: "#173f5f", glassOpacity: .18, charts: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6", "#8fc6d6"], selectionBg: "#173f5f", selectionText: "#f0f8ff", dock: "#071b2b", selectorA: "#56a3d9", selectorB: "#8fc6d6", selectorC: "#9cd3f8", statusOnline: "#38bdf8", statusInGame: "#34d399", statusOffline: "#718096", statusDevice: "#7dd3fc" },
-  { id: "sage", name: "Sage", font: "Inter", accent: "#96dbb6", surface: "#96dbb6", surfaceOpacity: .055, text: "#f1fff7", muted: "rgba(194,226,207,.62)", border: "#96dbb6", borderOpacity: .18, glass: "#1f4b38", glassOpacity: .18, charts: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8", "#ece2a8"], selectionBg: "#1f4b38", selectionText: "#f1fff7", dock: "#10291e", selectorA: "#96dbb6", selectorB: "#ece2a8", selectorC: "#70c9a1", statusOnline: "#52c98b", statusInGame: "#96dbb6", statusOffline: "#718096", statusDevice: "#a7f3d0" },
-  { id: "amber", name: "Amber", font: "Inter", accent: "#d69429", surface: "#d69429", surfaceOpacity: .055, text: "#fff8eb", muted: "rgba(239,218,180,.62)", border: "#f6c96c", borderOpacity: .18, glass: "#664410", glassOpacity: .18, charts: ["#664410", "#9c6818", "#d69429", "#f6c96c", "#f6c96c"], selectionBg: "#664410", selectionText: "#fff8eb", dock: "#2b1c08", selectorA: "#d69429", selectorB: "#f6c96c", selectorC: "#f59e0b", statusOnline: "#38bdf8", statusInGame: "#fbbf24", statusOffline: "#8b7355", statusDevice: "#fcd34d" },
-];
-const base = PRESETS[0];
+// Les palettes intégrées sont chargées depuis des fichiers .glprofile.json.
+type ProfileFile = { format: string; version: number; profile: Profile };
+const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", {
+  eager: true,
+  import: "default",
+}) as Record<string, ProfileFile>;
+const PRESETS: Profile[] = Object.entries(presetFiles)
+  .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
+  .sort(([a], [b]) => {
+    const order = ["mono", "ocean", "sage", "amber"];
+    const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
+    const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
+  })
+  .map(([, file]) => file.profile);
+const base = PRESETS.find(p => p.id === "mono") || PRESETS[0];
 const read = (): Profile[] => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
