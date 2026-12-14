@@ -22,7 +22,6 @@ import {
   Zap,
 } from "lucide-react";
 import type {
-  AccentPalette,
   AppSettings,
   BoostPreset,
   BoostSettings,
