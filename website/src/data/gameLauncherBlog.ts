@@ -39,12 +39,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     id: "tauri-rust",
     category: "product",
     categoryLabel: "Architecture · Rust",
-    title: "Tauri v2 + Rust: why Game Launcher uses ~45 MB of RAM",
+    title: "Tauri v2 + Rust: why Kami Launcher uses ~45 MB of RAM",
     date: "Dec 6, 2026",
     dateIso: "2026-12-06",
     readTime: "3 min read",
     summary:
-      "How Game Launcher's Tauri v2 (Rust + WebView2) architecture replaces heavy Electron processes with a native, ultra-fast Windows desktop app.",
+      "How Kami Launcher's Tauri v2 (Rust + WebView2) architecture replaces heavy Electron processes with a native, ultra-fast Windows desktop app.",
     searchKeywords: "tauri v2 rust react typescript tailwind framer motion memory ram electron",
     mediaType: "emblem",
     platform: "rust",
@@ -52,14 +52,14 @@ export const BLOG_ARTICLES: BlogArticle[] = [
 
 Most modern PC launchers bundle an entire Chromium browser and Node.js runtime via Electron. That means hundreds of megabytes of RAM consumed continuously before you even launch a single game.
 
-**Game Launcher** takes the opposite approach with **Tauri v2**:
+**Kami Launcher** takes the opposite approach with **Tauri v2**:
 
 - The system backend (launcher scanning, process tracking, Game Launcher Boost, GPU recording, Discord IPC) is compiled natively in **Rust**.
 - The UI (React, TypeScript, Tailwind CSS, Framer Motion) runs inside Windows' built-in **WebView2** engine instead of shipping another browser.
 
 ## Architecture comparison
 
-| Component | Game Launcher (Tauri v2) | Typical Electron Launchers |
+| Component | Kami Launcher (Tauri v2) | Typical Electron Launchers |
 | --- | --- | --- |
 | System core | Native Rust binary | Node.js runtime + JS IPC |
 | Rendering engine | Windows WebView2 | Bundled full Chromium |
@@ -68,7 +68,7 @@ Most modern PC launchers bundle an entire Chromium browser and Node.js runtime v
 
 ## Obsidian & frosted-glass design
 
-Game Launcher's visual identity pairs pure black (\`#000000\`) and obsidian tones with borderless floating pills and \`backdrop-blur\` surfaces that let fullscreen HD game artwork breathe in the background.
+Kami Launcher's visual identity pairs pure black (\`#000000\`) and obsidian tones with borderless floating pills and \`backdrop-blur\` surfaces that let fullscreen HD game artwork breathe in the background.
 
 \`\`\`json
 {
@@ -95,7 +95,7 @@ Game Launcher's visual identity pairs pure black (\`#000000\`) and obsidian tone
     screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-boost.png`,
     markdown: `## What runs automatically on game launch
 
-The moment you hit **Play** in Game Launcher, the Rust engine applies targeted Windows optimizations and **automatically restores everything** as soon as the game exits.
+The moment you hit **Play** in Kami Launcher, the Rust engine applies targeted Windows optimizations and **automatically restores everything** as soon as the game exits.
 
 1. **High Performance / Ultimate Performance power plan** enabled temporarily for your session.
 2. **High CPU priority (\`HIGH_PRIORITY_CLASS\`)** applied to the active game process.
@@ -104,7 +104,7 @@ The moment you hit **Play** in Game Launcher, the Rust engine applies targeted W
 
 ## Apps throttled by Focus Mode
 
-While you play, Game Launcher reduces the CPU contention of background processes without closing them:
+While you play, Kami Launcher reduces the CPU contention of background processes without closing them:
 
 - Web browsers (\`chrome.exe\`, \`msedge.exe\`, etc.)
 - Third-party game launchers idling in the tray
@@ -119,9 +119,9 @@ While you play, Game Launcher reduces the CPU contention of background processes
 
 ## Windows checks & 1-click cache cleaner
 
-Under **Settings > Performance**, Game Launcher verifies **Windows Game Mode** and **HAGS** (Hardware-Accelerated GPU Scheduling), offers an option to disable Xbox Game DVR, and includes a 1-click cleaner for temporary files and **DirectX shader caches**.
+Under **Settings > Performance**, Kami Launcher verifies **Windows Game Mode** and **HAGS** (Hardware-Accelerated GPU Scheduling), offers an option to disable Xbox Game DVR, and includes a 1-click cleaner for temporary files and **DirectX shader caches**.
 
-> Nothing is left altered permanently: as soon as your game closes, Game Launcher restores your original power plan and process priorities.`,
+> Nothing is left altered permanently: as soon as your game closes, Kami Launcher restores your original power plan and process priorities.`,
   },
   {
     id: "replay",
@@ -154,7 +154,7 @@ F10 -> Drop a timeline bookmark
 
 ## 4 smart Auto-Clip triggers
 
-Beyond manual hotkeys, Game Launcher automatically captures your best moments without interrupting gameplay:
+Beyond manual hotkeys, Kami Launcher automatically captures your best moments without interrupting gameplay:
 
 | Source | Triggered events |
 | --- | --- |
@@ -165,7 +165,7 @@ Beyond manual hotkeys, Game Launcher automatically captures your best moments wi
 
 ## Minimalist gallery & Discord Webhook sharing
 
-Every clip and screenshot lands in Game Launcher's clean built-in gallery with a streamlined video player, quick delete, and **1-click Discord channel sharing via Webhook**.`,
+Every clip and screenshot lands in Kami Launcher's clean built-in gallery with a streamlined video player, quick delete, and **1-click Discord channel sharing via Webhook**.`,
   },
   {
     id: "wrapped",
@@ -182,7 +182,7 @@ Every clip and screenshot lands in Game Launcher's clean built-in gallery with a
     screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-wrapped.png`,
     markdown: `## Complete PC playtime tracking across every store
 
-Most playtime trackers miss everything outside Steam. Game Launcher unifies:
+Most playtime trackers miss everything outside Steam. Kami Launcher unifies:
 
 - Your existing **Steam** playtime history
 - **Live-tracked sessions** across **Epic Games, Riot Games, Battle.net**, and **local \`.exe\` games**
@@ -215,10 +215,10 @@ The annual activity calendar maps your daily gaming rhythm alongside an hourly w
     screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-social.png`,
     markdown: `## Native Discord Rich Presence built in Rust
 
-Game Launcher communicates directly with your local Discord desktop client over **native local IPC**, requiring zero external dependencies or background scripts:
+Kami Launcher communicates directly with your local Discord desktop client over **native local IPC**, requiring zero external dependencies or background scripts:
 
 \`\`\`text
-In launcher -> "Playing Game Launcher · In Game Launcher"
+In launcher -> "Playing Kami Launcher · In Kami Launcher"
 In game     -> "Playing <Game Name>" + live session timer
 \`\`\`
 
@@ -247,7 +247,7 @@ Click your profile pill in the top bar to open the customization pop-up:
     platform: "steam",
     markdown: `## Automatic local indexing of Steam libraries
 
-On startup, Game Launcher automatically locates your Steam installation and parses \`libraryfolders.vdf\` along with local app manifests to surface every installed game across all drives.
+On startup, Kami Launcher automatically locates your Steam installation and parses \`libraryfolders.vdf\` along with local app manifests to surface every installed game across all drives.
 
 ## Game Dossier & global achievement rarity
 
@@ -274,7 +274,7 @@ Every Steam title includes a full dossier view:
     platform: "riot",
     markdown: `## Every Riot Games title in one library
 
-Game Launcher automatically detects installed Riot Games titles on Windows:
+Kami Launcher automatically detects installed Riot Games titles on Windows:
 
 - **VALORANT**
 - **League of Legends** & **Teamfight Tactics (TFT)**
@@ -283,9 +283,9 @@ Game Launcher automatically detects installed Riot Games titles on Windows:
 
 ## Live tracking & Auto-Clip triggers
 
-Whenever a Riot game is running, Game Launcher tracks your session in real time to populate your monthly stats and Discord Rich Presence.
+Whenever a Riot game is running, Kami Launcher tracks your session in real time to populate your monthly stats and Discord Rich Presence.
 
-In **League of Legends**, Game Launcher connects to the local **Live Client API** to clip key plays automatically. In **VALORANT**, native **Windows OCR (WinRT)** captures aces, multi-kills, and match victories.`,
+In **League of Legends**, Kami Launcher connects to the local **Live Client API** to clip key plays automatically. In **VALORANT**, native **Windows OCR (WinRT)** captures aces, multi-kills, and match victories.`,
   },
   {
     id: "battlenet-epic",
@@ -296,13 +296,13 @@ In **League of Legends**, Game Launcher connects to the local **Live Client API*
     dateIso: "2026-11-05",
     readTime: "2 min read",
     summary:
-      "Access Overwatch 2, Call of Duty, Diablo IV, WoW, Hearthstone, and your entire Epic Games library inside Game Launcher.",
+      "Access Overwatch 2, Call of Duty, Diablo IV, WoW, Hearthstone, and your entire Epic Games library inside Kami Launcher.",
     searchKeywords: "battle.net epic games overwatch 2 call of duty diablo iv wow hearthstone",
     mediaType: "emblem",
     platform: "battlenet",
     markdown: `## Automatic Epic Games & Battle.net indexing
 
-Stop opening multiple clients just to see what is installed on your PC. Game Launcher automatically detects:
+Stop opening multiple clients just to see what is installed on your PC. Kami Launcher automatically detects:
 
 - **Battle.net**: *Overwatch 2*, *Call of Duty*, *Diablo IV*, *World of Warcraft*, *Hearthstone*, and more
 - **Epic Games**: direct local parsing of your installed Epic manifests
@@ -326,7 +326,7 @@ Every Epic and Battle.net session gets live playtime tracking, Discord Rich Pres
     platform: "xbox",
     markdown: `## 8 PC storefronts in a single view
 
-Alongside Steam, Epic, Riot, and Battle.net, Game Launcher automatically detects games installed from:
+Alongside Steam, Epic, Riot, and Battle.net, Kami Launcher automatically detects games installed from:
 
 - **Ubisoft Connect**
 - **EA App**
