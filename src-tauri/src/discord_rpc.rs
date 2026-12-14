@@ -165,7 +165,7 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
         }
     ]);
 
-    match active_game {
+    let mut activity = match active_game {
         Some(game_name) => {
             let custom = profile.filter(|p| p.enabled);
             let details = custom.map(|p| p.details.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Joue à {game_name}"));
@@ -205,7 +205,6 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
 
     // Add the launcher links after building the activity so they are always present,
     // including when a per-game custom RPC profile is active.
-    let mut activity = activity;
     activity["buttons"] = buttons;
     activity
 }
