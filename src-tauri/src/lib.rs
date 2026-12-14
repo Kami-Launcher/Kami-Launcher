@@ -67,7 +67,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
 
     // Register first so a second process is forwarded before other plugins initialize.
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(
         |app, _args, _cwd| show_main_window(app),
     ));
