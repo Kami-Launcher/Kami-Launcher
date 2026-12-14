@@ -841,6 +841,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_parse_friend_list_response_deduplicates_valid_steam_ids() {
+        let payload = serde_json::json!({
+            "friendslist": {
+                "friends": [
+                    { "steamid": "76561198000000001", "relationship": "friend" },
+                    { "steamid": "76561198000000002", "relationship": "friend" },
+                    { "steamid": "76561198000000001", "relationship": "friend" },
+                    { "steamid": "not-a-steam-id", "relationship": "friend" }
+                ]
+            }
+        });
+
+        let ids = parse_friend_list_response(&payload).expect("friend list");
+        assert_eq!(
+            ids,
+            vec![
+                "76561198000000001".to_string(),
+                "76561198000000002".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn test_parse_friend_list_response_handles_private_or_missing_list() {
+        assert!(parse_friend_list_response(&serde_json::json!({})).is_none());
+        assert!(
+            parse_friend_list_response(&serde_json::json!({
+                "friendslist": { "friends": [] }
+            }))
+            .is_none()
+        );
+    }
+
+    #[test]
     fn test_extract_xml_tag_cdata_and_plain() {
         let xml = r#"
 <profile>
