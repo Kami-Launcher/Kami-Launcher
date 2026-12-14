@@ -235,6 +235,8 @@ interface SettingsViewProps {
   standalone?: boolean;
   initialTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  backButtonAutoHideSeconds: number;
+  onBackButtonAutoHideSecondsChange: (seconds: number) => void;
   games: Game[];
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
@@ -284,6 +286,8 @@ export function SettingsView({
   standalone = false,
   initialTab = "account",
   onTabChange,
+  backButtonAutoHideSeconds,
+  onBackButtonAutoHideSecondsChange,
   games,
   onSetGameVisibility,
   steamPath,
@@ -3845,6 +3849,43 @@ export function SettingsView({
 
             {tab === "appearance" && (
               <div className="flex flex-col gap-5 pb-6">
+                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
+                    </div>
+                    <div className="text-xs text-white/50 mt-0.5">
+                      {pick(
+                        "Masque le bouton après un délai sans navigation. Il réapparaît dès que tu changes de fenêtre.",
+                        "Hide the button after a period without navigation. It reappears when you change views."
+                      )}
+                    </div>
+                  </div>
+                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
+                    {([0, 3, 5, 8, 15] as const).map((seconds) => {
+                      const active = backButtonAutoHideSeconds === seconds;
+                      const label = seconds === 0
+                        ? pick("Jamais", "Never")
+                        : `${seconds} s`;
+                      return (
+                        <button
+                          key={seconds}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
+                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                            active
+                              ? "bg-white text-zinc-950"
+                              : "text-white/65 hover:text-white"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold text-white">
