@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { motion } from "framer-motion";
-import { Download, Gamepad2, LayoutGrid, List, Play, Plus, Search, Square, Star, X } from "lucide-react";
+import { Download, Gamepad2, LayoutGrid, List, Pin, Play, Plus, Search, Square, Star, X } from "lucide-react";
 import type { Game, GameSource, LibrarySortMode } from "../types";
 import { formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
@@ -26,6 +26,8 @@ interface LibraryGridProps {
   onPlayGame: (game: Game) => void;
   onStopGame: (game: Game) => void;
   onToggleFavorite: (game: Game) => void;
+  trayPinnedFavoriteIds?: string[];
+  onToggleTrayPin: (game: Game) => void;
   hiddenGameIds?: string[];
   statsExcludedGameIds?: string[];
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => void;
@@ -190,6 +192,8 @@ export function LibraryGrid({
   onPlayGame,
   onStopGame,
   onToggleFavorite,
+  trayPinnedFavoriteIds = [],
+  onToggleTrayPin,
   hiddenGameIds = [],
   statsExcludedGameIds = [],
   onSetGameVisibility,
@@ -205,7 +209,7 @@ export function LibraryGrid({
   const [search, setSearch] = useState("");
   const [contextGame, setContextGame] = useState<Game | null>(null);
   const [contextPoint, setContextPoint] = useState({ x: 0, y: 0 });
-  const openGameMenu = (event: React.MouseEvent, game: Game) => { event.preventDefault(); event.stopPropagation(); setContextGame(game); setContextPoint({ x: Math.min(event.clientX, window.innerWidth - 250), y: Math.min(event.clientY, window.innerHeight - 130) }); };
+  const openGameMenu = (event: React.MouseEvent, game: Game) => { event.preventDefault(); event.stopPropagation(); setContextGame(game); setContextPoint({ x: Math.min(event.clientX, window.innerWidth - 250), y: Math.min(event.clientY, window.innerHeight - 178) }); };
   const [filter, setFilter] = useState<FilterKind>(initialFilter);
   const [sort, setSort] = useState<LibrarySortMode>(defaultSort);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(() => {
@@ -580,7 +584,7 @@ export function LibraryGrid({
           )}
         </div>
       </div>
-      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div><button type="button" onClick={() => { onCustomizeRpc(contextGame); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">✧ Personnaliser Discord RPC</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, !hiddenGameIds.includes(contextGame.id), statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{hiddenGameIds.includes(contextGame.id) ? "Afficher dans la bibliothèque" : "Cacher de la bibliothèque"}</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, hiddenGameIds.includes(contextGame.id), !statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{statsExcludedGameIds.includes(contextGame.id) ? "Inclure dans les statistiques" : "Exclure des statistiques"}</button></div></>}
+      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div>{contextGame.is_favorite && <button type="button" onClick={() => { onToggleTrayPin(contextGame); setContextGame(null); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10"><Pin className={`w-3.5 h-3.5 ${trayPinnedFavoriteIds.includes(contextGame.id) ? "fill-white" : ""}`} />{trayPinnedFavoriteIds.includes(contextGame.id) ? "Désépingler du menu tray" : "Épingler au menu tray"}</button>}<button type="button" onClick={() => { onCustomizeRpc(contextGame); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">✧ Personnaliser Discord RPC</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, !hiddenGameIds.includes(contextGame.id), statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{hiddenGameIds.includes(contextGame.id) ? "Afficher dans la bibliothèque" : "Cacher de la bibliothèque"}</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, hiddenGameIds.includes(contextGame.id), !statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{statsExcludedGameIds.includes(contextGame.id) ? "Inclure dans les statistiques" : "Exclure des statistiques"}</button></div></>}
     </motion.section>
   );
 }
