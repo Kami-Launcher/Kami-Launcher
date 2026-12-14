@@ -4197,7 +4197,7 @@ export function SettingsView({
               )
             )}
 
-            {tab === "appearance" && (
+            {tab === "appearance" && !appearanceProfilesOpen && (
               <div className="flex flex-col gap-3">
                 <details className="group rounded-2xl bg-white/[0.05] p-5">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
