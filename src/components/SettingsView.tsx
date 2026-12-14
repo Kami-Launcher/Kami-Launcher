@@ -22,7 +22,6 @@ import {
   Zap,
 } from "lucide-react";
 import type {
-  AccentPalette,
   AppSettings,
   BoostPreset,
   BoostSettings,
@@ -52,6 +51,8 @@ import { LANGUAGE_OPTIONS, useI18n } from "../lib/i18n";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { ActivityHeatmap } from "./ActivityHeatmap";
+import { AppearanceProfilesView } from "./AppearanceProfilesView";
+import { getActiveAppearanceProfile, toActivityChartPalette } from "../lib/appearanceProfiles";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
@@ -104,13 +105,6 @@ const DEFAULT_BOOST_SETTINGS: BoostSettings = {
   disable_game_dvr: false,
   disable_mouse_accel: false,
 };
-
-const PALETTES: { id: AccentPalette; label: string; sw: string[] }[] = [
-  { id: "mono", label: "Mono", sw: ["#121212", "#ffffff", "#d4d4d8", "#71717a"] },
-  { id: "ocean", label: "Ocean", sw: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6"] },
-  { id: "sage", label: "Sage", sw: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8"] },
-  { id: "amber", label: "Amber", sw: ["#664410", "#9c6818", "#d69429", "#f6c96c"] },
-];
 
 const CALM: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -319,6 +313,7 @@ export function SettingsView({
     return () => dlog("mount", "SettingsView unmounted");
   }, []);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [appearanceProfilesOpen, setAppearanceProfilesOpen] = useState(false);
   const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null);
   const [selectedStorageDisks, setSelectedStorageDisks] = useState<string[] | null>(() => {
     try {
@@ -350,6 +345,8 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const activeAppearanceProfile = getActiveAppearanceProfile(settings);
+  const activityPalette = toActivityChartPalette(activeAppearanceProfile);
   useEffect(() => {
     let active = true;
     void api.getAppVersion().then((version) => {
@@ -1099,7 +1096,7 @@ export function SettingsView({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => { setTab(t.id); if (t.id !== "appearance") setAppearanceProfilesOpen(false); }}
                   className={`relative z-[1] h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "text-zinc-950"
@@ -1208,7 +1205,7 @@ export function SettingsView({
                   dailyTotals={activityAnalytics.daily_totals}
                   gameLifetimeMinutes={activityAnalytics.game_lifetime_minutes ?? {}}
                   dailySessionCounts={activityAnalytics.daily_session_counts ?? {}}
-                  palette={settings.accent_palette ?? "mono"}
+                  palette={activityPalette}
                 />
 
                 {/* Streamlined Single-Period Interactive Per-Game Chart */}
@@ -3845,6 +3842,15 @@ export function SettingsView({
             )}
 
             {tab === "appearance" && (
+              appearanceProfilesOpen ? (
+                <AppearanceProfilesView
+                  settings={settings}
+                  games={games}
+                  analytics={analytics}
+                  onUpdatePreferences={onUpdatePreferences}
+                  onBack={() => setAppearanceProfilesOpen(false)}
+                />
+              ) : (
               <div className="flex flex-col gap-5 pb-6">
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div>
@@ -3876,53 +3882,33 @@ export function SettingsView({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Palette des graphiques d'activité",
-                          "Activity charts palette",
-                          "Paleta de gráficos de actividad",
-                          "Farbpalette für Aktivitätsdiagramme"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Appliquée aux barres et calendriers d'activité",
-                          "Applied to activity bars and heatmaps",
-                          "Aplicada a barras y calendarios de actividad",
-                          "Wird auf Balken und Aktivitätskalender angewendet"
-                        )}
-                      </div>
-                    </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {PALETTES.map((p) => {
-                        const on = (settings.accent_palette ?? "mono") === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ accent_palette: p.id })
-                            }
-                            className={`flex items-center gap-2.5 rounded-xl p-2 pr-3 text-xs font-semibold transition ${
-                              on
-                                ? "bg-white/15 ring-1 ring-white/70 text-white"
-                                : "bg-white/[0.05] text-white/70 hover:bg-white/10"
-                            }`}
-                          >
-                            <span className="grid h-7 w-7 flex-none grid-cols-2 overflow-hidden rounded-lg">
-                              {p.sw.map((c) => (
-                                <i key={c} style={{ background: c }} />
-                              ))}
-                            </span>
-                            <span>{p.label}</span>
-                            {on && <Check className="w-3.5 h-3.5 ml-auto" />}
-                          </button>
-                        );
-                      })}
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-white">
+                        {pick("Profil d'apparence", "Appearance profile", "Perfil de apariencia", "Darstellungsprofil")}
+                      </div>
+                      <div className="mt-0.5 text-xs text-white/50">
+                        {pick(
+                          "Gérez des profils complets : couleurs de l'interface, police, graphiques et verre teinté.",
+                          "Manage full themes: interface colors, font, charts and tinted glass.",
+                          "Gestiona temas completos: colores, tipografía, gráficos y cristal tintado.",
+                          "Verwalten Sie vollständige Designs: Farben, Schrift, Diagramme und getöntes Glas."
+                        )}
+                      </div>
+                      <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                        <span className="h-2 w-2 rounded-full" style={{ background: activeAppearanceProfile.colors.accent }} />
+                        <span className="text-[10px] font-semibold text-white/75">{activeAppearanceProfile.name}</span>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setAppearanceProfilesOpen(true)}
+                      className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-zinc-950 transition hover:bg-white/90"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {pick("Personnaliser", "Customize", "Personalizar", "Anpassen")}
+                    </button>
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
@@ -4208,6 +4194,7 @@ export function SettingsView({
                   </div>
                 </div>
               </div>
+              )
             )}
 
             {tab === "appearance" && (
