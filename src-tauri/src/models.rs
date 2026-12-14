@@ -375,6 +375,8 @@ pub struct AppSettings {
     pub game_launch_args: HashMap<String, String>,
     #[serde(default)]
     pub game_discord_rpc_profiles: HashMap<String, GameDiscordRpcProfile>,
+    #[serde(default)]
+    pub game_discord_rpc_modes: HashMap<String, String>,
     /// Optional launcher plugins selected by the user. Prism is enabled by default.
     #[serde(default = "default_enabled_plugins")]
     pub enabled_plugins: Vec<String>,
@@ -433,6 +435,7 @@ impl Default for AppSettings {
             game_boost_profiles: HashMap::new(),
             game_launch_args: HashMap::new(),
             game_discord_rpc_profiles: HashMap::new(),
+            game_discord_rpc_modes: HashMap::new(),
             enabled_plugins: default_enabled_plugins(),
             plugins_initialized: true,
         }

@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[cfg(target_os = "windows")]
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -193,6 +193,46 @@ fn try_claim_cooldown(guard: &CooldownGuard, cooldown_secs: u64) -> bool {
         *lock = Some(Instant::now());
     }
     allowed
+}
+
+/// Looks for Discord RPC SDK runtime files near the game's install directory.
+/// A matching SDK file is an indicator only; it does not prove the game is publishing presence.
+pub(crate) fn detect_discord_rpc_components(game_dir: &Path) -> bool {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = game_dir.to_path_buf();
+    if let Some(found) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied() {
+        return found;
+    }
+    const MARKERS: &[&str] = &[
+        "discord_game_sdk.dll",
+        "discord-rpc.dll",
+        "discord_game_sdk.so",
+        "libdiscord-rpc.so",
+        "discord_game_sdk.dylib",
+        "libdiscord-rpc.dylib",
+    ];
+    let mut pending = vec![(game_dir.to_path_buf(), 0usize)];
+    let mut visited = 0usize;
+    while let Some((dir, depth)) = pending.pop() {
+        if depth > 3 || visited >= 2500 { continue; }
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited >= 2500 { break; }
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if MARKERS.iter().any(|marker| name == *marker) { cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, true); return true; }
+            if depth < 3 && path.is_dir() {
+                // Avoid scanning common content/cache trees that can contain thousands of files.
+                if !matches!(name.as_str(), "content" | "cache" | "caches" | "shadercache" | "downloads" | "logs") {
+                    pending.push((path, depth + 1));
+                }
+            }
+        }
+    }
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, false);
+    false
 }
 
 pub fn detect_active_external_game() -> Option<String> {
@@ -1344,11 +1384,33 @@ pub fn start_background_watcher(app: AppHandle) {
 
             set_active_game_telemetry(active_game_name.clone());
             let rpc_profile = active_game_obj.and_then(|game| settings.game_discord_rpc_profiles.get(&game.id));
+            let selected_mode = active_game_obj
+                .and_then(|game| settings.game_discord_rpc_modes.get(&game.id))
+                .map(String::as_str);
+            // Preserve existing custom profiles for installations that predate the mode selector.
+            let effective_mode = selected_mode.unwrap_or_else(|| {
+                if rpc_profile.is_some_and(|profile| profile.enabled) { "custom" } else { "kami" }
+            });
+            let effective_profile = if effective_mode == "custom" {
+                rpc_profile.filter(|profile| profile.enabled)
+            } else {
+                None
+            };
+            let native_rpc_components = effective_mode == "kami" && active_game_obj
+                .and_then(|game| game.install_dir.as_ref().map(PathBuf::from).or_else(|| {
+                    game.exe_path.as_ref().and_then(|path| Path::new(path).parent().map(Path::to_path_buf))
+                }))
+                .map(|dir| detect_discord_rpc_components(&dir))
+                .unwrap_or(false);
             let rpc_game_allowed = !settings.discord_rpc_only_selected_games || active_game_obj
                 .map(|game| settings.discord_rpc_selected_games.iter().any(|id| id == &game.id))
                 .unwrap_or(false);
-            if rpc_game_allowed {
-                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), rpc_profile);
+            if (effective_mode == "native" || (effective_mode == "custom" && effective_profile.is_none())) && rpc_game_allowed {
+                crate::discord_rpc::disconnect_discord_rpc();
+            } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
+                crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
+            } else if rpc_game_allowed {
+                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), effective_profile);
             } else {
                 crate::discord_rpc::disconnect_discord_rpc();
             }

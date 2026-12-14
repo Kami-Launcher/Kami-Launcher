@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
   FolderOpen,
   Image as ImageIcon,
   Lock,
+  Sparkles,
   RotateCcw,
   Trophy,
   Upload,
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameAchievementsSummary, GameDetails, PrismInstanceDetails } from "../types";
+import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -27,6 +28,10 @@ interface GameDossierProps {
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  onCustomizeRpc: (game: Game) => void;
+  rpcProfile?: GameDiscordRpcProfile;
+  rpcMode: GameDiscordRpcMode;
+  onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
 }
 
 export function GameDossier({
@@ -39,6 +44,10 @@ export function GameDossier({
   hasFriendsDock,
   onSetCustomHero,
   onOpenFolder,
+  onCustomizeRpc,
+  rpcProfile,
+  rpcMode,
+  onRpcModeChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [details, setDetails] = useState<GameDetails | null>(null);
@@ -49,6 +58,20 @@ export function GameDossier({
   const [achFilter, setAchFilter] = useState<"all" | "unlocked" | "locked">("all");
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const rpcModeSaveRef = useRef(false);
+
+  const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
+    if (rpcModeSaveRef.current || mode === rpcMode) return;
+    rpcModeSaveRef.current = true;
+    setSavingRpcMode(true);
+    try {
+      await onRpcModeChange(mode);
+    } finally {
+      rpcModeSaveRef.current = false;
+      setSavingRpcMode(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -551,6 +574,98 @@ export function GameDossier({
                 )}
               </p>
             )
+          )}
+        </div>
+
+        {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
+            {savingRpcMode && <span className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…", "Guardando…", "Speichern…")}</span>}
+          </div>
+          <div
+            role="tablist"
+            aria-label={pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}
+            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] p-[3px]"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-[3px] left-[3px] transition-transform duration-300 ease-out"
+              style={{
+                width: "calc((100% - 6px) / 3)",
+                transform: `translateX(${rpcMode === "native" ? 0 : rpcMode === "kami" ? 100 : 200}%)`,
+              }}
+            >
+              <span className="block h-full rounded-full bg-white shadow-sm" />
+            </span>
+            {([
+              ["native", pick("Aucun RPC", "No RPC", "Sin RPC", "Kein RPC")],
+              ["kami", pick("RPC Kami", "Kami Launcher RPC", "RPC de Kami", "Kami-Launcher-RPC")],
+              ["custom", pick("RPC personnalisé", "Custom RPC", "RPC personalizado", "Benutzerdefinierter RPC")],
+            ] as const).map(([mode, label]) => {
+              const active = rpcMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={savingRpcMode}
+                  onClick={() => void handleRpcModeChange(mode)}
+                  className={`relative z-[1] min-w-0 h-10 rounded-full px-1 text-[10px] font-semibold whitespace-nowrap transition-colors sm:px-2 sm:text-xs ${
+                    active ? "text-zinc-950" : "text-white/60 hover:text-white"
+                  } disabled:cursor-wait disabled:opacity-70`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {rpcMode === "native" && <p className="text-xs text-white/45">{pick("Kami n’envoie aucune présence pour ce jeu et laisse Discord afficher celle du jeu, si elle existe.", "Kami sends no presence for this game and lets Discord show the game’s own activity, if available.", "Kami no envía presencia para este juego y deja que Discord muestre la actividad propia del juego, si existe.", "Kami sendet für dieses Spiel keine Präsenz und überlässt Discord die Spielaktivität, falls vorhanden.")}</p>}
+          {rpcMode === "custom" && !rpcProfile?.enabled && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+        </div>
+
+        {/* Discord Rich Presence customization */}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-white/60" />
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
+              </h3>
+              {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
+            </div>
+            <button
+              type="button"
+              onClick={() => onCustomizeRpc(game)}
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {rpcProfile ? pick("Modifier la configuration", "Edit configuration", "Editar configuración", "Konfiguration bearbeiten") : pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
+            </button>
+          </div>
+          {rpcProfile ? (
+            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3 sm:grid-cols-2">
+              {([
+                [pick("Application ID", "Application ID", "Application ID", "Application ID"), rpcProfile.application_id || pick("ID Kami Launcher par défaut", "Kami Launcher default ID", "ID predeterminado de Kami Launcher", "Standard-ID von Kami Launcher")],
+                [pick("Détails", "Details", "Detalles", "Details"), rpcProfile.details],
+                [pick("État", "State", "Estado", "Status"), rpcProfile.state],
+                [pick("Grande image", "Large image", "Imagen grande", "Großes Bild"), rpcProfile.large_image_url],
+                [pick("Texte grande image", "Large image hover", "Texto imagen grande", "Text großes Bild"), rpcProfile.large_text],
+                [pick("Petite image", "Small image", "Imagen pequeña", "Kleines Bild"), rpcProfile.small_image_url],
+                [pick("Texte petite image", "Small image hover", "Texto imagen pequeña", "Text kleines Bild"), rpcProfile.small_text],
+                [pick("Temps écoulé", "Elapsed time", "Tiempo transcurrido", "Verstrichene Zeit"), rpcProfile.show_elapsed_time ? pick("Affiché", "Shown", "Mostrado", "Angezeigt") : pick("Masqué", "Hidden", "Oculto", "Ausgeblendet")],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-white/35">{label}</div>
+                  <div className="truncate text-xs text-white/75" title={value}>{value || "—"}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-white/45">
+              {pick("Aucune configuration personnalisée. Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "No custom configuration yet. Customize the information and images shown on your Discord profile while playing this game.", "Aún no hay configuración personalizada. Personaliza la información e imágenes de tu perfil de Discord al jugar.", "Noch keine eigene Konfiguration. Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
+            </p>
           )}
         </div>
       </div>

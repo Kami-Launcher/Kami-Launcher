@@ -2023,9 +2023,24 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
 }
 
 #[tauri::command]
+pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) -> Result<(), String> {
+    let clean_id = game_id.trim();
+    if clean_id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let clean_mode = mode.trim().to_ascii_lowercase();
+    if !matches!(clean_mode.as_str(), "native" | "kami" | "custom") {
+        return Err("Mode Discord RPC invalide.".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_modes.insert(clean_id.to_string(), clean_mode);
+    // The watcher applies the new mode on its next cycle. Do not perform Discord IPC
+    // on this UI command path: a stalled IPC pipe could otherwise freeze the launcher.
+    save_settings_to_disk(&app, &settings)
+}
+
+#[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
-    if !settings.custom_games.iter().any(|game| game.id == game_id) { return Err("Jeu local introuvable.".to_string()); }
+    if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
     if !profile.application_id.trim().is_empty() && (!profile.application_id.trim().chars().all(|c| c.is_ascii_digit()) || profile.application_id.trim().len() < 15) { return Err("Application ID Discord du jeu invalide.".to_string()); }
     for (label, value) in [("large image URL", &profile.large_image_url), ("small image URL", &profile.small_image_url)] {
         let value = value.trim();
@@ -2044,6 +2059,7 @@ pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String>
     let mut settings = load_settings(&app);
     settings.custom_games.retain(|g| g.id != game_id);
     settings.game_discord_rpc_profiles.remove(&game_id);
+    settings.game_discord_rpc_modes.remove(&game_id);
     settings.favorites.retain(|id| id != &game_id);
     save_settings_to_disk(&app, &settings)
 }

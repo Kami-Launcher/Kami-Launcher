@@ -117,9 +117,9 @@ export function getPageSeo(route: RouteView): PageSeo {
     const canonical = `${SITE_ORIGIN}${BASE_PATH}blog/`;
     return {
       routePath: "/blog/",
-      title: "Blog — Game Launcher PC Game Launcher Guides, Performance & Replay",
+      title: "Kami Launcher Blog — PC Game Guides, Performance & Replay",
       description:
-        "Technical guides for Game Launcher Desktop: Tauri v2 Rust architecture, Game Launcher Boost RAM trimming, AV1 GPU Instant Replay, Wrapped stats, and 8 PC stores.",
+        "Technical guides for Kami Launcher: Tauri v2 and Rust architecture, Game Launcher Boost, GPU Instant Replay, activity stats, and supported PC game stores.",
       canonical,
       ogType: "website",
       ogImage: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,

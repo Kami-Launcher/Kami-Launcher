@@ -29,6 +29,7 @@ interface LibraryGridProps {
   hiddenGameIds?: string[];
   statsExcludedGameIds?: string[];
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => void;
+  onCustomizeRpc: (game: Game) => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
@@ -192,6 +193,7 @@ export function LibraryGrid({
   hiddenGameIds = [],
   statsExcludedGameIds = [],
   onSetGameVisibility,
+  onCustomizeRpc,
   onOpenSettings,
   onClose,
 }: LibraryGridProps) {
@@ -578,7 +580,7 @@ export function LibraryGrid({
           )}
         </div>
       </div>
-      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div><button type="button" onClick={() => { onSetGameVisibility(contextGame, !hiddenGameIds.includes(contextGame.id), statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{hiddenGameIds.includes(contextGame.id) ? "Afficher dans la bibliothèque" : "Cacher de la bibliothèque"}</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, hiddenGameIds.includes(contextGame.id), !statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{statsExcludedGameIds.includes(contextGame.id) ? "Inclure dans les statistiques" : "Exclure des statistiques"}</button></div></>}
+      {contextGame && <><button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-[80]" onClick={() => setContextGame(null)} /><div className="fixed z-[81] min-w-56 rounded-xl border border-white/10 bg-zinc-900/95 p-2 shadow-2xl" style={{ left: contextPoint.x, top: contextPoint.y }}><div className="px-3 py-2 text-xs font-semibold text-white/55">{contextGame.name}</div><button type="button" onClick={() => { onCustomizeRpc(contextGame); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">✧ Personnaliser Discord RPC</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, !hiddenGameIds.includes(contextGame.id), statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{hiddenGameIds.includes(contextGame.id) ? "Afficher dans la bibliothèque" : "Cacher de la bibliothèque"}</button><button type="button" onClick={() => { onSetGameVisibility(contextGame, hiddenGameIds.includes(contextGame.id), !statsExcludedGameIds.includes(contextGame.id)); setContextGame(null); }} className="w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10">{statsExcludedGameIds.includes(contextGame.id) ? "Inclure dans les statistiques" : "Exclure des statistiques"}</button></div></>}
     </motion.section>
   );
 }

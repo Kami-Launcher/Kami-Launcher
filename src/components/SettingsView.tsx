@@ -52,6 +52,7 @@ import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
+import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
@@ -386,7 +387,7 @@ export function SettingsView({
     settings.discord_webhook_url ?? ""
   );
   const [discordEnabled, setDiscordEnabled] = useState<boolean>(settings.discord_rpc_enabled ?? false);
-  const [discordClientId, setDiscordClientId] = useState(settings.discord_client_id ?? "");
+  const discordClientId = "1582047517388968051";
   const [discordShowIdle, setDiscordShowIdle] = useState(settings.discord_rpc_show_idle ?? true);
   const [discordOnlySelected, setDiscordOnlySelected] = useState(settings.discord_rpc_only_selected_games ?? false);
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
@@ -496,7 +497,7 @@ export function SettingsView({
         source: current?.source ?? (metadata?.source as Game["source"] | undefined) ?? (isSteamId ? "steam" : "local"),
         size_on_disk: current?.size_on_disk ?? 0,
         // These catalogue fields are not period sources in the activity view.
-        // Period charts read only the selected device's Game Launcher session buckets.
+        // Period charts read only the selected device's Kami Launcher session buckets.
         last_played: 0,
         playtime_minutes: lifetimeMinutes,
         playtime_2weeks_minutes: 0,
@@ -577,11 +578,10 @@ export function SettingsView({
   useEffect(() => {
     setWebhookUrl(settings.discord_webhook_url ?? "");
     setDiscordEnabled(settings.discord_rpc_enabled ?? false);
-    setDiscordClientId(settings.discord_client_id ?? "");
     setDiscordShowIdle(settings.discord_rpc_show_idle ?? true);
     setDiscordOnlySelected(settings.discord_rpc_only_selected_games ?? false);
     setDiscordSelectedGames(settings.discord_rpc_selected_games ?? []);
-  }, [settings.discord_webhook_url, settings.discord_rpc_enabled, settings.discord_client_id, settings.discord_rpc_show_idle, settings.discord_rpc_only_selected_games, settings.discord_rpc_selected_games]);
+  }, [settings.discord_webhook_url, settings.discord_rpc_enabled, settings.discord_rpc_show_idle, settings.discord_rpc_only_selected_games, settings.discord_rpc_selected_games]);
 
   useEffect(() => {
     if (tab !== "system") return;
@@ -1417,7 +1417,7 @@ export function SettingsView({
                 </div>
                 <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                   <div>
-                    <div className="text-sm font-semibold text-white">Compte Game Launcher & synchronisation</div>
+                    <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
                     <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1446,12 +1446,12 @@ export function SettingsView({
                   {syncMode === "custom" && (
                     <div className="rounded-xl border border-white/10 bg-black/20 p-4 flex flex-col gap-3">
                       <div>
-                        <div className="text-sm font-semibold text-white">Compte Game Launcher</div>
+                        <div className="text-sm font-semibold text-white">Compte Kami Launcher</div>
                         <div className="text-xs text-white/45 mt-1">Utilisez le même compte sur chacun de vos PC. L'inscription peut nécessiter une confirmation par e-mail selon les réglages Supabase.</div>
                       </div>
                       {authStatus.authenticated ? (
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="text-xs text-emerald-300">Connecté : {authStatus.email ?? "Compte Game Launcher"}</div>
+                          <div className="text-xs text-emerald-300">Connecté : {authStatus.email ?? "Compte Kami Launcher"}</div>
                           <button type="button" disabled={authBusy} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { await api.gameLauncherSignOut(); setAuthStatus({ authenticated: false, email: null, user_id: null }); setAuthNotice("Déconnexion effectuée."); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se déconnecter</button>
                         </div>
                       ) : (
@@ -2742,7 +2742,7 @@ export function SettingsView({
                       <div>
                         <div className="flex items-center gap-2.5">
                           <h3 className="text-base font-semibold tracking-tight text-white">
-                            Game Launcher Boost
+                            Kami Launcher Boost
                           </h3>
                           <span className="inline-flex items-center gap-1.5 text-xs text-white/60">
                             <span
@@ -3031,10 +3031,10 @@ export function SettingsView({
                     <div>
                       <div className="text-sm font-medium text-white">
                         {pick(
-                          "Activer Game Launcher Boost au lancement d'un jeu",
-                          "Enable Game Launcher Boost on game launch",
-                          "Activar Game Launcher Boost al iniciar un juego",
-                          "Game Launcher Boost beim Spielstart aktivieren"
+                          "Activer Kami Launcher Boost au lancement d'un jeu",
+                          "Enable Kami Launcher Boost on game launch",
+                          "Activar Kami Launcher Boost al iniciar un juego",
+                          "Kami Launcher Boost beim Spielstart aktivieren"
                         )}
                       </div>
                       <div className="text-xs text-white/45 mt-0.5">
@@ -3048,7 +3048,7 @@ export function SettingsView({
                     </div>
                     <CorbelSwitch
                       on={boostCfg.auto_boost_on_launch}
-                      label={pick("Activer Game Launcher Boost", "Enable Game Launcher Boost", "Activar Game Launcher Boost", "Game Launcher Boost aktivieren")}
+                      label={pick("Activer Kami Launcher Boost", "Enable Kami Launcher Boost", "Activar Kami Launcher Boost", "Kami Launcher Boost aktivieren")}
                       onChange={(next) =>
                         void applyBoostPatch({ auto_boost_on_launch: next })
                       }
@@ -3373,10 +3373,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/45 mt-0.5">
                         {pick(
-                          "Coupe la capture cachée Windows Game Bar si vous utilisez Game Launcher Replay",
-                          "Disables hidden Windows Game Bar capture when using Game Launcher Replay",
-                          "Desactiva la captura oculta de Windows Game Bar si usas Game Launcher Replay",
-                          "Deaktiviert versteckte Windows Game Bar-Aufnahme bei Nutzung von Game Launcher Replay"
+                          "Coupe la capture cachée Windows Game Bar si vous utilisez Kami Launcher Replay",
+                          "Disables hidden Windows Game Bar capture when using Kami Launcher Replay",
+                          "Desactiva la captura oculta de Windows Game Bar si usas Kami Launcher Replay",
+                          "Deaktiviert versteckte Windows Game Bar-Aufnahme bei Nutzung von Kami Launcher Replay"
                         )}
                       </div>
                     </div>
@@ -3800,7 +3800,7 @@ export function SettingsView({
                           <button type="button" onClick={() => openGameRpcEditor(cg.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10"><Sparkles className="h-3 w-3" /> {editingRpcGameId === cg.id ? pick("Fermer RPC", "Close RPC") : pick("Personnaliser Discord RPC", "Customize Discord RPC")}</button>
                           {editingRpcGameId === cg.id && <div className="mt-3 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3">
                             <label className="flex items-center gap-2 text-[11px] font-medium text-white/80"><input type="checkbox" checked={rpcDraft.enabled} onChange={(e) => setRpcDraft((p) => ({ ...p, enabled: e.target.checked }))} /> {pick("Activer ce profil lorsque le jeu est lancé", "Use this profile while the game is running")}</label>
-                            <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Game Launcher)", "Discord Application ID (leave blank to use Game Launcher)")}
+                            <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
                               <input value={rpcDraft.application_id ?? ""} onChange={(e) => setRpcDraft((p) => ({ ...p, application_id: e.target.value.replace(/[^0-9]/g, "") }))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" />
                             </label>
                             <div className="flex flex-wrap items-center gap-2">
@@ -4189,10 +4189,10 @@ export function SettingsView({
                     <div className="max-w-3xl">
                       <div className="text-sm font-semibold text-white">
                         {pick(
-                          "Lancer Game Launcher à l'ouverture de session",
-                          "Launch Game Launcher at login",
-                          "Iniciar Game Launcher al iniciar sesión",
-                          "Game Launcher bei der Anmeldung starten"
+                          "Lancer Kami Launcher à l'ouverture de session",
+                          "Launch Kami Launcher at login",
+                          "Iniciar Kami Launcher al iniciar sesión",
+                          "Kami Launcher bei der Anmeldung starten"
                         )}
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
@@ -4207,7 +4207,7 @@ export function SettingsView({
                     <CorbelSwitch
                       on={autostartEnabled}
                       disabled={autostartLoading}
-                      label={pick("Lancer Game Launcher à l'ouverture de session", "Launch Game Launcher at login", "Iniciar Game Launcher al iniciar sesión", "Game Launcher bei der Anmeldung starten")}
+                      label={pick("Lancer Kami Launcher à l'ouverture de session", "Launch Kami Launcher at login", "Iniciar Kami Launcher al iniciar sesión", "Kami Launcher bei der Anmeldung starten")}
                       onChange={(next) => void handleAutostartChange(next)}
                     />
                   </div>
@@ -4220,10 +4220,10 @@ export function SettingsView({
                     </div>
                     <div className="text-xs text-white/50 mt-0.5">
                       {pick(
-                        "Fermer la fenêtre masque Game Launcher : il reste actif dans la barre des menus de macOS ou la zone de notification de Windows. Cliquez sur l'icône pour le rouvrir ; utilisez « Quitter » dans son menu pour fermer complètement l'application.",
-                        "Closing the window hides Game Launcher: it keeps running in the macOS menu bar or Windows notification area. Click the icon to reopen it, or use Quit in its menu to fully exit.",
-                        "Al cerrar la ventana, Game Launcher permanece activo en la barra de menús de macOS o el área de notificación de Windows. Pulsa el icono para abrirlo o usa Salir para cerrar la aplicación.",
-                        "Beim Schließen des Fensters bleibt Game Launcher in der macOS-Menüleiste oder im Windows-Infobereich aktiv. Klicke zum Öffnen auf das Symbol oder wähle Beenden, um die App vollständig zu schließen."
+                        "Fermer la fenêtre masque Kami Launcher : il reste actif dans la barre des menus de macOS ou la zone de notification de Windows. Cliquez sur l'icône pour le rouvrir ; utilisez « Quitter » dans son menu pour fermer complètement l'application.",
+                        "Closing the window hides Kami Launcher: it keeps running in the macOS menu bar or Windows notification area. Click the icon to reopen it, or use Quit in its menu to fully exit.",
+                        "Al cerrar la ventana, Kami Launcher permanece activo en la barra de menús de macOS o el área de notificación de Windows. Pulsa el icono para abrirlo o usa Salir para cerrar la aplicación.",
+                        "Beim Schließen des Fensters bleibt Kami Launcher in der macOS-Menüleiste oder im Windows-Infobereich aktiv. Klicke zum Öffnen auf das Symbol oder wähle Beenden, um die App vollständig zu schließen."
                       )}
                     </div>
                   </div>
@@ -4237,10 +4237,10 @@ export function SettingsView({
                     </div>
                     <div className="text-xs text-white/50 mt-1">
                       {pick(
-                        "Langue de l'interface de Game Launcher",
-                        "Game Launcher interface language",
-                        "Idioma de la interfaz de Game Launcher",
-                        "Sprache der Game Launcher-Oberfläche"
+                        "Langue de l'interface de Kami Launcher",
+                        "Kami Launcher interface language",
+                        "Idioma de la interfaz de Kami Launcher",
+                        "Sprache der Kami Launcher-Oberfläche"
                       )}
                     </div>
                   </div>
@@ -4490,10 +4490,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Partage votre jeu et votre activité Game Launcher sur Discord uniquement si activé.",
-                          "Shares your game and Game Launcher activity on Discord only when enabled.",
-                          "Comparte tu juego y actividad de Game Launcher en Discord solo si está activado.",
-                          "Teilt dein Spiel und deine Game Launcher-Aktivität auf Discord nur, wenn aktiviert."
+                          "Partage votre jeu et votre activité Kami Launcher sur Discord uniquement si activé.",
+                          "Shares your game and Kami Launcher activity on Discord only when enabled.",
+                          "Comparte tu juego y actividad de Kami Launcher en Discord solo si está activado.",
+                          "Teilt dein Spiel und deine Kami Launcher-Aktivität auf Discord nur, wenn aktiviert."
                         )}
                       </div>
                     </div>
@@ -4512,12 +4512,12 @@ export function SettingsView({
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-medium text-white/75">{pick("Application ID Discord par défaut", "Default Discord Application ID")}</label>
-                    <input type="text" inputMode="numeric" value={discordClientId} onChange={(e) => setDiscordClientId(e.target.value.replace(/[^0-9]/g, ""))} maxLength={24} placeholder={pick("Vide = application Game Launcher", "Empty = Game Launcher application")} className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition" />
-                    <p className="text-[10px] text-white/35">{pick("Un Application ID personnalisé peut aussi être défini individuellement dans chaque jeu local.", "A custom Application ID can also be set separately for each local game.")}</p>
+                    <div className="flex h-9 items-center rounded-xl border border-white/10 bg-black/20 px-3.5 font-mono text-xs text-white/65 select-text">1582047517388968051</div>
+                    <p className="text-[10px] text-white/35">{pick("L’Application ID de Kami Launcher est fixe et ne peut pas être modifié. Un Application ID personnalisé peut toujours être défini individuellement dans chaque profil de jeu.", "Kami Launcher's Application ID is fixed and cannot be changed. You can still set a custom Application ID in each game's RPC profile.")}</p>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
-                    <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Game Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Game Launcher on Discord while browsing your library.")}</div></div>
+                    <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
                     <CorbelSwitch on={discordShowIdle} label={pick("RPC au repos", "Idle Rich Presence")} onChange={setDiscordShowIdle} />
                   </div>
 
@@ -4748,10 +4748,10 @@ export function SettingsView({
                     <div>
                       <div className="text-sm font-semibold text-white">
                         {pick(
-                          "Désinstaller Game Launcher",
-                          "Uninstall Game Launcher",
-                          "Desinstalar Game Launcher",
-                          "Game Launcher deinstallieren"
+                          "Désinstaller Kami Launcher",
+                          "Uninstall Kami Launcher",
+                          "Desinstalar Kami Launcher",
+                          "Kami Launcher deinstallieren"
                         )}
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
@@ -4816,10 +4816,10 @@ export function SettingsView({
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
-                        <Gamepad2 className="h-5 w-5 text-white/85" />
+                        <BrandLogo className="h-6 w-6 text-white/90" />
                       </div>
                       <div>
-                        <h3 className="text-base font-semibold text-white">Game Launcher</h3>
+                        <h3 className="text-base font-semibold text-white">Kami Launcher</h3>
                         <p className="mt-1 text-xs text-white/45">
                           {pick("Votre bibliothèque de jeux, vos sessions et vos outils réunis.", "Your game library, sessions and tools in one place.")}
                         </p>
@@ -4920,7 +4920,7 @@ export function SettingsView({
                             className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
                           >
                             {(aboutUpdate ?? availableUpdate)!.download_url && (aboutUpdate ?? availableUpdate)!.asset_name
-                              ? pick("Installer et fermer Game Launcher", "Install and close Game Launcher")
+                              ? pick("Installer et fermer Kami Launcher", "Install and close Kami Launcher")
                               : pick("Ouvrir la page de téléchargement", "Open download page")}
                           </button>
                         )}
@@ -4954,7 +4954,7 @@ export function SettingsView({
                   <div className="flex flex-wrap gap-3 text-xs">
                     <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
                     <button type="button" onClick={() => openAboutUrl("https://lenomade75.github.io/game-launcher/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
-                    <button type="button" onClick={() => openAboutUrl("https://discord.gg/mnvFkqQ7j")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Discord</button>
+                    <button type="button" onClick={() => openAboutUrl("https://discord.gg/tMqwcEmC9W")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Discord</button>
                   </div>
                 </section>
               </div>

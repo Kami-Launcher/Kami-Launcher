@@ -10,6 +10,7 @@ import type {
   CaptureItem,
   CaptureSettings,
   Game,
+  GameDiscordRpcProfile,
   LauncherPreferences,
   PlaytimeAnalytics,
   ProfileCustomization,
@@ -30,6 +31,7 @@ import { FriendsDock } from "./components/FriendsDock";
 import { LibraryGrid } from "./components/LibraryGrid";
 import { SettingsView, type SettingsTab } from "./components/SettingsView";
 import { GameDossier } from "./components/GameDossier";
+import { GameRpcEditor } from "./components/GameRpcEditor";
 import { CapturesView } from "./components/CapturesView";
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
@@ -40,6 +42,7 @@ export default function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("hero");
   const [libraryFilter, setLibraryFilter] = useState<"all" | "favorites">("all");
   const [showUninstalledSteam, setShowUninstalledSteam] = useState<boolean>(() => {
@@ -699,10 +702,10 @@ export default function App() {
     setSettings(updated);
     showToast(
       pick(
-        "Paramètres Game Launcher Boost mis à jour",
-        "Game Launcher Boost settings updated",
-        "Ajustes de Game Launcher Boost actualizados",
-        "Game Launcher Boost-Einstellungen aktualisiert"
+        "Paramètres Kami Launcher Boost mis à jour",
+        "Kami Launcher Boost settings updated",
+        "Ajustes de Kami Launcher Boost actualizados",
+        "Kami Launcher Boost-Einstellungen aktualisiert"
       )
     );
   };
@@ -1032,7 +1035,7 @@ export default function App() {
     );
   };
 
-  const handleSaveGameDiscordRpcProfile = async (gameId: string, profile: import("./types").GameDiscordRpcProfile) => {
+  const handleSaveGameDiscordRpcProfile = async (gameId: string, profile: GameDiscordRpcProfile) => {
     const updated = await api.setGameDiscordRpcProfile(gameId, profile); setSettings(updated);
     showToast(pick("Profil Discord RPC enregistré", "Discord RPC profile saved"));
   };
@@ -1090,8 +1093,8 @@ export default function App() {
     try {
       showToast(
         pick(
-          `Téléchargement de Game Launcher v${targetUpdate.latest_version}...`,
-          `Downloading Game Launcher v${targetUpdate.latest_version}...`
+          `Téléchargement de Kami Launcher v${targetUpdate.latest_version}...`,
+          `Downloading Kami Launcher v${targetUpdate.latest_version}...`
         )
       );
       await api.downloadAndInstallUpdate(
@@ -1291,6 +1294,25 @@ export default function App() {
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
               onOpenFolder={handleOpenFolder}
+              onCustomizeRpc={setRpcEditorGame}
+              rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
+              rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
+              onRpcModeChange={async (mode) => {
+                if (!selectedGame) return;
+                const gameId = selectedGame.id;
+                try {
+                  await api.setGameDiscordRpcMode(gameId, mode);
+                  setSettings((current) => ({
+                    ...current,
+                    game_discord_rpc_modes: {
+                      ...(current.game_discord_rpc_modes ?? {}),
+                      [gameId]: mode,
+                    },
+                  }));
+                } catch (error) {
+                  showToast("Erreur de configuration RPC : " + String(error));
+                }
+              }}
             />
           </div>
         )}
@@ -1320,6 +1342,7 @@ export default function App() {
               hiddenGameIds={settings.hidden_game_ids ?? []}
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
+              onCustomizeRpc={setRpcEditorGame}
               onOpenSettings={() => {
                 setSettingsTab("local");
                 setViewMode("settings");
@@ -1488,6 +1511,8 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}
 
         {/* Discreet toast notification */}
         <AnimatePresence>

@@ -84,7 +84,7 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
 };
 
 export const KAMI_LAUNCHER_LINKS = {
-  discord: "https://discord.gg/mnvFkqQ7j",
+  discord: "https://discord.gg/tMqwcEmC9W",
   github: "https://github.com/LeNomade75/game-launcher",
   release: "https://github.com/LeNomade75/game-launcher/releases/latest",
 } as const;
