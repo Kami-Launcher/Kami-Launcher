@@ -213,7 +213,7 @@ export function ActivityHeatmap({
     return marks;
   }, [weeks, gapped, monthFmt]);
 
-  const colors = PALETTE_STEPS[palette];
+  const colors = (typeof palette === "string" ? PALETTE_STEPS[palette] : palette.heatmap.slice(1)) as [string, string, string, string];
   const colorForStep = (step: number) =>
     step === 0 ? "rgba(255,255,255,0.06)" : colors[step - 1];
 
