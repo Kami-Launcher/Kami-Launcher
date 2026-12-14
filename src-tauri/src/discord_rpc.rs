@@ -16,7 +16,7 @@ use crate::models::{DiscordRpcStatus, GameDiscordRpcProfile};
 
 /// Application ID Discord conservé pour l'intégration Kami Launcher sur le portail développeur Discord.
 pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
-pub const DISCORD_INVITE_URL: &str = "https://discord.gg/mnvFkqQ7j";
+pub const DISCORD_INVITE_URL: &str = "https://discord.gg/tMqwcEmC9W";
 pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
 
 struct DiscordRpcState {
