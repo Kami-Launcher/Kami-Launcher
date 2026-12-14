@@ -3869,7 +3869,7 @@ export function SettingsView({
                     {([0, 3, 5, 8, 15] as const).map((seconds) => {
                       const active = backButtonAutoHideSeconds === seconds;
                       const label = seconds === 0
-                        ? pick("Illimité", "Unlimited")
+                        ? pick("Jamais", "Never")
                         : `${seconds} s`;
                       return (
                         <button
@@ -3906,7 +3906,7 @@ export function SettingsView({
                     {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
                       const active = settingsTabMemorySeconds === seconds;
                       const label = seconds === 0
-                        ? pick("Jamais", "Never")
+                        ? pick("Illimité", "Unlimited")
                         : seconds < 60
                           ? `${seconds} s`
                           : `${seconds / 60} min`;
