@@ -63,7 +63,7 @@ export interface PageSeo {
 const PUBLISHER_ORG = {
   "@type": "Organization",
   "@id": `${SITE_ORIGIN}${BASE_PATH}#organization`,
-  name: "Game Launcher",
+  name: "Kami Launcher",
   url: `${SITE_ORIGIN}${BASE_PATH}`,
   logo: {
     "@type": "ImageObject",
@@ -79,9 +79,9 @@ export function getPageSeo(route: RouteView): PageSeo {
     const canonical = `${SITE_ORIGIN}${BASE_PATH}`;
     return {
       routePath: "/",
-      title: "Game Launcher — All-in-One Native PC Game Launcher (Tauri v2 & Rust)",
+      title: "Kami Launcher — All-in-One Native PC Game Launcher (Tauri v2 & Rust)",
       description:
-        "Unify Steam, Epic, Riot, Battle.net, Ubisoft, EA, GOG & Xbox in one ~45 MB launcher with Game Launcher Boost, GPU Instant Replay, Wrapped stats & Discord RPC.",
+        "Unify Steam, Epic, Riot, Battle.net, Ubisoft, EA, GOG & Xbox in one ~45 MB launcher with Kami Launcher Boost, GPU Instant Replay, Wrapped stats & Discord RPC.",
       canonical,
       ogType: "website",
       ogImage: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,
@@ -92,7 +92,7 @@ export function getPageSeo(route: RouteView): PageSeo {
           {
             "@type": "SoftwareApplication",
             "@id": `${canonical}#software`,
-            name: "Game Launcher Desktop",
+            name: "Kami Launcher",
             applicationCategory: "GameApplication",
             operatingSystem: "Windows 10, Windows 11 (x64), macOS (Apple Silicon & Intel)",
             description:
@@ -129,10 +129,10 @@ export function getPageSeo(route: RouteView): PageSeo {
           PUBLISHER_ORG,
           {
             "@type": "CollectionPage",
-            name: "Game Launcher Blog",
+            name: "Kami Launcher Blog",
             url: canonical,
             description:
-              "Guides and architecture notes for Game Launcher Desktop PC game launcher.",
+              "Guides and architecture notes for Kami Launcher PC game launcher.",
             inLanguage: "en",
           },
           {
@@ -167,7 +167,7 @@ export function getPageSeo(route: RouteView): PageSeo {
 
   return {
     routePath: `/blog/${article.id}/`,
-    title: `${article.title} — Game Launcher`,
+    title: `${article.title} — Kami Launcher`,
     description:
       article.summary.length > 155
         ? `${article.summary.slice(0, 152)}...`
@@ -189,7 +189,7 @@ export function getPageSeo(route: RouteView): PageSeo {
           inLanguage: "en",
           author: {
             "@type": "Organization",
-            name: "Game Launcher",
+            name: "Kami Launcher",
             url: `${SITE_ORIGIN}${BASE_PATH}`,
           },
           publisher: { "@id": `${SITE_ORIGIN}${BASE_PATH}#organization` },
