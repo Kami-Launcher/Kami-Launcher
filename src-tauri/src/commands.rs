@@ -1713,6 +1713,7 @@ pub fn toggle_favorite(app: AppHandle, game_id: String) -> Result<Vec<String>, S
     let mut settings = load_settings(&app);
     if let Some(pos) = settings.favorites.iter().position(|id| id == &game_id) {
         settings.favorites.remove(pos);
+        settings.tray_pinned_favorites.retain(|pinned_id| pinned_id != &game_id);
     } else {
         settings.favorites.push(game_id);
     }
