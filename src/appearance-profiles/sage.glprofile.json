@@ -1,0 +1,35 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "sage",
+    "name": "Sage",
+    "font": "Inter",
+    "accent": "#96dbb6",
+    "surface": "#96dbb6",
+    "surfaceOpacity": 0.055,
+    "text": "#f1fff7",
+    "muted": "rgba(194,226,207,.62)",
+    "border": "#96dbb6",
+    "borderOpacity": 0.18,
+    "glass": "#1f4b38",
+    "glassOpacity": 0.18,
+    "charts": [
+      "#1f4b38",
+      "#2f6b4f",
+      "#96dbb6",
+      "#ece2a8",
+      "#ece2a8"
+    ],
+    "selectionBg": "#1f4b38",
+    "selectionText": "#f1fff7",
+    "dock": "#10291e",
+    "selectorA": "#96dbb6",
+    "selectorB": "#ece2a8",
+    "selectorC": "#70c9a1",
+    "statusOnline": "#52c98b",
+    "statusInGame": "#96dbb6",
+    "statusOffline": "#718096",
+    "statusDevice": "#a7f3d0"
+  }
+}
