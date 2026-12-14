@@ -3835,6 +3835,46 @@ export function SettingsView({
                     </div>
                   </section>
                 )}
+                {/* Standard library games: Discord RPC customization */}
+                {games.filter((game) => !settings.custom_games.some((customGame) => customGame.id === game.id)).length > 0 && (
+                  <section className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-4 sm:p-5">
+                    <div className="mb-3">
+                      <div className="text-sm font-semibold text-white">{pick("Jeux de la bibliothèque", "Library games")}</div>
+                      <div className="mt-1 text-[10px] text-white/35">{pick("Personnalisez le Discord Rich Presence des jeux détectés (Steam, Epic Games et autres plateformes).", "Customize Discord Rich Presence for detected games (Steam, Epic Games and other platforms).")}</div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {games.filter((game) => !settings.custom_games.some((customGame) => customGame.id === game.id)).map((game) => (
+                        <div key={game.id} className="min-w-0 rounded-2xl border border-white/[0.06] bg-black/15 p-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-12 w-12 flex-none overflow-hidden rounded-lg bg-white/[0.06]">
+                              {game.cover_url ? <img src={resolveImageSrc(game.cover_url)} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center"><Gamepad2 className="h-5 w-5 text-white/25" /></div>}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-white">{game.name}</div>
+                              <div className="mt-1 text-[10px] text-white/35">{game.source}</div>
+                            </div>
+                            <button type="button" onClick={() => openGameRpcEditor(game.id)} className="inline-flex flex-none items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1.5 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10">
+                              <Sparkles className="h-3 w-3" /> {editingRpcGameId === game.id ? pick("Fermer", "Close") : pick("Personnaliser RPC", "Customize RPC")}
+                            </button>
+                          </div>
+                          {editingRpcGameId === game.id && <div className="mt-3 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3">
+                            <label className="flex items-center gap-2 text-[11px] font-medium text-white/80"><input type="checkbox" checked={rpcDraft.enabled} onChange={(e) => setRpcDraft((p) => ({ ...p, enabled: e.target.checked }))} /> {pick("Activer ce profil lorsque le jeu est lancé", "Use this profile while the game is running")}</label>
+                            <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
+                              <input value={rpcDraft.application_id ?? ""} onChange={(e) => setRpcDraft((p) => ({ ...p, application_id: e.target.value.replace(/[^0-9]/g, "") }))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" />
+                            </label>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {([["details", "Activity details"], ["state", "State"], ["large_image_url", "Large image HTTPS URL"], ["large_text", "Large image hover text"], ["small_image_url", "Small image HTTPS URL"], ["small_text", "Small image hover text"]] as const).map(([field, label]) => <label key={field} className="space-y-1 text-[10px] text-white/50">{label}<input value={rpcDraft[field]} maxLength={field.includes("url") ? 2048 : 128} onChange={(e) => setRpcDraft((p) => ({ ...p, [field]: e.target.value }))} placeholder={field.includes("url") ? "https://example.com/image.png" : ""} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" /></label>)}
+                            </div>
+                            <label className="flex items-center gap-2 text-[10px] text-white/60"><input type="checkbox" checked={rpcDraft.show_elapsed_time} onChange={(e) => setRpcDraft((p) => ({ ...p, show_elapsed_time: e.target.checked }))} /> {pick("Afficher le temps écoulé", "Show elapsed time")}</label>
+                            <p className="text-[10px] leading-relaxed text-white/35">{pick("Utilisez des URL HTTPS publiques. Les images doivent être accessibles par Discord.", "Use public HTTPS image URLs. Images must be accessible to Discord.")}</p>
+                            {rpcNotice && <p className="break-words text-[10px] text-emerald-200/80">{rpcNotice}</p>}
+                            <button type="button" disabled={rpcSaving} onClick={() => void saveGameRpcProfile(game.id)} className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-zinc-950 disabled:opacity-50">{rpcSaving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer le profil", "Save profile")}</button>
+                          </div>}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
             )}
 
