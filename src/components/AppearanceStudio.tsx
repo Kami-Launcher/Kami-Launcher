@@ -15,11 +15,11 @@ const ACTIVE = "game-launcher.appearance-active.v1";
 
 // Profils prêts à l'emploi : ils restent disponibles même si les profils personnels changent.
 const PRESETS: Profile[] = [
-  { id: "midnight-glass", name: "Midnight Glass", font: "Inter", accent: "#a5b4fc", surface: "#ffffff", surfaceOpacity: .055, text: "#f5f6fb", muted: "rgba(226,230,242,.58)", border: "#c3cdff", borderOpacity: .16, glass: "#5569a5", glassOpacity: .18, charts: ["#a5b4fc", "#67e8f9", "#c4b5fd", "#f0abfc", "#86efac"] },
-  { id: "aurora", name: "Aurora", font: "Inter", accent: "#5eead4", surface: "#7ef9e2", surfaceOpacity: .07, text: "#effffb", muted: "rgba(190,245,232,.62)", border: "#5eead4", borderOpacity: .2, glass: "#087e78", glassOpacity: .2, charts: ["#5eead4", "#a7f3d0", "#67e8f9", "#86efac", "#c4b5fd"] },
-  { id: "cyberpunk", name: "Cyberpunk", font: "Segoe UI", accent: "#f0abfc", surface: "#f0abfc", surfaceOpacity: .065, text: "#fff5ff", muted: "rgba(245,210,250,.62)", border: "#e879f9", borderOpacity: .22, glass: "#86198f", glassOpacity: .2, charts: ["#f0abfc", "#22d3ee", "#fb7185", "#c084fc", "#facc15"] },
-  { id: "ocean", name: "Deep Ocean", font: "Inter", accent: "#60a5fa", surface: "#60a5fa", surfaceOpacity: .06, text: "#eff6ff", muted: "rgba(191,219,254,.62)", border: "#60a5fa", borderOpacity: .2, glass: "#1d4ed8", glassOpacity: .2, charts: ["#60a5fa", "#38bdf8", "#2dd4bf", "#818cf8", "#a5f3fc"] },
-  { id: "ember", name: "Ember", font: "Roboto", accent: "#fb923c", surface: "#fb923c", surfaceOpacity: .06, text: "#fff7ed", muted: "rgba(254,215,170,.62)", border: "#fb923c", borderOpacity: .2, glass: "#9a3412", glassOpacity: .2, charts: ["#fb923c", "#f87171", "#fbbf24", "#fdba74", "#f0abfc"] },
+  // Les quatre palettes historiques de SettingsView (swatches d'origine conservés).
+  { id: "mono", name: "Mono", font: "Inter", accent: "#ffffff", surface: "#ffffff", surfaceOpacity: .055, text: "#f5f5f5", muted: "rgba(226,226,230,.58)", border: "#d4d4d8", borderOpacity: .16, glass: "#71717a", glassOpacity: .16, charts: ["#121212", "#ffffff", "#d4d4d8", "#71717a", "#71717a"] },
+  { id: "ocean", name: "Ocean", font: "Inter", accent: "#56a3d9", surface: "#56a3d9", surfaceOpacity: .055, text: "#f0f8ff", muted: "rgba(190,220,242,.62)", border: "#9cd3f8", borderOpacity: .18, glass: "#173f5f", glassOpacity: .18, charts: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6", "#8fc6d6"] },
+  { id: "sage", name: "Sage", font: "Inter", accent: "#96dbb6", surface: "#96dbb6", surfaceOpacity: .055, text: "#f1fff7", muted: "rgba(194,226,207,.62)", border: "#96dbb6", borderOpacity: .18, glass: "#1f4b38", glassOpacity: .18, charts: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8", "#ece2a8"] },
+  { id: "amber", name: "Amber", font: "Inter", accent: "#d69429", surface: "#d69429", surfaceOpacity: .055, text: "#fff8eb", muted: "rgba(239,218,180,.62)", border: "#f6c96c", borderOpacity: .18, glass: "#664410", glassOpacity: .18, charts: ["#664410", "#9c6818", "#d69429", "#f6c96c", "#f6c96c"] },
 ];
 const base = PRESETS[0];
 const read = (): Profile[] => {
