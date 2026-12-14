@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
@@ -31,7 +31,7 @@ interface GameDossierProps {
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
-  onRpcModeChange: (mode: GameDiscordRpcMode) => void;
+  onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
 }
 
 export function GameDossier({
@@ -58,6 +58,20 @@ export function GameDossier({
   const [achFilter, setAchFilter] = useState<"all" | "unlocked" | "locked">("all");
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const rpcModeSaveRef = useRef(false);
+
+  const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
+    if (rpcModeSaveRef.current || mode === rpcMode) return;
+    rpcModeSaveRef.current = true;
+    setSavingRpcMode(true);
+    try {
+      await onRpcModeChange(mode);
+    } finally {
+      rpcModeSaveRef.current = false;
+      setSavingRpcMode(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -563,20 +577,49 @@ export function GameDossier({
           )}
         </div>
 
-        {/* Discord Rich Presence mode selector */}
+        {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
-            <span className="text-[10px] font-medium text-white/45">{rpcMode === "native" ? "No RPC" : rpcMode === "kami" ? "Kami RPC" : "Custom RPC"}</span>
+            {savingRpcMode && <span className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…", "Guardando…", "Speichern…")}</span>}
           </div>
-          <input type="range" min={0} max={2} step={1} value={rpcMode === "native" ? 0 : rpcMode === "kami" ? 1 : 2}
-            onChange={(event) => onRpcModeChange(event.currentTarget.value === "0" ? "native" : event.currentTarget.value === "1" ? "kami" : "custom")}
+          <div
+            role="tablist"
             aria-label={pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}
-            className="w-full cursor-pointer accent-violet-400" />
-          <div className="grid grid-cols-3 gap-2 text-center text-[10px] leading-tight">
-            <button type="button" onClick={() => onRpcModeChange("native")} className={"rounded-lg px-2 py-2 transition " + (rpcMode === "native" ? "bg-white/15 text-white" : "text-white/45 hover:bg-white/[0.06]")}>{pick("Aucun RPC", "No RPC", "Sin RPC", "Kein RPC")}<span className="mt-1 block opacity-70">{pick("Jeu par défaut", "Game default", "Predeterminado del juego", "Spielstandard")}</span></button>
-            <button type="button" onClick={() => onRpcModeChange("kami")} className={"rounded-lg px-2 py-2 transition " + (rpcMode === "kami" ? "bg-white/15 text-white" : "text-white/45 hover:bg-white/[0.06]")}>{pick("RPC Kami", "Kami RPC", "RPC de Kami", "Kami-RPC")}<span className="mt-1 block opacity-70">{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span></button>
-            <button type="button" onClick={() => onRpcModeChange("custom")} className={"rounded-lg px-2 py-2 transition " + (rpcMode === "custom" ? "bg-white/15 text-white" : "text-white/45 hover:bg-white/[0.06]")}>{pick("RPC personnalisé", "Custom RPC", "RPC personalizado", "Benutzerdefinierter RPC")}<span className="mt-1 block opacity-70">{pick("Votre configuration", "Your setup", "Tu configuración", "Deine Konfiguration")}</span></button>
+            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] p-[3px]"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-[3px] left-[3px] transition-transform duration-300 ease-out"
+              style={{
+                width: "calc((100% - 6px) / 3)",
+                transform: `translateX(${rpcMode === "native" ? 0 : rpcMode === "kami" ? 100 : 200}%)`,
+              }}
+            >
+              <span className="block h-full rounded-full bg-white shadow-sm" />
+            </span>
+            {([
+              ["native", pick("Aucun RPC", "No RPC", "Sin RPC", "Kein RPC")],
+              ["kami", pick("RPC Kami", "Kami Launcher RPC", "RPC de Kami", "Kami-Launcher-RPC")],
+              ["custom", pick("RPC personnalisé", "Custom RPC", "RPC personalizado", "Benutzerdefinierter RPC")],
+            ] as const).map(([mode, label]) => {
+              const active = rpcMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={savingRpcMode}
+                  onClick={() => void handleRpcModeChange(mode)}
+                  className={`relative z-[1] min-w-0 h-10 rounded-full px-1 text-[10px] font-semibold whitespace-nowrap transition-colors sm:px-2 sm:text-xs ${
+                    active ? "text-zinc-950" : "text-white/60 hover:text-white"
+                  } disabled:cursor-wait disabled:opacity-70`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
           {rpcMode === "native" && <p className="text-xs text-white/45">{pick("Kami n’envoie aucune présence pour ce jeu et laisse Discord afficher celle du jeu, si elle existe.", "Kami sends no presence for this game and lets Discord show the game’s own activity, if available.", "Kami no envía presencia para este juego y deja que Discord muestre la actividad propia del juego, si existe.", "Kami sendet für dieses Spiel keine Präsenz und überlässt Discord die Spielaktivität, falls vorhanden.")}</p>}
           {rpcMode === "custom" && !rpcProfile?.enabled && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
