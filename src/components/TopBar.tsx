@@ -291,6 +291,15 @@ export function TopBar({
       y: top / Math.max(1, window.innerHeight - rect.height),
     });
   };
+  useEffect(() => {
+    const resetDockPosition = () => {
+      try { localStorage.removeItem("game_launcher_secondary_dock_position"); } catch {}
+      setQuickDockPosition(null);
+    };
+    window.addEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
+    return () => window.removeEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
+  }, []);
+
   const handleQuickDockPointerUp = () => {
     if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
     quickDockDragTimer.current = null;
