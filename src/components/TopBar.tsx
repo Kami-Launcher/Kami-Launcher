@@ -1028,7 +1028,7 @@ export function TopBar({
                 ? { position: "absolute", left: `${quickDockPosition.x * 100}%`, top: `${quickDockPosition.y * 100}%`, right: "auto" }
                 : { position: "absolute", top: "1rem", right: "7.5rem", left: "auto" }}
               ref={quickDockElementRef}
-              className="pointer-events-auto z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
+              className="pointer-events-auto gl-nav-dock z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >
             <button
               type="button"
