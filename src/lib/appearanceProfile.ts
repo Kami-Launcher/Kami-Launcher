@@ -1,5 +1,6 @@
 type RuntimeProfile = {
   id: string;
+  name: string;
   font: string;
   accent: string;
   surface: string;
