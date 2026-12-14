@@ -33,8 +33,10 @@ import { GameDossier } from "./components/GameDossier";
 import { CapturesView } from "./components/CapturesView";
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
+import { restoreAppearanceProfile } from "./components/AppearanceStudio";
 
 export default function App() {
+  useEffect(() => { restoreAppearanceProfile(); }, []);
   const [games, setGames] = useState<Game[]>([]);
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
