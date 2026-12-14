@@ -60,3 +60,99 @@ body,
 .pad-mode body:focus {
   outline: none !important;
 }
+
+
+/* Advanced appearance profiles. These overrides are deliberately scoped to the
+   application shell, so the profile editor can preview a draft independently. */
+#game-launcher-app-shell[data-appearance-active="true"],
+#game-launcher-app-shell [data-appearance-preview="true"] {
+  font-family: inherit;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] {
+  background-color: var(--appearance-background);
+  color: var(--appearance-text);
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-zinc-950"]) ,
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-zinc-950"]) {
+  background-color: var(--appearance-background) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-white/"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-white/"]) {
+  background-color: color-mix(in srgb, var(--appearance-glass-tint) var(--appearance-glass-strength), transparent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-black/"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-black/"]) {
+  background-color: color-mix(in srgb, var(--appearance-surface-elevated) 78%, transparent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class~="bg-white"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class~="bg-white"]) {
+  background-color: var(--appearance-button) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="border-white"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="border-white"]) {
+  border-color: color-mix(in srgb, var(--appearance-border) 24%, transparent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-white/"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-white/"]) {
+  color: var(--appearance-text-muted) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class~="text-white"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class~="text-white"]) {
+  color: var(--appearance-text) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-zinc-950"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-zinc-950"]) {
+  color: var(--appearance-button-text) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-emerald-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-emerald-"]) {
+  color: var(--appearance-accent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="border-emerald-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="border-emerald-"]) {
+  border-color: color-mix(in srgb, var(--appearance-accent) 42%, transparent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-emerald-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-emerald-"]) {
+  background-color: color-mix(in srgb, var(--appearance-accent) 18%, transparent) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-amber-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-amber-"]) {
+  color: var(--appearance-warning) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-rose-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-rose-"]) {
+  color: var(--appearance-danger) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea),
+#game-launcher-app-shell [data-appearance-preview="true"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
+  background-color: var(--appearance-input);
+  color: var(--appearance-input-text);
+  border-color: color-mix(in srgb, var(--appearance-border) 26%, transparent);
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is(input, textarea)::placeholder,
+#game-launcher-app-shell [data-appearance-preview="true"] :is(input, textarea)::placeholder {
+  color: var(--appearance-text-muted);
+  opacity: 0.62;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is(button, a):focus-visible,
+#game-launcher-app-shell [data-appearance-preview="true"] :is(button, a):focus-visible {
+  outline-color: var(--appearance-accent);
+}
