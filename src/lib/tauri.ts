@@ -149,7 +149,7 @@ export const api = {
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
     invoke<AppSettings>("update_discord_settings", { enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
-  setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<AppSettings>("set_game_discord_rpc_mode", { gameId, mode }),
+  setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
   sendCaptureToDiscordWebhook: (path: string) =>
     invoke<string>("send_capture_to_discord_webhook", { path }),
