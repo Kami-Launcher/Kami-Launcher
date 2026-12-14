@@ -15,7 +15,7 @@ type IpcStream = UnixStream;
 use crate::models::{DiscordRpcStatus, GameDiscordRpcProfile};
 
 /// Application ID Discord conservé pour l'intégration Game Launcher sur le portail développeur Discord.
-pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1579080376188411917";
+pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/mnvFkqQ7j";
 pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
 
