@@ -35,7 +35,7 @@ import type { SettingsTab } from "./components/SettingsView";
 
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
-import { restoreAppearanceProfile } from "./components/AppearanceStudio";
+import { restoreAppearanceProfile } from "./lib/appearanceProfile";
 
 const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
 const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
