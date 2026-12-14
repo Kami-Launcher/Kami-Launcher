@@ -1296,6 +1296,16 @@ export default function App() {
               onOpenFolder={handleOpenFolder}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
+              rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
+              onRpcModeChange={async (mode) => {
+                if (!selectedGame) return;
+                try {
+                  const next = await api.setGameDiscordRpcMode(selectedGame.id, mode);
+                  setSettings(next);
+                } catch (error) {
+                  showToast("Erreur de configuration RPC : " + String(error));
+                }
+              }}
             />
           </div>
         )}
