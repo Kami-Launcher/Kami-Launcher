@@ -12,7 +12,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameAchievementsSummary, GameDetails, PrismInstanceDetails } from "../types";
+import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -29,6 +29,7 @@ interface GameDossierProps {
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
+  rpcProfile?: GameDiscordRpcProfile;
 }
 
 export function GameDossier({
@@ -42,6 +43,7 @@ export function GameDossier({
   onSetCustomHero,
   onOpenFolder,
   onCustomizeRpc,
+  rpcProfile,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [details, setDetails] = useState<GameDetails | null>(null);
@@ -565,6 +567,7 @@ export function GameDossier({
               <h3 className="text-sm font-semibold text-white">
                 {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
               </h3>
+              {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
             </div>
             <button
               type="button"
@@ -572,12 +575,32 @@ export function GameDossier({
               className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
+              {rpcProfile ? pick("Modifier la configuration", "Edit configuration", "Editar configuración", "Konfiguration bearbeiten") : pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
             </button>
           </div>
-          <p className="text-xs text-white/45">
-            {pick("Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "Customize the information and images shown on your Discord profile while playing this game.", "Personaliza la información e imágenes que aparecen en tu perfil de Discord al jugar.", "Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
-          </p>
+          {rpcProfile ? (
+            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3 sm:grid-cols-2">
+              {([
+                [pick("Application ID", "Application ID", "Application ID", "Application ID"), rpcProfile.application_id || pick("ID Kami Launcher par défaut", "Kami Launcher default ID", "ID predeterminado de Kami Launcher", "Standard-ID von Kami Launcher")],
+                [pick("Détails", "Details", "Detalles", "Details"), rpcProfile.details],
+                [pick("État", "State", "Estado", "Status"), rpcProfile.state],
+                [pick("Grande image", "Large image", "Imagen grande", "Großes Bild"), rpcProfile.large_image_url],
+                [pick("Texte grande image", "Large image hover", "Texto imagen grande", "Text großes Bild"), rpcProfile.large_text],
+                [pick("Petite image", "Small image", "Imagen pequeña", "Kleines Bild"), rpcProfile.small_image_url],
+                [pick("Texte petite image", "Small image hover", "Texto imagen pequeña", "Text kleines Bild"), rpcProfile.small_text],
+                [pick("Temps écoulé", "Elapsed time", "Tiempo transcurrido", "Verstrichene Zeit"), rpcProfile.show_elapsed_time ? pick("Affiché", "Shown", "Mostrado", "Angezeigt") : pick("Masqué", "Hidden", "Oculto", "Ausgeblendet")],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-white/35">{label}</div>
+                  <div className="truncate text-xs text-white/75" title={value}>{value || "—"}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-white/45">
+              {pick("Aucune configuration personnalisée. Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "No custom configuration yet. Customize the information and images shown on your Discord profile while playing this game.", "Aún no hay configuración personalizada. Personaliza la información e imágenes de tu perfil de Discord al jugar.", "Noch keine eigene Konfiguration. Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
+            </p>
+          )}
         </div>
       </div>
     </section>
