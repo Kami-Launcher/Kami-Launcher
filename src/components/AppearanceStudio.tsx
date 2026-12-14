@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -74,6 +74,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   const [profiles, setProfiles] = useState<Profile[]>(read);
   const [active, setActive] = useState(() => localStorage.getItem(ACTIVE) || base.id);
   const [edit, setEdit] = useState(false);
+  const [importError, setImportError] = useState("");
   const [draft, setDraft] = useState<Profile>(() => read().find(p => p.id === active) || base);
   useEffect(() => {
     const custom = profiles.filter(p => !PRESETS.some(preset => preset.id === p.id));
@@ -99,6 +100,35 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     setProfiles(current => current.some(p => p.id === profile.id)
       ? current.map(p => p.id === profile.id ? profile : p) : [...current, profile]);
     setActive(profile.id);
+  };
+  const importProfile = async (file: File) => {
+    try {
+      const payload: unknown = JSON.parse(await file.text());
+      if (!payload || typeof payload !== "object") throw new Error("Fichier JSON invalide.");
+      const data = payload as { format?: string; version?: number; profile?: Partial<Profile> };
+      if (data.format !== "game-launcher-appearance-profile" || data.version !== 1 || !data.profile || typeof data.profile !== "object") {
+        throw new Error("Ce fichier n'est pas un profil Game Launcher compatible (format/version 1).");
+      }
+      const incoming = data.profile;
+      if (typeof incoming.name !== "string" || !incoming.name.trim() ||
+          !Array.isArray(incoming.charts) || incoming.charts.length !== 5 ||
+          !incoming.charts.every(color => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) {
+        throw new Error("Le profil est incomplet ou contient une palette de graphiques invalide.");
+      }
+      const imported = {
+        ...base,
+        ...incoming,
+        id: crypto.randomUUID(),
+        name: incoming.name.trim(),
+        charts: [...incoming.charts] as Profile["charts"],
+      } as Profile;
+      setProfiles(current => [...current, imported]);
+      setActive(imported.id);
+      setImportError("");
+      setEdit(false);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Impossible d'importer ce fichier.");
+    }
   };
   const exportProfile = (profile: Profile) => {
     const payload = {
@@ -134,6 +164,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
             className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
         </div>
+        {importError && <p role="alert" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{importError}</p>}
+        <p className="mt-2 text-[11px] text-white/40">Importe un fichier .glprofile.json exporté depuis le launcher pour l’ajouter à tes profils.</p>
         <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Palettes d’origine · application en un clic</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {PRESETS.map(p => <button key={p.id} type="button" onClick={() => applyPreset(p)}
