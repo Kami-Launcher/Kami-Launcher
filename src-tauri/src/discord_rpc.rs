@@ -160,7 +160,7 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
             "url": DISCORD_INVITE_URL
         },
         {
-            "label": "Game Launcher on GitHub",
+            "label": "Kami Launcher on GitHub",
             "url": GAME_LAUNCHER_WEBSITE_URL
         }
     ]);
@@ -174,7 +174,7 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
             let small_url = custom.map(|p| p.small_image_url.trim()).filter(|s| s.starts_with("https://"));
             let mut assets = serde_json::Map::new();
             assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
-            let large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Game Launcher");
+            let large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Kami Launcher");
             assets.insert("large_text".into(), json!(large_text));
             if let Some(url) = small_url {
                 assets.insert("small_image".into(), json!(url));
@@ -184,21 +184,21 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
             } else {
                 // Keep the launcher logo visible as a compact attribution unless the user chose a custom small image.
                 assets.insert("small_image".into(), json!("logo"));
-                assets.insert("small_text".into(), json!("Game Launcher · GitHub"));
+                assets.insert("small_text".into(), json!("Kami Launcher · GitHub"));
             }
             let mut activity = json!({"details":details,"state":state,"assets":assets,"buttons":buttons});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
             activity
         },
         None => json!({
-            "details": "Dans Game Launcher",
+            "details": "Dans Kami Launcher",
             "state": "Navigation dans la bibliothèque",
             "timestamps": {
                 "start": ts
             },
             "assets": {
                 "large_image": "logo",
-                "large_text": "Game Launcher"
+                "large_text": "Kami Launcher"
             },
             "buttons": buttons
         }),
@@ -428,24 +428,24 @@ mod tests {
     #[test]
     fn test_launcher_activity_payload_not_null() {
         let idle = build_activity_json(None, Some(1_700_000_000), false);
-        assert_eq!(idle["details"], "Dans Game Launcher");
+        assert_eq!(idle["details"], "Dans Kami Launcher");
         assert_eq!(idle["state"], "Navigation dans la bibliothèque");
         assert_eq!(idle["assets"]["large_image"], "logo");
-        assert_eq!(idle["assets"]["large_text"], "Game Launcher");
+        assert_eq!(idle["assets"]["large_text"], "Kami Launcher");
         assert_eq!(idle["timestamps"]["start"], 1_700_000_000);
         assert_eq!(idle["buttons"][0]["label"], "Join the Discord");
         assert_eq!(idle["buttons"][0]["url"], DISCORD_INVITE_URL);
-        assert_eq!(idle["buttons"][1]["label"], "Game Launcher on GitHub");
+        assert_eq!(idle["buttons"][1]["label"], "Kami Launcher on GitHub");
         assert_eq!(idle["buttons"][1]["url"], GAME_LAUNCHER_WEBSITE_URL);
 
         let playing = build_activity_json(Some("Hades"), Some(1_700_000_123), false);
         assert_eq!(playing["details"], "Joue à Hades");
         assert_eq!(playing["state"], "Session en cours");
-        assert_eq!(playing["assets"]["large_text"], "Game Launcher");
+        assert_eq!(playing["assets"]["large_text"], "Kami Launcher");
         assert_eq!(playing["buttons"][0]["label"], "Join the Discord");
-        assert_eq!(playing["buttons"][1]["label"], "Game Launcher on GitHub");
+        assert_eq!(playing["buttons"][1]["label"], "Kami Launcher on GitHub");
         assert_eq!(playing["assets"]["small_image"], "logo");
-        assert_eq!(playing["assets"]["small_text"], "Game Launcher · GitHub");
+        assert_eq!(playing["assets"]["small_text"], "Kami Launcher · GitHub");
 
         let cleared = build_activity_json(None, None, true);
         assert!(cleared.is_null());
