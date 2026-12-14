@@ -105,3 +105,17 @@ body,
 .gl-custom-appearance .bg-zinc-500 { background-color: var(--gl-status-offline, #71717a) !important; }
 .gl-custom-appearance .text-sky-400 { color: var(--gl-status-online, #38bdf8) !important; }
 .gl-custom-appearance .text-emerald-400 { color: var(--gl-status-ingame, #34d399) !important; }
+
+/* Selected pills/tabs and selected device filters use the dedicated selection pair. */
+.gl-custom-appearance .bg-white.text-zinc-950,
+.gl-custom-appearance .bg-white[class*="text-zinc-950"] {
+  background-color: var(--gl-selection-bg, var(--gl-accent, #fff)) !important;
+  color: var(--gl-selection-text, #101116) !important;
+}
+.gl-custom-appearance .text-zinc-950 { color: var(--gl-selection-text, #101116) !important; }
+.gl-custom-appearance .bg-white.shadow-sm {
+  background-color: var(--gl-selection-bg, var(--gl-accent, #fff)) !important;
+}
+/* Device marker in the device selector */
+.gl-custom-appearance .bg-emerald-400\/15 { background-color: color-mix(in srgb, var(--gl-status-device, var(--gl-accent, #a5b4fc)) 15%, transparent) !important; }
+.gl-custom-appearance .text-emerald-300 { color: var(--gl-status-device, var(--gl-accent, #a5b4fc)) !important; }
