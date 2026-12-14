@@ -1254,6 +1254,7 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
+                  onCustomizeRpc={setRpcEditorGame}
                   onOpenSettings={() => setViewMode("settings")}
                 />
               )}
