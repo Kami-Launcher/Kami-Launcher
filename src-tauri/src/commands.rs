@@ -2023,6 +2023,21 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
 }
 
 #[tauri::command]
+pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) -> Result<AppSettings, String> {
+    let clean_id = game_id.trim();
+    if clean_id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let clean_mode = mode.trim().to_ascii_lowercase();
+    if !matches!(clean_mode.as_str(), "native" | "kami" | "custom") {
+        return Err("Mode Discord RPC invalide.".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_modes.insert(clean_id.to_string(), clean_mode);
+    save_settings_to_disk(&app, &settings)?;
+    discord_rpc::disconnect_discord_rpc();
+    Ok(settings)
+}
+
+#[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
     if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
