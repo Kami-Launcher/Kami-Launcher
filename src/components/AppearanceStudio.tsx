@@ -9,6 +9,9 @@ type Profile = {
   surfaceOpacity: number; text: string; muted: string; border: string;
   borderOpacity: number; glass: string; glassOpacity: number;
   charts: [string, string, string, string, string];
+  selectionBg: string; selectionText: string; dock: string;
+  selectorA: string; selectorB: string; selectorC: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string;
 };
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
@@ -16,10 +19,10 @@ const ACTIVE = "game-launcher.appearance-active.v1";
 // Profils prêts à l'emploi : ils restent disponibles même si les profils personnels changent.
 const PRESETS: Profile[] = [
   // Les quatre palettes historiques de SettingsView (swatches d'origine conservés).
-  { id: "mono", name: "Mono", font: "Inter", accent: "#ffffff", surface: "#ffffff", surfaceOpacity: .055, text: "#f5f5f5", muted: "rgba(226,226,230,.58)", border: "#d4d4d8", borderOpacity: .16, glass: "#71717a", glassOpacity: .16, charts: ["#121212", "#ffffff", "#d4d4d8", "#71717a", "#71717a"] },
-  { id: "ocean", name: "Ocean", font: "Inter", accent: "#56a3d9", surface: "#56a3d9", surfaceOpacity: .055, text: "#f0f8ff", muted: "rgba(190,220,242,.62)", border: "#9cd3f8", borderOpacity: .18, glass: "#173f5f", glassOpacity: .18, charts: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6", "#8fc6d6"] },
-  { id: "sage", name: "Sage", font: "Inter", accent: "#96dbb6", surface: "#96dbb6", surfaceOpacity: .055, text: "#f1fff7", muted: "rgba(194,226,207,.62)", border: "#96dbb6", borderOpacity: .18, glass: "#1f4b38", glassOpacity: .18, charts: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8", "#ece2a8"] },
-  { id: "amber", name: "Amber", font: "Inter", accent: "#d69429", surface: "#d69429", surfaceOpacity: .055, text: "#fff8eb", muted: "rgba(239,218,180,.62)", border: "#f6c96c", borderOpacity: .18, glass: "#664410", glassOpacity: .18, charts: ["#664410", "#9c6818", "#d69429", "#f6c96c", "#f6c96c"] },
+  { id: "mono", name: "Mono", font: "Inter", accent: "#ffffff", surface: "#ffffff", surfaceOpacity: .055, text: "#f5f5f5", muted: "rgba(226,226,230,.58)", border: "#d4d4d8", borderOpacity: .16, glass: "#71717a", glassOpacity: .16, charts: ["#121212", "#ffffff", "#d4d4d8", "#71717a", "#71717a"], selectionBg: "#ffffff", selectionText: "#101116", dock: "#08090d", selectorA: "#56a3d9", selectorB: "#96dbb6", selectorC: "#d69429", statusOnline: "#38bdf8", statusInGame: "#34d399", statusOffline: "#71717a", statusDevice: "#a5b4fc" },
+  { id: "ocean", name: "Ocean", font: "Inter", accent: "#56a3d9", surface: "#56a3d9", surfaceOpacity: .055, text: "#f0f8ff", muted: "rgba(190,220,242,.62)", border: "#9cd3f8", borderOpacity: .18, glass: "#173f5f", glassOpacity: .18, charts: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6", "#8fc6d6"], selectionBg: "#173f5f", selectionText: "#f0f8ff", dock: "#071b2b", selectorA: "#56a3d9", selectorB: "#8fc6d6", selectorC: "#9cd3f8", statusOnline: "#38bdf8", statusInGame: "#34d399", statusOffline: "#718096", statusDevice: "#7dd3fc" },
+  { id: "sage", name: "Sage", font: "Inter", accent: "#96dbb6", surface: "#96dbb6", surfaceOpacity: .055, text: "#f1fff7", muted: "rgba(194,226,207,.62)", border: "#96dbb6", borderOpacity: .18, glass: "#1f4b38", glassOpacity: .18, charts: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8", "#ece2a8"], selectionBg: "#1f4b38", selectionText: "#f1fff7", dock: "#10291e", selectorA: "#96dbb6", selectorB: "#ece2a8", selectorC: "#70c9a1", statusOnline: "#52c98b", statusInGame: "#96dbb6", statusOffline: "#718096", statusDevice: "#a7f3d0" },
+  { id: "amber", name: "Amber", font: "Inter", accent: "#d69429", surface: "#d69429", surfaceOpacity: .055, text: "#fff8eb", muted: "rgba(239,218,180,.62)", border: "#f6c96c", borderOpacity: .18, glass: "#664410", glassOpacity: .18, charts: ["#664410", "#9c6818", "#d69429", "#f6c96c", "#f6c96c"], selectionBg: "#664410", selectionText: "#fff8eb", dock: "#2b1c08", selectorA: "#d69429", selectorB: "#f6c96c", selectorC: "#f59e0b", statusOnline: "#38bdf8", statusInGame: "#fbbf24", statusOffline: "#8b7355", statusDevice: "#fcd34d" },
 ];
 const base = PRESETS[0];
 const read = (): Profile[] => {
@@ -41,6 +44,11 @@ function apply(p: Profile) {
     "font-family": p.font, accent: p.accent, surface: tint(p.surface, p.surfaceOpacity),
     "text-primary": p.text, "text-secondary": p.muted,
     border: tint(p.border, p.borderOpacity), "glass-tint": tint(p.glass, p.glassOpacity),
+    "selection-bg": p.selectionBg || p.accent, "selection-text": p.selectionText || "#101116",
+    "dock-bg": p.dock || "#08090d", "selector-a": p.selectorA || p.charts[0],
+    "selector-b": p.selectorB || p.charts[1], "selector-c": p.selectorC || p.charts[2],
+    "status-online": p.statusOnline || "#38bdf8", "status-ingame": p.statusInGame || "#34d399",
+    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent,
   })) root.style.setProperty("--gl-" + key, value);
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
@@ -85,7 +93,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
       ? current.map(p => p.id === profile.id ? profile : p) : [...current, profile]);
     setActive(profile.id);
   };
-  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass") => (
+  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
       {label}<input type="color" value={draft[key].startsWith("#") ? draft[key] : "#64748b"}
         onChange={e => patch(key, e.target.value)} className="h-7 w-10 bg-transparent" />
@@ -142,6 +150,9 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
             <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white"><option>Inter</option><option>Segoe UI</option><option>Arial</option><option>Roboto</option><option>system-ui</option><option>Georgia</option><option>Trebuchet MS</option></select></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
+            {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
+            {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
+            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
@@ -157,7 +168,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Aperçu interactif · mise à jour instantanée</p>
                 <p className="mt-1 text-[11px] text-white/40">Les réglages actualisent cette maquette immédiatement. Elle réutilise les cartes et graphiques réels du launcher, avec tes données de jeu quand elles sont disponibles.</p></div>
-              <span className="rounded-full px-3 py-1 text-[10px] font-semibold" style={{ background: draft.accent, color: "#111827" }}>Style en cours</span>
+              <span className="rounded-full px-3 py-1 text-[10px] font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Style en cours</span>
             </div>
             <div className="gl-custom-appearance w-full min-w-0 space-y-4 rounded-2xl border p-4 sm:p-5"
               style={{
@@ -169,6 +180,11 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-text-primary": draft.text, "--gl-text-secondary": draft.muted,
                 "--gl-border": tint(draft.border, draft.borderOpacity),
                 "--gl-glass-tint": tint(draft.glass, draft.glassOpacity),
+                "--gl-selection-bg": draft.selectionBg || draft.accent, "--gl-selection-text": draft.selectionText || "#101116",
+                "--gl-dock-bg": draft.dock || "#08090d", "--gl-selector-a": draft.selectorA || draft.charts[0],
+                "--gl-selector-b": draft.selectorB || draft.charts[1], "--gl-selector-c": draft.selectorC || draft.charts[2],
+                "--gl-status-online": draft.statusOnline || "#38bdf8", "--gl-status-ingame": draft.statusInGame || "#34d399",
+                "--gl-status-offline": draft.statusOffline || "#71717a", "--gl-status-device": draft.statusDevice || draft.accent,
                 "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
                 "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
                 "--gl-chart-5": draft.charts[4],
