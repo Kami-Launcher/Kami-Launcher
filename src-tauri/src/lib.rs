@@ -92,6 +92,20 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
+            // Tauri defaults to NSApplicationActivationPolicyRegular at runtime,
+            // which can override LSUIElement from Info.plist and keep a Dock icon.
+            // Explicitly use accessory mode for a true menu-bar-only macOS app.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle();
+                if let Err(error) = handle.set_activation_policy(tauri::ActivationPolicy::Accessory) {
+                    eprintln!("Could not set macOS accessory activation policy: {error}");
+                }
+                if let Err(error) = handle.set_dock_visibility(false) {
+                    eprintln!("Could not hide Game Launcher from the macOS Dock: {error}");
+                }
+            }
+
             let deep_link_handle = app.handle().clone();
             if let Some(urls) = app.deep_link().get_current()? {
                 for url in urls {
