@@ -2025,7 +2025,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
 #[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
-    if !settings.custom_games.iter().any(|game| game.id == game_id) { return Err("Jeu local introuvable.".to_string()); }
+    if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
     if !profile.application_id.trim().is_empty() && (!profile.application_id.trim().chars().all(|c| c.is_ascii_digit()) || profile.application_id.trim().len() < 15) { return Err("Application ID Discord du jeu invalide.".to_string()); }
     for (label, value) in [("large image URL", &profile.large_image_url), ("small image URL", &profile.small_image_url)] {
         let value = value.trim();
