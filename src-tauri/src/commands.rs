@@ -2023,7 +2023,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
 }
 
 #[tauri::command]
-pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) -> Result<AppSettings, String> {
+pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) -> Result<(), String> {
     let clean_id = game_id.trim();
     if clean_id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
     let clean_mode = mode.trim().to_ascii_lowercase();
@@ -2032,9 +2032,9 @@ pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) 
     }
     let mut settings = load_settings(&app);
     settings.game_discord_rpc_modes.insert(clean_id.to_string(), clean_mode);
-    save_settings_to_disk(&app, &settings)?;
-    discord_rpc::disconnect_discord_rpc();
-    Ok(settings)
+    // The watcher applies the new mode on its next cycle. Do not perform Discord IPC
+    // on this UI command path: a stalled IPC pipe could otherwise freeze the launcher.
+    save_settings_to_disk(&app, &settings)
 }
 
 #[tauri::command]
