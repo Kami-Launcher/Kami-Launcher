@@ -164,7 +164,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   return (
     <section className="rounded-2xl border border-white/[0.09] bg-white/[0.045] p-5 backdrop-blur-xl">
       {!edit ? <>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div><div className="text-sm font-semibold text-white">Profils d’apparence</div>
             <p className="mt-1 text-xs text-white/45">Compose ton apparence sans toucher aux données de tes jeux : accent des actions, fonds des cartes, lisibilité des textes, contours, transparence du verre, typographie et couleurs des graphiques. Les palettes Mono, Ocean, Sage et Amber servent de points de départ ; tu peux les modifier puis enregistrer tes propres profils.</p></div>
           <div className="flex flex-wrap items-start gap-3">
@@ -221,27 +221,27 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <div className="grid gap-2 sm:grid-cols-2">{profiles.filter(p => !isPreset(p.id)).map(p =>
             <div key={p.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
               <div className="flex gap-1">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
-              <div className="mt-2 flex items-center justify-between gap-2"><b className="truncate text-sm text-white">{p.name}</b>
-                <div className="flex flex-wrap items-start gap-2">
+              <div className="mt-2 flex flex-col gap-3"><b className="truncate text-sm text-white">{p.name}</b>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <div className="flex flex-col items-center gap-1">
                     <button onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
-                    <p className="max-w-[76px] text-center text-[9px] leading-tight text-white/40">Active ce profil dans le launcher.</p>
+                    <p className="w-full text-center text-[9px] leading-tight text-white/40">Active ce profil dans le launcher.</p>
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <button onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
-                    <p className="max-w-[76px] text-center text-[9px] leading-tight text-white/40">Ouvre ses réglages.</p>
+                    <p className="w-full text-center text-[9px] leading-tight text-white/40">Ouvre ses réglages.</p>
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <button aria-label={`Exporter ${p.name}`} title="Exporter en fichier" onClick={() => exportProfile(p)} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Download size={11} />Exporter</button>
-                    <p className="max-w-[76px] text-center text-[9px] leading-tight text-white/40">Télécharge une copie JSON.</p>
+                    <p className="w-full text-center text-[9px] leading-tight text-white/40">Télécharge une copie JSON.</p>
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <button aria-label="Dupliquer" onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Copy size={11} />Dupliquer</button>
-                    <p className="max-w-[76px] text-center text-[9px] leading-tight text-white/40">Crée une copie modifiable.</p>
+                    <p className="w-full text-center text-[9px] leading-tight text-white/40">Crée une copie modifiable.</p>
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <button aria-label="Supprimer" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Trash2 size={11} />Supprimer</button>
-                    <p className="max-w-[76px] text-center text-[9px] leading-tight text-white/40">Retire ce profil enregistré.</p>
+                    <p className="w-full text-center text-[9px] leading-tight text-white/40">Retire ce profil enregistré.</p>
                   </div>
                 </div>
               </div>
