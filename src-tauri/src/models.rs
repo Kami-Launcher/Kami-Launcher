@@ -46,6 +46,93 @@ fn default_sync_mode() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceElementColors {
+    pub background: String,
+    pub surface: String,
+    pub surface_elevated: String,
+    pub text: String,
+    pub text_muted: String,
+    pub accent: String,
+    pub accent_foreground: String,
+    pub border: String,
+    pub button: String,
+    pub button_text: String,
+    pub input: String,
+    pub input_text: String,
+    pub nav_active: String,
+    pub nav_inactive: String,
+    pub success: String,
+    pub warning: String,
+    pub danger: String,
+}
+
+impl Default for AppearanceElementColors {
+    fn default() -> Self {
+        Self {
+            background: "#09090b".to_string(),
+            surface: "#18181b".to_string(),
+            surface_elevated: "#27272a".to_string(),
+            text: "#fafafa".to_string(),
+            text_muted: "#a1a1aa".to_string(),
+            accent: "#6ee7b7".to_string(),
+            accent_foreground: "#052e24".to_string(),
+            border: "#ffffff".to_string(),
+            button: "#ffffff".to_string(),
+            button_text: "#09090b".to_string(),
+            input: "#09090b".to_string(),
+            input_text: "#fafafa".to_string(),
+            nav_active: "#6ee7b7".to_string(),
+            nav_inactive: "#a1a1aa".to_string(),
+            success: "#6ee7b7".to_string(),
+            warning: "#fbbf24".to_string(),
+            danger: "#fb7185".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceProfile {
+    pub id: String,
+    pub name: String,
+    pub font_family: String,
+    pub colors: AppearanceElementColors,
+    pub chart_colors: [String; 5],
+    pub heatmap_colors: [String; 5],
+    pub glass_tint: String,
+    pub glass_tint_strength: u8,
+}
+
+impl Default for AppearanceProfile {
+    fn default() -> Self {
+        Self {
+            id: "default".to_string(),
+            name: "Game Launcher".to_string(),
+            font_family: "Inter".to_string(),
+            colors: AppearanceElementColors::default(),
+            chart_colors: [
+                "#ffffff".to_string(),
+                "#d4d4d8".to_string(),
+                "#a1a1aa".to_string(),
+                "#71717a".to_string(),
+                "#52525b".to_string(),
+            ],
+            heatmap_colors: [
+                "#262626".to_string(),
+                "#3f3f46".to_string(),
+                "#71717a".to_string(),
+                "#a1a1aa".to_string(),
+                "#f4f4f5".to_string(),
+            ],
+            glass_tint: "#ffffff".to_string(),
+            glass_tint_strength: 8,
+        }
+    }
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
     pub appid: Option<String>,
@@ -335,6 +422,10 @@ pub struct AppSettings {
     pub discord_webhook_url: String,
     #[serde(default = "default_palette")]
     pub accent_palette: String,
+    #[serde(default)]
+    pub appearance_profiles: Vec<AppearanceProfile>,
+    #[serde(default)]
+    pub active_appearance_profile_id: String,
     #[serde(default = "default_true")]
     pub show_friends: bool,
     #[serde(default = "default_true")]
@@ -413,6 +504,8 @@ impl Default for AppSettings {
             discord_rpc_selected_games: Vec::new(),
             discord_webhook_url: String::new(),
             accent_palette: default_palette(),
+            appearance_profiles: Vec::new(),
+            active_appearance_profile_id: String::new(),
             show_friends: true,
             show_favorites_bar: true,
             show_profile_pill: true,
@@ -458,6 +551,10 @@ pub struct PreferencesPayload {
     pub process_poll_secs: u32,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default)]
+    pub appearance_profiles: Vec<AppearanceProfile>,
+    #[serde(default)]
+    pub active_appearance_profile_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
