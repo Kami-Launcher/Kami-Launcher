@@ -424,7 +424,6 @@ pub fn set_plugin_enabled(
 }
 
 #[tauri::command]
-#[tauri::command]
 pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
     // Independent launcher databases can be scanned concurrently. Keep the
     // merge order in the function body stable for duplicate/artwork precedence.
@@ -2944,7 +2943,7 @@ fn is_placeholder_steam_app_name(name: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn get_playtime_analytics(app: AppHandle) -> Result<PlaytimeAnalytics, String> {
+pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
     let mut settings = load_settings(&app);
     let (current_device_id, current_device_name) =
         watcher::local_device_identity(&settings.device_name);
@@ -3312,7 +3311,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> Result<PlaytimeAnalytics,
 
     analytics.recent_sessions.sort_by(|a, b| b.started_at.cmp(&a.started_at));
     analytics.recent_sessions.truncate(100);
-    Ok(analytics)
+    analytics
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
