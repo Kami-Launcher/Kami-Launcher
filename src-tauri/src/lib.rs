@@ -64,7 +64,15 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Register first so a second process is forwarded before other plugins initialize.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(
+        |app, _args, _cwd| show_main_window(app),
+    ));
+
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
@@ -81,13 +89,6 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
         ));
-
-    // Windows and Linux need an explicit single-instance guard. macOS already
-    // routes Finder/Dock activation to the running application via RunEvent::Reopen.
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(
-        |app, _args, _cwd| show_main_window(app),
-    ));
 
     let app = builder
         .setup(|app| {
@@ -152,11 +153,12 @@ pub fn run() {
             let screenshot_item = MenuItem::with_id(app, "screenshot", screenshot_label, true, None::<&str>)?;
             let replay_item = MenuItem::with_id(app, "save_replay", replay_label, true, None::<&str>)?;
             let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
-            let separator = PredefinedMenuItem::separator(app)?;
+            let separator_top = PredefinedMenuItem::separator(app)?;
+            let separator_bottom = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
             let tray_menu = Menu::with_items(
                 app,
-                &[&open_item, &separator, &screenshot_item, &replay_item, &captures_item, &separator, &quit_item],
+                &[&open_item, &separator_top, &screenshot_item, &replay_item, &captures_item, &separator_bottom, &quit_item],
             )?;
 
             let mut tray_builder = TrayIconBuilder::new()
