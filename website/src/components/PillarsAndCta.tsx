@@ -45,7 +45,7 @@ export function PillarsAndCta({
               className="inline-flex items-center rounded-full bg-[#2a2a2a] px-3 py-1.5 text-[12px] font-semibold mb-7"
               style={{ color: palette.accentHex }}
             >
-              Game Launcher Desktop
+              Kami Launcher
             </span>
             <h2
               className="font-semibold text-[38px] sm:text-[50px] lg:text-[62px] leading-[1.02] tracking-[-0.058em] text-[#f5f5f5]"
@@ -100,7 +100,7 @@ export function PillarsAndCta({
                 className="max-w-[900px] font-semibold text-[40px] sm:text-[58px] lg:text-[72px] leading-[0.98] tracking-[-0.06em] text-[#f5f5f5]"
                 style={{ textWrap: "balance" }}
               >
-                Ready to use Game Launcher?
+                Ready to use Kami Launcher?
               </h2>
             </div>
 
@@ -146,21 +146,21 @@ export function PillarsAndCta({
               >
                 <img
                   src={`${import.meta.env.BASE_URL}game-launcher-logo.png`}
-                  alt="Game Launcher logo"
+                  alt="Kami Launcher logo"
                   width={36}
                   height={36}
                   className="w-9 h-9 rounded-full object-cover"
                 />
-                <span>Game Launcher</span>
+                <span>Kami Launcher</span>
               </a>
 
               <div>
                 <p className="text-[12px] text-[#9e9e9e] mb-2">
-                  Game Launcher accent palette
+                  Kami Launcher accent palette
                 </p>
                 <div
                   role="radiogroup"
-                  aria-label="Game Launcher accent color palette"
+                  aria-label="Kami Launcher accent color palette"
                   className="inline-flex items-center gap-1 rounded-full bg-[#2a2a2a] p-1"
                 >
                   {(Object.keys(PALETTES) as PaletteId[]).map((id) => {
@@ -198,7 +198,7 @@ export function PillarsAndCta({
               </p>
               <nav aria-label="Product links" className="grid grid-cols-1 gap-3.5 text-[15px] text-[#d4d4d4]">
                 <a href={getHomeHref()} className="w-fit hover:opacity-55 transition-opacity">
-                  Game Launcher Desktop
+                  Kami Launcher
                 </a>
                 <a
                   href={getHomeHref("#library")}
@@ -320,7 +320,7 @@ export function PillarsAndCta({
           </div>
 
           <div className="mt-16 sm:mt-24 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[13px] text-[#8e8e8e]">
-            <span>© 2026 Game Launcher · All rights reserved.</span>
+            <span>© 2026 Kami Launcher · All rights reserved.</span>
             <span>Tauri v2 (Rust) · React · TypeScript · Tailwind · Framer Motion</span>
           </div>
         </div>
