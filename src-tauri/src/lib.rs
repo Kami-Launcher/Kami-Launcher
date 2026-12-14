@@ -49,7 +49,7 @@ use commands::{
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
@@ -64,7 +64,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
@@ -80,7 +80,16 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
-        ))
+        ));
+
+    // Windows and Linux need an explicit single-instance guard. macOS already
+    // routes Finder/Dock activation to the running application via RunEvent::Reopen.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(
+        |app, _args, _cwd| show_main_window(app),
+    ));
+
+    let app = builder
         .setup(|app| {
             let deep_link_handle = app.handle().clone();
             if let Some(urls) = app.deep_link().get_current()? {
@@ -130,24 +139,47 @@ pub fn run() {
 
             let settings = storage::load_settings(&handle);
 
-            // Keep the process alive when the main window is closed. The tray
-            // remains available on the macOS menu bar and Windows notification area.
-            let (open_label, quit_label) = match settings.language.as_str() {
-                "fr" => ("Ouvrir Game Launcher", "Quitter Game Launcher"),
-                "es" => ("Abrir Game Launcher", "Salir de Game Launcher"),
-                "de" => ("Game Launcher öffnen", "Game Launcher beenden"),
-                _ => ("Open Game Launcher", "Quit Game Launcher"),
-            };
+            // Keep the process alive when the main window is closed. On macOS,
+            // Info.plist marks the app as an agent so it lives in the menu bar, not the Dock.
+            let (open_label, screenshot_label, replay_label, captures_label, quit_label) =
+                match settings.language.as_str() {
+                    "fr" => ("Ouvrir Game Launcher", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Game Launcher"),
+                    "es" => ("Abrir Game Launcher", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Game Launcher"),
+                    "de" => ("Game Launcher öffnen", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Game Launcher beenden"),
+                    _ => ("Open Game Launcher", "Take screenshot", "Save replay clip", "Open captures", "Quit Game Launcher"),
+                };
             let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
+            let screenshot_item = MenuItem::with_id(app, "screenshot", screenshot_label, true, None::<&str>)?;
+            let replay_item = MenuItem::with_id(app, "save_replay", replay_label, true, None::<&str>)?;
+            let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
+            let separator = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+            let tray_menu = Menu::with_items(
+                app,
+                &[&open_item, &separator, &screenshot_item, &replay_item, &captures_item, &separator, &quit_item],
+            )?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
                 .tooltip("Game Launcher")
-                .show_menu_on_left_click(false)
+                .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
+                    "screenshot" => {
+                        if let Err(error) = commands::take_screenshot(app.clone()) {
+                            eprintln!("Tray screenshot failed: {error}");
+                        }
+                    }
+                    "save_replay" => {
+                        if let Err(error) = commands::save_replay_clip(app.clone()) {
+                            eprintln!("Tray replay save failed: {error}");
+                        }
+                    }
+                    "captures" => {
+                        if let Err(error) = commands::open_captures_folder(app.clone()) {
+                            eprintln!("Could not open captures folder: {error}");
+                        }
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -332,11 +364,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|_app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        // Finder activation of an already-running LSUIElement app arrives here.
+        // Reuse the existing webview instead of trying to spawn another process.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => show_main_window(app_handle),
+        tauri::RunEvent::Exit => {
             capture::stop_replay_buffer_process();
             discord_rpc::disconnect_discord_rpc();
             let _ = optimizer::restore_after_game();
         }
+        _ => {}
     });
 }
