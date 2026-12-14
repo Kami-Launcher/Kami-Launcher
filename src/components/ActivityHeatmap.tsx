@@ -214,8 +214,9 @@ export function ActivityHeatmap({
   }, [weeks, gapped, monthFmt]);
 
   const colors = (typeof palette === "string" ? PALETTE_STEPS[palette] : palette.heatmap.slice(1)) as [string, string, string, string];
+  const emptyColor = typeof palette === "string" ? "rgba(255,255,255,0.06)" : palette.heatmap[0];
   const colorForStep = (step: number) =>
-    step === 0 ? "rgba(255,255,255,0.06)" : colors[step - 1];
+    step === 0 ? emptyColor : colors[step - 1];
 
   return (
     <div ref={wrapRef} className="flex w-full flex-col text-white/45">
