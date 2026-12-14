@@ -1295,6 +1295,7 @@ export default function App() {
               onSetCustomHero={handleSetCustomHero}
               onOpenFolder={handleOpenFolder}
               onCustomizeRpc={setRpcEditorGame}
+              rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
             />
           </div>
         )}
