@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[cfg(target_os = "windows")]
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -198,6 +198,12 @@ fn try_claim_cooldown(guard: &CooldownGuard, cooldown_secs: u64) -> bool {
 /// Looks for Discord RPC SDK runtime files near the game's install directory.
 /// A matching SDK file is an indicator only; it does not prove the game is publishing presence.
 pub(crate) fn detect_discord_rpc_components(game_dir: &Path) -> bool {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = game_dir.to_path_buf();
+    if let Some(found) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied() {
+        return found;
+    }
     const MARKERS: &[&str] = &[
         "discord_game_sdk.dll",
         "discord-rpc.dll",
@@ -216,7 +222,7 @@ pub(crate) fn detect_discord_rpc_components(game_dir: &Path) -> bool {
             if visited >= 2500 { break; }
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if MARKERS.iter().any(|marker| name == *marker) { return true; }
+            if MARKERS.iter().any(|marker| name == *marker) { cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, true); return true; }
             if depth < 3 && path.is_dir() {
                 // Avoid scanning common content/cache trees that can contain thousands of files.
                 if !matches!(name.as_str(), "content" | "cache" | "caches" | "shadercache" | "downloads" | "logs") {
@@ -225,6 +231,7 @@ pub(crate) fn detect_discord_rpc_components(game_dir: &Path) -> bool {
             }
         }
     }
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, false);
     false
 }
 
@@ -1379,8 +1386,10 @@ pub fn start_background_watcher(app: AppHandle) {
             let rpc_profile = active_game_obj.and_then(|game| settings.game_discord_rpc_profiles.get(&game.id));
             let has_custom_rpc = rpc_profile.is_some_and(|profile| profile.enabled);
             let native_rpc_components = !has_custom_rpc && active_game_obj
-                .and_then(|game| game.install_dir.as_deref().or_else(|| game.exe_path.as_deref().and_then(|path| Path::new(path).parent().map(|p| p.to_string_lossy().leak()))))
-                .map(|dir| detect_discord_rpc_components(Path::new(dir)))
+                .and_then(|game| game.install_dir.as_ref().map(PathBuf::from).or_else(|| {
+                    game.exe_path.as_ref().and_then(|path| Path::new(path).parent().map(Path::to_path_buf))
+                }))
+                .map(|dir| detect_discord_rpc_components(&dir))
                 .unwrap_or(false);
             let rpc_game_allowed = !settings.discord_rpc_only_selected_games || active_game_obj
                 .map(|game| settings.discord_rpc_selected_games.iter().any(|id| id == &game.id))
