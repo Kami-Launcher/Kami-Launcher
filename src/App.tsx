@@ -559,7 +559,7 @@ export default function App() {
     void api.syncTrayFavorites(favoriteGames).catch((error) => {
       dlog("tray", "Could not sync favorite games with tray menu", error);
     });
-  }, [games, uninstalledSteamGames, settings.favorites, initialLoading, settings.language]);
+  }, [games, uninstalledSteamGames, settings.favorites, settings.tray_pinned_favorites, initialLoading, settings.language]);
 
   // Inertial wheel smoothing across every scrollable container
   useEffect(() => {
@@ -823,6 +823,20 @@ export default function App() {
       showToast(
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
       );
+    }
+  };
+
+  const handleToggleTrayPin = async (game: Game) => {
+    try {
+      const pinnedIds = await api.toggleTrayFavoritePin(game.id);
+      setSettings((prev) => ({ ...prev, tray_pinned_favorites: pinnedIds }));
+      showToast(
+        pinnedIds.includes(game.id)
+          ? `${game.name} épinglé au menu tray`
+          : `${game.name} retiré du menu tray`
+      );
+    } catch (err) {
+      showToast(`Erreur d’épinglage tray : ${String(err)}`);
     }
   };
 
@@ -1462,6 +1476,8 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
+              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
                   onOpenSettings={() => openSettings()}
                 />
               )}
