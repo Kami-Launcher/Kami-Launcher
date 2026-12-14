@@ -549,7 +549,7 @@ export function TopBar({
         {showGameAndProfile && (
           <div ref={searchContainerRef} className="pointer-events-auto relative">
             <div
-              className={`h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
+              className={`gl-nav-dock h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
                 heroScrolled || searchOpen || searchQuery ? "w-64" : "w-48"
               }`}
             >
@@ -680,7 +680,7 @@ export function TopBar({
                 }
               }}
               title={pick("Personnaliser le profil", "Customize profile", "Personalizar perfil", "Profil anpassen")}
-              className="h-11 flex items-center gap-2.5 pl-2.5 pr-4 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-pointer hover:bg-zinc-950 transition-colors"
+              className="gl-nav-dock h-11 flex items-center gap-2.5 pl-2.5 pr-4 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-pointer hover:bg-zinc-950 transition-colors"
             >
               <button
                 type="button"
