@@ -401,6 +401,12 @@ export function SettingsView({
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [syncMode, setSyncMode] = useState<"local" | "custom">(settings.sync_mode ?? "local");
   const [steamApiKey, setSteamApiKey] = useState(settings.steam_api_key ?? "");
+  // Settings may finish loading after this lazy view has mounted. Keep the field
+  // synchronized with the persisted value so upgrades/startup races do not leave
+  // the Steam key input blank while the key is still present on disk.
+  useEffect(() => {
+    setSteamApiKey(settings.steam_api_key ?? "");
+  }, [settings.steam_api_key]);
   const [showSteamApiKey, setShowSteamApiKey] = useState(false);
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
