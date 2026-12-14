@@ -48,11 +48,109 @@ use commands::{
 };
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_deep_link::DeepLinkExt;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use crate::models::Game;
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    AppHandle, Manager, WindowEvent,
 };
+
+
+fn build_tray_menu(
+    app: &AppHandle,
+    settings: &models::AppSettings,
+    favorite_games: &[Game],
+) -> tauri::Result<(Menu, HashMap<String, Game>)> {
+    let (open_label, favorites_label, no_favorites_label, screenshot_label, replay_label, captures_label, quit_label) =
+        match settings.language.as_str() {
+            "fr" => ("Ouvrir Kami Launcher", "Lancer un jeu favori", "Aucun jeu favori", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
+            "es" => ("Abrir Kami Launcher", "Jugar a un favorito", "No hay juegos favoritos", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
+            "de" => ("Kami Launcher öffnen", "Favorit starten", "Keine Favoriten", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
+            _ => ("Open Kami Launcher", "Launch a favorite game", "No favorite games", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
+        };
+
+    let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
+    let separator_top = PredefinedMenuItem::separator(app)?;
+    let favorites_submenu = Submenu::new(app, favorites_label, true)?;
+    let mut favorite_map = HashMap::new();
+
+    for game in favorite_games {
+        let item_id = format!("favorite_launch_{}", game.id);
+        let item = MenuItem::with_id(app, item_id, game.name.as_str(), true, None::<&str>)?;
+        favorites_submenu.append(&item)?;
+        favorite_map.insert(game.id.clone(), game.clone());
+    }
+
+    if favorite_games.is_empty() {
+        let empty_item = MenuItem::with_id(
+            app,
+            "favorites_empty",
+            no_favorites_label,
+            false,
+            None::<&str>,
+        )?;
+        favorites_submenu.append(&empty_item)?;
+    }
+
+    let separator_middle = PredefinedMenuItem::separator(app)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
+    let screenshot_item = MenuItem::with_id(
+        app, "screenshot", screenshot_label, settings.capture.enabled, None::<&str>,
+    )?;
+    let replay_active = commands::get_replay_status(app.clone()).active;
+    let replay_item = MenuItem::with_id(
+        app, "save_replay", replay_label, settings.capture.enabled && replay_active, None::<&str>,
+    )?;
+    let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open_item,
+            &separator_top,
+            &favorites_submenu,
+            &separator_middle,
+            &screenshot_item,
+            &replay_item,
+            &captures_item,
+            &separator_bottom,
+            &quit_item,
+        ],
+    )?;
+
+    Ok((menu, favorite_map))
+}
+
+#[tauri::command]
+fn sync_tray_favorites(app: AppHandle, games: Vec<Game>) -> Result<(), String> {
+    let settings = storage::load_settings(&app);
+    let mut favorites: Vec<Game> = games.into_iter().filter(|game| game.is_favorite).collect();
+    favorites.sort_by_key(|game| {
+        settings
+            .favorites
+            .iter()
+            .position(|favorite_id| favorite_id == &game.id)
+            .unwrap_or(usize::MAX)
+    });
+
+    let (menu, favorite_map) =
+        build_tray_menu(&app, &settings, &favorites).map_err(|error| error.to_string())?;
+
+    {
+        let state = app.state::<Mutex<HashMap<String, Game>>>();
+        let mut current = state
+            .lock()
+            .map_err(|_| "Impossible d’actualiser les favoris du menu tray.".to_string())?;
+        *current = favorite_map;
+    }
+
+    let tray = app.state::<tauri::tray::TrayIcon>();
+    tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
+    Ok(())
+}
 
 fn show_main_window(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
@@ -164,32 +262,11 @@ pub fn run() {
             }
 
             let settings = storage::load_settings(&handle);
+            app.manage(Mutex::new(HashMap::<String, Game>::new()));
 
             // Keep the process alive when the main window is closed. On macOS,
             // Info.plist marks the app as an agent so it lives in the menu bar, not the Dock.
-            let (open_label, screenshot_label, replay_label, captures_label, quit_label) =
-                match settings.language.as_str() {
-                    "fr" => ("Ouvrir Kami Launcher", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
-                    "es" => ("Abrir Kami Launcher", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
-                    "de" => ("Kami Launcher öffnen", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
-                    _ => ("Open Kami Launcher", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
-                };
-            let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
-            let screenshot_item = MenuItem::with_id(
-                app, "screenshot", screenshot_label, settings.capture.enabled, None::<&str>,
-            )?;
-            let replay_active = commands::get_replay_status(handle.clone()).active;
-            let replay_item = MenuItem::with_id(
-                app, "save_replay", replay_label, settings.capture.enabled && replay_active, None::<&str>,
-            )?;
-            let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
-            let separator_top = PredefinedMenuItem::separator(app)?;
-            let separator_bottom = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
-            let tray_menu = Menu::with_items(
-                app,
-                &[&open_item, &separator_top, &screenshot_item, &replay_item, &captures_item, &separator_bottom, &quit_item],
-            )?;
+            let tray_menu = build_tray_menu(app.handle(), &settings, &[])?.0;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
@@ -213,7 +290,34 @@ pub fn run() {
                         }
                     }
                     "quit" => app.exit(0),
-                    _ => {}
+                    id => {
+                        if let Some(game_id) = id.strip_prefix("favorite_launch_") {
+                            let game = {
+                                let state = app.state::<Mutex<HashMap<String, Game>>>();
+                                state.lock().ok().and_then(|games| games.get(game_id).cloned())
+                            };
+
+                            if let Some(game) = game {
+                                if game.source == "steam" && game.install_dir.is_none() {
+                                    if let Some(appid) = game.appid.clone() {
+                                        if let Err(error) = commands::install_steam_game(appid) {
+                                            eprintln!("Could not open Steam install for {}: {error}", game.name);
+                                        }
+                                        return;
+                                    }
+                                }
+
+                                if let Err(error) = commands::launch_game(
+                                    app.clone(),
+                                    game.id.clone(),
+                                    game.source.clone(),
+                                    game.exe_path.clone(),
+                                ) {
+                                    eprintln!("Could not launch favorite {}: {error}", game.name);
+                                }
+                            }
+                        }
+                    }
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
@@ -303,6 +407,7 @@ pub fn run() {
             get_launcher_diagnostics,
             export_launcher_diagnostics,
             get_games,
+            sync_tray_favorites,
             get_plugins,
             set_plugin_enabled,
             get_uninstalled_steam_games,
