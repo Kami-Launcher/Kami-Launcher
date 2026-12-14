@@ -424,11 +424,33 @@ pub fn set_plugin_enabled(
 }
 
 #[tauri::command]
-pub fn get_games(app: AppHandle) -> Vec<Game> {
+#[tauri::command]
+pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
+    // Independent launcher databases can be scanned concurrently. Keep the
+    // merge order in the function body stable for duplicate/artwork precedence.
     let settings = load_settings(&app);
+    let enabled_plugins = settings.enabled_plugins.clone();
+    let (steam_games, epic_games, other_games, plugin_games) =
+        tauri::async_runtime::spawn_blocking(move || {
+            std::thread::scope(|scope| {
+                let steam = scope.spawn(scan_steam_games);
+                let epic = scope.spawn(scan_epic_games);
+                let other = scope.spawn(scan_other_launcher_games_without_prism);
+                let plugins = scope.spawn(move || crate::plugins::scan_plugin_games(&enabled_plugins));
+                (
+                    steam.join().unwrap_or_default(),
+                    epic.join().unwrap_or_default(),
+                    other.join().unwrap_or_default(),
+                    plugins.join().unwrap_or_default(),
+                )
+            })
+        })
+        .await
+        .map_err(|error| format!("Game discovery task failed: {error}"))?;
+
     let fav_set: HashSet<String> = settings.favorites.into_iter().collect();
 
-    let mut games = scan_steam_games();
+    let mut games = steam_games;
     let mut seen_ids: HashSet<String> = games.iter().map(|g| g.id.clone()).collect();
     let mut title_index: HashMap<String, usize> = HashMap::new();
     for (idx, g) in games.iter().enumerate() {
@@ -438,9 +460,7 @@ pub fn get_games(app: AppHandle) -> Vec<Game> {
         }
     }
 
-    let plugin_games = crate::plugins::scan_plugin_games(&settings.enabled_plugins);
-    let other_games = scan_other_launcher_games_without_prism();
-    for g in scan_epic_games().into_iter()
+    for g in epic_games.into_iter()
         .chain(other_games)
         .chain(plugin_games)
     {
@@ -599,7 +619,7 @@ pub fn get_games(app: AppHandle) -> Vec<Game> {
         }
     }
 
-    games
+    Ok(games)
 }
 
 fn trigger_launch_boost_if_enabled(
