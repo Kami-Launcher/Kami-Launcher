@@ -3907,7 +3907,7 @@ export function SettingsView({
                       className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-zinc-950 transition hover:bg-white/90"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      {pick("Personnaliser", "Customize", "Personalizar", "Anpassen")}
+                      {pick("Personnalisation avancée", "Advanced customization", "Personalización avanzada", "Erweiterte Anpassung")}
                     </button>
                   </div>
 
