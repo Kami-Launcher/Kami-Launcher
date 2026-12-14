@@ -30,7 +30,7 @@ const read = (): Profile[] => {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
     const custom = Array.isArray(saved) ? saved as Profile[] : [];
     // Migration douce : les profils intégrés sont ajoutés sans écraser les profils personnels.
-    return [...PRESETS, ...custom.filter(p => !PRESETS.some(preset => preset.id === p.id))];
+    return [...PRESETS, ...custom.filter(p => !PRESETS.some(preset => preset.id === p.id)).map(p => ({ ...base, ...p, charts: p.charts || base.charts }))];
   } catch { return [...PRESETS]; }
 };
 function tint(hex: string, alpha: number) {
@@ -95,7 +95,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   };
   const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
-      {label}<input type="color" value={draft[key].startsWith("#") ? draft[key] : "#64748b"}
+      {label}<input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
         onChange={e => patch(key, e.target.value)} className="h-7 w-10 bg-transparent" />
     </label>
   );
@@ -194,7 +194,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
               } as unknown as CSSProperties}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
                 <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
-                <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#111827" }}>Lancer un jeu</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
+                <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</button><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
               </div>
               <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
                 <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" /></div>
@@ -212,7 +212,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
               </div>}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                 <div><p className="text-xs font-semibold">État des composants</p><p className="mt-0.5 text-[11px]" style={{ color: draft.muted }}>Texte secondaire, contour, surface et accent</p></div>
-                <div className="flex items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.accent, .18), color: draft.accent }}>En ligne</span><span className="h-2 w-2 rounded-full" style={{ background: draft.accent }} /></div>
+                <div className="flex flex-wrap items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOnline || "#38bdf8", .16), color: draft.statusOnline || "#38bdf8" }}>En ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusInGame || "#34d399", .16), color: draft.statusInGame || "#34d399" }}>En jeu</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOffline || "#71717a", .16), color: draft.statusOffline || "#71717a" }}>Hors ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusDevice || draft.accent, .16), color: draft.statusDevice || draft.accent }}>Cet appareil</span></div>
               </div>
             </div>
           </div>
