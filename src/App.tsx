@@ -1137,7 +1137,7 @@ export default function App() {
   return (
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
-      <div className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
+      <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop
           game={selectedGame}
