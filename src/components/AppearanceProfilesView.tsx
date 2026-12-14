@@ -192,11 +192,16 @@ export function AppearanceProfilesView({
     if (!selectedProfile) return;
     setSaving(true);
     setNotice(null);
+    const normalizedProfiles = profiles.map((profile, index) => ({
+      ...profile,
+      name: profile.name.trim() || `${pick("Profil", "Profile")} ${index + 1}`,
+    }));
     try {
       await onUpdatePreferences({
-        appearance_profiles: profiles,
+        appearance_profiles: normalizedProfiles,
         active_appearance_profile_id: selectedId,
       });
+      setProfiles(normalizedProfiles);
       setActiveId(selectedId);
       setNotice(pick("Profil enregistré et appliqué.", "Profile saved and applied."));
     } catch (error) {
@@ -264,8 +269,9 @@ export function AppearanceProfilesView({
             <button
               type="button"
               onClick={addProfile}
-              title={label("Créer un profil", "Create profile")}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/75 transition hover:bg-white/[0.15] hover:text-white"
+              disabled={profiles.length >= 32}
+              title={profiles.length >= 32 ? label("Limite de 32 profils", "32 profile limit") : label("Créer un profil", "Create profile")}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/75 transition hover:bg-white/[0.15] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Plus className="h-4 w-4" />
             </button>
