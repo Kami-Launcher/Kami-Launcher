@@ -62,7 +62,7 @@ fn build_tray_menu(
     app: &AppHandle,
     settings: &models::AppSettings,
     favorite_games: &[Game],
-) -> tauri::Result<(Menu, HashMap<String, Game>)> {
+) -> tauri::Result<(Menu<tauri::Wry>, HashMap<String, Game>)> {
     let (open_label, favorites_label, no_favorites_label, screenshot_label, replay_label, captures_label, quit_label) =
         match settings.language.as_str() {
             "fr" => ("Ouvrir Kami Launcher", "Lancer un jeu favori", "Aucun jeu favori", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
