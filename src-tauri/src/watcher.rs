@@ -1405,7 +1405,7 @@ pub fn start_background_watcher(app: AppHandle) {
             let rpc_game_allowed = !settings.discord_rpc_only_selected_games || active_game_obj
                 .map(|game| settings.discord_rpc_selected_games.iter().any(|id| id == &game.id))
                 .unwrap_or(false);
-            if effective_mode == "native" && rpc_game_allowed {
+            if (effective_mode == "native" || (effective_mode == "custom" && effective_profile.is_none())) && rpc_game_allowed {
                 crate::discord_rpc::disconnect_discord_rpc();
             } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
