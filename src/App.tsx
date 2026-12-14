@@ -1263,7 +1263,6 @@ export default function App() {
                   games={quickDockGames}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
-                  onCustomizeRpc={setRpcEditorGame}
                   onOpenLibrary={() => {
                     setLibraryFilter("all");
                     setViewMode("library");
