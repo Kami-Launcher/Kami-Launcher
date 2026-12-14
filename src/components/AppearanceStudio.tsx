@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArrowLeft, Check, Copy, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid } from "./StatsCharts";
 type Profile={id:string;name:string;font:string;accent:string;surface:string;surfaceOpacity:number;text:string;muted:string;border:string;borderOpacity:number;glass:string;glassOpacity:number;charts:[string,string,string,string,string]};
