@@ -237,6 +237,8 @@ interface SettingsViewProps {
   onTabChange?: (tab: SettingsTab) => void;
   backButtonAutoHideSeconds: number;
   onBackButtonAutoHideSecondsChange: (seconds: number) => void;
+  settingsTabMemorySeconds: number;
+  onSettingsTabMemorySecondsChange: (seconds: number) => void;
   games: Game[];
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
@@ -288,6 +290,8 @@ export function SettingsView({
   onTabChange,
   backButtonAutoHideSeconds,
   onBackButtonAutoHideSecondsChange,
+  settingsTabMemorySeconds,
+  onSettingsTabMemorySecondsChange,
   games,
   onSetGameVisibility,
   steamPath,
@@ -3873,6 +3877,45 @@ export function SettingsView({
                           type="button"
                           aria-pressed={active}
                           onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
+                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                            active
+                              ? "bg-white text-zinc-950"
+                              : "text-white/65 hover:text-white"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      {pick("Mémorisation du dernier sous-onglet", "Remember the last sub-tab")}
+                    </div>
+                    <div className="text-xs text-white/50 mt-0.5">
+                      {pick(
+                        "À la réouverture des paramètres, retrouve le dernier onglet consulté pendant cette durée. Après expiration, retour automatique à Compte.",
+                        "When reopening Settings, restore the last visited tab for this duration. After it expires, return to Account."
+                      )}
+                    </div>
+                  </div>
+                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
+                    {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
+                      const active = settingsTabMemorySeconds === seconds;
+                      const label = seconds === 0
+                        ? pick("Jamais", "Never")
+                        : seconds < 60
+                          ? `${seconds} s`
+                          : `${seconds / 60} min`;
+                      return (
+                        <button
+                          key={seconds}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onSettingsTabMemorySecondsChange(seconds)}
                           className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
                             active
                               ? "bg-white text-zinc-950"
