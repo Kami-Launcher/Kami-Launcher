@@ -699,10 +699,10 @@ export default function App() {
     setSettings(updated);
     showToast(
       pick(
-        "Paramètres Game Launcher Boost mis à jour",
-        "Game Launcher Boost settings updated",
-        "Ajustes de Game Launcher Boost actualizados",
-        "Game Launcher Boost-Einstellungen aktualisiert"
+        "Paramètres Kami Launcher Boost mis à jour",
+        "Kami Launcher Boost settings updated",
+        "Ajustes de Kami Launcher Boost actualizados",
+        "Kami Launcher Boost-Einstellungen aktualisiert"
       )
     );
   };
@@ -1090,8 +1090,8 @@ export default function App() {
     try {
       showToast(
         pick(
-          `Téléchargement de Game Launcher v${targetUpdate.latest_version}...`,
-          `Downloading Game Launcher v${targetUpdate.latest_version}...`
+          `Téléchargement de Kami Launcher v${targetUpdate.latest_version}...`,
+          `Downloading Kami Launcher v${targetUpdate.latest_version}...`
         )
       );
       await api.downloadAndInstallUpdate(
