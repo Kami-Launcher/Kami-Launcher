@@ -81,7 +81,7 @@ body,
 
 #game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-white/"]),
 #game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-white/"]) {
-  background-color: color-mix(in srgb, var(--appearance-glass-tint) var(--appearance-glass-strength), transparent) !important;
+  background-color: color-mix(in srgb, var(--appearance-glass-tint) var(--appearance-glass-strength), color-mix(in srgb, var(--appearance-surface) 16%, transparent)) !important;
 }
 
 #game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-black/"]),
@@ -155,4 +155,26 @@ body,
 #game-launcher-app-shell[data-appearance-active="true"] :is(button, a):focus-visible,
 #game-launcher-app-shell [data-appearance-preview="true"] :is(button, a):focus-visible {
   outline-color: var(--appearance-accent);
+}
+
+
+/* Navigation and semantic states use the dedicated profile tokens too. */
+#game-launcher-app-shell[data-appearance-active="true"] nav button[aria-current="page"],
+#game-launcher-app-shell [data-appearance-preview="true"] nav button[aria-current="page"] {
+  color: var(--appearance-nav-active) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] nav button:not([aria-current="page"]),
+#game-launcher-app-shell [data-appearance-preview="true"] nav button:not([aria-current="page"]) {
+  color: var(--appearance-nav-inactive) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="text-green-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="text-green-"]) {
+  color: var(--appearance-success) !important;
+}
+
+#game-launcher-app-shell[data-appearance-active="true"] :is([class*="border-green-"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="border-green-"]) {
+  border-color: color-mix(in srgb, var(--appearance-success) 42%, transparent) !important;
 }
