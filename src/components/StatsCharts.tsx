@@ -41,13 +41,13 @@ const HEAT_PALETTES: Record<AccentPalette, [string, string, string, string, stri
 function getChartColors(
   palette: ActivityChartPalette
 ): [string, string, string, string, string] {
-  return typeof palette === "string" ? getChartColors(palette) : palette.chart;
+  return typeof palette === "string" ? PALETTE_HEX[palette] : palette.chart;
 }
 
 function getHeatmapColors(
   palette: ActivityChartPalette
 ): [string, string, string, string, string] {
-  return typeof palette === "string" ? getHeatmapColors(palette) : palette.heatmap;
+  return typeof palette === "string" ? HEAT_PALETTES[palette] : palette.heatmap;
 }
 
 
