@@ -258,10 +258,16 @@ export function TopBar({
       const parsed = JSON.parse(saved) as { x?: number; y?: number };
       if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
       // Migrate positions saved by older versions in absolute screen pixels.
-      const migrated = parsed.x > 1 || parsed.y > 1
-        ? { x: parsed.x / Math.max(1, window.innerWidth), y: parsed.y / Math.max(1, window.innerHeight) }
-        : parsed;
-      return { x: Math.max(0, Math.min(1, migrated.x)), y: Math.max(0, Math.min(1, migrated.y)) };
+      const migrated: { x: number; y: number } = parsed.x > 1 || parsed.y > 1
+        ? {
+            x: parsed.x / Math.max(1, window.innerWidth),
+            y: parsed.y / Math.max(1, window.innerHeight),
+          }
+        : { x: parsed.x, y: parsed.y };
+      return {
+        x: Math.max(0, Math.min(1, migrated.x)),
+        y: Math.max(0, Math.min(1, migrated.y)),
+      };
     } catch { return null; }
   });
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
