@@ -9,7 +9,7 @@
   <p><strong>A cross-platform desktop hub for your PC game library, playtime, performance tools and game captures.</strong></p>
   <p>
     <a href="https://lenomade75.github.io/game-launcher/"><strong>Website</strong></a> ·
-    <a href="https://discord.gg/mnvFkqQ7j"><strong>Discord</strong></a> ·
+    <a href="https://discord.gg/tMqwcEmC9W"><strong>Discord</strong></a> ·
     <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><strong>Download</strong></a> ·
     <a href="https://github.com/LeNomade75/game-launcher/issues"><strong>Issues</strong></a>
   </p>
@@ -332,7 +332,7 @@ For security-sensitive reports, do not open a public issue containing credential
 ## Links
 
 - **Website:** https://lenomade75.github.io/game-launcher/
-- **Discord:** https://discord.gg/mnvFkqQ7j
+- **Discord:** https://discord.gg/tMqwcEmC9W
 - **Downloads:** https://github.com/LeNomade75/game-launcher/releases
 - **Issues and feature requests:** https://github.com/LeNomade75/game-launcher/issues
 - **Mobile companion:** https://github.com/LeNomade75/game-launcher-mobile
