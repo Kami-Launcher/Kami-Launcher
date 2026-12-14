@@ -369,6 +369,22 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
     };
 }
 
+/// Clears Kami's activity when game files contain a Discord RPC SDK marker.
+pub fn suppress_for_native_rpc(game_name: &str) {
+    let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
+    let seq = guard.seq;
+    guard.seq += 1;
+    if let Some(ref mut pipe) = guard.pipe {
+        let _ = send_activity_payload(pipe, seq, None, None, true, None);
+    }
+    guard.pipe = None;
+    guard.connected = false;
+    guard.last_game = None;
+    guard.last_profile = None;
+    guard.session_start_unix = None;
+    guard.status = format!("Composant Discord RPC détecté · RPC Kami masqué ({game_name})");
+}
+
 pub fn get_discord_rpc_status() -> DiscordRpcStatus {
     let guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
     DiscordRpcStatus {
