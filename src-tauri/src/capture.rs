@@ -41,6 +41,8 @@ struct ReplayState {
     encoder: String,
     audio_active: bool,
     mic_active: bool,
+    /// Audio tracks of the running Replay, in stream order: ["mix"?, "system"?, "microphone"?].
+    audio_tracks: Vec<String>,
     audio_device: String,
     audio_thread: Option<std::thread::JoinHandle<Result<(), String>>>,
     audio_thread_stop: Option<Arc<AtomicBool>>,
@@ -60,6 +62,7 @@ impl Default for ReplayState {
             encoder: String::new(),
             audio_active: false,
             mic_active: false,
+            audio_tracks: Vec::new(),
             audio_device: String::new(),
             audio_thread: None,
             audio_thread_stop: None,
@@ -382,8 +385,6 @@ fn video_input_args(fps: &str, draw_mouse: &str) -> Vec<String> {
         return vec![
             "-f".into(),
             "x11grab".into(),
-            "-thread_queue_size".into(),
-            "256".into(),
             "-framerate".into(),
             fps.into(),
             "-draw_mouse".into(),
@@ -397,8 +398,6 @@ fn video_input_args(fps: &str, draw_mouse: &str) -> Vec<String> {
         vec![
             "-f".into(),
             "gdigrab".into(),
-            "-thread_queue_size".into(),
-            "256".into(),
             "-framerate".into(),
             fps.into(),
             "-draw_mouse".into(),
@@ -410,13 +409,14 @@ fn video_input_args(fps: &str, draw_mouse: &str) -> Vec<String> {
 }
 
 /// FFmpeg input args for one capture source (native WASAPI pipe, DirectShow, or PulseAudio/PipeWire).
+// NOTE: do not add `-thread_queue_size` to inputs: recent FFmpeg builds reject it as an
+// input option ("Error opening input files: Invalid argument"), which silently broke
+// every pipeline that had audio.
 fn audio_input_args(device: &str) -> Vec<String> {
     #[cfg(target_os = "windows")]
     {
         if device == WASAPI_LOOPBACK_DEVICE {
             return vec![
-                "-thread_queue_size".into(),
-                "512".into(),
                 "-f".into(),
                 "s16le".into(),
                 "-ar".into(),
@@ -431,8 +431,6 @@ fn audio_input_args(device: &str) -> Vec<String> {
     #[cfg(target_os = "linux")]
     {
         vec![
-            "-thread_queue_size".into(),
-            "512".into(),
             "-f".into(),
             "pulse".into(),
             "-i".into(),
@@ -444,8 +442,6 @@ fn audio_input_args(device: &str) -> Vec<String> {
         vec![
             "-f".into(),
             "dshow".into(),
-            "-thread_queue_size".into(),
-            "512".into(),
             "-audio_buffer_size".into(),
             "50".into(),
             "-i".into(),
@@ -563,6 +559,7 @@ pub fn get_replay_status(app: &AppHandle) -> ReplayStatus {
                 guard.encoder.clear();
                 guard.audio_active = false;
                 guard.mic_active = false;
+                guard.audio_tracks.clear();
                 guard.audio_device.clear();
                 child_exited = true;
             }
@@ -676,6 +673,7 @@ pub fn stop_replay_buffer_process() {
     guard.encoder.clear();
     guard.audio_active = false;
     guard.mic_active = false;
+    guard.audio_tracks.clear();
     guard.audio_device.clear();
     guard.bookmarks.clear();
     if let Some(dir) = &guard.buffer_dir {
@@ -701,6 +699,8 @@ struct PipelineSpec {
     has_audio: bool,
     has_mic: bool,
     uses_wasapi_loopback: bool,
+    /// Audio track layout this pipeline produces (see ReplayState::audio_tracks).
+    audio_tracks: Vec<String>,
     args: Vec<String>,
 }
 
@@ -862,14 +862,20 @@ fn primary_screen_height() -> Option<u32> {
     None
 }
 
-/// Audio part of the filter graph: `(input args, filter chains, output maps)`.
+/// Audio part of the filter graph: `(input args, filter chains, output maps, tracks)`.
 /// `first_idx` is the ffmpeg input index the first audio device will get.
+///
+/// With both a system source and a microphone, the output has three audio
+/// streams: a pre-mixed track FIRST (players only play the first audio track,
+/// so the microphone stays audible everywhere), then the system and microphone
+/// tracks on their own so their volumes stay independently adjustable in the
+/// clip editor. A single source gives a single track.
 fn audio_graph(
     first_idx: usize,
     sys: Option<&str>,
     mic: Option<&str>,
     mic_ns: bool,
-) -> (Vec<String>, Vec<String>, Vec<String>) {
+) -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
     let mic_filter = if mic_ns { ",highpass=f=80,afftdn=nf=-25" } else { "" };
     let norm = "aresample=async=1:first_pts=0,aformat=channel_layouts=stereo";
     let mut inputs = Vec::new();
@@ -884,19 +890,45 @@ fn audio_graph(
         next_idx
     });
 
-    let chain = match (sys_idx, mic_idx) {
-        (Some(si), Some(mi)) => format!(
-            "[{si}:a]{norm}[sa];[{mi}:a]{norm}{mic_filter}[ma];[sa][ma]amix=inputs=2:duration=longest:dropout_transition=0[aout]"
+    let (chain, tracks): (String, Vec<&str>) = match (sys_idx, mic_idx) {
+        (Some(si), Some(mi)) => (
+            format!(
+                "[{si}:a]{norm},asplit=2[sa][sa_track];[{mi}:a]{norm}{mic_filter},asplit=2[ma][ma_track];[sa][ma]amix=inputs=2:duration=longest:dropout_transition=0[aout]"
+            ),
+            vec!["mix", "system", "microphone"],
         ),
-        (Some(si), None) => format!("[{si}:a]{norm}[aout]"),
-        (None, Some(mi)) => format!("[{mi}:a]{norm}{mic_filter}[aout]"),
-        (None, None) => return (inputs, Vec::new(), Vec::new()),
+        (Some(si), None) => (format!("[{si}:a]{norm}[aout]"), vec!["system"]),
+        (None, Some(mi)) => (format!("[{mi}:a]{norm}{mic_filter}[aout]"), vec!["microphone"]),
+        (None, None) => return (inputs, Vec::new(), Vec::new(), Vec::new()),
     };
-    let maps = ["-map", "[aout]", "-c:a", "aac", "-b:a", "160k", "-ac", "2"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    (inputs, vec![chain], maps)
+
+    let mut maps: Vec<String> = vec!["-map".to_string(), "[aout]".to_string()];
+    if tracks.len() == 3 {
+        maps.extend(
+            ["-map", "[sa_track]", "-map", "[ma_track]"]
+                .iter()
+                .map(|s| s.to_string()),
+        );
+    }
+    maps.extend(
+        ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]
+            .iter()
+            .map(|s| s.to_string()),
+    );
+    for (track_index, source) in tracks.iter().enumerate() {
+        let title = audio_track_title(source);
+        maps.push(format!("-metadata:s:a:{track_index}"));
+        maps.push(format!("title={title}"));
+        maps.push(format!("-metadata:s:a:{track_index}"));
+        maps.push(format!("handler_name={title}"));
+    }
+    maps.extend(["-disposition:a:0", "default"].iter().map(|s| s.to_string()));
+    (
+        inputs,
+        vec![chain],
+        maps,
+        tracks.iter().map(|s| s.to_string()).collect(),
+    )
 }
 
 /// Every capture pipeline worth trying, best first. On Windows:
@@ -930,7 +962,7 @@ fn build_video_pipelines(
         {
             let dda = format!("ddagrab=framerate={fps}:draw_mouse={draw_mouse}");
             let mut push_dda = |label: String, video_chain: String, enc_args: &Vec<String>| {
-                let (inputs, mut fc_parts, maps) = audio_graph(0, sys, mic, mic_ns);
+                let (inputs, mut fc_parts, maps, tracks) = audio_graph(0, sys, mic, mic_ns);
                 fc_parts.insert(0, format!("{video_chain},setpts=PTS-STARTPTS[vout]"));
                 let mut args = vec!["-init_hw_device".to_string(), "d3d11va".to_string()];
                 args.extend(inputs);
@@ -938,7 +970,14 @@ fn build_video_pipelines(
                 args.extend(["-map".into(), "[vout]".into()]);
                 args.extend(maps);
                 args.extend(enc_args.iter().cloned());
-                list.push(PipelineSpec { label, has_audio, has_mic, uses_wasapi_loopback, args });
+                list.push(PipelineSpec {
+                    label,
+                    has_audio,
+                    has_mic,
+                    uses_wasapi_loopback,
+                    audio_tracks: tracks,
+                    args,
+                });
             };
 
             // 1) Zero-copy: NVENC and AMF take D3D11 textures directly; QSV maps them.
@@ -965,7 +1004,7 @@ fn build_video_pipelines(
         // 3) gdigrab (Windows) / x11grab (Linux).
         for (enc_label, family, enc_args) in &encoders {
             let mut args = video_input_args(&fps_str, draw_mouse);
-            let (inputs, mut fc_parts, maps) = audio_graph(1, sys, mic, mic_ns);
+            let (inputs, mut fc_parts, maps, tracks) = audio_graph(1, sys, mic, mic_ns);
             args.extend(inputs);
             let pix = if *family == "qsv" { "nv12" } else { "yuv420p" };
             let scale = scale_opt.map(|sc| format!("{sc},")).unwrap_or_default();
@@ -979,6 +1018,7 @@ fn build_video_pipelines(
                 has_audio,
                 has_mic,
                 uses_wasapi_loopback,
+                audio_tracks: tracks,
                 args,
             });
         }
@@ -1043,6 +1083,11 @@ fn spawn_wasapi_loopback_capture(
                 .map_err(|error| format!("Impossible de démarrer le flux WASAPI : {error:?}"))?;
 
             let block_align = format.get_blockalign() as usize;
+            // WASAPI loopback delivers NOTHING while the PC is silent, and FFmpeg cannot
+            // start (it waits for the first PCM bytes) nor keep an audio clock without
+            // data. `last_write` tracks the audio timeline so digital silence can be fed
+            // in real time whenever the device has been idle.
+            let mut last_write = Instant::now();
             let loop_result = loop {
                 if stop.load(Ordering::Acquire) {
                     break Ok(());
@@ -1074,8 +1119,29 @@ fn spawn_wasapi_loopback_capture(
                             }
                             break Err(format!("Transmission audio vers FFmpeg impossible : {error}"));
                         }
+                        last_write = Instant::now();
                     }
                 } else {
+                    // Idle device (nothing is playing): after 50 ms, pad with silence up to
+                    // the wall clock so FFmpeg starts immediately and the microphone and
+                    // video stay in sync. Real packets take over again as soon as they come.
+                    let idle = last_write.elapsed();
+                    if idle >= Duration::from_millis(50) {
+                        let frames = ((idle.as_secs_f64() * 48_000.0) as usize).clamp(1, 48_000);
+                        let silence = vec![0u8; frames * block_align];
+                        if let Err(error) = writer.write_all(&silence) {
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::BrokenPipe
+                                    | std::io::ErrorKind::ConnectionReset
+                                    | std::io::ErrorKind::NotConnected
+                            ) {
+                                break Ok(());
+                            }
+                            break Err(format!("Transmission audio vers FFmpeg impossible : {error}"));
+                        }
+                        last_write += Duration::from_secs_f64(frames as f64 / 48_000.0);
+                    }
                     // Polling mode: leave the WASAPI engine time to produce its next packet.
                     std::thread::sleep(Duration::from_millis(3));
                 }
@@ -1425,6 +1491,19 @@ fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
             guard.encoder = encoder_label.clone();
             guard.audio_active = capture_audio;
             guard.mic_active = capture_microphone;
+            guard.audio_tracks = {
+                let mut tracks = Vec::new();
+                if capture_audio && capture_microphone {
+                    tracks.push("mix".to_string());
+                }
+                if capture_audio {
+                    tracks.push("system".to_string());
+                }
+                if capture_microphone {
+                    tracks.push("microphone".to_string());
+                }
+                tracks
+            };
             guard.audio_device = match (capture_audio, microphone_source.as_ref()) {
                 (true, Some((name, _))) => format!("Son du Mac + Microphone ({name})"),
                 (true, None) => "Son système (ScreenCaptureKit)".into(),
@@ -1593,7 +1672,16 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
                 let reader = BufReader::new(stderr);
                 for line in reader.lines().map_while(Result::ok) {
                     if let Ok(mut g) = tail_clone.lock() {
-                        *g = line;
+                        // Keep the last few lines: the final one alone is often a generic
+                        // "Error opening input files" that hides the real cause.
+                        let mut parts: Vec<String> = g
+                            .split(" ⏎ ")
+                            .filter(|part| !part.is_empty())
+                            .map(str::to_string)
+                            .collect();
+                        parts.push(line);
+                        let keep_from = parts.len().saturating_sub(4);
+                        *g = parts[keep_from..].join(" ⏎ ");
                     }
                 }
             });
@@ -1647,6 +1735,7 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             guard.encoder = spec.label.clone();
             guard.audio_active = spec.has_audio;
             guard.mic_active = spec.has_mic;
+            guard.audio_tracks = spec.audio_tracks.clone();
             guard.audio_device = audio_label;
             guard.buffer_dir = Some(buf_dir);
             guard.last_error = if !spec.has_audio {
@@ -1674,22 +1763,31 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             let _ = child.kill();
         }
         let _ = child.wait();
+        let mut attempt_msg = String::new();
+        let mut thread_failed = false;
         if let Some(thread) = audio_thread.take() {
             match thread.join() {
                 Ok(Err(error)) => {
                     last_audio_error = Some(error.clone());
-                    last_stderr_msg = format!("WASAPI Loopback : {error}");
-                },
-                Err(_) => last_stderr_msg = "Le thread WASAPI Loopback s’est interrompu.".into(),
+                    attempt_msg = format!("WASAPI Loopback : {error}");
+                    thread_failed = true;
+                }
+                Err(_) => {
+                    attempt_msg = "Le thread WASAPI Loopback s’est interrompu.".into();
+                    thread_failed = true;
+                }
                 Ok(Ok(())) => {}
             }
         }
         if let Ok(g) = stderr_tail.lock() {
-            if last_stderr_msg.is_empty() && !g.trim().is_empty() {
-                last_stderr_msg = g.trim().to_string();
-            } else if last_stderr_msg.is_empty() && !exited_early {
-                last_stderr_msg = format!("{}: aucune trame capturée", spec.label);
+            if attempt_msg.is_empty() && !g.trim().is_empty() {
+                attempt_msg = g.trim().to_string();
+            } else if attempt_msg.is_empty() && !exited_early {
+                attempt_msg = format!("{}: aucune trame capturée", spec.label);
             }
+        }
+        if thread_failed || last_stderr_msg.is_empty() {
+            last_stderr_msg = attempt_msg.clone();
         }
         // Why each pipeline was skipped, so a fallback to a heavier one can be explained.
         if let Ok(mut log) = fs::OpenOptions::new()
@@ -1698,7 +1796,7 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             .open(buf_dir.join("replay.log"))
         {
             use std::io::Write;
-            let _ = writeln!(log, "{} {} ({}): {last_stderr_msg}", now_unix(), spec.label, if spec.has_audio { "audio" } else { "video" });
+            let _ = writeln!(log, "{} {} ({}): {attempt_msg}", now_unix(), spec.label, if spec.has_audio { "audio" } else { "video" });
         }
         clear_buffer_ts(&buf_dir);
     }
@@ -1795,23 +1893,13 @@ pub fn save_replay_clip_with_meta(
 
     let _lock = export_lock().lock().unwrap_or_else(|e| e.into_inner());
     let cap_cfg = load_settings(app).capture;
-    #[cfg(target_os = "macos")]
-    let audio_tracks = {
-        let mut tracks = Vec::new();
-        if status.audio_active && status.mic_active {
-            // Pre-mixed track first, see start_replay_buffer_macos.
-            tracks.push("mix".to_string());
-        }
-        if status.audio_active {
-            tracks.push("system".to_string());
-        }
-        if status.mic_active {
-            tracks.push("microphone".to_string());
-        }
-        tracks
-    };
-    #[cfg(not(target_os = "macos"))]
-    let audio_tracks: Vec<String> = Vec::new();
+    // Track layout of the running Replay (pre-mixed track first when both a
+    // system source and a microphone are recorded), same on every platform.
+    let audio_tracks: Vec<String> = state_mutex()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .audio_tracks
+        .clone();
     let keep_segments = ((cap_cfg.replay_duration / SEGMENT_SECS).max(4)) as usize;
     let buf_dir = buffer_dir(app)?;
     let out_dir = captures_dir(app)?;
