@@ -10,6 +10,8 @@ import {
   Gamepad2,
   Image as ImageIcon,
   LayoutGrid,
+  Maximize2,
+  Minimize2,
   Minus,
   Play,
   RefreshCw,
@@ -412,6 +414,43 @@ export function TopBar({
       setSavingProfile(false);
     }
   };
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const currentWindow = getCurrentWindow();
+    let unlisten: (() => void) | undefined;
+    void currentWindow.isFullscreen().then(setIsFullscreen).catch(() => undefined);
+    void currentWindow.onResized(() => {
+      void currentWindow.isFullscreen().then(setIsFullscreen).catch(() => undefined);
+    }).then((dispose) => { unlisten = dispose; });
+    return () => unlisten?.();
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const currentWindow = getCurrentWindow();
+    try {
+      const next = !(await currentWindow.isFullscreen());
+      await currentWindow.setFullscreen(next);
+      setIsFullscreen(next);
+    } catch (error) {
+      console.error("Could not toggle fullscreen:", error);
+    }
+  };
+
+  useEffect(() => {
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "F11") {
+        event.preventDefault();
+        void toggleFullscreen();
+      } else if (event.key === "Escape" && isFullscreen) {
+        event.preventDefault();
+        void getCurrentWindow().setFullscreen(false).then(() => setIsFullscreen(false));
+      }
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  }, [isFullscreen]);
 
   const handleMinimize = () => {
     void getCurrentWindow().minimize();
@@ -928,6 +967,15 @@ export function TopBar({
 
         {/* Discreet Frameless Window Controls */}
         <div className="pointer-events-auto h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            title={isFullscreen ? pick("Quitter le plein écran", "Exit fullscreen", "Salir de pantalla completa", "Vollbild verlassen") : pick("Plein écran", "Fullscreen", "Pantalla completa", "Vollbild")}
+            aria-label={isFullscreen ? pick("Quitter le plein écran", "Exit fullscreen") : pick("Passer en plein écran", "Enter fullscreen")}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.85} /> : <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.85} />}
+          </button>
           <button
             type="button"
             onClick={handleMinimize}
