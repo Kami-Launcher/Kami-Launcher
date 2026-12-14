@@ -55,6 +55,7 @@ import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
+import { AppearanceStudio } from "./AppearanceStudio";
 import {
   ActivityKpiGrid,
   ActivityPerformanceGauge,
@@ -3876,54 +3877,7 @@ export function SettingsView({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Palette des graphiques d'activité",
-                          "Activity charts palette",
-                          "Paleta de gráficos de actividad",
-                          "Farbpalette für Aktivitätsdiagramme"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Appliquée aux barres et calendriers d'activité",
-                          "Applied to activity bars and heatmaps",
-                          "Aplicada a barras y calendarios de actividad",
-                          "Wird auf Balken und Aktivitätskalender angewendet"
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {PALETTES.map((p) => {
-                        const on = (settings.accent_palette ?? "mono") === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ accent_palette: p.id })
-                            }
-                            className={`flex items-center gap-2.5 rounded-xl p-2 pr-3 text-xs font-semibold transition ${
-                              on
-                                ? "bg-white/15 ring-1 ring-white/70 text-white"
-                                : "bg-white/[0.05] text-white/70 hover:bg-white/10"
-                            }`}
-                          >
-                            <span className="grid h-7 w-7 flex-none grid-cols-2 overflow-hidden rounded-lg">
-                              {p.sw.map((c) => (
-                                <i key={c} style={{ background: c }} />
-                              ))}
-                            </span>
-                            <span>{p.label}</span>
-                            {on && <Check className="w-3.5 h-3.5 ml-auto" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <AppearanceStudio games={games} analytics={analytics} />
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
                     <div>
