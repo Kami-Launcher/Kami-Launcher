@@ -1384,8 +1384,19 @@ pub fn start_background_watcher(app: AppHandle) {
 
             set_active_game_telemetry(active_game_name.clone());
             let rpc_profile = active_game_obj.and_then(|game| settings.game_discord_rpc_profiles.get(&game.id));
-            let has_custom_rpc = rpc_profile.is_some_and(|profile| profile.enabled);
-            let native_rpc_components = !has_custom_rpc && active_game_obj
+            let selected_mode = active_game_obj
+                .and_then(|game| settings.game_discord_rpc_modes.get(&game.id))
+                .map(String::as_str);
+            // Preserve existing custom profiles for installations that predate the mode selector.
+            let effective_mode = selected_mode.unwrap_or_else(|| {
+                if rpc_profile.is_some_and(|profile| profile.enabled) { "custom" } else { "kami" }
+            });
+            let effective_profile = if effective_mode == "custom" {
+                rpc_profile.filter(|profile| profile.enabled)
+            } else {
+                None
+            };
+            let native_rpc_components = effective_mode == "kami" && active_game_obj
                 .and_then(|game| game.install_dir.as_ref().map(PathBuf::from).or_else(|| {
                     game.exe_path.as_ref().and_then(|path| Path::new(path).parent().map(Path::to_path_buf))
                 }))
@@ -1394,10 +1405,12 @@ pub fn start_background_watcher(app: AppHandle) {
             let rpc_game_allowed = !settings.discord_rpc_only_selected_games || active_game_obj
                 .map(|game| settings.discord_rpc_selected_games.iter().any(|id| id == &game.id))
                 .unwrap_or(false);
-            if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
+            if effective_mode == "native" && rpc_game_allowed {
+                crate::discord_rpc::disconnect_discord_rpc();
+            } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
             } else if rpc_game_allowed {
-                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), rpc_profile);
+                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), effective_profile);
             } else {
                 crate::discord_rpc::disconnect_discord_rpc();
             }
