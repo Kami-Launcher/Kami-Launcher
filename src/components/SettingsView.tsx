@@ -3869,7 +3869,7 @@ export function SettingsView({
                     {([0, 3, 5, 8, 15] as const).map((seconds) => {
                       const active = backButtonAutoHideSeconds === seconds;
                       const label = seconds === 0
-                        ? pick("Jamais", "Never")
+                        ? pick("Illimité", "Unlimited")
                         : `${seconds} s`;
                       return (
                         <button
