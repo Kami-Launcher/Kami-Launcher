@@ -2867,7 +2867,7 @@ fn csv_escape(value: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
+pub fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
     let output = PathBuf::from(output_path);
     if output.file_name().is_none() {
         return Err("Chemin d'export invalide.".to_string());
@@ -2957,7 +2957,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
         let _ = save_settings_to_disk(&app, &settings);
     }
 
-    let games = get_games(app.clone()).await?;
+    let games = tauri::async_runtime::block_on(get_games(app.clone()))?;
     let mut name_lookup: HashMap<String, String> = HashMap::new();
 
     // Prefer real titles from the installed catalogue, then reuse the persistent
