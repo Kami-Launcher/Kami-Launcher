@@ -9,7 +9,6 @@ on:
       - fix-statistiques-synchronisation
       - integration/upstream-kuro-1.8
       - feature/local-games-metadata-igdb
-      - feature/advanced-appearance-profiles
   pull_request:
     branches:
       - game-launcher-v2.0.0
