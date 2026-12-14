@@ -253,10 +253,24 @@ export function TopBar({
     try {
       const saved = localStorage.getItem("game_launcher_secondary_dock_position");
       if (!saved) return null;
-      const parsed = JSON.parse(saved) as { x?: number; y?: number };
-      return typeof parsed.x === "number" && typeof parsed.y === "number" ? { x: parsed.x, y: parsed.y } : null;
+      const parsed = JSON.parse(saved) as { x?: number; y?: number; viewportWidth?: number; viewportHeight?: number };
+      if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
+      // Scale previously saved coordinates to the current window size when possible.
+      if (typeof parsed.viewportWidth === "number" && parsed.viewportWidth > 0 && typeof parsed.viewportHeight === "number" && parsed.viewportHeight > 0) {
+        return {
+          x: parsed.x * window.innerWidth / parsed.viewportWidth,
+          y: parsed.y * window.innerHeight / parsed.viewportHeight,
+        };
+      }
+      // Migrate coordinates saved by the earlier percentage-based implementation.
+      if (parsed.x >= 0 && parsed.x <= 1 && parsed.y >= 0 && parsed.y <= 1) {
+        return { x: parsed.x * window.innerWidth, y: parsed.y * window.innerHeight };
+      }
+      return { x: parsed.x, y: parsed.y };
     } catch { return null; }
   });
+  const quickDockElementRef = useRef<HTMLDivElement>(null);
+  const quickDockViewportSize = useRef({ width: window.innerWidth, height: window.innerHeight });
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const quickDockDragging = useRef(false);
@@ -277,10 +291,46 @@ export function TopBar({
   const handleQuickDockPointerUp = () => {
     if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
     quickDockDragTimer.current = null; quickDockPointerStart.current = null; quickDockDragging.current = false;
-    setQuickDockPosition((position) => { if (position) { try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(position)); } catch {} } return position; });
+    setQuickDockPosition((position) => {
+      if (position) {
+        try {
+          localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify({
+            ...position, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+          }));
+        } catch {}
+      }
+      return position;
+    });
     window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
   };
-
+  useEffect(() => {
+    const adaptDockPosition = () => {
+      const previous = quickDockViewportSize.current;
+      const next = { width: window.innerWidth, height: window.innerHeight };
+      quickDockViewportSize.current = next;
+      if (quickDockDragging.current) return;
+      setQuickDockPosition((position) => {
+        if (!position) return position;
+        const dockRect = quickDockElementRef.current?.getBoundingClientRect();
+        const maxX = Math.max(0, next.width - (dockRect?.width ?? 0));
+        const maxY = Math.max(0, next.height - (dockRect?.height ?? 0));
+        const adapted = {
+          x: Math.max(0, Math.min(maxX, position.x * next.width / Math.max(1, previous.width))),
+          y: Math.max(0, Math.min(maxY, position.y * next.height / Math.max(1, previous.height))),
+        };
+        try {
+          localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify({
+            ...adapted, viewportWidth: next.width, viewportHeight: next.height,
+          }));
+        } catch {}
+        return adapted;
+      });
+    };
+    // Clamp a restored position once the dock has been laid out, then track future resizes.
+    adaptDockPosition();
+    window.addEventListener("resize", adaptDockPosition);
+    return () => window.removeEventListener("resize", adaptDockPosition);
+  }, []);
   useEffect(() => {
     const resetDockPosition = () => {
       try { localStorage.removeItem("game_launcher_secondary_dock_position"); } catch {}
@@ -612,6 +662,7 @@ export function TopBar({
               onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
               title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
               style={quickDockPosition ? { position: "fixed", left: quickDockPosition.x, top: quickDockPosition.y, right: "auto" } : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
+              ref={quickDockElementRef}
               className="pointer-events-auto h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >
             <button
