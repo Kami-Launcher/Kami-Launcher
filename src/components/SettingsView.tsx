@@ -234,6 +234,7 @@ interface SettingsViewProps {
   analytics: PlaytimeAnalytics;
   standalone?: boolean;
   initialTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
   games: Game[];
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
@@ -282,6 +283,7 @@ export function SettingsView({
   analytics,
   standalone = false,
   initialTab = "account",
+  onTabChange,
   games,
   onSetGameVisibility,
   steamPath,
@@ -607,7 +609,8 @@ export function SettingsView({
 
   useEffect(() => {
     setTab(initialTab);
-  }, [initialTab]);
+    onTabChange?.(initialTab);
+  }, [initialTab, onTabChange]);
 
   useEffect(() => {
     if (tab !== "captures") return;
@@ -1092,7 +1095,10 @@ export function SettingsView({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    setTab(t.id);
+                    onTabChange?.(t.id);
+                  }}
                   className={`relative z-[1] h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "text-zinc-950"
