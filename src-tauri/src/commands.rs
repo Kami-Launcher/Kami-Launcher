@@ -303,8 +303,8 @@ pub struct StorageOverview {
 }
 
 #[tauri::command]
-pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, String> {
-    let games = get_games(app.clone()).await?;
+pub fn get_storage_overview(app: AppHandle) -> StorageOverview {
+    let games = tauri::async_runtime::block_on(get_games(app.clone())).unwrap_or_default();
     let mut disks = Disks::new_with_refreshed_list();
     disks.refresh(true);
     let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
@@ -343,7 +343,7 @@ pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, Str
         disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
     }
     let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
-    Ok(StorageOverview { disks: summaries, total_games_bytes })
+    StorageOverview { disks: summaries, total_games_bytes }
 }
 
 #[tauri::command]
