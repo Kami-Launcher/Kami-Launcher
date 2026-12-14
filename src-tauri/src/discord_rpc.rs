@@ -186,7 +186,7 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
                 assets.insert("small_image".into(), json!("logo"));
                 assets.insert("small_text".into(), json!("Kami Launcher · GitHub"));
             }
-            let mut activity = json!({"details":details,"state":state,"assets":assets,"buttons":buttons});
+            let mut activity = json!({"details":details,"state":state,"assets":assets});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
             activity
         },
@@ -199,10 +199,15 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
             "assets": {
                 "large_image": "logo",
                 "large_text": "Kami Launcher"
-            },
-            "buttons": buttons
+            }
         }),
-    }
+    };
+
+    // Add the launcher links after building the activity so they are always present,
+    // including when a per-game custom RPC profile is active.
+    let mut activity = activity;
+    activity["buttons"] = buttons;
+    activity
 }
 
 fn send_activity_payload(
@@ -422,6 +427,10 @@ mod tests {
         assert_eq!(activity["assets"]["small_image"], "https://cdn.example.com/small.png");
         assert_eq!(activity["assets"]["large_text"], "Artwork");
         assert_eq!(activity["assets"]["small_text"], "Rank 1");
+        assert_eq!(activity["buttons"][0]["label"], "Join the Discord");
+        assert_eq!(activity["buttons"][0]["url"], DISCORD_INVITE_URL);
+        assert_eq!(activity["buttons"][1]["label"], "Kami Launcher on GitHub");
+        assert_eq!(activity["buttons"][1]["url"], GAME_LAUNCHER_WEBSITE_URL);
         assert!(activity.get("timestamps").is_none());
     }
 
