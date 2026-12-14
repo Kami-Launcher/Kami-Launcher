@@ -46,6 +46,8 @@ export function GameDossier({
   onOpenFolder,
   onCustomizeRpc,
   rpcProfile,
+  rpcMode,
+  onRpcModeChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [details, setDetails] = useState<GameDetails | null>(null);
