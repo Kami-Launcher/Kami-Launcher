@@ -70,3 +70,20 @@ body,
 .gl-custom-appearance [class*="bg-white/"]:not([class*="backdrop-blur"]) { background-color: var(--gl-surface, rgba(255,255,255,.055)); }
 
 .gl-custom-appearance button[class*="bg-white"]:not([class*="bg-white/"]) { background-color: var(--gl-accent, #a5b4fc); color: #101116; }
+
+/* Keep every surface/control in the app on the same tokens as the appearance preview. */
+.gl-custom-appearance [class~="bg-white"]:not(button) {
+  background-color: var(--gl-surface, rgba(255,255,255,.055));
+}
+.gl-custom-appearance input:not([type="color"]):not([type="range"]),
+.gl-custom-appearance select,
+.gl-custom-appearance textarea {
+  color: var(--gl-text-primary, #fff);
+  background-color: var(--gl-surface, rgba(255,255,255,.055));
+  border-color: var(--gl-border, rgba(255,255,255,.12));
+  font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif;
+}
+.gl-custom-appearance input[type="range"] { accent-color: var(--gl-accent, #a5b4fc); }
+.gl-custom-appearance [class*="ring-white"] { --tw-ring-color: var(--gl-border, rgba(255,255,255,.35)); }
+.gl-custom-appearance [class*="placeholder-white"]::placeholder { color: var(--gl-text-secondary, rgba(255,255,255,.58)); }
+
