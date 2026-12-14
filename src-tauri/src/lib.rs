@@ -150,8 +150,13 @@ pub fn run() {
                     _ => ("Open Game Launcher", "Take screenshot", "Save replay clip", "Open captures", "Quit Game Launcher"),
                 };
             let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
-            let screenshot_item = MenuItem::with_id(app, "screenshot", screenshot_label, true, None::<&str>)?;
-            let replay_item = MenuItem::with_id(app, "save_replay", replay_label, true, None::<&str>)?;
+            let screenshot_item = MenuItem::with_id(
+                app, "screenshot", screenshot_label, settings.capture.enabled, None::<&str>,
+            )?;
+            let replay_active = commands::get_replay_status(handle.clone()).active;
+            let replay_item = MenuItem::with_id(
+                app, "save_replay", replay_label, settings.capture.enabled && replay_active, None::<&str>,
+            )?;
             let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
             let separator_top = PredefinedMenuItem::separator(app)?;
             let separator_bottom = PredefinedMenuItem::separator(app)?;
@@ -192,6 +197,7 @@ pub fn run() {
                         ..
                     } = event
                     {
+                        #[cfg(not(target_os = "macos"))]
                         show_main_window(tray.app_handle());
                     }
                 });
