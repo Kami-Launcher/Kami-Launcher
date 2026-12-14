@@ -158,7 +158,7 @@ fn build_tray_menu(
 
 #[tauri::command]
 fn sync_tray_favorites(app: AppHandle, games: Vec<Game>) -> Result<(), String> {
-    let settings = storage::load_settings(&app);
+    let mut settings = storage::load_settings(&app);
     let mut favorites: Vec<Game> = games
         .into_iter()
         .filter(|game| game.is_favorite)
@@ -171,19 +171,13 @@ fn sync_tray_favorites(app: AppHandle, games: Vec<Game>) -> Result<(), String> {
             .unwrap_or(usize::MAX)
     });
 
-    let pinned_set: std::collections::HashSet<&str> = settings
-        .tray_pinned_favorites
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let mut synchronized_settings = settings;
-    // Remove stale pin records when a game is no longer a favorite.
-    synchronized_settings
+    let previous_pins = settings.tray_pinned_favorites.clone();
+    settings
         .tray_pinned_favorites
         .retain(|game_id| favorites.iter().any(|game| &game.id == game_id));
 
     let (menu, favorite_map) =
-        build_tray_menu(&app, &synchronized_settings, &favorites)
+        build_tray_menu(&app, &settings, &favorites)
             .map_err(|error| error.to_string())?;
 
     {
@@ -198,14 +192,8 @@ fn sync_tray_favorites(app: AppHandle, games: Vec<Game>) -> Result<(), String> {
     tray.set_menu(Some(menu))
         .map_err(|error| error.to_string())?;
 
-    // Keep the persisted pin list consistent with the favorites actually shown.
-    if synchronized_settings.tray_pinned_favorites != synchronized_settings.favorites
-        .iter()
-        .filter(|game_id| pinned_set.contains(game_id.as_str()))
-        .cloned()
-        .collect::<Vec<_>>()
-    {
-        storage::save_settings_to_disk(&app, &synchronized_settings)?;
+    if settings.tray_pinned_favorites != previous_pins {
+        storage::save_settings_to_disk(&app, &settings)?;
     }
 
     Ok(())
