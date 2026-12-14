@@ -303,47 +303,59 @@ pub struct StorageOverview {
 }
 
 #[tauri::command]
-pub fn get_storage_overview(app: AppHandle) -> StorageOverview {
-    let games = tauri::async_runtime::block_on(get_games(app.clone())).unwrap_or_default();
-    let mut disks = Disks::new_with_refreshed_list();
-    disks.refresh(true);
-    let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
-        let total = disk.total_space();
-        let available = disk.available_space().min(total);
-        StorageDiskSummary {
-            name: disk.name().to_string_lossy().to_string(),
-            mount_point: disk.mount_point().to_string_lossy().to_string(),
-            file_system: disk.file_system().to_string_lossy().to_string(),
-            total_bytes: total,
-            used_bytes: total.saturating_sub(available),
-            available_bytes: available,
-            games_bytes: 0,
-            other_bytes: 0,
-        }
-    }).collect();
+#[tauri::command]
+pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, String> {
+    // Library discovery already runs asynchronously; recursive size walks and
+    // disk enumeration are blocking OS work and belong on Tauri's blocking pool.
+    let games = get_games(app.clone()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut disks = Disks::new_with_refreshed_list();
+        disks.refresh(true);
+        let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
+            let total = disk.total_space();
+            let available = disk.available_space().min(total);
+            StorageDiskSummary {
+                name: disk.name().to_string_lossy().to_string(),
+                mount_point: disk.mount_point().to_string_lossy().to_string(),
+                file_system: disk.file_system().to_string_lossy().to_string(),
+                total_bytes: total,
+                used_bytes: total.saturating_sub(available),
+                available_bytes: available,
+                games_bytes: 0,
+                other_bytes: 0,
+            }
+        }).collect();
 
-    for game in &games {
-        let inferred_parent = game.exe_path.as_deref()
-            .and_then(|path| Path::new(path).parent())
-            .map(|path| path.to_string_lossy().to_string());
-        let install_path = game.install_dir.as_deref().or(inferred_parent.as_deref()).unwrap_or_default();
-        if install_path.is_empty() { continue; }
-        let path = Path::new(install_path);
-        if !path.exists() { continue; }
-        let bytes = if game.size_on_disk > 0 { game.size_on_disk } else { directory_size_bytes(path) };
-        if let Some((index, _)) = summaries.iter().enumerate()
-            .filter(|(_, disk)| path.starts_with(Path::new(&disk.mount_point)))
-            .max_by_key(|(_, disk)| disk.mount_point.len())
-        {
-            summaries[index].games_bytes = summaries[index].games_bytes.saturating_add(bytes);
+        for game in &games {
+            let inferred_parent = game.exe_path.as_deref()
+                .and_then(|path| Path::new(path).parent())
+                .map(|path| path.to_string_lossy().to_string());
+            let install_path = game.install_dir.as_deref()
+                .or(inferred_parent.as_deref()).unwrap_or_default();
+            if install_path.is_empty() { continue; }
+            let path = Path::new(install_path);
+            if !path.exists() { continue; }
+            let bytes = if game.size_on_disk > 0 {
+                game.size_on_disk
+            } else {
+                directory_size_bytes(path)
+            };
+            if let Some((index, _)) = summaries.iter().enumerate()
+                .filter(|(_, disk)| path.starts_with(Path::new(&disk.mount_point)))
+                .max_by_key(|(_, disk)| disk.mount_point.len())
+            {
+                summaries[index].games_bytes = summaries[index].games_bytes.saturating_add(bytes);
+            }
         }
-    }
-    for disk in &mut summaries {
-        disk.games_bytes = disk.games_bytes.min(disk.used_bytes);
-        disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
-    }
-    let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
-    StorageOverview { disks: summaries, total_games_bytes }
+        for disk in &mut summaries {
+            disk.games_bytes = disk.games_bytes.min(disk.used_bytes);
+            disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
+        }
+        let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
+        StorageOverview { disks: summaries, total_games_bytes }
+    })
+    .await
+    .map_err(|error| format!("Storage overview task failed: {error}"))
 }
 
 #[tauri::command]
