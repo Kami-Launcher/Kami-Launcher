@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
 import type {
   AppSettings,
   IgdbGameMetadata,
@@ -42,6 +43,13 @@ const SettingsView = lazy(() => import("./components/SettingsView").then((m) => 
 const GameDossier = lazy(() => import("./components/GameDossier").then((m) => ({ default: m.GameDossier })));
 const GameRpcEditor = lazy(() => import("./components/GameRpcEditor").then((m) => ({ default: m.GameRpcEditor })));
 const CapturesView = lazy(() => import("./components/CapturesView").then((m) => ({ default: m.CapturesView })));
+
+type NavigationSnapshot = {
+  viewMode: ViewMode;
+  settingsTab: SettingsTab;
+  libraryFilter: "all" | "favorites";
+  selectedGameId: string | null;
+};
 
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
@@ -114,6 +122,15 @@ export default function App() {
   });
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
+  const restoringNavigationRef = useRef(false);
+  const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
+    viewMode: "hero",
+    settingsTab: "account",
+    libraryFilter: "all",
+    selectedGameId: null,
+  });
   const prevViewRef = useRef<ViewMode>("hero");
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
   const [nav, setNav] = useState({ cur: "hero" as ViewMode, instant: false });
@@ -124,6 +141,15 @@ export default function App() {
   useEffect(() => {
     const from = prevViewRef.current;
     if (from !== viewMode) {
+      if (restoringNavigationRef.current) {
+        restoringNavigationRef.current = false;
+      } else {
+        navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
+        if (navigationHistoryRef.current.length > 40) {
+          navigationHistoryRef.current.shift();
+        }
+      }
+
       dlog("nav", `view ${from} -> ${viewMode}`, { settingsTab });
       watchFrames(`${from}->${viewMode}`);
       if (
@@ -134,9 +160,32 @@ export default function App() {
         setHeroSelectionNonce((n) => n + 1);
       }
       prevViewRef.current = viewMode;
+      setCanGoBack(navigationHistoryRef.current.length > 0);
     }
+
+    previousNavigationSnapshotRef.current = {
+      viewMode,
+      settingsTab,
+      libraryFilter,
+      selectedGameId,
+    };
     prevSelectedGameRef.current = selectedGameId;
-  }, [viewMode, settingsTab, selectedGameId]);
+  }, [viewMode, settingsTab, libraryFilter, selectedGameId]);
+
+  const handleNavigateBack = useCallback(() => {
+    const previous = navigationHistoryRef.current.pop();
+    if (!previous) {
+      setCanGoBack(false);
+      return;
+    }
+
+    restoringNavigationRef.current = true;
+    setSettingsTab(previous.settingsTab);
+    setLibraryFilter(previous.libraryFilter);
+    setSelectedGameId(previous.selectedGameId);
+    setViewMode(previous.viewMode);
+    setCanGoBack(navigationHistoryRef.current.length > 0);
+  }, []);
   useEffect(() => {
     dlog("nav", `settingsTab = ${settingsTab}`);
   }, [settingsTab]);
@@ -1408,6 +1457,7 @@ export default function App() {
               analytics={analytics}
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
+              onTabChange={setSettingsTab}
               games={games}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
@@ -1573,6 +1623,24 @@ export default function App() {
             >
               {toast}
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {!initialLoading && canGoBack && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.85, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85, y: 8 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              onClick={handleNavigateBack}
+              title={pick("Revenir à la fenêtre précédente", "Return to the previous view")}
+              aria-label={pick("Retour à la fenêtre précédente", "Back to previous view")}
+              className="fixed bottom-5 left-5 z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80"
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={2} />
+            </motion.button>
           )}
         </AnimatePresence>
       </div>
