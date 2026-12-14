@@ -543,6 +543,14 @@ export default function App() {
     };
   }, [loadLibrary, loadSocial, loadRunningGames, loadCaptures]);
 
+  // Keep the native tray's favorite-game submenu in sync with the library and favorite toggles.
+  useEffect(() => {
+    if (initialLoading) return;
+    void api.syncTrayFavorites(games.filter((game) => game.is_favorite)).catch((error) => {
+      dlog("tray", "Could not sync favorite games with tray menu", error);
+    });
+  }, [games, initialLoading, settings.language]);
+
   // Inertial wheel smoothing across every scrollable container
   useEffect(() => {
     return installSmoothWheelScroll(!(settings.reduced_motion ?? false));
