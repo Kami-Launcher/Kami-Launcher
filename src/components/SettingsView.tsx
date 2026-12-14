@@ -3846,6 +3846,25 @@ export function SettingsView({
 
             {tab === "appearance" && (
               <div className="flex flex-col gap-5 pb-6">
+                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      {pick("Emplacement du dock secondaire", "Secondary dock position", "Posición del dock secundario", "Position des sekundären Docks")}
+                    </div>
+                    <div className="text-xs text-white/50 mt-0.5">
+                      {pick("Replace le dock à sa position par défaut en haut à droite.", "Move the dock back to its default position at the top right.", "Devuelve el dock a su posición predeterminada arriba a la derecha.", "Setzt das Dock auf die Standardposition oben rechts zurück.")}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event("game-launcher:reset-secondary-dock-position"))}
+                    className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {pick("Réinitialiser la position", "Reset position", "Restablecer posición", "Position zurücksetzen")}
+                  </button>
+                </div>
+
                 {/* Palette & Visual Atmosphere */}
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
                   <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
