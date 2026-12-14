@@ -1324,6 +1324,7 @@ export default function App() {
               hiddenGameIds={settings.hidden_game_ids ?? []}
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
+              onCustomizeRpc={setRpcEditorGame}
               onOpenSettings={() => {
                 setSettingsTab("local");
                 setViewMode("settings");
