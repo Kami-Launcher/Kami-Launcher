@@ -102,14 +102,21 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <button onClick={() => begin({ ...base, id: crypto.randomUUID(), name: "Nouveau profil" })}
             className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Plus size={14} />Créer un profil</button>
         </div>
-        <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Profils par défaut · application en un clic</p>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {PRESETS.map(p => <div key={p.id} className={`rounded-xl border p-3 ${active === p.id ? "border-white/35 bg-white/[0.07]" : "border-white/10 bg-white/[0.025]"}`}>
-            <div className="flex gap-1">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
-            <div className="mt-2 flex items-center justify-between gap-2"><b className="truncate text-sm text-white">{p.name}</b>
-              <button onClick={() => applyPreset(p)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white hover:bg-white/20">{active === p.id ? "Actif" : "Appliquer"}</button></div>
-            <button onClick={() => begin(p)} className="mt-2 text-[10px] text-white/45 hover:text-white/80">Personnaliser ce profil</button>
-          </div>)}
+        <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Palettes d’origine · application en un clic</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {PRESETS.map(p => <button key={p.id} type="button" onClick={() => applyPreset(p)}
+            aria-pressed={active === p.id}
+            className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+            <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
+              {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
+            </span>
+            <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
+            {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
+          </button>)}
+        </div>
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => begin(profiles.find(p => p.id === active) || base)}
+            className="text-[11px] text-white/45 transition hover:text-white/80">Personnaliser la palette sélectionnée</button>
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
           <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
