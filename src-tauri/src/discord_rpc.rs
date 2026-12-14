@@ -14,7 +14,7 @@ type IpcStream = UnixStream;
 
 use crate::models::{DiscordRpcStatus, GameDiscordRpcProfile};
 
-/// Application ID Discord conservé pour l'intégration Game Launcher sur le portail développeur Discord.
+/// Application ID Discord conservé pour l'intégration Kami Launcher sur le portail développeur Discord.
 pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/mnvFkqQ7j";
 pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
@@ -361,7 +361,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
 
     guard.status = match &guard.last_game {
         Some(g) => format!("Connecté · {g}"),
-        None => "Connecté · Dans Game Launcher".to_string(),
+        None => "Connecté · Dans Kami Launcher".to_string(),
     };
 }
 
