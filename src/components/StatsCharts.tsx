@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { motion, animate, useMotionValue, useTransform } from "framer-motion";
 import { Clock3, Flame, Gamepad2, Sparkles, Trophy } from "lucide-react";
-import type { AccentPalette, Game, GameSource, PlaySession, PlaytimeAnalytics } from "../types";
+import type { ActivityChartPalette, AccentPalette, Game, GameSource, PlaySession, PlaytimeAnalytics } from "../types";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { fallbackArt } from "../lib/fallbackArt";
 import {
@@ -37,6 +37,19 @@ const HEAT_PALETTES: Record<AccentPalette, [string, string, string, string, stri
   sage: ["rgba(255,255,255,0.06)", "#1f4b38", "#2f6b4f", "#56a07b", "#96dbb6"],
   amber: ["rgba(255,255,255,0.06)", "#664410", "#9c6818", "#d69429", "#f6c96c"],
 };
+
+function getChartColors(
+  palette: ActivityChartPalette
+): [string, string, string, string, string] {
+  return typeof palette === "string" ? PALETTE_HEX[palette] : palette.chart;
+}
+
+function getHeatmapColors(
+  palette: ActivityChartPalette
+): [string, string, string, string, string] {
+  return typeof palette === "string" ? HEAT_PALETTES[palette] : palette.heatmap;
+}
+
 
 export function AnimatedCount({
   value,
@@ -222,10 +235,10 @@ export function ActivityKpiGrid({
   gameDailyMinutes: Record<string, Record<string, number>>;
   gameLifetimeMinutes: Record<string, number>;
   dailySessionCounts: Record<string, number>;
-  palette: AccentPalette;
+  palette: ActivityChartPalette;
 }) {
   const { pick, lang } = useI18n();
-  const colors = PALETTE_HEX[palette];
+  const colors = getChartColors(palette);
   const uid = useId().replace(/:/g, "");
 
   const [hoveredBar3, setHoveredBar3] = useState<number | null>(null);
@@ -1504,7 +1517,7 @@ export function PlaytimeByHourHeatmap({
   const { pick, lang } = useI18n();
   const weekdayLabels = WEEKDAY_LABELS_BY_LANG[lang];
   const daypartLabels = DAYPART_LABELS_BY_LANG[lang];
-  const heatColors = HEAT_PALETTES[palette];
+  const heatColors = getHeatmapColors(palette);
   const [hovered, setHovered] = useState<{
     r: number;
     c: number;
