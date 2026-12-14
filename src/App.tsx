@@ -1476,8 +1476,6 @@ export default function App() {
                   onPlay={(g) => void handlePlay(g)}
                   onStop={(g) => void handleStop(g)}
                   onToggleFavorite={(g) => void handleToggleFavorite(g)}
-              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
-              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
                   onOpenSettings={() => openSettings()}
                 />
               )}
@@ -1563,6 +1561,8 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
+              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
