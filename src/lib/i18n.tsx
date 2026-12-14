@@ -102,6 +102,7 @@ export function I18nProvider({
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title = "Kami Launcher";
   }, [lang]);
 
   const value: I18nContextValue = {
@@ -111,8 +112,4 @@ export function I18nProvider({
   };
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-export function useI18n(): I18nContextValue {
-  return useContext(I18nContext);
 }
