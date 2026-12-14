@@ -203,6 +203,8 @@ export interface CaptureSettings {
 
 export interface LauncherPreferences {
   accent_palette: AccentPalette;
+  appearance_profiles: AppearanceProfile[];
+  active_appearance_profile_id: string;
   show_friends: boolean;
   show_favorites_bar: boolean;
   show_profile_pill: boolean;
@@ -266,6 +268,8 @@ export interface AppSettings {
   language?: AppLanguage;
   custom_heroes: Record<string, string>;
   hero_shuffle_images: Record<string, string[]>;
+  appearance_profiles?: AppearanceProfile[];
+  active_appearance_profile_id?: string;
   capture: CaptureSettings;
   boost?: BoostSettings;
   game_boost_profiles?: Record<string, string>;
