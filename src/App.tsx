@@ -546,10 +546,20 @@ export default function App() {
   // Keep the native tray's favorite-game submenu in sync with the library and favorite toggles.
   useEffect(() => {
     if (initialLoading) return;
-    void api.syncTrayFavorites(games.filter((game) => game.is_favorite)).catch((error) => {
+
+    const knownGames = new Map<string, Game>();
+    for (const game of [...games, ...uninstalledSteamGames]) {
+      knownGames.set(game.id, game);
+    }
+    const favoriteGames = settings.favorites.flatMap((gameId) => {
+      const game = knownGames.get(gameId);
+      return game ? [{ ...game, is_favorite: true }] : [];
+    });
+
+    void api.syncTrayFavorites(favoriteGames).catch((error) => {
       dlog("tray", "Could not sync favorite games with tray menu", error);
     });
-  }, [games, initialLoading, settings.language]);
+  }, [games, uninstalledSteamGames, settings.favorites, initialLoading, settings.language]);
 
   // Inertial wheel smoothing across every scrollable container
   useEffect(() => {
