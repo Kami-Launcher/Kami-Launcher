@@ -87,3 +87,21 @@ body,
 .gl-custom-appearance [class*="ring-white"] { --tw-ring-color: var(--gl-border, rgba(255,255,255,.35)); }
 .gl-custom-appearance [class*="placeholder-white"]::placeholder { color: var(--gl-text-secondary, rgba(255,255,255,.58)); }
 
+
+
+/* Fine-grained appearance studio tokens */
+.gl-custom-appearance .gl-nav-dock {
+  background-color: var(--gl-dock-bg, #08090d) !important;
+}
+.gl-custom-appearance .gl-nav-selection {
+  background-color: var(--gl-selection-bg, var(--gl-accent, #fff)) !important;
+}
+.gl-custom-appearance .gl-nav-selected {
+  color: var(--gl-selection-text, #101116) !important;
+}
+/* Social presence colors: online, in-game and offline remain independently tunable. */
+.gl-custom-appearance .bg-sky-400 { background-color: var(--gl-status-online, #38bdf8) !important; }
+.gl-custom-appearance .bg-emerald-400 { background-color: var(--gl-status-ingame, #34d399) !important; }
+.gl-custom-appearance .bg-zinc-500 { background-color: var(--gl-status-offline, #71717a) !important; }
+.gl-custom-appearance .text-sky-400 { color: var(--gl-status-online, #38bdf8) !important; }
+.gl-custom-appearance .text-emerald-400 { color: var(--gl-status-ingame, #34d399) !important; }
