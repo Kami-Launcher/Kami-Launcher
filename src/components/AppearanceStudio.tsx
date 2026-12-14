@@ -171,9 +171,9 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
                 "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
                 "--gl-chart-5": draft.charts[4],
-                "--gl-heat-1": tint(draft.glass, .18), "--gl-heat-2": draft.charts[0],
-                "--gl-heat-3": draft.charts[1], "--gl-heat-4": draft.charts[2],
-                "--gl-heat-5": draft.charts[3],
+                "--gl-heat-1": draft.charts[0], "--gl-heat-2": draft.charts[1],
+                "--gl-heat-3": draft.charts[2], "--gl-heat-4": draft.charts[3],
+                "--gl-heat-5": draft.charts[4],
               } as unknown as CSSProperties}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
                 <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
