@@ -84,8 +84,8 @@ body,
   background-color: color-mix(in srgb, var(--appearance-glass-tint) var(--appearance-glass-strength), color-mix(in srgb, var(--appearance-surface) 16%, transparent)) !important;
 }
 
-#game-launcher-app-shell[data-appearance-active="true"] :is([class*="bg-black/"]),
-#game-launcher-app-shell [data-appearance-preview="true"] :is([class*="bg-black/"]) {
+#game-launcher-app-shell[data-appearance-active="true"] :is(.rounded-xl[class*="bg-black/"], .rounded-2xl[class*="bg-black/"], .rounded-3xl[class*="bg-black/"]),
+#game-launcher-app-shell [data-appearance-preview="true"] :is(.rounded-xl[class*="bg-black/"], .rounded-2xl[class*="bg-black/"], .rounded-3xl[class*="bg-black/"]) {
   background-color: color-mix(in srgb, var(--appearance-surface-elevated) 78%, transparent) !important;
 }
 
