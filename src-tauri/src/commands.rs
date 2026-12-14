@@ -2805,10 +2805,10 @@ pub fn update_capture_settings(
     Ok(next)
 }
 
-pub async fn detect_active_game_name(app: &AppHandle) -> Option<String> {
+pub fn detect_active_game_name(app: &AppHandle) -> Option<String> {
     let running = get_running_games(app.clone());
     if let Some(first_id) = running.first() {
-        if let Some(name) = get_games(app.clone()).await.ok()?.into_iter()
+        if let Some(name) = tauri::async_runtime::block_on(get_games(app.clone())).ok()?.into_iter()
             .find(|g| &g.id == first_id)
             .map(|g| g.name)
         {
@@ -2874,7 +2874,7 @@ pub async fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<
     }
 
     let settings = load_settings(&app);
-    let games = get_games(app.clone()).await?;
+    let games = tauri::async_runtime::block_on(get_games(app.clone()))?;
     let names: HashMap<String, String> = games
         .into_iter()
         .map(|game| (game.id, game.name))
