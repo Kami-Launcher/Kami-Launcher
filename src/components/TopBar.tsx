@@ -249,46 +249,48 @@ export function TopBar({
   const profileContainerRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  // Store the movable dock position as viewport percentages (0..1).
+  // Persist the dock center as viewport percentages so it remains anchored to the interface when resized.
   const [quickDockPosition, setQuickDockPosition] = useState<{ x: number; y: number } | null>(() => {
     try {
       const saved = localStorage.getItem("game_launcher_secondary_dock_position");
       if (!saved) return null;
       const parsed = JSON.parse(saved) as { x?: number; y?: number };
       if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
-      return {
-        x: Math.max(0, Math.min(1, parsed.x)),
-        y: Math.max(0, Math.min(1, parsed.y)),
-      };
+      return { x: Math.max(0, Math.min(1, parsed.x)), y: Math.max(0, Math.min(1, parsed.y)) };
     } catch { return null; }
   });
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const quickDockPointerStart = useRef<{ grabX: number; grabY: number } | null>(null);
   const quickDockDragging = useRef(false);
   const suppressQuickDockClick = useRef(false);
   const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    quickDockPointerStart.current = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+    quickDockPointerStart.current = { grabX: event.clientX - rect.left, grabY: event.clientY - rect.top };
     event.currentTarget.setPointerCapture(event.pointerId);
     quickDockDragTimer.current = setTimeout(() => {
+      const currentRect = event.currentTarget.getBoundingClientRect();
       quickDockDragging.current = true;
       suppressQuickDockClick.current = true;
       setQuickDockPosition({
-        x: rect.left / Math.max(1, window.innerWidth - rect.width),
-        y: rect.top / Math.max(1, window.innerHeight - rect.height),
+        x: (currentRect.left + currentRect.width / 2) / Math.max(1, window.innerWidth),
+        y: (currentRect.top + currentRect.height / 2) / Math.max(1, window.innerHeight),
       });
     }, 500);
   };
   const handleQuickDockPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const start = quickDockPointerStart.current;
-    if (!start || !quickDockDragging.current) return;
+    const grab = quickDockPointerStart.current;
+    if (!grab || !quickDockDragging.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const left = Math.max(0, Math.min(window.innerWidth - rect.width, start.left + event.clientX - start.x));
-    const top = Math.max(0, Math.min(window.innerHeight - rect.height, start.top + event.clientY - start.y));
+    const minX = rect.width / 2;
+    const minY = rect.height / 2;
+    const maxX = Math.max(minX, window.innerWidth - rect.width / 2);
+    const maxY = Math.max(minY, window.innerHeight - rect.height / 2);
+    const centerX = Math.max(minX, Math.min(maxX, event.clientX - grab.grabX + rect.width / 2));
+    const centerY = Math.max(minY, Math.min(maxY, event.clientY - grab.grabY + rect.height / 2));
     setQuickDockPosition({
-      x: left / Math.max(1, window.innerWidth - rect.width),
-      y: top / Math.max(1, window.innerHeight - rect.height),
+      x: centerX / Math.max(1, window.innerWidth),
+      y: centerY / Math.max(1, window.innerHeight),
     });
   };
   useEffect(() => {
@@ -313,7 +315,6 @@ export function TopBar({
     });
     window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
   };
-
   const activeCustom = profileCustom ?? DEFAULT_PROFILE_CUSTOM;
 
   useEffect(() => {
@@ -642,7 +643,7 @@ export function TopBar({
                     left: `${quickDockPosition.x * 100}%`,
                     top: `${quickDockPosition.y * 100}%`,
                     right: "auto",
-                    transform: `translate(-${quickDockPosition.x * 100}%, -${quickDockPosition.y * 100}%)`,
+                    transform: "translate(-50%, -50%)",
                     transition: quickDockDragging.current ? "none" : "left 160ms ease-out, top 160ms ease-out",
                   }
                 : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
