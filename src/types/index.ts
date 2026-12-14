@@ -189,6 +189,8 @@ export interface CloudSyncSettings {
   device_name: string;
 }
 
+export type GameDiscordRpcMode = "native" | "kami" | "custom";
+
 export interface GameDiscordRpcProfile { enabled: boolean; application_id: string; details: string; state: string; large_image_url: string; large_text: string; small_image_url: string; small_text: string; show_elapsed_time: boolean; }
 
 export interface AppSettings {
@@ -234,6 +236,7 @@ export interface AppSettings {
   game_boost_profiles?: Record<string, string>;
   game_launch_args?: Record<string, string>;
   game_discord_rpc_profiles?: Record<string, GameDiscordRpcProfile>;
+  game_discord_rpc_modes?: Record<string, GameDiscordRpcMode>;
   enabled_plugins?: string[];
   plugins_initialized?: boolean;
 }
