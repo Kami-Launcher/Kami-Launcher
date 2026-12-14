@@ -1,3 +1,4 @@
+import { BrandLogo } from "./BrandLogo";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -4816,7 +4817,7 @@ export function SettingsView({
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
-                        <Gamepad2 className="h-5 w-5 text-white/85" />
+                        <BrandLogo className="h-6 w-6 text-white/90" />
                       </div>
                       <div>
                         <h3 className="text-base font-semibold text-white">Kami Launcher</h3>
