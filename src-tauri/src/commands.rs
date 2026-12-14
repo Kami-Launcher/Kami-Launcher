@@ -303,8 +303,8 @@ pub struct StorageOverview {
 }
 
 #[tauri::command]
-pub fn get_storage_overview(app: AppHandle) -> StorageOverview {
-    let games = get_games(app);
+pub async fn get_storage_overview(app: AppHandle) -> Result<StorageOverview, String> {
+    let games = get_games(app.clone()).await?;
     let mut disks = Disks::new_with_refreshed_list();
     disks.refresh(true);
     let mut summaries: Vec<StorageDiskSummary> = disks.list().iter().map(|disk| {
@@ -343,7 +343,7 @@ pub fn get_storage_overview(app: AppHandle) -> StorageOverview {
         disk.other_bytes = disk.used_bytes.saturating_sub(disk.games_bytes);
     }
     let total_games_bytes = summaries.iter().map(|disk| disk.games_bytes).sum();
-    StorageOverview { disks: summaries, total_games_bytes }
+    Ok(StorageOverview { disks: summaries, total_games_bytes })
 }
 
 #[tauri::command]
@@ -1891,7 +1891,7 @@ pub fn import_playnite_custom_games(app: AppHandle, file_path: String) -> Result
         .map(|g| normalize_game_title(&g.name))
         .filter(|s| !s.is_empty())
         .collect();
-    let discovered_library = get_games(app.clone());
+    let discovered_library = get_games(app.clone()).await?;
     let mut result = PlayniteImportResult { imported: 0, enriched: 0, skipped_duplicates: 0, skipped_invalid: 0, already_completed: false };
 
     for game in payload.games {
@@ -2806,11 +2806,10 @@ pub fn update_capture_settings(
     Ok(next)
 }
 
-pub fn detect_active_game_name(app: &AppHandle) -> Option<String> {
+pub async fn detect_active_game_name(app: &AppHandle) -> Option<String> {
     let running = get_running_games(app.clone());
     if let Some(first_id) = running.first() {
-        if let Some(name) = get_games(app.clone())
-            .into_iter()
+        if let Some(name) = get_games(app.clone()).await.ok()?.into_iter()
             .find(|g| &g.id == first_id)
             .map(|g| g.name)
         {
@@ -2869,14 +2868,14 @@ fn csv_escape(value: &str) -> String {
 }
 
 #[tauri::command]
-pub fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
+pub async fn export_playtime_csv(app: AppHandle, output_path: String) -> Result<String, String> {
     let output = PathBuf::from(output_path);
     if output.file_name().is_none() {
         return Err("Chemin d'export invalide.".to_string());
     }
 
     let settings = load_settings(&app);
-    let games = get_games(app.clone());
+    let games = get_games(app.clone()).await?;
     let names: HashMap<String, String> = games
         .into_iter()
         .map(|game| (game.id, game.name))
@@ -2945,7 +2944,7 @@ fn is_placeholder_steam_app_name(name: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
+pub async fn get_playtime_analytics(app: AppHandle) -> Result<PlaytimeAnalytics, String> {
     let mut settings = load_settings(&app);
     let (current_device_id, current_device_name) =
         watcher::local_device_identity(&settings.device_name);
@@ -2959,7 +2958,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
         let _ = save_settings_to_disk(&app, &settings);
     }
 
-    let games = get_games(app.clone());
+    let games = get_games(app.clone()).await?;
     let mut name_lookup: HashMap<String, String> = HashMap::new();
 
     // Prefer real titles from the installed catalogue, then reuse the persistent
@@ -3313,7 +3312,7 @@ pub async fn get_playtime_analytics(app: AppHandle) -> PlaytimeAnalytics {
 
     analytics.recent_sessions.sort_by(|a, b| b.started_at.cmp(&a.started_at));
     analytics.recent_sessions.truncate(100);
-    analytics
+    Ok(analytics)
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
