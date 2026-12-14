@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, motion } from "framer-motion";
@@ -249,88 +250,105 @@ export function TopBar({
   const profileContainerRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [dockPortalContainer, setDockPortalContainer] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setDockPortalContainer(document.getElementById("game-launcher-app-shell"));
+  }, []);
+  // The saved dock position is normalized to the actual launcher shell, not the window screen.
   const [quickDockPosition, setQuickDockPosition] = useState<{ x: number; y: number } | null>(() => {
     try {
       const saved = localStorage.getItem("game_launcher_secondary_dock_position");
       if (!saved) return null;
       const parsed = JSON.parse(saved) as { x?: number; y?: number; viewportWidth?: number; viewportHeight?: number };
       if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
-      // Scale previously saved coordinates to the current window size when possible.
       if (typeof parsed.viewportWidth === "number" && parsed.viewportWidth > 0 && typeof parsed.viewportHeight === "number" && parsed.viewportHeight > 0) {
-        return {
-          x: parsed.x * window.innerWidth / parsed.viewportWidth,
-          y: parsed.y * window.innerHeight / parsed.viewportHeight,
-        };
+        return { x: parsed.x / parsed.viewportWidth, y: parsed.y / parsed.viewportHeight };
       }
-      // Migrate coordinates saved by the earlier percentage-based implementation.
       if (parsed.x >= 0 && parsed.x <= 1 && parsed.y >= 0 && parsed.y <= 1) {
-        return { x: parsed.x * window.innerWidth, y: parsed.y * window.innerHeight };
+        return { x: parsed.x, y: parsed.y };
       }
-      return { x: parsed.x, y: parsed.y };
+      return { x: parsed.x / Math.max(1, window.innerWidth), y: parsed.y / Math.max(1, window.innerHeight) };
     } catch { return null; }
   });
   const quickDockElementRef = useRef<HTMLDivElement>(null);
-  const quickDockViewportSize = useRef({ width: window.innerWidth, height: window.innerHeight });
   const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const quickDockDragging = useRef(false);
   const suppressQuickDockClick = useRef(false);
   const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    quickDockPointerStart.current = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    quickDockDragTimer.current = setTimeout(() => { quickDockDragging.current = true; suppressQuickDockClick.current = true; setQuickDockPosition({ x: rect.left, y: rect.top }); }, 500);
+    if (event.button !== 0 || !dockPortalContainer) return;
+    const dockElement = event.currentTarget;
+    const rect = dockElement.getBoundingClientRect();
+    const containerRect = dockPortalContainer.getBoundingClientRect();
+    quickDockPointerStart.current = {
+      x: event.clientX - containerRect.left,
+      y: event.clientY - containerRect.top,
+      left: rect.left - containerRect.left,
+      top: rect.top - containerRect.top,
+    };
+    dockElement.setPointerCapture(event.pointerId);
+    quickDockDragTimer.current = setTimeout(() => {
+      const currentRect = dockElement.getBoundingClientRect();
+      const currentContainer = dockPortalContainer.getBoundingClientRect();
+      setQuickDockPosition({
+        x: (currentRect.left - currentContainer.left) / Math.max(1, currentContainer.width),
+        y: (currentRect.top - currentContainer.top) / Math.max(1, currentContainer.height),
+      });
+      quickDockDragging.current = true;
+      suppressQuickDockClick.current = true;
+    }, 500);
   };
   const handleQuickDockPointerMove = (event: React.PointerEvent<HTMLElement>) => {
     const start = quickDockPointerStart.current;
-    if (!start || !quickDockDragging.current) return;
+    if (!start || !quickDockDragging.current || !dockPortalContainer) return;
+    const containerRect = dockPortalContainer.getBoundingClientRect();
     const rect = event.currentTarget.getBoundingClientRect();
-    setQuickDockPosition({ x: Math.max(0, Math.min(window.innerWidth - rect.width, start.left + event.clientX - start.x)), y: Math.max(0, Math.min(window.innerHeight - rect.height, start.top + event.clientY - start.y)) });
+    const width = Math.max(1, containerRect.width);
+    const height = Math.max(1, containerRect.height);
+    const maxLeft = Math.max(0, width - rect.width);
+    const maxTop = Math.max(0, height - rect.height);
+    const pointerX = event.clientX - containerRect.left;
+    const pointerY = event.clientY - containerRect.top;
+    const left = Math.max(0, Math.min(maxLeft, start.left + pointerX - start.x));
+    const top = Math.max(0, Math.min(maxTop, start.top + pointerY - start.y));
+    setQuickDockPosition({ x: left / width, y: top / height });
   };
   const handleQuickDockPointerUp = () => {
     if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
-    quickDockDragTimer.current = null; quickDockPointerStart.current = null; quickDockDragging.current = false;
+    quickDockDragTimer.current = null;
+    quickDockPointerStart.current = null;
+    quickDockDragging.current = false;
     setQuickDockPosition((position) => {
       if (position) {
-        try {
-          localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify({
-            ...position, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
-          }));
-        } catch {}
+        try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(position)); } catch {}
       }
       return position;
     });
     window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
   };
   useEffect(() => {
-    const adaptDockPosition = () => {
-      const previous = quickDockViewportSize.current;
-      const next = { width: window.innerWidth, height: window.innerHeight };
-      quickDockViewportSize.current = next;
+    if (!dockPortalContainer) return;
+    const clampDockToShell = () => {
       if (quickDockDragging.current) return;
+      const shellRect = dockPortalContainer.getBoundingClientRect();
+      const dockRect = quickDockElementRef.current?.getBoundingClientRect();
+      if (!dockRect || shellRect.width <= 0 || shellRect.height <= 0) return;
+      const maxX = Math.max(0, shellRect.width - dockRect.width) / shellRect.width;
+      const maxY = Math.max(0, shellRect.height - dockRect.height) / shellRect.height;
       setQuickDockPosition((position) => {
         if (!position) return position;
-        const dockRect = quickDockElementRef.current?.getBoundingClientRect();
-        const maxX = Math.max(0, next.width - (dockRect?.width ?? 0));
-        const maxY = Math.max(0, next.height - (dockRect?.height ?? 0));
-        const adapted = {
-          x: Math.max(0, Math.min(maxX, position.x * next.width / Math.max(1, previous.width))),
-          y: Math.max(0, Math.min(maxY, position.y * next.height / Math.max(1, previous.height))),
-        };
-        try {
-          localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify({
-            ...adapted, viewportWidth: next.width, viewportHeight: next.height,
-          }));
-        } catch {}
-        return adapted;
+        const next = { x: Math.max(0, Math.min(maxX, position.x)), y: Math.max(0, Math.min(maxY, position.y)) };
+        if (Math.abs(next.x - position.x) < 0.0001 && Math.abs(next.y - position.y) < 0.0001) return position;
+        try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(next)); } catch {}
+        return next;
       });
     };
-    // Clamp a restored position once the dock has been laid out, then track future resizes.
-    adaptDockPosition();
-    window.addEventListener("resize", adaptDockPosition);
-    return () => window.removeEventListener("resize", adaptDockPosition);
-  }, []);
+    clampDockToShell();
+    const observer = new ResizeObserver(clampDockToShell);
+    observer.observe(dockPortalContainer);
+    window.addEventListener("resize", clampDockToShell);
+    return () => { observer.disconnect(); window.removeEventListener("resize", clampDockToShell); };
+  }, [dockPortalContainer]);
   useEffect(() => {
     const resetDockPosition = () => {
       try { localStorage.removeItem("game_launcher_secondary_dock_position"); } catch {}
@@ -647,73 +665,7 @@ export function TopBar({
           </div>
         )}
 
-<AnimatePresence initial={false}>
-          {!showGameAndProfile && showFavorites && quickGames.length > 0 && (
-            <motion.div
-              key="topbar-quick-dock"
-              initial={{ opacity: 0, y: -10, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onPointerDown={handleQuickDockPointerDown}
-              onPointerMove={handleQuickDockPointerMove}
-              onPointerUp={handleQuickDockPointerUp}
-              onPointerCancel={handleQuickDockPointerUp}
-              onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
-              title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
-              style={quickDockPosition ? { position: "fixed", left: quickDockPosition.x, top: quickDockPosition.y, right: "auto" } : { position: "fixed", top: "1rem", right: "7.5rem", left: "auto" }}
-              ref={quickDockElementRef}
-              className="pointer-events-auto h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
-            >
-            <button
-              type="button"
-              onClick={() => {
-                const index = quickGames.findIndex((game) => game.id === selectedGameId);
-                const current = index >= 0 ? index : 0;
-                onSelectGame(quickGames[(current - 1 + quickGames.length) % quickGames.length]);
-              }}
-              disabled={quickGames.length < 2}
-              aria-label={pick("Jeu précédent", "Previous game", "Juego anterior", "Vorheriges Spiel")}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <div className="flex items-center gap-1.5">
-              {quickGames.map((game) => (
-                <GameDockIcon
-                  key={game.id}
-                  game={game}
-                  isSelected={game.id === selectedGameId}
-                  onClick={() => onSelectGame(game)}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const index = quickGames.findIndex((game) => game.id === selectedGameId);
-                const current = index >= 0 ? index : 0;
-                onSelectGame(quickGames[(current + 1) % quickGames.length]);
-              }}
-              disabled={quickGames.length < 2}
-              aria-label={pick("Jeu suivant", "Next game", "Siguiente juego", "Nächstes Spiel")}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-            <div className="h-5 border-l border-white/10 mx-0.5" />
-            <button
-              type="button"
-              onClick={onOpenLibrary}
-              title={pick("Voir toute la bibliothèque", "View full library", "Ver toda la biblioteca", "Gesamte Bibliothek anzeigen")}
-              aria-label={pick("Bibliothèque complète", "Full library", "Biblioteca completa", "Gesamte Bibliothek")}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
-            >
-              <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
-            </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+
 
         {showGameAndProfile && showProfile && (
           <div ref={profileContainerRef} className="pointer-events-auto relative">
@@ -1055,6 +1007,81 @@ export function TopBar({
           </button>
         </div>
       </header>
+
+        {dockPortalContainer && createPortal(
+          <>
+            <AnimatePresence initial={false}>
+          {!showGameAndProfile && showFavorites && quickGames.length > 0 && (
+            <motion.div
+              key="topbar-quick-dock"
+              initial={{ opacity: 0, y: -10, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.97 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onPointerDown={handleQuickDockPointerDown}
+              onPointerMove={handleQuickDockPointerMove}
+              onPointerUp={handleQuickDockPointerUp}
+              onPointerCancel={handleQuickDockPointerUp}
+              onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
+              title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
+              style={quickDockPosition
+                ? { position: "absolute", left: `${quickDockPosition.x * 100}%`, top: `${quickDockPosition.y * 100}%`, right: "auto" }
+                : { position: "absolute", top: "1rem", right: "7.5rem", left: "auto" }}
+              ref={quickDockElementRef}
+              className="pointer-events-auto z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
+            >
+            <button
+              type="button"
+              onClick={() => {
+                const index = quickGames.findIndex((game) => game.id === selectedGameId);
+                const current = index >= 0 ? index : 0;
+                onSelectGame(quickGames[(current - 1 + quickGames.length) % quickGames.length]);
+              }}
+              disabled={quickGames.length < 2}
+              aria-label={pick("Jeu précédent", "Previous game", "Juego anterior", "Vorheriges Spiel")}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <div className="flex items-center gap-1.5">
+              {quickGames.map((game) => (
+                <GameDockIcon
+                  key={game.id}
+                  game={game}
+                  isSelected={game.id === selectedGameId}
+                  onClick={() => onSelectGame(game)}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const index = quickGames.findIndex((game) => game.id === selectedGameId);
+                const current = index >= 0 ? index : 0;
+                onSelectGame(quickGames[(current + 1) % quickGames.length]);
+              }}
+              disabled={quickGames.length < 2}
+              aria-label={pick("Jeu suivant", "Next game", "Siguiente juego", "Nächstes Spiel")}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <div className="h-5 border-l border-white/10 mx-0.5" />
+            <button
+              type="button"
+              onClick={onOpenLibrary}
+              title={pick("Voir toute la bibliothèque", "View full library", "Ver toda la biblioteca", "Gesamte Bibliothek anzeigen")}
+              aria-label={pick("Bibliothèque complète", "Full library", "Biblioteca completa", "Gesamte Bibliothek")}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
+            >
+              <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+          </>,
+          dockPortalContainer
+        )}
 
     </>
   );
