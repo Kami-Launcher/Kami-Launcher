@@ -1446,7 +1446,8 @@ export default function App() {
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[120] bg-black flex flex-col items-center justify-center gap-6 select-none"
+              className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-6 select-none"
+              style={{ backgroundColor: "var(--gl-dock-bg, #08090d)" }}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.92 }}
@@ -1460,7 +1461,8 @@ export default function App() {
               <div className="flex flex-col items-center gap-3 pointer-events-none">
                 <div className="w-40 h-[2px] rounded-full bg-white/10 overflow-hidden relative">
                   <motion.div
-                    className="absolute inset-y-0 w-16 rounded-full bg-white"
+                    className="absolute inset-y-0 w-16 rounded-full"
+                    style={{ backgroundColor: "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
                     animate={{ x: 160 }}
                     transition={{
