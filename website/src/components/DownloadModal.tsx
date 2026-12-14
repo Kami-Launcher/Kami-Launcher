@@ -55,7 +55,7 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
                     id="game-launcher-download-title"
                     className="font-semibold text-xl tracking-tight text-[#f5f5f5]"
                   >
-                    Download Game Launcher
+                    Download Kami Launcher
                   </h3>
                   <p className="text-xs text-[#b4b4b4]">
                     Windows x64 &amp; macOS Universal · Tauri v2 (Rust)
@@ -93,7 +93,7 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
                   <Download className="w-4 h-4" />
                 </div>
                 <p className="mt-2 font-semibold text-base">
-                  Game Launcher for Windows (.exe)
+                  Kami Launcher for Windows (.exe)
                 </p>
                 <p className="mt-0.5 text-xs opacity-85 font-mono whitespace-nowrap">
                   GitHub Release · Windows 10/11 x64
@@ -114,7 +114,7 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
                   <Download className="w-4 h-4" />
                 </div>
                 <p className="mt-2 font-semibold text-base">
-                  Game Launcher for macOS (.dmg)
+                  Kami Launcher for macOS (.dmg)
                 </p>
                 <p className="mt-0.5 text-xs text-[#b4b4b4] font-mono whitespace-nowrap">
                   GitHub Release · Apple Silicon &amp; Intel
@@ -138,7 +138,7 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
                 <div>
                   <div className="flex justify-between text-[11px] font-mono mb-1">
                     <span className="text-white font-semibold">
-                      Game Launcher (Tauri v2 · Rust)
+                      Kami Launcher (Tauri v2 · Rust)
                     </span>
                     <span style={{ color: palette.accentHex }}>44.8 MB RAM</span>
                   </div>
