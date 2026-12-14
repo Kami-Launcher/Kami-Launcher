@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::models::{
     GameAchievementsSummary, GameDetails, SteamAchievementItem, SteamProfile, SteamSocialData,
@@ -76,6 +76,56 @@ async fn fetch_public_profile_xml(client: &reqwest::Client, steam_id: &str) -> O
         game_extra_info,
         game_id: None,
     })
+}
+
+fn parse_friend_list_response(payload: &serde_json::Value) -> Option<Vec<String>> {
+    let friends = payload
+        .get("friendslist")
+        .and_then(|value| value.get("friends"))
+        .and_then(|value| value.as_array())?;
+
+    let mut seen = HashSet::new();
+    let ids: Vec<String> = friends
+        .iter()
+        .filter_map(|friend| friend.get("steamid").and_then(|value| value.as_str()))
+        .map(str::trim)
+        .filter(|steam_id| {
+            !steam_id.is_empty()
+                && steam_id.bytes().all(|byte| byte.is_ascii_digit())
+                && seen.insert((*steam_id).to_string())
+        })
+        .map(str::to_string)
+        .collect();
+
+    (!ids.is_empty()).then_some(ids)
+}
+
+async fn fetch_friend_list(
+    client: &reqwest::Client,
+    api_key: &str,
+    steam_id: &str,
+) -> Option<Vec<String>> {
+    if api_key.trim().is_empty() || steam_id.trim().is_empty() {
+        return None;
+    }
+
+    let response = client
+        .get("https://api.steampowered.com/ISteamUser/GetFriendList/v1/")
+        .query(&[
+            ("key", api_key),
+            ("steamid", steam_id),
+            ("relationship", "friend"),
+        ])
+        .send()
+        .await
+        .ok()?;
+
+    if !response.status().is_success() {
+        return None;
+    }
+
+    let payload = response.json::<serde_json::Value>().await.ok()?;
+    parse_friend_list_response(&payload)
 }
 
 async fn fetch_player_summaries(
@@ -161,10 +211,48 @@ pub async fn fetch_auto_steam_social(api_key: Option<String>) -> Option<SteamSoc
 
     let local_user_avatar = local_avatar_path(&steam_path, &account.steam_id).unwrap_or_default();
     let local_friends = read_local_friends(&steam_path, account.account_id);
-    let total_friends = local_friends.len();
+    let local_friends_by_id: HashMap<String, _> = local_friends
+        .iter()
+        .cloned()
+        .map(|friend| (friend.steam_id.clone(), friend))
+        .collect();
+
+    // Prefer Steam's Web API for the friend list when a key is configured. This
+    // avoids depending exclusively on localconfig.vdf, whose contents can change
+    // when the Steam client updates. Keep the local file as a privacy/network fallback.
+    let api_friend_ids = if let Some(key) = api_key.as_deref() {
+        fetch_friend_list(&client, key, &account.steam_id).await
+    } else {
+        None
+    };
+    let total_friends = api_friend_ids
+        .as_ref()
+        .map(Vec::len)
+        .unwrap_or(local_friends.len());
+
+    let friend_ids = api_friend_ids.unwrap_or_else(|| {
+        local_friends
+            .iter()
+            .map(|friend| friend.steam_id.clone())
+            .collect()
+    });
+    let selected_friends: Vec<_> = friend_ids
+        .into_iter()
+        .take(24)
+        .map(|steam_id| {
+            local_friends_by_id
+                .get(&steam_id)
+                .cloned()
+                .unwrap_or_else(|| crate::steam_local::LocalSteamFriend {
+                    steam_id,
+                    persona_name: String::new(),
+                    avatar_hash: String::new(),
+                })
+        })
+        .collect();
 
     let mut requested_ids = vec![account.steam_id.clone()];
-    requested_ids.extend(local_friends.iter().take(24).map(|friend| friend.steam_id.clone()));
+    requested_ids.extend(selected_friends.iter().map(|friend| friend.steam_id.clone()));
     requested_ids.sort();
     requested_ids.dedup();
 
@@ -204,7 +292,12 @@ pub async fn fetch_auto_steam_social(api_key: Option<String>) -> Option<SteamSoc
     };
 
     let mut all_friends = Vec::new();
-    for friend in local_friends.into_iter().take(24) {
+    for friend in selected_friends {
+        let fallback_name = if friend.persona_name.trim().is_empty() {
+            friend.steam_id.clone()
+        } else {
+            friend.persona_name.clone()
+        };
         let fallback_avatar = if !friend.avatar_hash.is_empty()
             && friend.avatar_hash != "0000000000000000000000000000000000000000"
         {
@@ -224,7 +317,7 @@ pub async fn fetch_auto_steam_social(api_key: Option<String>) -> Option<SteamSoc
 
         let mut resolved = resolved.unwrap_or_else(|| SteamProfile {
             steam_id: friend.steam_id.clone(),
-            persona_name: friend.persona_name.clone(),
+            persona_name: fallback_name.clone(),
             avatar_url: fallback_avatar.clone(),
             persona_state: 0,
             game_extra_info: None,
@@ -233,9 +326,9 @@ pub async fn fetch_auto_steam_social(api_key: Option<String>) -> Option<SteamSoc
         if resolved.avatar_url.is_empty() {
             resolved.avatar_url = fallback_avatar;
         }
-        // Keep the locally stored friend name if Steam returns an empty display name.
+        // Keep the locally stored friend name when available and Steam returns an empty name.
         if resolved.persona_name.trim().is_empty() {
-            resolved.persona_name = friend.persona_name;
+            resolved.persona_name = fallback_name;
         }
         all_friends.push(resolved);
     }
