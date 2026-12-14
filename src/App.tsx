@@ -1147,7 +1147,6 @@ export default function App() {
 
   return (
     <I18nProvider language={lang}>
-      <Suspense fallback={null}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
@@ -1278,7 +1277,7 @@ export default function App() {
               ) : null}
             </main>
 
-            <GameDossier
+            <Suspense fallback={null}><GameDossier
               game={selectedGame}
               gameDailyMinutes={
                 selectedGame
@@ -1320,7 +1319,7 @@ export default function App() {
                   showToast("Erreur de configuration RPC : " + String(error));
                 }
               }}
-            />
+            /></Suspense>
           </div>
         )}
 
@@ -1331,7 +1330,7 @@ export default function App() {
         >
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
-            <LibraryGrid
+            <Suspense fallback={null}><LibraryGrid
               key="library"
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
@@ -1355,12 +1354,12 @@ export default function App() {
                 setViewMode("settings");
               }}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
 
           {/* Captures & Clips Overlay */}
           {viewMode === "captures" && (
-            <CapturesView
+            <Suspense fallback={null}><CapturesView
               key="captures"
               captures={captures}
               replayStatus={replayStatus}
@@ -1384,12 +1383,12 @@ export default function App() {
                 setViewMode("settings");
               }}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
 
           {/* Dedicated Activity page and Settings overlay */}
           {(viewMode === "settings" || viewMode === "activity") && (
-            <SettingsView
+            <Suspense fallback={null}><SettingsView
               key={viewMode}
               settings={settings}
               analytics={analytics}
@@ -1421,7 +1420,7 @@ export default function App() {
               onInstallUpdate={handleInstallUpdate}
               onRescanSteam={() => void loadLibrary()}
               onClose={() => setViewMode("hero")}
-            />
+            /></Suspense>
           )}
         </AnimatePresence>
 
@@ -1519,7 +1518,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}
+        <Suspense fallback={null}>{rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
 
         {/* Discreet toast notification */}
         <AnimatePresence>
@@ -1538,7 +1537,6 @@ export default function App() {
         </AnimatePresence>
       </div>
     </MotionConfig>
-      </Suspense>
     </I18nProvider>
   );
 }
