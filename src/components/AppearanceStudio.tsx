@@ -174,7 +174,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-heat-1": tint(draft.glass, .18), "--gl-heat-2": draft.charts[0],
                 "--gl-heat-3": draft.charts[1], "--gl-heat-4": draft.charts[2],
                 "--gl-heat-5": draft.charts[3],
-              } as CSSProperties}>
+              } as unknown as CSSProperties}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
                 <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
                 <div className="flex flex-wrap gap-2"><button type="button" className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#111827" }}>Lancer un jeu</button><button type="button" className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</button></div>
