@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
   FolderOpen,
+  Github,
   Image as ImageIcon,
   Lock,
   Sparkles,
@@ -569,14 +570,25 @@ export function GameDossier({
               </h3>
               {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
             </div>
-            <button
-              type="button"
-              onClick={() => onCustomizeRpc(game)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {rpcProfile ? pick("Modifier la configuration", "Edit configuration", "Editar configuración", "Konfiguration bearbeiten") : pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="https://github.com/LeNomade75/game-launcher"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
+              >
+                <Github className="h-3.5 w-3.5" />
+                GitHub
+              </a>
+              <button
+                type="button"
+                onClick={() => onCustomizeRpc(game)}
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {rpcProfile ? pick("Modifier la configuration", "Edit configuration", "Editar configuración", "Konfiguration bearbeiten") : pick("Configurer le RPC", "Configure RPC", "Configurar RPC", "RPC konfigurieren")}
+              </button>
+            </div>
           </div>
           {rpcProfile ? (
             <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3 sm:grid-cols-2">
