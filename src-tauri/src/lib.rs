@@ -55,6 +55,18 @@ use tauri::{
 };
 
 fn show_main_window(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        // A visible main window should behave like a regular macOS app and
+        // appear in the Dock. Switch back to accessory mode when it is hidden.
+        if let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
+            eprintln!("Could not restore regular macOS activation policy: {error}");
+        }
+        if let Err(error) = app.set_dock_visibility(true) {
+            eprintln!("Could not show Game Launcher in the macOS Dock: {error}");
+        }
+    }
+
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -92,17 +104,16 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
-            // Tauri defaults to NSApplicationActivationPolicyRegular at runtime,
-            // which can override LSUIElement from Info.plist and keep a Dock icon.
-            // Explicitly use accessory mode for a true menu-bar-only macOS app.
+            // The main window is visible on normal launch, so start as a regular
+            // macOS app. Closing the window switches to accessory mode below.
             #[cfg(target_os = "macos")]
             {
                 let handle = app.handle();
-                if let Err(error) = handle.set_activation_policy(tauri::ActivationPolicy::Accessory) {
-                    eprintln!("Could not set macOS accessory activation policy: {error}");
+                if let Err(error) = handle.set_activation_policy(tauri::ActivationPolicy::Regular) {
+                    eprintln!("Could not set regular macOS activation policy: {error}");
                 }
-                if let Err(error) = handle.set_dock_visibility(false) {
-                    eprintln!("Could not hide Game Launcher from the macOS Dock: {error}");
+                if let Err(error) = handle.set_dock_visibility(true) {
+                    eprintln!("Could not show Game Launcher in the macOS Dock: {error}");
                 }
             }
 
@@ -227,6 +238,17 @@ pub fn run() {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let _ = close_window.hide();
+
+                        #[cfg(target_os = "macos")]
+                        {
+                            let app = close_window.app_handle();
+                            if let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Accessory) {
+                                eprintln!("Could not switch to macOS accessory activation policy: {error}");
+                            }
+                            if let Err(error) = app.set_dock_visibility(false) {
+                                eprintln!("Could not hide Game Launcher from the macOS Dock: {error}");
+                            }
+                        }
                     }
                 });
 
