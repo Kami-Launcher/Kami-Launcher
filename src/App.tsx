@@ -200,6 +200,7 @@ export default function App() {
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const activeLibraryScansRef = useRef(0);
 
   const lang = normalizeLang(settings.language);
   const pick = (fr: string, en: string, es?: string, de?: string) =>
@@ -265,7 +266,9 @@ export default function App() {
   }, [showUninstalledSteam, uninstalledSteamLoaded, loadUninstalledSteam]);
 
   const loadLibrary = useCallback(async () => {
+    activeLibraryScansRef.current += 1;
     setRefreshingLibrary(true);
+    const scanStartedAt = Date.now();
     try {
       const [
         fetchedGames,
@@ -292,7 +295,18 @@ export default function App() {
     } catch (err) {
       showToast(`Erreur de scan: ${String(err)}`);
     } finally {
-      setRefreshingLibrary(false);
+      // Keep the visual scan indicator on screen long enough to be perceived,
+      // even when the parallel library scan completes very quickly.
+      const minIndicatorDurationMs = 350;
+      const remainingMs = minIndicatorDurationMs - (Date.now() - scanStartedAt);
+      if (remainingMs > 0) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, remainingMs));
+      }
+
+      activeLibraryScansRef.current = Math.max(0, activeLibraryScansRef.current - 1);
+      if (activeLibraryScansRef.current === 0) {
+        setRefreshingLibrary(false);
+      }
     }
   }, [showToast]);
 
@@ -1519,6 +1533,30 @@ export default function App() {
         </AnimatePresence>
 
         <Suspense fallback={null}>{rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
+
+        {/* Visible progress indicator while the library is rescanned after startup. */}
+        <AnimatePresence>
+          {refreshingLibrary && !initialLoading && (
+            <motion.div
+              role="progressbar"
+              aria-label={pick("Scan des bibliothèques en cours", "Scanning game libraries")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="pointer-events-none fixed inset-x-0 top-0 z-[110] h-[3px] overflow-hidden bg-white/10"
+            >
+              <motion.div
+                className="absolute inset-y-0 w-1/3 rounded-full bg-white/90"
+                initial={{ x: "-100%" }}
+                animate={{ x: "400%" }}
+                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Discreet toast notification */}
         <AnimatePresence>
