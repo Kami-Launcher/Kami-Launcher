@@ -106,13 +106,6 @@ const DEFAULT_BOOST_SETTINGS: BoostSettings = {
   disable_mouse_accel: false,
 };
 
-const PALETTES: { id: AccentPalette; label: string; sw: string[] }[] = [
-  { id: "mono", label: "Mono", sw: ["#121212", "#ffffff", "#d4d4d8", "#71717a"] },
-  { id: "ocean", label: "Ocean", sw: ["#173f5f", "#56a3d9", "#9cd3f8", "#8fc6d6"] },
-  { id: "sage", label: "Sage", sw: ["#1f4b38", "#2f6b4f", "#96dbb6", "#ece2a8"] },
-  { id: "amber", label: "Amber", sw: ["#664410", "#9c6818", "#d69429", "#f6c96c"] },
-];
-
 const CALM: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function CorbelSwitch({
