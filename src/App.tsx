@@ -1311,7 +1311,6 @@ export default function App() {
                   }));
                 } catch (error) {
                   showToast("Erreur de configuration RPC : " + String(error));
-                  throw error;
                 }
               }}
             />
