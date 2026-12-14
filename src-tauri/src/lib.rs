@@ -63,39 +63,78 @@ fn build_tray_menu(
     settings: &models::AppSettings,
     favorite_games: &[Game],
 ) -> tauri::Result<(Menu<tauri::Wry>, HashMap<String, Game>)> {
+    let has_pinned_favorites = settings
+        .tray_pinned_favorites
+        .iter()
+        .any(|id| favorite_games.iter().any(|game| &game.id == id));
+
     let (open_label, favorites_label, no_favorites_label, screenshot_label, replay_label, captures_label, quit_label) =
-        match settings.language.as_str() {
-            "fr" => ("Ouvrir Kami Launcher", "Lancer un jeu favori", "Aucun jeu favori", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
-            "es" => ("Abrir Kami Launcher", "Jugar a un favorito", "No hay juegos favoritos", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
-            "de" => ("Kami Launcher öffnen", "Favorit starten", "Keine Favoriten", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
-            _ => ("Open Kami Launcher", "Launch a favorite game", "No favorite games", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
+        match (settings.language.as_str(), has_pinned_favorites) {
+            ("fr", true) => ("Ouvrir Kami Launcher", "Autres favoris", "Aucun jeu favori", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
+            ("fr", false) => ("Ouvrir Kami Launcher", "Lancer un jeu favori", "Aucun jeu favori", "Faire une capture d’écran", "Enregistrer le replay", "Ouvrir les captures", "Quitter Kami Launcher"),
+            ("es", true) => ("Abrir Kami Launcher", "Otros favoritos", "No hay juegos favoritos", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
+            ("es", false) => ("Abrir Kami Launcher", "Jugar a un favorito", "No hay juegos favoritos", "Hacer una captura", "Guardar la repetición", "Abrir capturas", "Salir de Kami Launcher"),
+            ("de", true) => ("Kami Launcher öffnen", "Weitere Favoriten", "Keine Favoriten", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
+            ("de", false) => ("Kami Launcher öffnen", "Favorit starten", "Keine Favoriten", "Screenshot aufnehmen", "Replay speichern", "Aufnahmen öffnen", "Kami Launcher beenden"),
+            (_, true) => ("Open Kami Launcher", "Other favorites", "No favorite games", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
+            (_, false) => ("Open Kami Launcher", "Launch a favorite game", "No favorite games", "Take screenshot", "Save replay clip", "Open captures", "Quit Kami Launcher"),
         };
 
+    let menu = Menu::new(app)?;
     let open_item = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
     let separator_top = PredefinedMenuItem::separator(app)?;
-    let favorites_submenu = Submenu::new(app, favorites_label, true)?;
-    let mut favorite_map = HashMap::new();
+    menu.append(&open_item)?;
+    menu.append(&separator_top)?;
 
-    for game in favorite_games {
-        let item_id = format!("favorite_launch_{}", game.id);
-        let item = MenuItem::with_id(app, item_id, game.name.as_str(), true, None::<&str>)?;
-        favorites_submenu.append(&item)?;
-        favorite_map.insert(game.id.clone(), game.clone());
+    let mut favorite_map = HashMap::new();
+    let mut pinned_ids = Vec::new();
+
+    // Pinned favorites are promoted to top-level tray entries for one-click launch.
+    for game_id in &settings.tray_pinned_favorites {
+        if let Some(game) = favorite_games.iter().find(|game| &game.id == game_id) {
+            let item_id = format!("favorite_launch_{}", game.id);
+            let item = MenuItem::with_id(app, item_id, game.name.as_str(), true, None::<&str>)?;
+            menu.append(&item)?;
+            pinned_ids.push(game.id.clone());
+            favorite_map.insert(game.id.clone(), game.clone());
+        }
     }
 
-    if favorite_games.is_empty() {
-        let empty_item = MenuItem::with_id(
-            app,
-            "favorites_empty",
-            no_favorites_label,
-            false,
-            None::<&str>,
-        )?;
-        favorites_submenu.append(&empty_item)?;
+    let other_favorites: Vec<&Game> = favorite_games
+        .iter()
+        .filter(|game| !pinned_ids.iter().any(|id| id == &game.id))
+        .collect();
+
+    // Keep unpinned favorites grouped; pinned games stay directly accessible above.
+    if !other_favorites.is_empty() || favorite_games.is_empty() {
+        if !pinned_ids.is_empty() {
+            let separator_favorites = PredefinedMenuItem::separator(app)?;
+            menu.append(&separator_favorites)?;
+        }
+
+        let favorites_submenu = Submenu::new(app, favorites_label, true)?;
+        for game in other_favorites {
+            let item_id = format!("favorite_launch_{}", game.id);
+            let item = MenuItem::with_id(app, item_id, game.name.as_str(), true, None::<&str>)?;
+            favorites_submenu.append(&item)?;
+            favorite_map.insert(game.id.clone(), game.clone());
+        }
+
+        if favorite_games.is_empty() {
+            let empty_item = MenuItem::with_id(
+                app,
+                "favorites_empty",
+                no_favorites_label,
+                false,
+                None::<&str>,
+            )?;
+            favorites_submenu.append(&empty_item)?;
+        }
+
+        menu.append(&favorites_submenu)?;
     }
 
     let separator_middle = PredefinedMenuItem::separator(app)?;
-    let separator_bottom = PredefinedMenuItem::separator(app)?;
     let screenshot_item = MenuItem::with_id(
         app, "screenshot", screenshot_label, settings.capture.enabled, None::<&str>,
     )?;
@@ -104,52 +143,40 @@ fn build_tray_menu(
         app, "save_replay", replay_label, settings.capture.enabled && replay_active, None::<&str>,
     )?;
     let captures_item = MenuItem::with_id(app, "captures", captures_label, true, None::<&str>)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
 
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open_item,
-            &separator_top,
-            &favorites_submenu,
-            &separator_middle,
-            &screenshot_item,
-            &replay_item,
-            &captures_item,
-            &separator_bottom,
-            &quit_item,
-        ],
-    )?;
+    menu.append(&separator_middle)?;
+    menu.append(&screenshot_item)?;
+    menu.append(&replay_item)?;
+    menu.append(&captures_item)?;
+    menu.append(&separator_bottom)?;
+    menu.append(&quit_item)?;
 
     Ok((menu, favorite_map))
 }
 
 #[tauri::command]
-fn sync_tray_favorites(app: AppHandle, games: Vec<Game>) -> Result<(), String> {
-    let settings = storage::load_settings(&app);
-    let mut favorites: Vec<Game> = games.into_iter().filter(|game| game.is_favorite).collect();
-    favorites.sort_by_key(|game| {
-        settings
-            .favorites
-            .iter()
-            .position(|favorite_id| favorite_id == &game.id)
-            .unwrap_or(usize::MAX)
-    });
+fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<String>, String> {
+    let mut settings = storage::load_settings(&app);
 
-    let (menu, favorite_map) =
-        build_tray_menu(&app, &settings, &favorites).map_err(|error| error.to_string())?;
-
-    {
-        let state = app.state::<Mutex<HashMap<String, Game>>>();
-        let mut current = state
-            .lock()
-            .map_err(|_| "Impossible d’actualiser les favoris du menu tray.".to_string())?;
-        *current = favorite_map;
+    if !settings.favorites.iter().any(|favorite_id| favorite_id == &game_id) {
+        return Err("Seuls les jeux favoris peuvent être épinglés dans le menu tray.".to_string());
     }
 
-    let tray = app.state::<tauri::tray::TrayIcon>();
-    tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
-    Ok(())
+    if let Some(position) = settings
+        .tray_pinned_favorites
+        .iter()
+        .position(|pinned_id| pinned_id == &game_id)
+    {
+        settings.tray_pinned_favorites.remove(position);
+    } else {
+        settings.tray_pinned_favorites.push(game_id);
+    }
+
+    let updated = settings.tray_pinned_favorites.clone();
+    storage::save_settings_to_disk(&app, &settings)?;
+    Ok(updated)
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -408,6 +435,7 @@ pub fn run() {
             export_launcher_diagnostics,
             get_games,
             sync_tray_favorites,
+            toggle_tray_favorite_pin,
             get_plugins,
             set_plugin_enabled,
             get_uninstalled_steam_games,
