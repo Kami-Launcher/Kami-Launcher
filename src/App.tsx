@@ -818,7 +818,13 @@ export default function App() {
       setGames((prev) =>
         prev.map((g) => ({ ...g, is_favorite: favSet.has(g.id) }))
       );
-      setSettings((prev) => ({ ...prev, favorites: updatedFavs }));
+      setSettings((prev) => ({
+        ...prev,
+        favorites: updatedFavs,
+        tray_pinned_favorites: updatedFavs.includes(game.id)
+          ? prev.tray_pinned_favorites
+          : (prev.tray_pinned_favorites ?? []).filter((id) => id !== game.id),
+      }));
     } catch (err) {
       showToast(
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
