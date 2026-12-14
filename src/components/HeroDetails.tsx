@@ -8,7 +8,6 @@ import {
   HardDrive,
   Play,
   Square,
-  Sparkles,
   Star,
   Timer,
 } from "lucide-react";
@@ -32,7 +31,6 @@ interface HeroDetailsProps {
   onPlay: (game: Game) => void;
   onStop: (game: Game) => void;
   onToggleFavorite: (game: Game) => void;
-  onCustomizeRpc: (game: Game) => void;
   onOpenSettings: () => void;
 }
 
@@ -45,7 +43,6 @@ export function HeroDetails({
   onPlay,
   onStop,
   onToggleFavorite,
-  onCustomizeRpc,
   onOpenSettings,
 }: HeroDetailsProps) {
   const { pick } = useI18n();
@@ -181,15 +178,6 @@ export function HeroDetails({
               </span>
             </button>
           )}
-
-          <button
-            onClick={() => onCustomizeRpc(game)}
-            title={pick("Personnaliser Discord RPC", "Customize Discord RPC")}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-2xl text-white/90 text-xs font-semibold tracking-wider uppercase transition active:scale-[0.98]"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>DISCORD RPC</span>
-          </button>
 
           <button
             onClick={() => onToggleFavorite(game)}
