@@ -977,7 +977,7 @@ export function TopBar({
         )}
 
         {/* Discreet Frameless Window Controls */}
-        <div className="pointer-events-auto h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+        <div className="pointer-events-auto gl-nav-dock h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
