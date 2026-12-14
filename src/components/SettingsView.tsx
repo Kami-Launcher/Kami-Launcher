@@ -1,4 +1,3 @@
-import { BrandLogo } from "./BrandLogo";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -53,6 +52,7 @@ import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
+import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
