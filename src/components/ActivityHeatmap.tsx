@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AccentPalette } from "../types";
+import type { AccentPalette, ActivityChartPalette } from "../types";
 import { formatMinutesShort } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 
@@ -36,7 +36,7 @@ function weekStart(t: number): number {
 
 interface ActivityHeatmapProps {
   dailyMinutes: Record<string, number>;
-  palette: AccentPalette;
+  palette: ActivityChartPalette;
 }
 
 export function ActivityHeatmap({
