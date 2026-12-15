@@ -174,7 +174,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   if (completeFriends.length === 0) return null;
 
   const onlineCount = completeFriends.filter((friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)).length;
-  const visibleFriends = friends.slice(0, 7);
+  // Only online friends get an avatar; the full list stays behind the friends icon.
+  const visibleFriends = friends.filter((friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)).slice(0, 7);
 
   return (
     <>
@@ -193,7 +194,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           <span className="text-[10px] tabular-nums">{completeFriends.length}</span>
         </button>
 
-        <div className="flex flex-col items-center gap-2.5">
+        {visibleFriends.length > 0 && <div className="flex flex-col items-center gap-2.5">
           {visibleFriends.map((friend) => (
             <FriendAvatar key={friend.steam_id} friend={friend} onClick={(selected) => void openSteamProfile(selected)} />
           ))}
@@ -207,7 +208,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
               +{completeFriends.length - visibleFriends.length}
             </button>
           )}
-        </div>
+        </div>}
       </aside>
 
       {listOpen && (

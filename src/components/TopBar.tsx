@@ -190,7 +190,7 @@ function GameDockIcon({
   const activeSrc = imgIdx < candidates.length ? candidates[imgIdx] : "";
 
   return (
-    <div className="relative group/dockitem">
+    <div data-game-id={game.id} data-game-name={game.name} className="relative group/dockitem">
       <button
         type="button"
         onClick={onClick}
@@ -364,6 +364,48 @@ export function TopBar({
     window.addEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
     return () => window.removeEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
   }, []);
+  // Keep the secondary dock clear of the whole top bar (search, profile, window buttons).
+  // A margin is used so the position saved by the user is left untouched.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    const avoidTopBar = () => {
+      const dock = quickDockElementRef.current;
+      const header = headerRef.current;
+      if (!dock || !header || !dockPortalContainer) return;
+      const shell = dockPortalContainer.getBoundingClientRect();
+      const box = header.getBoundingClientRect();
+      const left = shell.left + dock.offsetLeft - (parseFloat(dock.style.marginLeft) || 0);
+      const top = shell.top + dock.offsetTop - (parseFloat(dock.style.marginTop) || 0);
+      const overlaps = top < box.bottom + 8 && top + dock.offsetHeight > box.top - 8
+        && left + dock.offsetWidth > box.left - 12;
+      let shiftX = overlaps ? left + dock.offsetWidth - (box.left - 12) : 0;
+      let shiftY = 0;
+      // Not enough room between the logo and the top bar: go underneath instead.
+      if (overlaps && left - shiftX < shell.left + 170) {
+        shiftX = 0;
+        shiftY = box.bottom + 8 - top;
+      }
+      dock.style.marginLeft = `${-shiftX}px`;
+      dock.style.marginTop = `${shiftY}px`;
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(avoidTopBar);
+    };
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    if (dockPortalContainer) observer.observe(dockPortalContainer);
+    if (quickDockElementRef.current) observer.observe(quickDockElementRef.current);
+    if (headerRef.current) observer.observe(headerRef.current);
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+    };
+  });
+
   const activeCustom = profileCustom ?? DEFAULT_PROFILE_CUSTOM;
 
   useEffect(() => {
@@ -552,7 +594,7 @@ export function TopBar({
       />
 
       {/* Aligned Top-Right Pills + Home Search + Discreet Window Controls */}
-      <header className="fixed top-4 right-5 z-40 flex items-center gap-2.5 pointer-events-none">
+      <header ref={headerRef} className="fixed top-4 right-5 z-40 flex items-center gap-2.5 pointer-events-none">
         {showGameAndProfile && (
           <div ref={searchContainerRef} className="pointer-events-auto relative">
             <div
@@ -631,6 +673,8 @@ export function TopBar({
                       return (
                         <div
                           key={game.id}
+                          data-game-id={game.id}
+                          data-game-name={game.name}
                           className="group flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-white/[0.08] transition-colors"
                         >
                           <button
@@ -1033,7 +1077,7 @@ export function TopBar({
               title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
               style={quickDockPosition
                 ? { position: "absolute", left: `${quickDockPosition.x * 100}%`, top: `${quickDockPosition.y * 100}%`, right: "auto" }
-                : { position: "absolute", top: "1rem", right: "7.5rem", left: "auto" }}
+                : { position: "absolute", top: "1rem", right: "10rem", left: "auto" }}
               ref={quickDockElementRef}
               className="pointer-events-auto gl-nav-dock z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
             >

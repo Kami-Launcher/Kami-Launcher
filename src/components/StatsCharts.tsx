@@ -328,8 +328,9 @@ export function ActivityKpiGrid({
   }, [games, gameLifetimeMinutes, pick]);
 
   const top8Games = useMemo(() => {
-    const items: Array<{ name: string; minutes: number }> = [...games]
+    const items: Array<{ id?: string; name: string; minutes: number }> = [...games]
       .map((game) => ({
+        id: game.id,
         name: game.name,
         minutes: gameLifetimeMinutes?.[game.id] ?? 0,
       }))
@@ -707,6 +708,8 @@ export function ActivityKpiGrid({
                   key={idx}
                   type="button"
                   onMouseEnter={() => setHoveredTopGame(idx)}
+                  data-game-id={item.id}
+                  data-game-name={item.name}
                   aria-label={`${item.name} : ${formatPlaytime(item.minutes)}`}
                   className="px-[1px] h-full flex items-end cursor-pointer focus:outline-none"
                 >
@@ -1296,7 +1299,7 @@ export function PerGameInteractiveChart({
         <>
           {/* Compact instant-update inline focus indicator (zero clutter, zero flicker) */}
           {activeRow && (
-            <div className="h-11 px-3 rounded-xl bg-white/[0.04] flex items-center justify-between gap-3">
+            <div data-game-id={activeRow.game.id} data-game-name={activeRow.game.name} className="h-11 px-3 rounded-xl bg-white/[0.04] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <GameThumb
                   game={activeRow.game}
@@ -1356,6 +1359,8 @@ export function PerGameInteractiveChart({
                 return (
                   <button
                     key={r.game.id}
+                    data-game-id={r.game.id}
+                    data-game-name={r.game.name}
                     type="button"
                     title={r.game.name}
                     onMouseEnter={() => setHoveredIdx(idx)}
@@ -1431,6 +1436,8 @@ export function PerGameInteractiveChart({
               return (
                 <button
                   key={r.game.id}
+                  data-game-id={r.game.id}
+                  data-game-name={r.game.name}
                   type="button"
                   onMouseEnter={() => {
                     if (i < topChartRows.length) setHoveredIdx(i);
@@ -1877,6 +1884,8 @@ export function StorageBreakdownDonut({
                 return (
                   <motion.circle
                     key={parts[i]?.label ?? i}
+                    data-game-id={parts[i]?.game?.id}
+                    data-game-name={parts[i]?.game?.name}
                     cx="80"
                     cy="80"
                     r="60"
@@ -1966,6 +1975,8 @@ export function RecentSessionsList({
           return (
             <div
               key={`${s.game_id}-${s.started_at}-${idx}`}
+              data-game-id={s.game_id}
+              data-game-name={g?.name ?? s.game_name}
               className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-3 py-2.5"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -2266,7 +2277,7 @@ export function MonthlyWrappedCard({
             </div>
 
             {wrapped.topGame && (
-              <div className="flex flex-col gap-2.5">
+              <div data-game-id={wrapped.topGame.id} data-game-name={wrapped.topGame.game?.name} className="flex flex-col gap-2.5">
                 <div className="flex items-center gap-3">
                   <GameThumb
                     game={wrapped.topGame.game}
@@ -2354,6 +2365,8 @@ export function MonthlyWrappedCard({
                 return (
                   <div
                     key={item.id}
+                    data-game-id={item.id}
+                    data-game-name={item.name}
                     className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/[0.05] transition-colors"
                   >
                     <span className="w-5 text-[11px] font-mono font-bold text-white/45">
@@ -2408,7 +2421,7 @@ export function MonthlyWrappedCard({
                   )}
                 </span>
               </div>
-              <div className="text-xs font-semibold text-white truncate text-right">
+              <div data-game-id={wrapped.longestSess?.game_id} data-game-name={wrapped.longestSess?.game_name} className="text-xs font-semibold text-white truncate text-right">
                 {wrapped.longestSess
                   ? `${formatMinutesShort(wrapped.longestSess.duration_mins)} · ${
                       gameById.get(wrapped.longestSess.game_id)?.name ??

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import type {
   AppSettings,
   IgdbGameMetadata,
@@ -29,11 +29,8 @@ import { HeroQuickDock } from "./components/HeroQuickDock";
 import { LeftDock } from "./components/LeftDock";
 import { TopBar } from "./components/TopBar";
 import { FriendsDock } from "./components/FriendsDock";
-
+import { GameContextMenu } from "./components/GameContextMenu";
 import type { SettingsTab } from "./components/SettingsView";
-
-
-
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./lib/appearanceProfile";
@@ -132,6 +129,40 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+  const [keepPageLevel, setKeepPageLevel] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.keep-page-level") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const handleKeepPageLevelChange = useCallback((value: boolean) => {
+    setKeepPageLevel(value);
+    try { window.localStorage.setItem("game-launcher.keep-page-level", value ? "1" : "0"); } catch { /* keep in memory */ }
+  }, []);
+  const [showHiddenSection, setShowHiddenSection] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.show-hidden-section") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const handleShowHiddenSectionChange = useCallback((value: boolean) => {
+    setShowHiddenSection(value);
+    try { window.localStorage.setItem("game-launcher.show-hidden-section", value ? "1" : "0"); } catch { /* keep in memory */ }
+  }, []);
+  const [navMode, setNavMode] = useState<"back" | "arrows">(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.nav-mode") === "arrows" ? "arrows" : "back";
+    } catch {
+      return "back";
+    }
+  });
+  const handleNavModeChange = useCallback((mode: "back" | "arrows") => {
+    setNavMode(mode);
+    try { window.localStorage.setItem("game-launcher.nav-mode", mode); } catch { /* keep in memory */ }
+  }, []);
   const [backButtonVisible, setBackButtonVisible] = useState(false);
   const [backButtonActivity, setBackButtonActivity] = useState(0);
   const [backButtonAutoHideSeconds, setBackButtonAutoHideSeconds] = useState<number>(() => {
@@ -157,6 +188,7 @@ export default function App() {
     }
   });
   const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
+  const forwardHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
     viewMode: "hero",
@@ -189,6 +221,9 @@ export default function App() {
         restoringNavigationRef.current = false;
       } else {
         navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
+        // A new visit replaces whatever "forward" used to point to.
+        forwardHistoryRef.current = [];
+        setCanGoForward(false);
         if (navigationHistoryRef.current.length > 40) {
           navigationHistoryRef.current.shift();
         }
@@ -294,6 +329,7 @@ export default function App() {
       return;
     }
 
+    forwardHistoryRef.current.push(previousNavigationSnapshotRef.current);
     restoringNavigationRef.current = true;
     setBackButtonActivity((activity) => activity + 1);
     setSettingsTab(previous.settingsTab);
@@ -301,6 +337,23 @@ export default function App() {
     setSelectedGameId(previous.selectedGameId);
     setViewMode(previous.viewMode);
     setCanGoBack(navigationHistoryRef.current.length > 0);
+    setCanGoForward(true);
+  }, []);
+  const handleNavigateForward = useCallback(() => {
+    const next = forwardHistoryRef.current.pop();
+    if (!next) {
+      setCanGoForward(false);
+      return;
+    }
+    navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
+    restoringNavigationRef.current = true;
+    setBackButtonActivity((activity) => activity + 1);
+    setSettingsTab(next.settingsTab);
+    setLibraryFilter(next.libraryFilter);
+    setSelectedGameId(next.selectedGameId);
+    setViewMode(next.viewMode);
+    setCanGoBack(true);
+    setCanGoForward(forwardHistoryRef.current.length > 0);
   }, []);
   useEffect(() => {
     dlog("nav", `settingsTab = ${settingsTab}`);
@@ -698,11 +751,11 @@ export default function App() {
 
   const selectedGame = useMemo(
     () =>
-      sortedGames.find((g) => g.id === selectedGameId) ??
-      uninstalledSteamGames.find((g) => g.id === selectedGameId) ??
-      sortedGames[0] ??
+      visibleGames.find((g) => g.id === selectedGameId) ??
+      uninstalledSteamGames.find((g) => g.id === selectedGameId && !(settings.hidden_game_ids ?? []).includes(g.id)) ??
+      visibleGames[0] ??
       null,
-    [sortedGames, uninstalledSteamGames, selectedGameId]
+    [visibleGames, uninstalledSteamGames, selectedGameId, settings.hidden_game_ids]
   );
 
   const quickDockGames = useMemo(() => {
@@ -730,8 +783,8 @@ export default function App() {
     if (!nextGame || nextGame.id === selectedGameId) return;
     setSelectedGameId(nextGame.id);
     setHeroSelectionNonce((nonce) => nonce + 1);
-    heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [quickDockGames, selectedGameId]);
+    if (!keepPageLevel) heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [quickDockGames, selectedGameId, keepPageLevel]);
 
   useGamepadNavigation(gamepadNavigationEnabled, () => {
     openSettings("system");
@@ -846,7 +899,7 @@ export default function App() {
     }
   };
 
-  const handleSetGameVisibility = async (game: Game, hideLibrary: boolean, hideStats: boolean) => {
+  const handleSetGameVisibility = async (game: { id: string; name: string }, hideLibrary: boolean, hideStats: boolean) => {
     try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
     catch (error) { showToast("Erreur de visibilité : " + String(error)); }
   };
@@ -1357,7 +1410,10 @@ export default function App() {
     if (viewMode !== "hero") {
       setViewMode("hero");
     }
-    heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    // Same page level when switching games on the home page (setting), top otherwise.
+    if (viewMode !== "hero" || !keepPageLevel) {
+      heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
@@ -1397,7 +1453,7 @@ export default function App() {
         {/* Frameless Title Bar + Top-Right Quick Game Dock & Profile */}
         <TopBar
           quickGames={quickDockGames}
-          allGames={sortedGames}
+          allGames={visibleGames}
           selectedGameId={selectedGame?.id ?? null}
           profile={social?.profile ?? null}
           profileCustom={settings.profile_custom}
@@ -1416,6 +1472,18 @@ export default function App() {
           onUpdateProfileCustom={handleUpdateProfileCustom}
         />
 
+        <GameContextMenu
+          scope={viewMode === "activity" || viewMode === "settings" ? "activity" : "library"}
+          hiddenIds={settings.hidden_game_ids ?? []}
+          statsExcludedIds={settings.stats_excluded_game_ids ?? []}
+          onSetGameVisibility={handleSetGameVisibility}
+          games={[...games, ...uninstalledSteamGames]}
+          favoriteIds={settings.favorites}
+          trayPinnedIds={settings.tray_pinned_favorites ?? []}
+          onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
+          onCustomizeRpc={setRpcEditorGame}
+        />
+
         {/* Right Friends Dock */}
         {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
 
@@ -1427,7 +1495,7 @@ export default function App() {
               const scrolled = e.currentTarget.scrollTop > 60;
               if (scrolled !== heroScrolled) setHeroScrolled(scrolled);
             }}
-            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar"
+            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -1442,34 +1510,35 @@ export default function App() {
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
             }}
+            onDragStart={(event) => event.preventDefault()}
+            onPointerDown={(event) => {
+              heroMouseDragStartRef.current = null;
+              if (event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element)) return;
+              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed");
+              if (!event.currentTarget.contains(event.target) || (control && event.currentTarget.contains(control))) return;
+              heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
+            }}
+            onPointerUp={(event) => {
+              const start = heroMouseDragStartRef.current;
+              heroMouseDragStartRef.current = null;
+              if (!start) return;
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+              stepQuickDockGame(dx < 0 ? 1 : -1);
+            }}
+            onPointerLeave={() => {
+              heroMouseDragStartRef.current = null;
+            }}
           >
             <main
+              data-game-id={selectedGame?.id}
+              data-game-name={selectedGame?.name}
               className={`relative h-screen w-full flex items-center justify-between pl-28 pt-16 pb-20 ${
                 hasFriendsDock ? "pr-28" : "pr-10"
               }`}
             >
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing"
-                onPointerDown={(event) => {
-                  if (event.pointerType !== "mouse" || event.button !== 0) return;
-                  heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerUp={(event) => {
-                  if (event.pointerType !== "mouse") return;
-                  const start = heroMouseDragStartRef.current;
-                  heroMouseDragStartRef.current = null;
-                  if (!start) return;
-                  const dx = event.clientX - start.x;
-                  const dy = event.clientY - start.y;
-                  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-                  stepQuickDockGame(dx < 0 ? 1 : -1);
-                }}
-                onPointerCancel={() => {
-                  heroMouseDragStartRef.current = null;
-                }}
-              />
+              <div aria-hidden="true" className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing" />
               {(!initialLoading || selectedGame) && (
                 <HeroDetails
                   game={selectedGame}
@@ -1489,6 +1558,8 @@ export default function App() {
               {settings.show_favorites_bar ?? true ? (
                 <HeroQuickDock
                   games={quickDockGames}
+                  hasFriendsDock={hasFriendsDock}
+                  scrolled={heroScrolled}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
                   onOpenLibrary={() => {
@@ -1567,12 +1638,8 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
-              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
-              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
-              statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
-              onSetGameVisibility={handleSetGameVisibility}
-              onCustomizeRpc={setRpcEditorGame}
+              showHiddenSection={showHiddenSection}
               onOpenSettings={() => openSettings("local")}
               onClose={() => setViewMode("hero")}
             /></Suspense>
@@ -1613,6 +1680,12 @@ export default function App() {
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
               onTabChange={setSettingsTab}
+              showHiddenSection={showHiddenSection}
+              onShowHiddenSectionChange={handleShowHiddenSectionChange}
+              keepPageLevel={keepPageLevel}
+              onKeepPageLevelChange={handleKeepPageLevelChange}
+              navMode={navMode}
+              onNavModeChange={handleNavModeChange}
               backButtonAutoHideSeconds={backButtonAutoHideSeconds}
               onBackButtonAutoHideSecondsChange={handleBackButtonAutoHideChange}
               settingsTabMemorySeconds={settingsTabMemorySeconds}
@@ -1785,8 +1858,19 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {!initialLoading && navMode === "arrows" && (
+          <div className="gl-nav-dock fixed left-[72px] top-[22px] z-40 flex items-center gap-1 rounded-full bg-black p-1 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+            <button type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
+              <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+            </button>
+            <button type="button" onClick={handleNavigateForward} disabled={!canGoForward} aria-label={pick("Page suivante", "Next page")} title={pick("Page suivante", "Next page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
+              <ChevronRight className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
         <AnimatePresence>
-          {!initialLoading && canGoBack && backButtonVisible && (
+          {!initialLoading && navMode === "back" && canGoBack && backButtonVisible && (
             <motion.button
               type="button"
               initial={{ opacity: 0, scale: 0.82, x: -8, y: 10, filter: "blur(4px)" }}
@@ -1811,7 +1895,7 @@ export default function App() {
               onClick={handleNavigateBack}
               title={pick("Revenir à la fenêtre précédente", "Return to the previous view")}
               aria-label={pick("Retour à la fenêtre précédente", "Back to previous view")}
-              className="fixed bottom-5 left-5 z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80"
+              className={`fixed ${viewMode === "hero" ? "bottom-20" : "bottom-5"} ${viewMode === "hero" ? "left-[26px]" : "left-5"} z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80`}
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2} />
             </motion.button>

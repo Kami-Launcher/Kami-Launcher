@@ -48,6 +48,7 @@ import { api, formatSize, resolveImageSrc, type PlayniteImportResult, type Updat
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n } from "../lib/i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { ActivityHeatmap } from "./ActivityHeatmap";
@@ -235,6 +236,12 @@ interface SettingsViewProps {
   standalone?: boolean;
   initialTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  keepPageLevel: boolean;
+  onKeepPageLevelChange: (value: boolean) => void;
+  showHiddenSection: boolean;
+  onShowHiddenSectionChange: (value: boolean) => void;
+  navMode: "back" | "arrows";
+  onNavModeChange: (mode: "back" | "arrows") => void;
   backButtonAutoHideSeconds: number;
   onBackButtonAutoHideSecondsChange: (seconds: number) => void;
   settingsTabMemorySeconds: number;
@@ -288,6 +295,12 @@ export function SettingsView({
   standalone = false,
   initialTab = "account",
   onTabChange,
+  keepPageLevel,
+  onKeepPageLevelChange,
+  showHiddenSection,
+  onShowHiddenSectionChange,
+  navMode,
+  onNavModeChange,
   backButtonAutoHideSeconds,
   onBackButtonAutoHideSecondsChange,
   settingsTabMemorySeconds,
@@ -437,6 +450,7 @@ export function SettingsView({
     ? undefined
     : analytics.device_analytics?.find((device) => device.device_id === selectedDeviceId);
   const excludedStatIds = new Set(settings.stats_excluded_game_ids ?? []);
+  const maskedIds = Array.from(new Set([...(settings.hidden_game_ids ?? []), ...(settings.stats_excluded_game_ids ?? [])]));
   const activityAnalyticsRaw: PlaytimeAnalytics = selectedDeviceAnalytics
     ? {
         ...analytics,
@@ -1036,6 +1050,8 @@ export function SettingsView({
   });
   const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
   const customHeroCount = Object.keys(settings.custom_heroes ?? {}).length;
+  const [confirmHeroReset, setConfirmHeroReset] = useState(false);
+  const [confirmHiddenSection, setConfirmHiddenSection] = useState(false);
   const steamGamesCount = games.filter((g) => g.source === "steam").length;
   const epicGamesCount = games.filter((g) => g.source === "epic").length;
   const otherPlatformsList = PLATFORM_ORDER.filter(
@@ -1264,7 +1280,7 @@ export function SettingsView({
                   </div>
                   <div className="lg:col-span-5">
                     <StorageBreakdownDonut
-                      games={games}
+                      games={games.filter((game) => !excludedStatIds.has(game.id))}
                       palette={settings.accent_palette ?? "mono"}
                       freeSpaceBytes={storageOverview?.disks.reduce((total, disk) => total + disk.available_bytes, 0) ?? 0}
                     />
@@ -3855,6 +3871,34 @@ export function SettingsView({
               <div className="flex flex-col gap-5 pb-6">
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div>
+                    <div className="text-sm font-semibold text-white">{pick("Garder la position de la page entre les jeux", "Keep page position between games")}</div>
+                    <div className="text-xs text-white/50 mt-0.5">
+                      {pick("En changeant de jeu sur l'accueil (flèches, glissement, dock), la page reste au même niveau au lieu de remonter.", "When switching games on the home page (arrows, swipe, dock), the page stays at the same level instead of going back to the top.")}
+                    </div>
+                  </div>
+                  <button type="button" role="switch" aria-checked={keepPageLevel} onClick={() => onKeepPageLevelChange(!keepPageLevel)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${keepPageLevel ? "bg-white" : "bg-white/15"}`}>
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${keepPageLevel ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
+                  </button>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">{pick("Navigation entre les pages", "Page navigation")}</div>
+                    <div className="text-xs text-white/50 mt-0.5">
+                      {pick("Bouton Retour en bas à gauche, ou flèches précédent / suivant à côté du logo.", "Back button at the bottom left, or previous / next arrows next to the logo.")}
+                    </div>
+                  </div>
+                  <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    {([["back", pick("Bouton retour", "Back button")], ["arrows", pick("Flèches", "Arrows")]] as const).map(([mode, label]) => (
+                      <button key={mode} type="button" aria-pressed={navMode === mode} onClick={() => onNavModeChange(mode)} className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${navMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
                     <div className="text-sm font-semibold text-white">
                       {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
                     </div>
@@ -4250,20 +4294,48 @@ export function SettingsView({
               <div className="flex flex-col gap-3">
                 <details className="group rounded-2xl bg-white/[0.05] p-5">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({(settings.hidden_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({maskedIds.length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Retrouvez ici les jeux masqués et réaffichez-les.", "Find and restore your hidden games here.")}</p></div>
                     <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
                   </summary>
                   <div className="mt-4 flex flex-col gap-2">
-                    {(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Réafficher", "Unhide")}</button></div>; })}
-                  </div>
-                </details>
-                <details className="group rounded-2xl bg-white/[0.05] p-5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux exclus des statistiques", "Games excluded from statistics")} <span className="ml-1 text-white/40">({(settings.stats_excluded_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Ces jeux ne sont pas pris en compte dans vos statistiques d’activité.", "These games are omitted from your activity statistics.")}</p></div>
-                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
-                  </summary>
-                  <div className="mt-4 flex flex-col gap-2">
-                    {(settings.stats_excluded_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu exclu des statistiques.", "No games excluded from statistics.")}</p> : (settings.stats_excluded_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, (settings.hidden_game_ids ?? []).includes(id), false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Inclure dans les stats", "Include in stats")}</button></div>; })}
+                    <div className="mb-1 flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-white/85">{pick("Rubrique « Masqués » dans la bibliothèque", "\"Hidden\" section in the library")}</div>
+                        <div className="mt-0.5 text-[11px] text-white/45">{pick("Ajoute une rubrique à côté de Steam, Epic, etc. pour retrouver les jeux masqués.", "Adds a section next to Steam, Epic, etc. to find hidden games.")}</div>
+                      </div>
+                      <button type="button" role="switch" aria-checked={showHiddenSection} onClick={() => (showHiddenSection ? onShowHiddenSectionChange(false) : setConfirmHiddenSection(true))} className={`relative h-6 w-11 shrink-0 rounded-full transition ${showHiddenSection ? "bg-white" : "bg-white/15"}`}>
+                        <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${showHiddenSection ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
+                      </button>
+                    </div>
+                    {confirmHiddenSection && (
+                      <ConfirmDialog
+                        title={pick("Afficher la rubrique « Masqués » ?", "Show the \"Hidden\" section?")}
+                        message={pick("Une rubrique « Masqués » apparaîtra dans la bibliothèque, avec les jeux que tu as masqués.", "A \"Hidden\" section will appear in the library, with the games you hid.")}
+                        confirmLabel={pick("Afficher", "Show")}
+                        onCancel={() => setConfirmHiddenSection(false)}
+                        onConfirm={() => { setConfirmHiddenSection(false); onShowHiddenSectionChange(true); }}
+                      />
+                    )}
+                    {maskedIds.length === 0 && <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p>}
+                    {maskedIds.map((id) => {
+                      const inLibrary = (settings.hidden_game_ids ?? []).includes(id);
+                      const name = games.find((item) => item.id === id)?.name ?? analytics.game_metadata?.[id]?.game_name ?? id;
+                      return (
+                        <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-white/85">{name}</div>
+                            <div className="mt-0.5 text-[11px] text-white/45">
+                              {inLibrary && excludedStatIds.has(id)
+                                ? pick("Masqué partout", "Hidden everywhere")
+                                : inLibrary
+                                  ? pick("Masqué de la bibliothèque", "Hidden from library")
+                                  : pick("Masqué de l'activité", "Hidden from activity")}
+                            </div>
+                          </div>
+                          <button type="button" onClick={() => void onSetGameVisibility({ id, name } as Game, false, false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20">{pick("Réafficher", "Unhide")}</button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </details>
               </div>
@@ -4790,12 +4862,20 @@ export function SettingsView({
                     <button
                       type="button"
                       disabled={customHeroCount === 0}
-                      onClick={() => void onResetCustomHeroes()}
+                      onClick={() => setConfirmHeroReset(true)}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition disabled:opacity-40"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>{pick("Réinitialiser", "Reset", "Restablecer", "Zurücksetzen")}</span>
                     </button>
+                    {confirmHeroReset && (
+                      <ConfirmDialog
+                        title={pick("Réinitialiser tous les fonds ?", "Reset all wallpapers?")}
+                        message={pick("Tous les fonds d'écran personnalisés seront remplacés par ceux d'origine.", "All custom wallpapers will be replaced by the original ones.")}
+                        onCancel={() => setConfirmHeroReset(false)}
+                        onConfirm={() => { setConfirmHeroReset(false); void onResetCustomHeroes(); }}
+                      />
+                    )}
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">

@@ -16,6 +16,7 @@ import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, Ga
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { sumDaysInWindow } from "./StatsCharts";
 
 interface GameDossierProps {
@@ -50,6 +51,7 @@ export function GameDossier({
   onRpcModeChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
+  const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
@@ -130,7 +132,21 @@ export function GameDossier({
   };
 
   const screenshots = details?.screenshots ?? [];
-  const wallpaperOptions = Array.from(new Set([game.hero_url, ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  // When a custom wallpaper is set, the app replaces game.hero_url with it. Remember the
+  // original one so it stays available in the list of wallpapers.
+  const originalHeroKey = "game-launcher.original-heroes";
+  let originalHero = game.hero_url;
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(originalHeroKey) ?? "{}") as Record<string, string>;
+    if (!customHeroUrl && game.hero_url) {
+      if (cache[game.id] !== game.hero_url) window.localStorage.setItem(originalHeroKey, JSON.stringify({ ...cache, [game.id]: game.hero_url }));
+    } else if (customHeroUrl) {
+      originalHero = cache[game.id] ?? (game.source === "steam" && game.appid ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${game.appid}/library_hero.jpg` : "");
+    }
+  } catch {
+    // Storage unavailable: fall back to the current hero only.
+  }
+  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
   const shuffleEnabled = shuffleImages.length > 0;
   const toggleShuffleImage = (imageUrl: string) => {
     const next = shuffleImages.includes(imageUrl) ? shuffleImages.filter((url) => url !== imageUrl) : [...shuffleImages, imageUrl];
@@ -144,8 +160,8 @@ export function GameDossier({
   return (
     <section
       aria-label={`${pick("Fiche de", "Details for", "Ficha de", "Details zu")} ${game.name}`}
-      className={`relative z-10 w-full bg-black/75 backdrop-blur-2xl border-t border-white/10 pl-28 py-10 ${
-        hasFriendsDock ? "pr-28" : "pr-10"
+      className={`relative z-10 w-full min-h-screen bg-black/75 backdrop-blur-2xl border-t border-white/10 pl-28 pt-16 pb-24 ${
+        hasFriendsDock ? "pr-28" : "pr-24"
       }`}
     >
       <div className="max-w-6xl mx-auto flex flex-col gap-8">
@@ -505,15 +521,24 @@ export function GameDossier({
               </button>
               {hasCustomHero && (
                 <button
-                  onClick={async () => {
-                    await onSetCustomHero(game.id, "");
-                    if (customHeroUrl) await onUpdateShuffleImages(game.id, shuffleImages.filter((url) => url !== customHeroUrl));
-                  }}
+                  onClick={() => setConfirmResetFor(game.id)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white/75 hover:text-white transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
                 </button>
+              )}
+              {hasCustomHero && confirmResetFor === game.id && (
+                <ConfirmDialog
+                  title={pick("Réinitialiser le fond ?", "Reset wallpaper?")}
+                  message={pick(`Le fond personnalisé de ${game.name} sera remplacé par celui d'origine.`, `The custom wallpaper of ${game.name} will be replaced by the original one.`)}
+                  onCancel={() => setConfirmResetFor(null)}
+                  onConfirm={async () => {
+                    setConfirmResetFor(null);
+                    await onSetCustomHero(game.id, "");
+                    if (customHeroUrl) await onUpdateShuffleImages(game.id, shuffleImages.filter((url) => url !== customHeroUrl));
+                  }}
+                />
               )}
             </div>
           </div>
