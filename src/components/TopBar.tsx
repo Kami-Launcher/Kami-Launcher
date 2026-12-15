@@ -449,7 +449,7 @@ export function TopBar({
             </div>
 
             {searchOpen && (
-              <div className={`absolute top-[52px] ${pos < 0.33 ? "left-0" : pos < 0.66 ? "left-1/2 -translate-x-1/2" : "right-0"} gl-nav-dock w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
+              <div className={`absolute top-[52px] ${pos < 0.33 ? "left-0" : pos < 0.66 ? "left-1/2 -translate-x-1/2" : "right-0"} gl-nav-glass w-80 max-h-96 overflow-y-auto rounded-2xl border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
                 <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-white/40">
                   <span>
                     {searchQuery.trim()
@@ -611,7 +611,7 @@ export function TopBar({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.98 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="gl-nav-dock absolute right-0 top-[52px] z-50 w-[320px] rounded-2xl bg-black border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden"
+                  className="gl-nav-glass absolute right-0 top-[52px] z-50 w-[320px] rounded-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden"
                 >
                   {/* Live Banner Preview Header */}
                   <div className="relative h-16 bg-zinc-900 overflow-hidden">

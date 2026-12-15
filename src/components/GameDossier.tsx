@@ -716,7 +716,7 @@ export function GameDossier({
                 {pick("Temps de jeu de départ", "Starting playtime", "Tiempo de juego inicial", "Startspielzeit")}
               </h3>
             </div>
-            <div className="gl-nav-dock flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+            <div className="gl-nav-glass flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] p-3">
               <input
                 type="number"
                 min={0}

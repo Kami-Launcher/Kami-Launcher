@@ -73,7 +73,7 @@ function GameDockIcon({
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
         )}
       </button>
-      <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 gl-nav-dock z-50 whitespace-nowrap px-2.5 py-1 rounded-lg bg-black border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
+      <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 gl-nav-glass z-50 whitespace-nowrap px-2.5 py-1 rounded-lg border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
         {game.name}
       </div>
     </div>
