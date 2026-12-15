@@ -2293,6 +2293,7 @@ version = "2.0.0"
 dependencies = [
  "chrono",
  "cpal",
+ "flate2",
  "image",
  "keyring",
  "libc",
