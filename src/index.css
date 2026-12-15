@@ -160,7 +160,8 @@ input, textarea, select {
 /* On/off switches: when on, the track takes the theme colour and the knob stays white (never a black knob). */
 [role="switch"][aria-checked="true"] {
   background-color: color-mix(in srgb, var(--gl-logo-theme, #3a3d46) 82%, #fff) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  /* Contour in the theme's outline colour (the same one as the cards and docks). */
+  box-shadow: 0 0 0 2px var(--gl-border, rgba(255, 255, 255, 0.45));
 }
 [role="switch"][aria-checked="true"] > span {
   background-color: #fff !important;
