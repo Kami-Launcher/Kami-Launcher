@@ -19,6 +19,15 @@ function ThemePalette({ p, className = "" }: { p: Profile; className?: string })
   );
 }
 
+/** Small square showing the colours that dominate a profile: accent, dock, glass and text. */
+function ProfileSwatch({ p }: { p: Profile }) {
+  return (
+    <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl border border-white/15" aria-hidden="true">
+      {[p.accent, p.dock || "#08090d", p.glass, p.text].map((color, i) => <i key={i} style={{ background: color }} />)}
+    </span>
+  );
+}
+
 type Profile = {
   id: string; name: string; font: string; accent: string; surface: string;
   surfaceOpacity: number; text: string; muted: string; border: string;
@@ -222,9 +231,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           {PRESETS.map(p => <div key={p.id} className="flex min-w-0 flex-col gap-1">
             <button type="button" title={presetDescriptions[p.id] || "Applique cette palette au launcher. Cliquer pour l’appliquer."} onClick={() => applyPreset(p)} aria-pressed={active === p.id}
               className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
-              <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
-                {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
-              </span>
+              <ProfileSwatch p={p} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{p.name}</span>
                 <ThemePalette p={p} className="mt-1.5" />
@@ -250,28 +257,22 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
           <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
-          <div className="grid gap-2 sm:grid-cols-2">{profiles.filter(p => !isPreset(p.id)).map(p =>
-            <div key={p.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
-              <ThemePalette p={p} className="mb-1.5" />
-              <div className="flex gap-1" title="Couleurs des graphiques (activité, cartes de chaleur)">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
-              <div className="mt-2 flex flex-col gap-3"><b className="truncate text-sm text-white">{p.name}</b>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  <div className="flex flex-col items-center gap-1">
-                    <button title="Active ce profil dans le launcher." onClick={() => setActive(p.id)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Appliquer</button>
-                  </div>
-                  <div className="flex flex-col items-center gap-1">
-                    <button title="Ouvre l’éditeur pour modifier ce profil." onClick={() => begin(p)} className="rounded-full bg-white/10 px-2 py-1 text-[10px] text-white">Modifier</button>
-                  </div>
-                  <div className="flex flex-col items-center gap-1">
-                    <button aria-label={`Exporter ${p.name}`} title="Télécharge une copie JSON de ce profil." onClick={() => exportProfile(p)} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Download size={11} />Exporter</button>
-                  </div>
-                  <div className="flex flex-col items-center gap-1">
-                    <button aria-label="Dupliquer" title="Crée une copie indépendante et modifiable de ce profil." onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Copy size={11} />Dupliquer</button>
-                  </div>
-                  <div className="flex flex-col items-center gap-1">
-                    <button aria-label="Supprimer" title="Supprime ce profil enregistré." onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[10px] text-white"><Trash2 size={11} />Supprimer</button>
-                  </div>
-                </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{profiles.filter(p => !isPreset(p.id)).map(p =>
+            <div key={p.id} className="flex min-w-0 flex-col gap-1">
+              <button type="button" title="Active ce profil dans le launcher." onClick={() => setActive(p.id)} aria-pressed={active === p.id}
+                className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+                <ProfileSwatch p={p} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{p.name}</span>
+                  <ThemePalette p={p} className="mt-1.5" />
+                </span>
+                {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
+              </button>
+              <div className="flex flex-wrap justify-end gap-0.5 text-[10px] text-white/65">
+                <button type="button" title="Ouvre l’éditeur pour modifier ce profil." onClick={() => begin(p)} className="rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white">Modifier</button>
+                <button type="button" aria-label={`Exporter ${p.name}`} title="Télécharge une copie JSON de ce profil." onClick={() => exportProfile(p)} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Download size={11} />Exporter</button>
+                <button type="button" aria-label="Dupliquer" title="Crée une copie indépendante et modifiable de ce profil." onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Copy size={11} />Dupliquer</button>
+                <button type="button" aria-label="Supprimer" title="Supprime ce profil enregistré." onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Trash2 size={11} />Supprimer</button>
               </div>
             </div>)}</div>
         </>}
