@@ -1612,7 +1612,8 @@ export default function App() {
               const progress = Math.min(1, Math.max(0, el.scrollTop / 200));
               heroFade.progress = progress;
               // The quick dock lives in a dock zone outside this scroll area, so it is updated directly.
-              const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"]');
+              // (the fade styles sit on the first child of the dock's wrapper)
+              const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"] > div');
               if (dockEl) {
                 dockEl.style.setProperty("--hero-scroll", progress.toFixed(3));
                 dockEl.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
