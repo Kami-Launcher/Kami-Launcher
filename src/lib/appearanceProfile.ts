@@ -73,6 +73,7 @@ function apply(profile: RuntimeProfile) {
     "text-secondary": profile.muted,
     border: tint(profile.border, profile.borderOpacity),
     "glass-tint": tint(profile.glass, profile.glassOpacity),
+    "glass-solid": profile.glass,
     "selection-bg": profile.selectionBg || profile.accent,
     "selection-text": profile.selectionText || "#101116",
     "dock-bg": profile.dock || "#08090d",

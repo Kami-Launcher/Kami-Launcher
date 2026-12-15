@@ -36,6 +36,7 @@ import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./lib/appearanceProfile";
 import { resolveVignette, useVignetteStore } from "./lib/vignette";
+import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayout } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
 import { DockZones, heroFade } from "./components/DockZones";
@@ -140,9 +141,11 @@ export default function App() {
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const vignetteStore = useVignetteStore();
+  useApplyPanelGlass();
   const dockLayout = useDockLayout();
   // The quick dock on the home page and the one shown at the top of other pages are two separate choices.
   const [homeDockEnabled] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [otherDockEnabled] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
   const [keepPageLevel, setKeepPageLevel] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("game-launcher.keep-page-level") !== "0";
@@ -799,8 +802,25 @@ export default function App() {
     }
     const configured = Math.min(16, Math.max(4, settings.right_list_count ?? 10));
     const limit = Math.min(16, Math.max(favs.length, configured));
-    return merged.slice(0, limit);
-  }, [visibleGames, quickListGames, settings.right_list_count]);
+    // Squeezed when the window is too small (never saved).
+    return merged.slice(0, Math.min(limit, dockLayout.caps.quick ?? 99));
+  }, [visibleGames, quickListGames, settings.right_list_count, dockLayout.caps.quick]);
+
+  // The dock of the other pages has its own number of icons.
+  const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
+  const otherDockGames = useMemo(() => {
+    const favs = visibleGames.filter((g) => g.is_favorite);
+    const seen = new Set(favs.map((g) => g.id));
+    const merged = [...favs];
+    for (const g of quickListGames) {
+      if (!seen.has(g.id)) {
+        merged.push(g);
+        seen.add(g.id);
+      }
+    }
+    const configured = Math.min(16, Math.max(4, otherDockCount));
+    return merged.slice(0, Math.min(16, Math.max(favs.length, configured), dockLayout.caps.quick2 ?? 99));
+  }, [visibleGames, quickListGames, otherDockCount, dockLayout.caps.quick2]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
@@ -1533,6 +1553,7 @@ export default function App() {
           showGameAndProfile={viewMode === "hero"}
           showFavorites={settings.show_favorites_bar ?? true}
           showProfile={settings.show_profile_pill ?? true}
+          onHideProfile={() => void handleUpdatePreferences({ show_profile_pill: false })}
           heroScrolled={heroScrolled}
           onSelectGame={handleSelectGame}
           onPlayGame={(g) => void handlePlay(g)}
@@ -1554,10 +1575,29 @@ export default function App() {
           trayPinnedIds={settings.tray_pinned_favorites ?? []}
           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
           onCustomizeRpc={setRpcEditorGame}
+          vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
         />
 
+        {/* Quick game dock on every page except the home page (which has its own, with the previous / next arrows) */}
+        {otherDockEnabled && viewMode !== "hero" && otherDockGames.length > 0 ? (
+          <HeroQuickDock
+            games={otherDockGames}
+            hasFriendsDock={hasFriends}
+            listCount={otherDockCount}
+            onListCountChange={setOtherDockCount}
+            selectedGameId={selectedGame?.id ?? null}
+            onSelectGame={handleSelectGame}
+            onOpenLibrary={() => {
+              setLibraryFilter("all");
+              setViewMode("library");
+            }}
+            item="quick2"
+            hidePref="game-launcher.dock-other-pages"
+          />
+        ) : null}
+
         {/* Right Friends Dock */}
-        {hasFriends && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
+        {hasFriends && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} onHide={() => void handleUpdatePreferences({ show_friends: false })} />}
 
         {/* Main Hero Foreground View + Scrollable Game Dossier below */}
         {viewMode === "hero" && (

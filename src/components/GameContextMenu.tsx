@@ -14,10 +14,12 @@ interface GameContextMenuProps {
   trayPinnedIds: string[];
   onToggleTrayPin: (game: Game) => void;
   onCustomizeRpc: (game: Game) => void;
+  /** Game whose wallpaper is on screen right now (home page); the vignette can only be changed for it. */
+  vignetteGameId?: string | null;
 }
 
 /** Right-click menu for any element carrying data-game-id. */
-export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc }: GameContextMenuProps) {
+export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, vignetteGameId = null }: GameContextMenuProps) {
   const { pick } = useI18n();
   const vignetteStore = useVignetteStore();
   const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
@@ -156,7 +158,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
             {pick("Masquer dans l'activité", "Hide from activity")}
           </button>
         )}
-        {scope === "library" && (
+        {vignetteGameId === menu.id && !hiddenInLibrary && (
           <button type="button" role="menuitem" onClick={() => { setVignetteFor({ id: menu.id, name: menu.name }); setMenu(null); }} className={itemClass}>
             {pick("Vignette du fond…", "Background vignette…")}
           </button>

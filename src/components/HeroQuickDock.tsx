@@ -87,6 +87,8 @@ export function HeroQuickDock({
   onListCountChange,
   onSelectGame,
   onOpenLibrary,
+  item = "quick",
+  hidePref = "game-launcher.home-dock",
 }: {
   games: Game[];
   selectedGameId: string | null;
@@ -95,11 +97,16 @@ export function HeroQuickDock({
   onListCountChange: (count: number) => void;
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
+  /** "quick": the home page dock (fixed place, arrows). "quick2": the dock of the other pages (movable). */
+  item?: "quick" | "quick2";
+  /** Preference switched off by "Hide this dock" (home page or other pages). */
+  hidePref?: string;
 }) {
-  const drag = useDockDrag("quick");
+  const showArrows = item === "quick";
+  const drag = useDockDrag(item);
   const { pick } = useI18n();
   const menu = useDockMenu();
-  const [, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [, setHomeDock] = useLocalPref<boolean>(hidePref, true);
   const selectRelative = (delta: number) => {
     const index = games.findIndex((game) => game.id === selectedGameId);
     const current = index >= 0 ? index : 0;
@@ -112,13 +119,13 @@ export function HeroQuickDock({
 
   return (
     <>
-    <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} left-[22px]`}>
+    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} left-[22px]`}>
       <ChevronLeft className="w-5 h-5" strokeWidth={2} />
-    </button>
-    <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} ${hasFriendsDock ? "right-[22px]" : "right-5"}`}>
+    </button>}
+    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} ${hasFriendsDock ? "right-[22px]" : "right-5"}`}>
       <ChevronRight className="w-5 h-5" strokeWidth={2} />
-    </button>
-    {drag.layer}
+    </button>}
+    {!showArrows && drag.layer}
     <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Dock rapide", "Quick dock")}>
       <MenuChoices
         label={pick("Nombre d'icônes", "Number of icons")}
@@ -130,7 +137,7 @@ export function HeroQuickDock({
         {pick("Masquer ce dock (réactivable dans les réglages)", "Hide this dock (can be re-enabled in settings)")}
       </button>
     </DockMenu>
-    <DockItemSlot item="quick" fade>
+    <DockItemSlot item={item} fade={showArrows}>
       {(zone) => {
         const vertical = isVertical(zone);
         return (
@@ -141,17 +148,17 @@ export function HeroQuickDock({
             initial={false}
             
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-12 flex-col py-2.5" : "h-12 px-2.5"}`}
+            className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-11 flex-col py-2" : "h-11 px-2.5"}`}
           >
-            <button
+            {!showArrows && <button
               type="button"
               onPointerDown={drag.start}
               aria-label="Déplacer le dock"
               title="Déplacer le dock (glisse vers une zone)"
-              className="shrink-0 cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none"
+              className="shrink-0 cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
             >
               {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
-            </button>
+            </button>}
             <div className={`flex items-center gap-1.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
               {games.map((game) => (
                 <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />

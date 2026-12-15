@@ -135,3 +135,33 @@ input, textarea, select {
 #game-launcher-app-shell .pr-28,
 #game-launcher-app-shell .pr-24,
 #game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }
+
+/* Panel readability (Appearance → "Lisibilité des panneaux"): works with every theme.
+   Opacity goes from the theme's translucent white (0 %) to a dark shade of the theme colour (100 %), so a panel
+   never turns grey on the way: at every step it is a mix of white glass and the dark theme colour. */
+.gl-panels {
+  /* Deep version of the theme colour (never black: a little white keeps it coloured, even for the mono theme). */
+  --gl-panel-dark: color-mix(in srgb, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000) 94%, #fff);
+  /* Middle step: a soft, half transparent tint of the theme colour. */
+  --gl-panel-tint: color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 45%, transparent);
+}
+.gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  background-color: color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-b, 0%), color-mix(in srgb, var(--gl-panel-tint) var(--gl-panel-a, 0%), rgba(255, 255, 255, 0.07))) !important;
+  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px)) saturate(1.15);
+  backdrop-filter: blur(var(--gl-panel-blur, 0px)) saturate(1.15);
+}
+/* A panel inside a panel: no second blur (it would blur the already blurred parent and look flat) and only a light tint. */
+.gl-panels [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* On/off switches: when on, the track takes the theme colour and the knob stays white (never a black knob). */
+[role="switch"][aria-checked="true"] {
+  background-color: color-mix(in srgb, var(--gl-logo-theme, #3a3d46) 82%, #fff) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+[role="switch"][aria-checked="true"] > span {
+  background-color: #fff !important;
+}

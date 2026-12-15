@@ -59,8 +59,10 @@ import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
+import { LogoStyleCard } from "./LogoStyleCard";
+import { PanelGlassCard } from "./PanelGlassCard";
 import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
-import { ALL_ITEMS, ALLOWED_ZONES, ITEM_LABELS, ZONE_LABELS, placeItem, resetDockLayout, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
+import { resetDockLayout, setFriendsCount, useDockLayout } from "../lib/dockLayout";
 import { clearAllGameVignettes, resolveVignette, setGlobalVignette, useVignetteStore, type VignetteConfig } from "../lib/vignette";
 import {
   ActivityKpiGrid,
@@ -1067,8 +1069,9 @@ export function SettingsView({
   const { prefs: menuPrefs, toggleShortcut } = useMenuPrefs();
   const pinnableTab: MenuShortcut | null = ({ appearance: "appearance", saves: "saves", system: "system", boost: "boost" } as Record<string, MenuShortcut>)[tab] ?? null;
   const pinnedActive = pinnableTab !== null && menuPrefs.shortcuts.includes(pinnableTab);
+  const [friendsOnlineOnly, setFriendsOnlineOnly] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
+  const [otherDock, setOtherDock] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
   const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
-  const [confirmDockOff, setConfirmDockOff] = useState<null | "top" | "home">(null);
   const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
   const [confirmVignetteAll, setConfirmVignetteAll] = useState(false);
   const customVignetteCount = Object.keys(vignetteStore.games).length;
@@ -4203,34 +4206,25 @@ export function SettingsView({
                     </div>
                   </div>
 
-                  <div className="border-t border-white/10 pt-4 flex flex-col gap-3">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Tu peux aussi les glisser avec leur poignée vers une zone. Les éléments d'une même zone se rangent côte à côte.", "You can also drag them by their handle to a zone. Elements in the same zone line up side by side.")}</div>
-                    </div>
-                    {ALL_ITEMS.map((item) => (
-                      <label key={item} className="flex items-center justify-between gap-3 text-xs text-white/75">
-                        {ITEM_LABELS[item]}
-                        <select
-                          aria-label={ITEM_LABELS[item]}
-                          value={dockLayout.zones[item]}
-                          onChange={(e) => placeItem(item, e.target.value as Zone)}
-                          className="h-8 rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white"
-                        >
-                          {ALLOWED_ZONES[item].map((zone) => (
-                            <option key={zone} value={zone}>{ZONE_LABELS[zone]}</option>
-                          ))}
-                        </select>
-                      </label>
-                    ))}
+                  <div className="border-t border-white/10 pt-4">
+                    <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
+                    <div className="text-xs text-white/50 mt-0.5">{pick("Attrape un élément par sa poignée (les petits points) et glisse-le où tu veux le long du bord de l'écran. Il se cale au milieu ou aux extrémités si tu le lâches près d'eux.", "Grab an element by its handle (the small dots) and slide it anywhere along the screen edge. It snaps to the middle or the ends when you drop it close to them.")}</div>
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">{pick("Amis en ligne affichés", "Online friends shown")} · {dockLayout.friendsCount}</div>
+                      <div className="text-sm font-semibold text-white">{pick("Amis affichés", "Friends shown")} · {dockLayout.friendsCount}</div>
                       <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
                     </div>
-                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis en ligne affichés", "Online friends shown")} className="w-44 accent-white" />
+                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis affichés", "Friends shown")} className="w-44 accent-white" />
+                  </div>
+
+                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Afficher les amis seulement quand ils sont en ligne", "Show friends only when they are online")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Désactivé : les amis hors ligne apparaissent aussi (après les favoris et les amis en ligne).", "Off: offline friends are shown too (after favourites and online friends).")}</div>
+                    </div>
+                    <CorbelSwitch on={friendsOnlineOnly} label={pick("Amis en ligne seulement", "Online friends only")} onChange={setFriendsOnlineOnly} />
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
@@ -4241,6 +4235,10 @@ export function SettingsView({
                     </button>
                   </div>
                 </div>
+
+                <LogoStyleCard />
+
+                <PanelGlassCard />
 
                 {/* Interface Elements */}
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
@@ -4255,71 +4253,23 @@ export function SettingsView({
 
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Dock de jeux rapide du haut (autres pages)",
-                          "Top quick game dock (other pages)",
-                          "Dock rápido de juegos (arriba)",
-                          "Schnell-Spiele-Dock (oben)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Le petit dock qui apparaît en haut des pages autres que l'accueil",
-                          "Quick access to favorite and recent games at top right",
-                          "Acceso rápido a juegos favoritos y recientes arriba a la derecha",
-                          "Schnellzugriff auf Favoriten und letzte Spiele oben rechts"
-                        )}
-                      </div>
+                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil.", "The game dock on the home page.")}</div>
                     </div>
                     <CorbelSwitch
-                      on={settings.show_favorites_bar ?? true}
-                      label={pick(
-                        "Afficher le dock de jeux rapide",
-                        "Show quick game dock",
-                        "Mostrar dock rápido de juegos",
-                        "Schnell-Spiele-Dock anzeigen"
-                      )}
-                      onChange={(next) => {
-                        if (!next && homeDock) setConfirmDockOff("top");
-                        else void onUpdatePreferences({ show_favorites_bar: next });
-                      }}
+                      on={homeDock}
+                      label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
+                      onChange={setHomeDock}
                     />
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil. Indépendant de celui du haut.", "The game dock on the home page. Independent of the top one.")}</div>
+                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide des autres pages", "Quick game dock on the other pages")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
                     </div>
-                    <CorbelSwitch
-                      on={homeDock}
-                      label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
-                      onChange={(next) => {
-                        if (!next && (settings.show_favorites_bar ?? true)) setConfirmDockOff("home");
-                        else setHomeDock(next);
-                      }}
-                    />
+                    <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
                   </div>
-                  {confirmDockOff && (
-                    <ConfirmDialog
-                      title={confirmDockOff === "top" ? pick("Désactiver aussi le dock de l'accueil ?", "Also turn off the home page dock?") : pick("Désactiver aussi le dock du haut ?", "Also turn off the top dock?")}
-                      message={pick("Ce sont deux docks séparés. Tu peux n'en couper qu'un seul.", "These are two separate docks. You can turn off just one.")}
-                      confirmLabel={pick("Les deux", "Both")}
-                      secondaryLabel={pick("Seulement celui-ci", "Only this one")}
-                      onSecondary={() => {
-                        if (confirmDockOff === "top") void onUpdatePreferences({ show_favorites_bar: false });
-                        else setHomeDock(false);
-                        setConfirmDockOff(null);
-                      }}
-                      onConfirm={() => {
-                        void onUpdatePreferences({ show_favorites_bar: false });
-                        setHomeDock(false);
-                        setConfirmDockOff(null);
-                      }}
-                      onCancel={() => setConfirmDockOff(null)}
-                    />
-                  )}
 
                   <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
                     <div>
@@ -5135,6 +5085,7 @@ export function SettingsView({
                       <div className="mt-1 text-xl font-bold tracking-tight text-white tabular-nums">
                         {appVersion ? `v${appVersion}` : "—"}
                       </div>
+                      <div className="mt-1 text-[10px] text-white/35">Test Sacha : v10</div>
                     </div>
                   </div>
 

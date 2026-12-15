@@ -6,11 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Camera,
   Check,
-  ChevronLeft,
-  ChevronRight,
-  Gamepad2,
   Image as ImageIcon,
-  LayoutGrid,
   Maximize2,
   Minimize2,
   Minus,
@@ -34,6 +30,7 @@ import { PLATFORM_LABELS } from "../lib/platforms";
 import { fallbackArt } from "../lib/fallbackArt";
 import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
+import { DockMenu, menuItemClass, useDockMenu } from "./DockMenu";
 import { getActiveLanguage, pickText, useI18n } from "../lib/i18n";
 
 interface TopBarProps {
@@ -46,6 +43,7 @@ interface TopBarProps {
   showGameAndProfile?: boolean;
   showFavorites?: boolean;
   showProfile?: boolean;
+  onHideProfile?: () => void;
   heroScrolled?: boolean;
   onSelectGame: (game: Game) => void;
   onPlayGame: (game: Game) => void;
@@ -158,83 +156,14 @@ function resolveStatusDisplay(
   return { dotClass, text };
 }
 
-function GameDockIcon({
-  game,
-  isSelected,
-  onClick,
-}: {
-  game: Game;
-  isSelected: boolean;
-  onClick: () => void;
-}) {
-  const [imgIdx, setImgIdx] = useState(0);
-
-  const candidates = useMemo(() => {
-    const raw: string[] = [];
-    if (game.icon_url) raw.push(resolveImageSrc(game.icon_url));
-    if (game.cover_url) raw.push(resolveImageSrc(game.cover_url));
-    if (game.hero_url) raw.push(resolveImageSrc(game.hero_url));
-    if (game.source === "steam" && game.appid) {
-      raw.push(
-        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${game.appid}/capsule_231x87.jpg`
-      );
-      raw.push(
-        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${game.appid}/library_600x900.jpg`
-      );
-    }
-    raw.push(fallbackArt(game));
-    return Array.from(new Set(raw.filter(Boolean)));
-  }, [game.id, game.name, game.icon_url, game.cover_url, game.hero_url, game.source, game.appid]);
-
-  useEffect(() => {
-    setImgIdx(0);
-  }, [game.id, candidates]);
-
-  const activeSrc = imgIdx < candidates.length ? candidates[imgIdx] : "";
-
-  return (
-    <div data-game-id={game.id} data-game-name={game.name} className="relative group/dockitem">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={game.name}
-        className={`relative w-7 h-7 rounded-full overflow-hidden transition-opacity duration-150 flex items-center justify-center bg-zinc-900 ${
-          isSelected
-            ? "ring-2 ring-white/85 opacity-100"
-            : "opacity-70 hover:opacity-100"
-        }`}
-      >
-        {activeSrc ? (
-          <img
-            src={activeSrc}
-            alt={game.name}
-            decoding="async"
-            onError={() => setImgIdx((prev) => prev + 1)}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
-        )}
-      </button>
-
-      {/* Stylized hover tooltip */}
-      <div className="pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute top-11 left-1/2 -translate-x-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded-lg bg-black border border-white/10 text-[11px] font-medium text-white shadow-2xl">
-        {game.name}
-      </div>
-    </div>
-  );
-}
-
 export function TopBar({
-  quickGames,
   allGames,
-  selectedGameId,
   profile,
   profileCustom,
   socialLoading,
   showGameAndProfile = true,
-  showFavorites = true,
   showProfile = true,
+  onHideProfile,
   heroScrolled = false,
   onSelectGame,
   onPlayGame,
@@ -251,121 +180,12 @@ export function TopBar({
     profileCustom ?? DEFAULT_PROFILE_CUSTOM
   );
   const profileContainerRef = useRef<HTMLDivElement>(null);
+  const profileMenu = useDockMenu();
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [dockPortalContainer, setDockPortalContainer] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setDockPortalContainer(document.getElementById("game-launcher-app-shell"));
-  }, []);
-  // The saved dock position is normalized to the actual launcher shell, not the window screen.
-  const [quickDockPosition, setQuickDockPosition] = useState<{ x: number; y: number } | null>(() => {
-    try {
-      const saved = localStorage.getItem("game_launcher_secondary_dock_position");
-      if (!saved) return null;
-      const parsed = JSON.parse(saved) as { x?: number; y?: number; viewportWidth?: number; viewportHeight?: number };
-      if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
-      if (typeof parsed.viewportWidth === "number" && parsed.viewportWidth > 0 && typeof parsed.viewportHeight === "number" && parsed.viewportHeight > 0) {
-        return { x: parsed.x / parsed.viewportWidth, y: parsed.y / parsed.viewportHeight };
-      }
-      if (parsed.x >= 0 && parsed.x <= 1 && parsed.y >= 0 && parsed.y <= 1) {
-        return { x: parsed.x, y: parsed.y };
-      }
-      return { x: parsed.x / Math.max(1, window.innerWidth), y: parsed.y / Math.max(1, window.innerHeight) };
-    } catch { return null; }
-  });
-  const quickDockElementRef = useRef<HTMLDivElement>(null);
-  const quickDockDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const quickDockPointerStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-  const quickDockDragging = useRef(false);
-  const quickDockDragReady = useRef(false);
-  const suppressQuickDockClick = useRef(false);
-  const handleQuickDockPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || !dockPortalContainer) return;
-    const dockElement = event.currentTarget;
-    const rect = dockElement.getBoundingClientRect();
-    const containerRect = dockPortalContainer.getBoundingClientRect();
-    quickDockPointerStart.current = {
-      x: event.clientX - containerRect.left,
-      y: event.clientY - containerRect.top,
-      left: rect.left - containerRect.left,
-      top: rect.top - containerRect.top,
-    };
-    // Do not capture on pointer-down: it retargets clicks from child buttons to the dock.
-    // Arm dragging after a hold, then capture only once the pointer actually moves.
-    quickDockDragReady.current = false;
-    quickDockDragTimer.current = setTimeout(() => {
-      quickDockDragReady.current = true;
-    }, 500);
-  };
-  const handleQuickDockPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const start = quickDockPointerStart.current;
-    if (!start || !dockPortalContainer) return;
-    const containerRect = dockPortalContainer.getBoundingClientRect();
-    const pointerX = event.clientX - containerRect.left;
-    const pointerY = event.clientY - containerRect.top;
-
-    if (!quickDockDragging.current) {
-      if (!quickDockDragReady.current) return;
-      // A hold alone is still a click; require a small real movement to start dragging.
-      if (Math.hypot(pointerX - start.x, pointerY - start.y) < 4) return;
-      quickDockDragging.current = true;
-      suppressQuickDockClick.current = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect();
-    const width = Math.max(1, containerRect.width);
-    const height = Math.max(1, containerRect.height);
-    const maxLeft = Math.max(0, width - rect.width);
-    const maxTop = Math.max(0, height - rect.height);
-    const left = Math.max(0, Math.min(maxLeft, start.left + pointerX - start.x));
-    const top = Math.max(0, Math.min(maxTop, start.top + pointerY - start.y));
-    setQuickDockPosition({ x: left / width, y: top / height });
-  };
-  const handleQuickDockPointerUp = () => {
-    if (quickDockDragTimer.current) clearTimeout(quickDockDragTimer.current);
-    quickDockDragTimer.current = null;
-    quickDockDragReady.current = false;
-    quickDockPointerStart.current = null;
-    quickDockDragging.current = false;
-    setQuickDockPosition((position) => {
-      if (position) {
-        try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(position)); } catch {}
-      }
-      return position;
-    });
-    window.setTimeout(() => { suppressQuickDockClick.current = false; }, 0);
-  };
-  useEffect(() => {
-    if (!dockPortalContainer) return;
-    const clampDockToShell = () => {
-      if (quickDockDragging.current) return;
-      const shellRect = dockPortalContainer.getBoundingClientRect();
-      const dockRect = quickDockElementRef.current?.getBoundingClientRect();
-      if (!dockRect || shellRect.width <= 0 || shellRect.height <= 0) return;
-      const maxX = Math.max(0, shellRect.width - dockRect.width) / shellRect.width;
-      const maxY = Math.max(0, shellRect.height - dockRect.height) / shellRect.height;
-      setQuickDockPosition((position) => {
-        if (!position) return position;
-        const next = { x: Math.max(0, Math.min(maxX, position.x)), y: Math.max(0, Math.min(maxY, position.y)) };
-        if (Math.abs(next.x - position.x) < 0.0001 && Math.abs(next.y - position.y) < 0.0001) return position;
-        try { localStorage.setItem("game_launcher_secondary_dock_position", JSON.stringify(next)); } catch {}
-        return next;
-      });
-    };
-    clampDockToShell();
-    const observer = new ResizeObserver(clampDockToShell);
-    observer.observe(dockPortalContainer);
-    window.addEventListener("resize", clampDockToShell);
-    return () => { observer.disconnect(); window.removeEventListener("resize", clampDockToShell); };
-  }, [dockPortalContainer]);
-  useEffect(() => {
-    const resetDockPosition = () => {
-      try { localStorage.removeItem("game_launcher_secondary_dock_position"); } catch {}
-      setQuickDockPosition(null);
-    };
-    window.addEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
-    return () => window.removeEventListener("game-launcher:reset-secondary-dock-position", resetDockPosition);
   }, []);
   // Keep the secondary dock clear of the whole top bar (search, profile, window buttons).
   // A margin is used so the position saved by the user is left untouched.
@@ -381,45 +201,6 @@ export function TopBar({
     ro.observe(header);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => {
-    let frame = 0;
-    const avoidTopBar = () => {
-      const dock = quickDockElementRef.current;
-      const header = headerRef.current;
-      if (!dock || !header || !dockPortalContainer) return;
-      const shell = dockPortalContainer.getBoundingClientRect();
-      const box = header.getBoundingClientRect();
-      const left = shell.left + dock.offsetLeft - (parseFloat(dock.style.marginLeft) || 0);
-      const top = shell.top + dock.offsetTop - (parseFloat(dock.style.marginTop) || 0);
-      const overlaps = top < box.bottom + 8 && top + dock.offsetHeight > box.top - 8
-        && left + dock.offsetWidth > box.left - 12;
-      let shiftX = overlaps ? left + dock.offsetWidth - (box.left - 12) : 0;
-      let shiftY = 0;
-      // Not enough room between the logo and the top bar: go underneath instead.
-      if (overlaps && left - shiftX < shell.left + 170) {
-        shiftX = 0;
-        shiftY = box.bottom + 8 - top;
-      }
-      dock.style.marginLeft = `${-shiftX}px`;
-      dock.style.marginTop = `${shiftY}px`;
-    };
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(avoidTopBar);
-    };
-    schedule();
-    const observer = new ResizeObserver(schedule);
-    if (dockPortalContainer) observer.observe(dockPortalContainer);
-    if (quickDockElementRef.current) observer.observe(quickDockElementRef.current);
-    if (headerRef.current) observer.observe(headerRef.current);
-    window.addEventListener("resize", schedule);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", schedule);
-    };
-  });
-
   const activeCustom = profileCustom ?? DEFAULT_PROFILE_CUSTOM;
 
   useEffect(() => {
@@ -612,7 +393,7 @@ export function TopBar({
           <>
             {searchDrag.layer}
             <DockItemSlot item="search">
-              {(zone) => (
+              {(_zone, pos) => (
           <div ref={searchContainerRef} className="pointer-events-auto relative">
             <div
               className={`gl-nav-dock h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
@@ -624,7 +405,7 @@ export function TopBar({
                 onPointerDown={searchDrag.start}
                 aria-label="Déplacer la recherche"
                 title="Déplacer la recherche (glisse vers une zone du haut)"
-                className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/80 touch-none shrink-0"
+                className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none shrink-0"
               >
                 <GripVertical className="w-3.5 h-3.5" />
               </button>
@@ -668,7 +449,7 @@ export function TopBar({
             </div>
 
             {searchOpen && (
-              <div className={`absolute top-[52px] ${zone === "top-left" ? "left-0" : zone === "top-center" ? "left-1/2 -translate-x-1/2" : "right-0"} w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
+              <div className={`absolute top-[52px] ${pos < 0.33 ? "left-0" : pos < 0.66 ? "left-1/2 -translate-x-1/2" : "right-0"} w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
                 <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-white/40">
                   <span>
                     {searchQuery.trim()
@@ -751,7 +532,12 @@ export function TopBar({
 
 
         {showGameAndProfile && showProfile && (
-          <div ref={profileContainerRef} className="pointer-events-auto relative">
+          <div ref={profileContainerRef} className="pointer-events-auto relative" onContextMenu={onHideProfile ? profileMenu.onContextMenu : undefined}>
+            <DockMenu pos={profileMenu.pos} onClose={profileMenu.close} title={pick("Profil Steam", "Steam profile")}>
+              <button type="button" role="menuitem" onClick={() => { onHideProfile?.(); profileMenu.close(); }} className={menuItemClass}>
+                {pick("Masquer le profil (réactivable dans les réglages)", "Hide the profile (can be re-enabled in settings)")}
+              </button>
+            </DockMenu>
             <div
               role="button"
               tabIndex={0}
@@ -1094,73 +880,6 @@ export function TopBar({
         {dockPortalContainer && createPortal(
           <>
             <AnimatePresence initial={false}>
-          {!showGameAndProfile && showFavorites && quickGames.length > 0 && (
-            <motion.div
-              key="topbar-quick-dock"
-              initial={{ opacity: 0, y: -10, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onPointerDown={handleQuickDockPointerDown}
-              onPointerMove={handleQuickDockPointerMove}
-              onPointerUp={handleQuickDockPointerUp}
-              onPointerCancel={handleQuickDockPointerUp}
-              onClickCapture={(event) => { if (suppressQuickDockClick.current) { event.preventDefault(); event.stopPropagation(); } }}
-              title={pick("Maintenir 0,5 seconde puis déplacer le dock", "Hold for 0.5 seconds, then drag the dock")}
-              style={quickDockPosition
-                ? { position: "absolute", left: `${quickDockPosition.x * 100}%`, top: `${quickDockPosition.y * 100}%`, right: "auto" }
-                : { position: "absolute", top: "1rem", right: "10rem", left: "auto" }}
-              ref={quickDockElementRef}
-              className="pointer-events-auto gl-nav-dock z-40 h-11 flex items-center gap-2 px-2.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing select-none touch-none"
-            >
-            <button
-              type="button"
-              onClick={() => {
-                const index = quickGames.findIndex((game) => game.id === selectedGameId);
-                const current = index >= 0 ? index : 0;
-                onSelectGame(quickGames[(current - 1 + quickGames.length) % quickGames.length]);
-              }}
-              disabled={quickGames.length < 2}
-              aria-label={pick("Jeu précédent", "Previous game", "Juego anterior", "Vorheriges Spiel")}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <div className="flex items-center gap-1.5">
-              {quickGames.map((game) => (
-                <GameDockIcon
-                  key={game.id}
-                  game={game}
-                  isSelected={game.id === selectedGameId}
-                  onClick={() => onSelectGame(game)}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const index = quickGames.findIndex((game) => game.id === selectedGameId);
-                const current = index >= 0 ? index : 0;
-                onSelectGame(quickGames[(current + 1) % quickGames.length]);
-              }}
-              disabled={quickGames.length < 2}
-              aria-label={pick("Jeu suivant", "Next game", "Siguiente juego", "Nächstes Spiel")}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 transition"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-            <div className="h-5 border-l border-white/10 mx-0.5" />
-            <button
-              type="button"
-              onClick={onOpenLibrary}
-              title={pick("Voir toute la bibliothèque", "View full library", "Ver toda la biblioteca", "Gesamte Bibliothek anzeigen")}
-              aria-label={pick("Bibliothèque complète", "Full library", "Biblioteca completa", "Gesamte Bibliothek")}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
-            >
-              <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
-            </button>
-            </motion.div>
-          )}
         </AnimatePresence>
           </>,
           dockPortalContainer

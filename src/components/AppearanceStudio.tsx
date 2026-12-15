@@ -4,6 +4,21 @@ import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2, Upload } from
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
+/** General colour palette of a theme (accent, surfaces, dock, text…), independent from the chart/heatmap colours. */
+function ThemePalette({ p, className = "" }: { p: Profile; className?: string }) {
+  const chips: [string, string][] = [
+    ["Accent", p.accent], ["Surface", p.surface], ["Verre", p.glass], ["Dock", p.dock || "#08090d"],
+    ["Texte", p.text], ["Sélection", p.selectionBg || p.accent], ["Pastilles", p.dots || p.muted],
+  ];
+  return (
+    <div className={`flex items-center gap-1 ${className}`} role="img" aria-label={`Palette générale : ${chips.map(([n, c]) => `${n} ${c}`).join(", ")}`}>
+      {chips.map(([name, color]) => (
+        <i key={name} title={`${name} ${color}`} className="h-3.5 w-3.5 rounded-full border border-white/25" style={{ background: color }} />
+      ))}
+    </div>
+  );
+}
+
 type Profile = {
   id: string; name: string; font: string; accent: string; surface: string;
   surfaceOpacity: number; text: string; muted: string; border: string;
@@ -50,7 +65,7 @@ function apply(p: Profile) {
   for (const [key, value] of Object.entries({
     "font-family": p.font, accent: p.accent, surface: tint(p.surface, p.surfaceOpacity),
     "text-primary": p.text, "text-secondary": p.muted,
-    border: tint(p.border, p.borderOpacity), "glass-tint": tint(p.glass, p.glassOpacity),
+    border: tint(p.border, p.borderOpacity), "glass-tint": tint(p.glass, p.glassOpacity), "glass-solid": p.glass,
     "selection-bg": p.selectionBg || p.accent, "selection-text": p.selectionText || "#101116",
     "dock-bg": p.dock || "#08090d", "selector-a": p.selectorA || p.charts[0],
     "selector-b": p.selectorB || p.charts[1], "selector-c": p.selectorC || p.charts[2],
@@ -178,7 +193,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     ocean: "Une ambiance bleue et aquatique, avec des accents cyan.",
     sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
     amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
-    cncbunni: "Rose pastel très mignon, doux et harmonieux (cute core).",
+    cncbunni: "Rose pastel : du rose soutenu vers le blanc, sans violet.",
   };
 
   return (
@@ -210,7 +225,10 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
               <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl">
                 {p.charts.slice(0, 4).map((color, i) => <i key={i} style={{ background: color }} />)}
               </span>
-              <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{p.name}</span>
+                <ThemePalette p={p} className="mt-1.5" />
+              </span>
               {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
             </button>
             <div className="flex justify-end">
@@ -234,7 +252,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
           <div className="grid gap-2 sm:grid-cols-2">{profiles.filter(p => !isPreset(p.id)).map(p =>
             <div key={p.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
-              <div className="flex gap-1">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
+              <ThemePalette p={p} className="mb-1.5" />
+              <div className="flex gap-1" title="Couleurs des graphiques (activité, cartes de chaleur)">{p.charts.map((c, i) => <i key={i} className="h-2 flex-1 rounded-full" style={{ background: c }} />)}</div>
               <div className="mt-2 flex flex-col gap-3"><b className="truncate text-sm text-white">{p.name}</b>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <div className="flex flex-col items-center gap-1">
@@ -290,7 +309,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <label className="block text-xs text-white/55">Opacité des contours · {Math.round(draft.borderOpacity * 100)}%<input type="range" min="0.04" max="0.5" step="0.01" value={draft.borderOpacity} onChange={e => patch("borderOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
             <label className="block text-xs text-white/55">Transparence du verre · {Math.round(draft.glassOpacity * 100)}%<input type="range" min="0.04" max="0.42" step="0.01" value={draft.glassOpacity} onChange={e => patch("glassOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
           </div>
-          <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques</p>
+          <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette générale du thème</p><ThemePalette p={draft} className="mb-4" />
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques (activité, cartes de chaleur)</p>
             <div className="grid grid-cols-5 gap-2">{draft.charts.map((c, i) => <label key={i} className="rounded-lg bg-white/[0.04] p-2 text-center text-[10px] text-white/50"><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} className="h-8 w-full bg-transparent" />{i + 1}</label>)}</div>
           </div>
           <div className="flex flex-wrap justify-end gap-3">

@@ -10,12 +10,14 @@ import { useI18n } from "../lib/i18n";
 import { isTop, isVertical, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
 import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
-import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
+import { DockMenu, MenuCheck, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
 import { useLocalPref } from "../lib/localPref";
 
 interface FriendsDockProps {
   friends: SteamProfile[];
   allFriends: SteamProfile[];
+  /** Switches the friends dock off (same setting as in the settings page). */
+  onHide?: () => void;
 }
 
 function FriendAvatar({
@@ -54,7 +56,7 @@ function FriendAvatar({
       aria-label={`Steam: ${friend.persona_name}`}
       className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
-      <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 group-hover:scale-110 transition-transform">
+      <div className="w-8 h-8 rounded-full overflow-hidden bg-zinc-800 group-hover:scale-110 transition-transform">
         {src && !failed ? (
           <img
             src={src}
@@ -106,7 +108,7 @@ function FriendAvatar({
   );
 }
 
-export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+export function FriendsDock({ friends, allFriends, onHide }: FriendsDockProps) {
   const { pick } = useI18n();
   const layout = useDockLayout();
   const zone = layout.zones.friends;
@@ -116,6 +118,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const [fade, setFade] = useState({ top: false, bottom: false });
   const [listOpen, setListOpen] = useState(false);
   const [favoriteIds, setFavoriteIds] = useLocalPref<string[]>("game-launcher.friend-favorites", []);
+  const [onlyOnline, setOnlyOnline] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
   const [profileMode, setProfileMode] = useLocalPref<"window" | "steam">("game-launcher.friend-profile-mode", "window");
   const dockMenu = useDockMenu();
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
@@ -239,11 +242,12 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   // Only online friends get an avatar; the full list stays behind the friends icon.
   const isOnline = (f: SteamProfile) => f.persona_state > 0 || Boolean(f.game_extra_info);
   const byName = (a: SteamProfile, b: SteamProfile) => a.persona_name.localeCompare(b.persona_name);
-  const favoritesShown = completeFriends.filter((f) => favoriteSet.has(f.steam_id)).sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)) || byName(a, b));
+  const favoritesShown = completeFriends.filter((f) => favoriteSet.has(f.steam_id) && (!onlyOnline || isOnline(f))).sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)) || byName(a, b));
   const onlineOthers = completeFriends.filter((f) => !favoriteSet.has(f.steam_id) && isOnline(f)).sort((a, b) => Number(Boolean(b.game_extra_info)) - Number(Boolean(a.game_extra_info)) || byName(a, b));
-  // Never more than 10 in the column: favourites first, then the friends who are online.
-  const visibleFriends = [...favoritesShown, ...onlineOthers].slice(0, 10);
-  const maxListSize = layout.friendsCount * 50 + 8;
+  const offlineOthers = onlyOnline ? [] : completeFriends.filter((f) => !favoriteSet.has(f.steam_id) && !isOnline(f)).sort(byName);
+  // Never more than 10 in the column: favourites first, then online friends, then (unless "online only") offline ones.
+  const visibleFriends = [...favoritesShown, ...onlineOthers, ...offlineOthers].slice(0, 10);
+  const maxListSize = Math.min(layout.friendsCount, layout.caps.friends ?? 99) * 42 + 8;
   const updateFade = () => {
     const el = listRef.current;
     if (!el) return;
@@ -253,7 +257,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
       : el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
     setFade((prev) => (prev.top === start && prev.bottom === end ? prev : { top: start, bottom: end }));
   };
-  useEffect(updateFade, [visibleFriends.length, layout.friendsCount, zone]);
+  useEffect(updateFade, [visibleFriends.length, layout.friendsCount, layout.caps.friends, zone]);
 
   if (completeFriends.length === 0) return null;
 
@@ -262,10 +266,15 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
       {drag.layer}
       <DockMenu pos={dockMenu.pos} onClose={dockMenu.close} title={pick("Amis Steam", "Steam friends")}>
         <MenuChoices
-          label={pick("Amis visibles sans défiler (10 maximum)", "Friends visible without scrolling (10 max)")}
+          label={pick("Amis affichés sans défiler (10 maximum)", "Friends shown without scrolling (10 max)")}
           value={layout.friendsCount}
           options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: String(n) }))}
           onChange={setFriendsCount}
+        />
+        <MenuCheck
+          label={pick("Afficher les amis seulement en ligne", "Show friends only when online")}
+          checked={onlyOnline}
+          onChange={setOnlyOnline}
         />
         <MenuChoices
           label={pick("Un clic sur un ami ouvre son profil…", "Clicking a friend opens their profile…")}
@@ -276,6 +285,11 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           ]}
           onChange={setProfileMode}
         />
+        {onHide && (
+          <button type="button" role="menuitem" onClick={() => { onHide(); dockMenu.close(); }} className={menuItemClass}>
+            {pick("Masquer la liste d'amis (réactivable dans les réglages)", "Hide the friends list (can be re-enabled in settings)")}
+          </button>
+        )}
         <div className="px-3 py-2 text-[11px] leading-snug text-white/45">
           {pick("Clic droit sur un ami : l'ajouter aux favoris (ils passent en premier).", "Right-click a friend to favourite them (they come first).")}
         </div>
@@ -285,14 +299,14 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
       <aside
         aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
         onContextMenu={dockMenu.onContextMenu}
-        className={`gl-nav-dock flex items-center gap-3 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition-opacity duration-200 ${vertical ? "flex-col px-2.5 py-3.5 max-h-full" : "flex-row px-3.5 py-1.5 max-w-full min-w-0"}`}
+        className={`gl-nav-dock flex items-center gap-3 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition-opacity duration-200 ${vertical ? "flex-col px-1.5 py-3 max-h-full w-11" : "flex-row px-3 py-1.5 max-w-full min-w-0 h-11"}`}
       >
         <button
           type="button"
           onPointerDown={drag.start}
           aria-label={pick("Déplacer la liste d'amis", "Move the friends list")}
           title={pick("Déplacer (glisse vers une zone)", "Move (drag to a zone)")}
-          className={`cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none ${vertical ? "-mb-1" : "-mr-1"}`}
+          className={`cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none ${vertical ? "-mb-1" : "-mr-1"}`}
         >
           {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
         </button>
@@ -300,7 +314,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           type="button"
           onClick={() => setListOpen(true)}
           title={`${completeFriends.length} ${pick("amis", "friends", "amigos", "Freunde")}`}
-          className="w-10 h-7 flex items-center justify-center gap-1.5 text-white/85 hover:text-white"
+          className={`${vertical ? "w-8 flex-col gap-0.5" : "w-10 gap-1.5"} h-7 flex items-center justify-center text-white/85 hover:text-white`}
           aria-label={pick("Ouvrir la liste complète des amis", "Open the full friends list", "Abrir la lista completa de amigos", "Vollständige Freundesliste öffnen")}
         >
           <Users className="w-[18px] h-[18px]" />
@@ -311,6 +325,15 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           <div
             ref={listRef}
             onScroll={updateFade}
+            onWheel={(event) => {
+              // A mouse wheel only scrolls vertically: in the horizontal list it scrolls sideways instead.
+              if (vertical) return;
+              const el = event.currentTarget;
+              const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+              if (delta === 0) return;
+              el.scrollLeft += delta;
+              updateFade();
+            }}
             data-friends-scroll
             className={`flex items-center gap-2.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto px-1 py-1" : "flex-row overflow-x-auto px-1 py-0"}`}
             style={{

@@ -93,6 +93,8 @@ export function HeroDetails({
     <AnimatePresence mode="wait">
       <motion.div
         key={game.id}
+        data-game-id={game.id}
+        data-game-name={game.name}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}

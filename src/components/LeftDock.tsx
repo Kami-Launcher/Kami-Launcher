@@ -86,7 +86,8 @@ export function LeftDock({
       platform?.os === "windows" ||
       (platform !== null && (platform.replay_capture || platform.screenshot))
   );
-  const navItems = availableItems.filter((n) => !prefs.hiddenEntries.includes(n.id as MenuEntry));
+  // Home and Settings always stay: they are the way back into the app.
+  const navItems = availableItems.filter((n) => n.id === "hero" || n.id === "settings" || !prefs.hiddenEntries.includes(n.id as MenuEntry));
 
   const toggleTheme = () => {
     const pair = prefs.themePair;
@@ -133,7 +134,13 @@ export function LeftDock({
       <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Menu de navigation", "Navigation menu")}>
         <div className="px-3 pt-1 text-[11px] text-white/55">{pick("Entrées affichées", "Visible entries")}</div>
         {availableItems.map((item) => (
-          <MenuCheck key={item.id} label={item.label} checked={!prefs.hiddenEntries.includes(item.id as MenuEntry)} onChange={(next) => setEntryVisible(item.id as MenuEntry, next)} />
+          <MenuCheck
+            key={item.id}
+            label={item.label}
+            checked={item.id === "hero" || item.id === "settings" || !prefs.hiddenEntries.includes(item.id as MenuEntry)}
+            disabled={item.id === "hero" || item.id === "settings"}
+            onChange={(next) => setEntryVisible(item.id as MenuEntry, next)}
+          />
         ))}
         <div className="mt-1 border-t border-white/10 px-3 pt-2 text-[11px] text-white/55">
           {pick(`Raccourcis (${prefs.shortcuts.length}/${MAX_SHORTCUTS} max)`, `Shortcuts (${prefs.shortcuts.length}/${MAX_SHORTCUTS} max)`)}
@@ -185,7 +192,7 @@ export function LeftDock({
               aria-label="Navigation principale"
               onContextMenu={menu.onContextMenu}
               className={`gl-nav-dock rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex items-center gap-1.5 transition-opacity duration-200 ${
-                vertical ? "w-[52px] py-2 flex-col" : "h-[52px] px-2 flex-row"
+                vertical ? "w-11 py-2 flex-col" : "h-11 px-2 flex-row"
               }`}
             >
               <button
@@ -193,7 +200,7 @@ export function LeftDock({
                 onPointerDown={drag.start}
                 aria-label="Déplacer le menu"
                 title="Déplacer le menu (glisse vers une zone)"
-                className="cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none"
+                className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
               >
                 {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
               </button>
