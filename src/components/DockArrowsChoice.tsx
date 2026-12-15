@@ -67,9 +67,9 @@ export function DockArrowsChoice() {
   ];
   const index = current === "attached" ? 0 : 1;
   return (
-    <div role="radiogroup" aria-label={pick("Flèches du dock de l'accueil", "Home dock arrows")} className="relative grid w-full grid-cols-2 gap-2 rounded-3xl bg-white/[0.06] p-1.5">
+    <div role="radiogroup" aria-label={pick("Flèches du dock de l'accueil", "Home dock arrows")} className="relative grid w-full grid-cols-2 gap-2 rounded-[2rem] bg-white/[0.06] p-1.5">
       <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-1.5" style={{ width: "calc((100% - 20px) / 2)" }}>
-        <motion.span className="block h-full rounded-2xl bg-white/15 ring-1 ring-white/70" initial={false} animate={{ x: `calc(${index * 100}% + ${index * 8}px)` }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} />
+        <motion.span className="block h-full rounded-[1.6rem] bg-white/15 ring-1 ring-white/70" initial={false} animate={{ x: `calc(${index * 100}% + ${index * 8}px)` }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} />
       </span>
       {options.map((option) => {
         const active = option.id === current;
@@ -82,7 +82,7 @@ export function DockArrowsChoice() {
             aria-label={option.label}
             title={option.label}
             onClick={() => setValue(option.id)}
-            className={`relative z-[1] flex h-16 items-center justify-center rounded-2xl transition-opacity ${active ? "opacity-100" : "opacity-60 hover:opacity-100"}`}
+            className={`relative z-[1] flex h-16 items-center justify-center rounded-[1.6rem] transition-opacity ${active ? "opacity-100" : "opacity-60 hover:opacity-100"}`}
           >
             {option.preview}
           </button>
