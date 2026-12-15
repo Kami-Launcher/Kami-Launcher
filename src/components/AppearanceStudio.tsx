@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
+import { ColorDot } from "./ColorDot";
 import { notifyThemeChanged } from "../lib/themeScope";
 import { fontStack, fontTracking } from "../lib/fonts";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
@@ -19,9 +20,7 @@ function ThemePalette({ p, className = "", onPick }: { p: Profile; className?: s
       <div className={`flex flex-wrap items-center gap-3 ${className}`}>
         {chips.map(([name, color, key]) => (
           <label key={key} title={`${name} : cliquer pour changer`} className="flex cursor-pointer items-center gap-2 text-xs text-white/70">
-            <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: color }}>
-              <input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#64748b"} onChange={(e) => onPick(key, e.target.value)} aria-label={`${name} : choisir la couleur`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-            </span>
+            <ColorDot value={color} onChange={(c) => onPick(key, c)} label={`${name} : choisir la couleur`} />
             {name}
           </label>
         ))}
@@ -67,7 +66,7 @@ type Profile = {
   charts: [string, string, string, string, string];
   selectionBg: string; selectionText: string; dock: string;
   selectorA: string; selectorB: string; selectorC: string;
-  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string; trackBg?: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string; trackBg?: string; panelColor?: string;
 };
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
@@ -115,6 +114,8 @@ function apply(p: Profile) {
   })) root.style.setProperty("--gl-" + key, value);
   if (p.trackBg) root.style.setProperty("--gl-track-bg", p.trackBg);
   else root.style.removeProperty("--gl-track-bg");
+  if (p.panelColor) root.style.setProperty("--gl-panel-color", p.panelColor);
+  else root.style.removeProperty("--gl-panel-color");
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
     root.style.setProperty("--gl-heat-" + (i + 1), color);
@@ -284,10 +285,9 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice" | "dots" | "trackBg") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
       {label}
-      <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: (draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b" }}>
-        <input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
-          onFocus={() => setActiveColorKey(key)} onClick={() => setActiveColorKey(key)}
-          onChange={e => { patch(key, e.target.value); rememberColor(e.target.value); }} aria-label={label} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      <span onClickCapture={() => setActiveColorKey(key)} className="contents">
+        <ColorDot value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"} label={label}
+          onChange={c => { patch(key, c); rememberColor(c); }} />
       </span>
     </label>
   );
@@ -381,7 +381,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           </div>
           <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette générale du thème</p><ThemePalette p={draft} className="mb-4" onPick={(key, color) => patch(key, color)} />
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques (activité, cartes de chaleur)</p>
-            <div className="flex flex-wrap items-center gap-4">{draft.charts.map((c, i) => <label key={i} className="flex cursor-pointer items-center gap-2 text-xs text-white/55"><span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: c }}><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} aria-label={`Couleur du graphique ${i + 1}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></span>{i + 1}</label>)}</div>
+            <div className="flex flex-wrap items-center gap-4">{draft.charts.map((c, i) => <label key={i} className="flex cursor-pointer items-center gap-2 text-xs text-white/55"><ColorDot value={c} onChange={val => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? val : v) as Profile["charts"] }))} label={`Couleur du graphique ${i + 1}`} />{i + 1}</label>)}</div>
           </div>
           <div className="flex flex-wrap justify-end gap-3">
             <div className="flex flex-col items-end gap-1">

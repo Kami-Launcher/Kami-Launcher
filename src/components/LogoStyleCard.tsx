@@ -1,4 +1,5 @@
 import { useLocalPref } from "../lib/localPref";
+import { ColorDot as PickerDot } from "./ColorDot";
 import { DEFAULT_LOGO_STYLE, LOGO_PRESET_LABELS, LOGO_STYLE_KEY, normalizeLogoStyle, resolveLogoColors, type LogoPreset, type LogoStyle } from "../lib/logoStyle";
 import { BrandLogo } from "./BrandLogo";
 import { useI18n } from "../lib/i18n";
@@ -18,9 +19,7 @@ function Preview({ body, eyes }: { body: string; eyes: string }) {
 function ColorDot({ label, value, onChange }: { label: string; value: string; onChange: (color: string) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-2.5">
-      <span className="relative block h-8 w-8 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ backgroundColor: value }}>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${label} : choisir la couleur`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-      </span>
+      <PickerDot value={value} onChange={onChange} label={`${label} : choisir la couleur`} size={32} />
       <span className="text-white/80">{label}</span>
     </label>
   );

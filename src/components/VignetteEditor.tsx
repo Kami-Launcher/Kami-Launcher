@@ -1,4 +1,5 @@
 import { useI18n } from "../lib/i18n";
+import { ColorDot } from "./ColorDot";
 import type { VignetteConfig, VignetteMode } from "../lib/vignette";
 
 /** Mode buttons + colour + intensity, shared by Settings and the per-game popup. */
@@ -29,9 +30,7 @@ export function VignetteEditor({ value, onChange }: { value: VignetteConfig; onC
         <div className="flex items-center gap-4 text-xs text-white/70">
           {value.mode === "color" && (
             <label className="flex shrink-0 cursor-pointer items-center gap-2">
-              <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ backgroundColor: value.color }}>
-                <input type="color" value={value.color} onChange={(e) => onChange({ ...value, color: e.target.value })} aria-label={pick("Couleur de la vignette", "Vignette colour")} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-              </span>
+              <ColorDot value={value.color} onChange={(color) => onChange({ ...value, color })} label={pick("Couleur de la vignette", "Vignette colour")} />
               {pick("Couleur", "Colour")}
             </label>
           )}
