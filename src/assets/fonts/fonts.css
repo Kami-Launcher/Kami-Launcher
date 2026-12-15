@@ -11,8 +11,8 @@
 @font-face { font-family: "Nunito"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 96.5%; src: url("./nunito-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "Comfortaa"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 90%; src: url("./comfortaa-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Comfortaa"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 90%; src: url("./comfortaa-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 112%; src: url("./grenze-gotisch-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 112%; src: url("./grenze-gotisch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 118%; src: url("./grenze-gotisch-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 118%; src: url("./grenze-gotisch-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "DotGothic16"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 96%; src: url("./dotgothic16-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "GL Courier"; font-weight: 400; size-adjust: 92%; src: local("Courier New"), local("CourierNewPSMT"), local("Courier"); }
-@font-face { font-family: "GL Courier"; font-weight: 700; size-adjust: 92%; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), local("Courier Bold"); }
+@font-face { font-family: "GL Courier"; font-weight: 400; size-adjust: 104%; src: local("Courier New"), local("CourierNewPSMT"), local("Courier"); }
+@font-face { font-family: "GL Courier"; font-weight: 700; size-adjust: 104%; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), local("Courier Bold"); }
