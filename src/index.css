@@ -155,26 +155,18 @@ input, textarea, select {
 #game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }
 
 /* Panel readability (Appearance → "Lisibilité des panneaux"): works with every theme.
-   Blur and darkening are independent. Blur only adds a backdrop blur (the panel colour never changes).
    Darkening lays a layer of the dark theme colour OVER the panel's own colour, so at 0 % nothing changes and the panel
    gets progressively darker (never lighter) up to the deep theme colour at 100 %. */
-.gl-panels, .gl-panel-blur {
-  --gl-panel-dark: var(--gl-dock-bg, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000));
+.gl-panels {
+  /* The user's own colour for this theme, else the theme's panel colour, else the dock colour. */
+  --gl-panel-dark: var(--gl-panel-user, var(--gl-panel-color, var(--gl-dock-bg, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000))));
 }
 .gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
   background-image: linear-gradient(color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent), color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent));
 }
-.gl-panel-blur [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
-  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px));
-  backdrop-filter: blur(var(--gl-panel-blur, 0px));
-}
-/* A panel inside a panel: no second layer and no second blur (it would look flat). */
+/* A panel inside a panel: no second layer. */
 .gl-panels [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
   background-image: none;
-}
-.gl-panel-blur [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Long pages melt away at the bottom edge (the fade is switched off by scrollFade.ts once the very end is reached). */

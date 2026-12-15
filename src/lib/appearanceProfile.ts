@@ -27,6 +27,7 @@ type RuntimeProfile = {
   statusDevice?: string;
   dots?: string;
   trackBg?: string;
+  panelColor?: string;
 };
 
 type ProfileFile = { format: string; version: number; profile: RuntimeProfile };
@@ -94,6 +95,8 @@ function apply(profile: RuntimeProfile) {
   // Colour of the selector tracks: only when the profile sets one (otherwise the default translucent grey stays).
   if (profile.trackBg) root.style.setProperty("--gl-track-bg", profile.trackBg);
   else root.style.removeProperty("--gl-track-bg");
+  if (profile.panelColor) root.style.setProperty("--gl-panel-color", profile.panelColor);
+  else root.style.removeProperty("--gl-panel-color");
   profile.charts.forEach((color, index) => {
     root.style.setProperty("--gl-chart-" + (index + 1), color);
     root.style.setProperty("--gl-heat-" + (index + 1), color);

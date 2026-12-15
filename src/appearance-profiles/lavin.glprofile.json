@@ -32,6 +32,7 @@
     "statusOffline": "#7a6a96",
     "statusDevice": "#8f35f2",
     "dots": "#7c3aed",
-    "trackBg": "#1d0a38"
+    "trackBg": "#1d0a38",
+    "panelColor": "#1d0a3d"
   }
 }
