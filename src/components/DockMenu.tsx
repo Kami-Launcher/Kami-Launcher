@@ -4,20 +4,21 @@ import { createPortal } from "react-dom";
 
 /** Right-click handling for a movable dock: returns the handler to put on the element and the menu to render. */
 export function useDockMenu() {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; top?: number } | null>(null);
   const onContextMenu = useCallback((event: ReactMouseEvent) => {
     // Games inside a dock keep their own menu (hide, Discord RPC, vignette…).
     if ((event.target as Element).closest("[data-game-id]")) return;
     event.preventDefault();
     event.stopPropagation();
-    setPos({ x: event.clientX, y: event.clientY });
+    // `top` = upper edge of the dock itself, so a menu opening upwards sits above the dock and not on it.
+    setPos({ x: event.clientX, y: event.clientY, top: (event.currentTarget as Element).getBoundingClientRect().top });
   }, []);
   const close = useCallback(() => setPos(null), []);
   return { pos, onContextMenu, close };
 }
 
 /** Opaque small menu opened by the right click. */
-export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; y: number } | null; onClose: () => void; title: string; children: ReactNode }) {
+export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; y: number; top?: number } | null; onClose: () => void; title: string; children: ReactNode }) {
   useEffect(() => {
     if (!pos) return;
     const key = (e: KeyboardEvent) => {
@@ -34,10 +35,12 @@ export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; 
   }, [pos, onClose]);
   if (!pos) return null;
   const x = Math.max(8, Math.min(pos.x, window.innerWidth - 280));
-  // Stays fully on screen: opens downwards when there is room, otherwise from the top edge (scrollable).
+  // Stays fully on screen: opens downwards when there is room, otherwise upwards, just above the dock (scrollable).
   const below = window.innerHeight - pos.y - 8;
-  const y = below >= 340 ? pos.y : 8;
-  const maxHeight = below >= 340 ? below : window.innerHeight - 16;
+  const down = below >= 340;
+  const anchor = pos.top ?? pos.y;
+  const maxHeight = down ? below : Math.max(120, anchor - 16);
+  const place = down ? { top: pos.y } : { bottom: window.innerHeight - anchor + 8 };
   return createPortal(
     <>
       <div className="fixed inset-0 z-[97]" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
@@ -45,7 +48,7 @@ export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; 
         role="menu"
         aria-label={title}
         className="fixed z-[98] w-64 overflow-y-auto rounded-xl border border-white/15 gl-menu-glass p-1.5 shadow-2xl backdrop-blur-2xl"
-        style={{ left: x, top: y, maxHeight }}
+        style={{ left: x, ...place, maxHeight }}
       >
         <div className="truncate px-3 py-2 text-xs font-semibold text-white/55">{title}</div>
         {children}
