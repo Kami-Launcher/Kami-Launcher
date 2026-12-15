@@ -440,7 +440,7 @@ export function LibraryGrid({
         </div>
 
         {/* Poster grid or Steam-style List */}
-        <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+        <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
           {filteredGames.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center">
               <p className="text-sm text-white/45">

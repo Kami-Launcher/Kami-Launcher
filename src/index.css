@@ -167,6 +167,13 @@ input, textarea, select {
   backdrop-filter: none;
 }
 
+/* Long pages melt away at the bottom edge (the fade is switched off by scrollFade.ts once the very end is reached). */
+.gl-scroll-fade {
+  --gl-fade: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--gl-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--gl-fade)), transparent);
+}
+
 /* On/off switches: when on, the track takes the theme colour and the knob stays white (never a black knob). */
 [role="switch"][aria-checked="true"] {
   background-color: color-mix(in srgb, var(--gl-logo-theme, #3a3d46) 82%, #fff) !important;

@@ -1188,7 +1188,7 @@ export function SettingsView({
       </div>
 
       {/* Tab body */}
-      <div data-settings-scroll className="flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+      <div data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
