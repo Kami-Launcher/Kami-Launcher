@@ -15,11 +15,17 @@ export const THEMED_KEYS = [
   "game-launcher.vignette-games",
 ];
 
+/** Id of the theme used when none was ever chosen (set by the appearance code to the first built-in profile). */
+let defaultThemeId = "mono";
+export function setDefaultThemeId(id: string) {
+  defaultThemeId = id;
+}
+
 export function currentThemeId(): string {
   try {
-    return window.localStorage.getItem(ACTIVE_KEY) || "mono";
+    return window.localStorage.getItem(ACTIVE_KEY) || defaultThemeId;
   } catch {
-    return "mono";
+    return defaultThemeId;
   }
 }
 
@@ -50,5 +56,5 @@ export function subscribeTheme(cb: () => void) {
 }
 
 export function useThemeId(): string {
-  return useSyncExternalStore(subscribeTheme, currentThemeId, () => "mono");
+  return useSyncExternalStore(subscribeTheme, currentThemeId, () => defaultThemeId);
 }

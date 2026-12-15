@@ -1,4 +1,4 @@
-import { notifyThemeChanged } from "./themeScope";
+import { notifyThemeChanged, setDefaultThemeId } from "./themeScope";
 import { fontStack, fontTracking } from "./fonts";
 
 type RuntimeProfile = {
@@ -51,6 +51,7 @@ const presets = Object.entries(presetFiles)
   .map(([, file]) => file.profile);
 
 const base = presets.find((profile) => profile.id === "mono") || presets[0];
+setDefaultThemeId(base.id);
 
 function tint(hex: string, alpha: number) {
   const value = parseInt(hex.slice(1), 16);
