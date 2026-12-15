@@ -557,7 +557,7 @@ fn load_launcher_installed_fallback(
                 appid: Some(format!("{ns}:{item_id}:{app_name}")),
                 name: display_name,
                 source: "epic".to_string(),
-                size_on_disk: 0,
+                size_on_disk: crate::launchers_local::dir_size_cached(Path::new(&install_loc)),
                 last_played: 0,
                 playtime_minutes: 0,
                 playtime_2weeks_minutes: 0,

@@ -74,14 +74,12 @@ export function HeroQuickDock({
   games,
   selectedGameId,
   hasFriendsDock,
-  scrolled,
   onSelectGame,
   onOpenLibrary,
 }: {
   games: Game[];
   selectedGameId: string | null;
   hasFriendsDock: boolean;
-  scrolled: boolean;
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
@@ -103,7 +101,16 @@ export function HeroQuickDock({
     <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} ${hasFriendsDock ? "right-[22px]" : "right-5"}`}>
       <ChevronRight className="w-5 h-5" strokeWidth={2} />
     </button>
-    <div className={`absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-11rem)] pointer-events-none transition-opacity duration-200 ${scrolled ? "opacity-0 invisible" : "opacity-100"}`}>
+    {/* Fades and shrinks gently while the page is scrolled towards the game's details; the
+        --hero-scroll variable (0 → 1) is maintained by the scroll container in App. */}
+    <div
+      className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-11rem)] pointer-events-none"
+      style={{
+        opacity: "calc(1 - var(--hero-scroll, 0))",
+        scale: "calc(1 - var(--hero-scroll, 0) * 0.06)",
+        visibility: "var(--hero-dock-vis, visible)" as never,
+      }}
+    >
       <motion.nav
         aria-label="Jeux rapides"
         initial={{ opacity: 0, y: 14, scale: 0.94 }}

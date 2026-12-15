@@ -385,19 +385,32 @@ fn dir_size_recursive(dir: &Path) -> u64 {
     total
 }
 
-fn dir_size_quick(dir: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut sum = 0u64;
-    for e in entries.flatten().take(40) {
-        if let Ok(meta) = e.metadata() {
-            if meta.is_file() {
-                sum = sum.saturating_add(meta.len());
+/// Real size of a game folder (recursive), cached for a while: walking a 30 GB install on every
+/// library refresh would be slow. The old version only summed the first 40 files of the top
+/// folder, which reported ~0 for Riot / Battle.net / Epic-fallback games.
+pub fn dir_size_cached(dir: &Path) -> u64 {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, u64)>>> = OnceLock::new();
+    const TTL: Duration = Duration::from_secs(30 * 60);
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some((at, size)) = map.get(dir) {
+            if at.elapsed() < TTL {
+                return *size;
             }
         }
     }
-    sum
+    let size = dir_size_recursive(dir);
+    if let Ok(mut map) = cache.lock() {
+        map.insert(dir.to_path_buf(), (Instant::now(), size));
+    }
+    size
+}
+
+fn dir_size_quick(dir: &Path) -> u64 {
+    dir_size_cached(dir)
 }
 
 fn slugify(s: &str) -> String {

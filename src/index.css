@@ -89,6 +89,12 @@ body,
 
 
 
+/* Native controls (password reveal eye, autofill, caret UI) follow the theme: light icon on dark
+   backgrounds, dark icon on light ones. Dark is the default before a profile is applied. */
+input, textarea, select {
+  color-scheme: var(--gl-color-scheme, dark);
+}
+
 /* Fine-grained appearance studio tokens */
 .gl-nav-dock {
   background-color: var(--gl-dock-bg, #08090d) !important;

@@ -220,6 +220,10 @@ export const api = {
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
+  setPlaytimeOffset: (gameId: string, minutes: number) =>
+    invoke<AppSettings>("set_playtime_offset", { gameId, minutes }),
+  setCustomArt: (gameId: string, kind: "cover" | "logo" | "icon", path: string) =>
+    invoke<AppSettings>("set_custom_art", { gameId, kind, path }),
   openGameFolder: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("open_game_folder", { id, source, exePath }),
   installCs2Gsi: () => invoke<string>("install_cs2_gsi"),

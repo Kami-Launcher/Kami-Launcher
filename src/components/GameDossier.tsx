@@ -12,7 +12,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -28,6 +28,11 @@ interface GameDossierProps {
   onUpdateShuffleImages: (gameId: string, images: string[]) => Promise<void>;
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
+  advancedGameArt: boolean;
+  customArt: Record<GameArtKind, boolean>;
+  onSetCustomArt: (gameId: string, kind: GameArtKind, path: string) => Promise<void>;
+  playtimeOffsetMinutes: number;
+  onSetPlaytimeOffset: (gameId: string, minutes: number) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
@@ -44,6 +49,11 @@ export function GameDossier({
   onUpdateShuffleImages,
   hasFriendsDock,
   onSetCustomHero,
+  advancedGameArt,
+  customArt,
+  onSetCustomArt,
+  playtimeOffsetMinutes,
+  onSetPlaytimeOffset,
   onOpenFolder,
   onCustomizeRpc,
   rpcProfile,
@@ -115,6 +125,14 @@ export function GameDossier({
     };
   }, [game?.id, game?.appid, game?.source]);
 
+  // Starting playtime typed by hand (hours + minutes), reset whenever the game or the saved value changes.
+  const [offsetHours, setOffsetHours] = useState("");
+  const [offsetMins, setOffsetMins] = useState("");
+  useEffect(() => {
+    setOffsetHours(playtimeOffsetMinutes > 0 ? String(Math.floor(playtimeOffsetMinutes / 60)) : "");
+    setOffsetMins(playtimeOffsetMinutes > 0 ? String(playtimeOffsetMinutes % 60) : "");
+  }, [game?.id, playtimeOffsetMinutes]);
+
   if (!game) {
     return null;
   }
@@ -130,6 +148,37 @@ export function GameDossier({
       if (shuffleEnabled && !shuffleImages.includes(selected)) await onUpdateShuffleImages(game.id, [...shuffleImages, selected]);
     }
   };
+
+  const handleBrowseArt = async (kind: GameArtKind) => {
+    const selected = await open({
+      multiple: false,
+      title: pick("Choisir une image personnalisée", "Choose a custom image", "Elegir una imagen personalizada", "Eigenes Bild wählen"),
+      filters: [{ name: "Images", extensions: kind === "cover" ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "svg"] }],
+    });
+    if (typeof selected === "string" && selected) await onSetCustomArt(game.id, kind, selected);
+  };
+
+  // The three pictures a game can have, each with its own preview shape.
+  const artRows: { kind: GameArtKind; title: string; hint: string; src: string }[] = [
+    {
+      kind: "cover",
+      title: pick("Jaquette", "Cover art", "Carátula", "Cover"),
+      hint: pick("L'affiche du jeu dans la bibliothèque et la recherche.", "The game's poster in the library and search.", "El póster del juego en la biblioteca y la búsqueda.", "Das Poster des Spiels in Bibliothek und Suche."),
+      src: game.cover_url || game.icon_url,
+    },
+    {
+      kind: "logo",
+      title: pick("Logo du jeu", "Game logo", "Logo del juego", "Spiel-Logo"),
+      hint: pick("Le logo transparent affiché par-dessus le fond d'écran, sur l'accueil.", "The transparent logo drawn over the wallpaper on the home page.", "El logo transparente sobre el fondo de la pantalla de inicio.", "Das transparente Logo über dem Hintergrund auf der Startseite."),
+      src: game.logo_url,
+    },
+    {
+      kind: "icon",
+      title: pick("Icône du jeu", "Game icon", "Icono del juego", "Spiel-Symbol"),
+      hint: pick("La petite photo de profil du jeu : dock, statistiques, activité.", "The game's small profile picture: docks, statistics, activity.", "La pequeña foto de perfil del juego: docks, estadísticas, actividad.", "Das kleine Profilbild des Spiels: Docks, Statistiken, Aktivität."),
+      src: game.icon_url || game.cover_url,
+    },
+  ];
 
   const screenshots = details?.screenshots ?? [];
   // When a custom wallpaper is set, the app replaces game.hero_url with it. Remember the
@@ -601,6 +650,125 @@ export function GameDossier({
             )
           )}
         </div>
+
+        {/* Advanced game customization: cover, logo and icon (enabled in Settings > Appearance) */}
+        {advancedGameArt && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-white/60" />
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Personnalisation avancée du jeu", "Advanced game customization", "Personalización avanzada del juego", "Erweiterte Spielanpassung")}
+              </h3>
+            </div>
+            <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+              {artRows.map((row) => (
+                <div key={row.kind} className="flex items-center gap-3 rounded-xl bg-white/[0.03] p-2.5">
+                  <div
+                    className={`shrink-0 overflow-hidden bg-zinc-900 ${
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full" : "h-14 w-28 rounded-lg"
+                    }`}
+                  >
+                    {row.src ? (
+                      <img
+                        src={resolveImageSrc(row.src)}
+                        alt={row.title}
+                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-cover"}`}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-white">{row.title}</div>
+                    <div className="mt-0.5 text-[11px] text-white/45">{row.hint}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleBrowseArt(row.kind)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
+                    </button>
+                    {customArt[row.kind] && (
+                      <button
+                        type="button"
+                        onClick={() => void onSetCustomArt(game.id, row.kind, "")}
+                        title={pick("Revenir à l'image d'origine", "Back to the original image", "Volver a la imagen original", "Zurück zum Originalbild")}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Starting playtime for launchers that expose no counter (Epic, Riot...) */}
+        {game.source !== "steam" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Temps de jeu de départ", "Starting playtime", "Tiempo de juego inicial", "Startspielzeit")}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={offsetHours}
+                onChange={(event) => setOffsetHours(event.target.value)}
+                placeholder="0"
+                aria-label={pick("Heures", "Hours", "Horas", "Stunden")}
+                className="h-9 w-20 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+              />
+              <span className="text-xs text-white/60">{pick("h", "h", "h", "Std.")}</span>
+              <input
+                type="number"
+                min={0}
+                max={59}
+                inputMode="numeric"
+                value={offsetMins}
+                onChange={(event) => setOffsetMins(event.target.value)}
+                placeholder="0"
+                aria-label={pick("Minutes", "Minutes", "Minutos", "Minuten")}
+                className="h-9 w-20 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+              />
+              <span className="text-xs text-white/60">min</span>
+              <button
+                type="button"
+                onClick={() => void onSetPlaytimeOffset(game.id, (Math.max(0, parseInt(offsetHours, 10) || 0)) * 60 + Math.max(0, parseInt(offsetMins, 10) || 0))}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
+              >
+                {pick("Enregistrer", "Save", "Guardar", "Speichern")}
+              </button>
+              {playtimeOffsetMinutes > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void onSetPlaytimeOffset(game.id, 0)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {pick("Retirer", "Remove", "Quitar", "Entfernen")}
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-white/45">
+              {pick(
+                "Ajouté au temps déjà mesuré par le launcher. Utile pour Epic ou Riot, qui ne fournissent aucun historique de temps de jeu.",
+                "Added on top of the time the launcher has measured. Useful for Epic or Riot, which provide no playtime history.",
+                "Se suma al tiempo medido por el launcher. Útil para Epic o Riot, que no ofrecen historial.",
+                "Wird zur vom Launcher gemessenen Zeit addiert. Nützlich für Epic oder Riot ohne Spielzeitverlauf."
+              )}
+            </p>
+          </div>
+        )}
 
         {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">

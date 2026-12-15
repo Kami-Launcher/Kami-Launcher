@@ -365,6 +365,18 @@ pub struct AppSettings {
     pub process_poll_secs: u32,
     #[serde(default)]
     pub custom_heroes: HashMap<String, String>,
+    /// Per-game custom cover art (the "jaquette" shown in library, dock and search).
+    #[serde(default)]
+    pub custom_covers: HashMap<String, String>,
+    /// Per-game custom logo (the transparent title art drawn over the wallpaper on the home page).
+    #[serde(default)]
+    pub custom_logos: HashMap<String, String>,
+    /// Per-game custom icon (the small round "profile picture" of a game in docks, stats, activity).
+    #[serde(default)]
+    pub custom_icons: HashMap<String, String>,
+    /// Minutes the user entered by hand as a starting playtime (launchers without a lifetime counter).
+    #[serde(default)]
+    pub playtime_offsets: HashMap<String, u64>,
     #[serde(default)]
     pub hero_shuffle_images: HashMap<String, Vec<String>>,
     #[serde(default)]
@@ -432,6 +444,10 @@ impl Default for AppSettings {
             minimize_on_launch: false,
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
+            custom_covers: HashMap::new(),
+            custom_logos: HashMap::new(),
+            custom_icons: HashMap::new(),
+            playtime_offsets: HashMap::new(),
             hero_shuffle_images: HashMap::new(),
             capture: CaptureSettings::default(),
             boost: BoostSettings::default(),

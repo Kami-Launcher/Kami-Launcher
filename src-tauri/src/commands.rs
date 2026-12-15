@@ -572,6 +572,10 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
             if tracked_total > g.playtime_minutes {
                 g.playtime_minutes = tracked_total;
             }
+            // Starting playtime typed in by the user (Epic, Riot... have no counter to import).
+            if let Some(offset) = settings.playtime_offsets.get(&g.id) {
+                g.playtime_minutes = g.playtime_minutes.saturating_add(*offset);
+            }
         }
 
         // Every recent-period value comes from Game Launcher watcher sessions,
@@ -586,6 +590,28 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         if let Some(custom_hero) = settings.custom_heroes.get(&g.id) {
             if !custom_hero.trim().is_empty() {
                 g.hero_url = custom_hero.clone();
+            }
+        }
+
+        // The user's own artwork replaces the launcher's: cover (library grid), icon (docks, stats,
+        // activity) and logo (title art over the wallpaper) are three independent pictures.
+        if let Some(custom_cover) = settings.custom_covers.get(&g.id) {
+            let custom_cover = custom_cover.trim();
+            if !custom_cover.is_empty() {
+                g.cover_url = crate::thumbs::cached_or_queue(&app, custom_cover, crate::thumbs::COVER_WIDTH);
+            }
+        }
+        if let Some(custom_icon) = settings.custom_icons.get(&g.id) {
+            let custom_icon = custom_icon.trim();
+            if !custom_icon.is_empty() {
+                g.icon_url = crate::thumbs::cached_or_queue(&app, custom_icon, crate::thumbs::ICON_WIDTH);
+            }
+        }
+        if let Some(custom_logo) = settings.custom_logos.get(&g.id) {
+            let custom_logo = custom_logo.trim();
+            if !custom_logo.is_empty() {
+                // Used at full quality (no thumbnail) so the transparent title art stays sharp.
+                g.logo_url = custom_logo.to_string();
             }
         }
     }
@@ -1851,6 +1877,18 @@ fn migrate_custom_game_id_references(
     if let Some(value) = settings.custom_heroes.remove(old_id) {
         settings.custom_heroes.entry(new_id.to_string()).or_insert(value);
     }
+    if let Some(value) = settings.custom_covers.remove(old_id) {
+        settings.custom_covers.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.custom_logos.remove(old_id) {
+        settings.custom_logos.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.custom_icons.remove(old_id) {
+        settings.custom_icons.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.playtime_offsets.remove(old_id) {
+        settings.playtime_offsets.entry(new_id.to_string()).or_insert(value);
+    }
     if let Some(value) = settings.game_boost_profiles.remove(old_id) {
         settings.game_boost_profiles.entry(new_id.to_string()).or_insert(value);
     }
@@ -2548,6 +2586,53 @@ pub fn set_custom_hero(
         settings.custom_heroes.insert(game_id, clean);
     }
     save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+/// Sets or clears one of a game's custom pictures. `kind` is "cover", "logo" or "icon";
+/// an empty `path` restores the launcher's own artwork.
+#[tauri::command]
+pub fn set_custom_art(
+    app: AppHandle,
+    game_id: String,
+    kind: String,
+    path: String,
+) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    let clean = path.trim().to_string();
+    {
+        let map = match kind.as_str() {
+            "cover" => &mut settings.custom_covers,
+            "logo" => &mut settings.custom_logos,
+            "icon" => &mut settings.custom_icons,
+            other => return Err(format!("Type d'image inconnu : {other}")),
+        };
+        if clean.is_empty() {
+            map.remove(&game_id);
+        } else {
+            map.insert(game_id, clean);
+        }
+    }
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn set_playtime_offset(
+    app: AppHandle,
+    game_id: String,
+    minutes: u64,
+) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    // Cap at 1,000,000 hours-ish nonsense; 0 removes the offset.
+    let minutes = minutes.min(60 * 100_000);
+    if minutes == 0 {
+        settings.playtime_offsets.remove(&game_id);
+    } else {
+        settings.playtime_offsets.insert(game_id, minutes);
+    }
+    save_settings_to_disk(&app, &settings)?;
+    let _ = app.emit("playtime-updated", ());
     Ok(settings)
 }
 

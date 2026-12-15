@@ -51,9 +51,19 @@ function tint(hex: string, alpha: number) {
   return `rgba(${value >> 16},${(value >> 8) & 255},${value & 255},${alpha})`;
 }
 
+/** Perceived brightness (0 = black, 1 = white) of a #rrggbb colour. */
+function luminance(hex: string | undefined) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return 0;
+  const value = parseInt(hex.slice(1), 16);
+  return (0.2126 * (value >> 16) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255)) / 255;
+}
+
 function apply(profile: RuntimeProfile) {
   const root = document.documentElement;
   root.classList.add("gl-custom-appearance");
+  // Native form controls (notably the password "reveal" eye of WebView2) are drawn black or white
+  // depending on color-scheme: follow the theme so the eye stays visible on any background.
+  root.style.setProperty("--gl-color-scheme", luminance(profile.surface) > 0.55 && luminance(profile.text) < 0.45 ? "light" : "dark");
   for (const [key, value] of Object.entries({
     "font-family": profile.font,
     accent: profile.accent,

@@ -231,6 +231,10 @@ export interface AppSettings {
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;
+  custom_covers: Record<string, string>;
+  custom_logos: Record<string, string>;
+  custom_icons: Record<string, string>;
+  playtime_offsets: Record<string, number>;
   hero_shuffle_images: Record<string, string[]>;
   capture: CaptureSettings;
   boost?: BoostSettings;
@@ -529,3 +533,6 @@ export interface StorageOverview {
   disks: StorageDiskSummary[];
   total_games_bytes: number;
 }
+
+/** The three independent pictures a game can have customised. */
+export type GameArtKind = "cover" | "logo" | "icon";

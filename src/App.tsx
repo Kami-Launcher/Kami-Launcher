@@ -5,6 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import type {
   AppSettings,
+  GameArtKind,
   IgdbGameMetadata,
   BoostPreset,
   BoostSettings,
@@ -97,6 +98,10 @@ export default function App() {
     process_poll_secs: 3,
     language: detectSystemLanguage(),
     custom_heroes: {},
+    custom_covers: {},
+    custom_logos: {},
+    custom_icons: {},
+    playtime_offsets: {},
     hero_shuffle_images: {},    capture: {
       enabled: true,
       clip_hotkey: "F9",
@@ -151,6 +156,17 @@ export default function App() {
   const handleShowHiddenSectionChange = useCallback((value: boolean) => {
     setShowHiddenSection(value);
     try { window.localStorage.setItem("game-launcher.show-hidden-section", value ? "1" : "0"); } catch { /* keep in memory */ }
+  }, []);
+  const [advancedGameArt, setAdvancedGameArt] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.advanced-game-art") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const handleAdvancedGameArtChange = useCallback((value: boolean) => {
+    setAdvancedGameArt(value);
+    try { window.localStorage.setItem("game-launcher.advanced-game-art", value ? "1" : "0"); } catch { /* keep in memory */ }
   }, []);
   const [navMode, setNavMode] = useState<"back" | "arrows">(() => {
     try {
@@ -1050,6 +1066,32 @@ export default function App() {
     );
   };
 
+  const handleSetCustomArt = async (gameId: string, kind: GameArtKind, path: string) => {
+    try {
+      const updated = await api.setCustomArt(gameId, kind, path);
+      setSettings(updated);
+      await loadLibrary();
+      showToast(
+        path.trim()
+          ? pick("Image personnalisée enregistrée", "Custom image saved", "Imagen personalizada guardada", "Eigenes Bild gespeichert")
+          : pick("Image par défaut restaurée", "Default image restored", "Imagen predeterminada restaurada", "Standardbild wiederhergestellt")
+      );
+    } catch (error) {
+      showToast("Erreur d'image : " + String(error));
+    }
+  };
+
+  const handleSetPlaytimeOffset = async (gameId: string, minutes: number) => {
+    try {
+      const updated = await api.setPlaytimeOffset(gameId, Math.max(0, Math.round(minutes)));
+      setSettings(updated);
+      await loadLibrary();
+      showToast(pick("Temps de départ enregistré", "Starting playtime saved", "Tiempo inicial guardado", "Startspielzeit gespeichert"));
+    } catch (error) {
+      showToast("Erreur de temps de jeu : " + String(error));
+    }
+  };
+
   const handleOpenFolder = async (game: Game) => {
     try {
       await api.openGameFolder(game.id, game.source, game.exe_path);
@@ -1497,8 +1539,14 @@ export default function App() {
           <div
             ref={heroScrollRef}
             onScroll={(e) => {
-              const scrolled = e.currentTarget.scrollTop > 60;
+              const el = e.currentTarget;
+              const scrolled = el.scrollTop > 60;
               if (scrolled !== heroScrolled) setHeroScrolled(scrolled);
+              // Scroll-linked fade for the quick dock: written straight to CSS variables so the
+              // (large) App component does not re-render on every scroll event.
+              const progress = Math.min(1, Math.max(0, el.scrollTop / 200));
+              el.style.setProperty("--hero-scroll", progress.toFixed(3));
+              el.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
             }}
             className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
@@ -1564,7 +1612,6 @@ export default function App() {
                 <HeroQuickDock
                   games={quickDockGames}
                   hasFriendsDock={hasFriendsDock}
-                  scrolled={heroScrolled}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
                   onOpenLibrary={() => {
@@ -1597,6 +1644,15 @@ export default function App() {
               }
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
+              advancedGameArt={advancedGameArt}
+              customArt={{
+                cover: Boolean(selectedGame && settings.custom_covers?.[selectedGame.id]),
+                logo: Boolean(selectedGame && settings.custom_logos?.[selectedGame.id]),
+                icon: Boolean(selectedGame && settings.custom_icons?.[selectedGame.id]),
+              }}
+              onSetCustomArt={handleSetCustomArt}
+              playtimeOffsetMinutes={selectedGame ? settings.playtime_offsets?.[selectedGame.id] ?? 0 : 0}
+              onSetPlaytimeOffset={handleSetPlaytimeOffset}
               onOpenFolder={handleOpenFolder}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
@@ -1686,6 +1742,8 @@ export default function App() {
               onShowHiddenSectionChange={handleShowHiddenSectionChange}
               keepPageLevel={keepPageLevel}
               onKeepPageLevelChange={handleKeepPageLevelChange}
+              advancedGameArt={advancedGameArt}
+              onAdvancedGameArtChange={handleAdvancedGameArtChange}
               navMode={navMode}
               onNavModeChange={handleNavModeChange}
               backButtonAutoHideSeconds={backButtonAutoHideSeconds}
