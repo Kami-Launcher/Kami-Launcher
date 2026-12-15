@@ -41,8 +41,8 @@ const KEY = "game-launcher.dock-layout.v3";
 const OLD_KEY = "game-launcher.dock-layout.v2";
 const EVENT = "game-launcher:dock-layout";
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
-  zones: { menu: "left", quick: "bottom", quick2: "bottom", friends: "right", search: "top" },
-  pos: { menu: 0.5, quick: 0.5, quick2: 0.5, friends: 0.5, search: 1 },
+  zones: { menu: "left", quick: "bottom", quick2: "top", friends: "right", search: "top" },
+  pos: { menu: 0.5, quick: 0.5, quick2: 0, friends: 0.5, search: 1 },
   friendsCount: 7,
 };
 
@@ -76,6 +76,11 @@ function snapshot(): DockLayout {
       if (z && (ALLOWED_ZONES[item] as string[]).includes(z)) zones[item] = z as Zone;
       if (typeof p === "number" && Number.isFinite(p)) pos[item] = Math.max(0, Math.min(1, p));
       else if (z && z !== DEFAULT_DOCK_LAYOUT.zones[item] && !(typeof p === "number")) pos[item] = 0.5;
+    }
+    // The dock of the other pages used to start at the bottom centre: an untouched saved value moves to the new start (top left).
+    if (parsed.zones?.quick2 === "bottom" && (parsed.pos?.quick2 === undefined || parsed.pos.quick2 === 0.5)) {
+      zones.quick2 = DEFAULT_DOCK_LAYOUT.zones.quick2;
+      pos.quick2 = DEFAULT_DOCK_LAYOUT.pos.quick2;
     }
     // The home page dock never moves: always at its original place.
     zones.quick = "bottom";
