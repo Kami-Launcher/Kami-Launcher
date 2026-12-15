@@ -126,7 +126,7 @@ export function LeftDock({
           title="Accueil"
           className="pointer-events-auto w-11 h-11 flex items-center justify-center text-white/95 hover:text-white active:scale-95 transition-all drop-shadow-[0_4px_14px_rgba(0,0,0,0.75)]"
         >
-          <BrandLogo className="w-7 h-7" />
+          <BrandLogo className="w-7 h-7 -translate-x-[3px]" />
         </button>
       </div>
 
