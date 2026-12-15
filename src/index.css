@@ -155,22 +155,24 @@ input, textarea, select {
 #game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }
 
 /* Panel readability (Appearance → "Lisibilité des panneaux"): works with every theme.
-   Opacity goes from the theme's translucent white (0 %) to a dark shade of the theme colour (100 %), so a panel
-   never turns grey on the way: at every step it is a mix of white glass and the dark theme colour. */
-.gl-panels {
-  /* Deep version of the theme colour (never black: a little white keeps it coloured, even for the mono theme). */
-  --gl-panel-dark: color-mix(in srgb, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000) 94%, #fff);
-  /* Middle step: a soft, half transparent tint of the theme colour. */
-  --gl-panel-tint: color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 45%, transparent);
+   Blur and darkening are independent. Blur only adds a backdrop blur (the panel colour never changes).
+   Darkening lays a layer of the dark theme colour OVER the panel's own colour, so at 0 % nothing changes and the panel
+   gets progressively darker (never lighter) up to the deep theme colour at 100 %. */
+.gl-panels, .gl-panel-blur {
+  --gl-panel-dark: var(--gl-dock-bg, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000));
 }
 .gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
-  background-color: color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-b, 0%), color-mix(in srgb, var(--gl-panel-tint) var(--gl-panel-a, 0%), rgba(255, 255, 255, 0.07))) !important;
-  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px)) saturate(1.15);
-  backdrop-filter: blur(var(--gl-panel-blur, 0px)) saturate(1.15);
+  background-image: linear-gradient(color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent), color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent));
 }
-/* A panel inside a panel: no second blur (it would blur the already blurred parent and look flat) and only a light tint. */
+.gl-panel-blur [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px));
+  backdrop-filter: blur(var(--gl-panel-blur, 0px));
+}
+/* A panel inside a panel: no second layer and no second blur (it would look flat). */
 .gl-panels [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
-  background-color: rgba(255, 255, 255, 0.06) !important;
+  background-image: none;
+}
+.gl-panel-blur [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
