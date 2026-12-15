@@ -1117,7 +1117,7 @@ export function SettingsView({
       <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
       {/* Header with segmented pill */}
       <div className="flex flex-nowrap items-center justify-between gap-4 pb-5 border-b border-white/10 min-w-0">
-        <div className="flex flex-nowrap items-center gap-6 min-w-0 mr-5">
+        <div className="flex flex-nowrap items-center gap-6 min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-white tracking-tight">
             {standalone
               ? pick("Activité", "Activity", "Actividad", "Aktivität")
@@ -1127,7 +1127,7 @@ export function SettingsView({
           {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
-            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] gl-track p-[3px]"
+            className="relative inline-grid min-w-0 max-w-full auto-cols-fr grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
               aria-hidden="true"
@@ -1164,27 +1164,29 @@ export function SettingsView({
               );
             })}
           </div>}
-          {!standalone && pinnableTab && (
-            <button
-              type="button"
-              onClick={() => toggleShortcut(pinnableTab)}
-              aria-pressed={pinnedActive}
-              title={pinnedActive ? pick("Retirer ce raccourci du menu", "Remove this shortcut from the menu") : pick("Épingler cette rubrique dans le menu", "Pin this section to the menu")}
-              aria-label={pinnedActive ? pick("Retirer du menu", "Unpin from menu") : pick("Épingler dans le menu", "Pin to menu")}
-              className={`ml-2 h-8 w-8 shrink-0 rounded-full flex items-center justify-center transition ${pinnedActive ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/60 hover:text-white"}`}
-            >
-              <Pin className="h-4 w-4" />
-            </button>
-          )}
         </div>
 
-        <button
-          onClick={onClose}
-          title="Fermer (Échap)"
-          className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-3 pl-4 ml-3 border-l border-white/10">
+            {!standalone && pinnableTab && (
+              <button
+                type="button"
+                onClick={() => toggleShortcut(pinnableTab)}
+                aria-pressed={pinnedActive}
+                title={pinnedActive ? pick("Retirer ce raccourci du menu", "Remove this shortcut from the menu") : pick("Épingler cette rubrique dans le menu", "Pin this section to the menu")}
+                aria-label={pinnedActive ? pick("Retirer du menu", "Unpin from menu") : pick("Épingler dans le menu", "Pin to menu")}
+                className={`h-8 w-8 shrink-0 rounded-full flex items-center justify-center transition ${pinnedActive ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/60 hover:text-white"}`}
+              >
+                <Pin className="h-4 w-4" />
+              </button>
+            )}
+          <button
+            onClick={onClose}
+            title="Fermer (Échap)"
+            className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Tab body */}
