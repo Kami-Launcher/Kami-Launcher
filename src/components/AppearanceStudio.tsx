@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
+import { fontStack, fontTracking } from "../lib/fonts";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
 /** General colour palette of a theme (accent, surfaces, dock, text…), independent from the chart/heatmap colours. */
@@ -54,10 +55,10 @@ function ProfileSwatch({ p, withSelection = false }: { p: Profile; withSelection
   );
 }
 
-/** Fonts offered in the editor: plain ones and fun ones. The fun ones are bundled with the app, so they work offline on Windows and Mac. */
+/** Fonts offered in the editor. All are width-matched to the default font, so changing the font never moves the layout. */
 const FONT_GROUPS: { group: string; fonts: [string, string][] }[] = [
-  { group: "Simples", fonts: [["Inter", "Par défaut"], ["Segoe UI", "Segoe UI"], ["Arial", "Arial"], ["Verdana", "Verdana (large)"], ["Trebuchet MS", "Trebuchet MS"], ["Georgia", "Georgia (à empattements)"]] },
-  { group: "Fun", fonts: [["Fredoka", "Fredoka · mignon, tout rond"], ["Quicksand", "Quicksand · fin et doux"], ["Lilita One", "Lilita One · épais"], ["Pixelify Sans", "Pixelify Sans · pixel"], ["Special Elite", "Special Elite · machine à écrire"], ["Courier New", "Courier New · typewriter"], ["Pirata One", "Pirata One · gothique"]] },
+  { group: "Simples", fonts: [["Inter", "Par défaut"], ["Nunito", "Nunito"], ["Lora", "Lora"]] },
+  { group: "Fun", fonts: [["Fredoka", "Fredoka"], ["Comfortaa", "Comfortaa"], ["Quicksand", "Quicksand"], ["Lilita One", "Lilita One"], ["Pixelify Sans", "Pixelify Sans"], ["Special Elite", "Special Elite"], ["Courier New", "Courier New"], ["Grenze Gotisch", "Grenze Gotisch"]] },
 ];
 const FONT_NAMES = FONT_GROUPS.flatMap(g => g.fonts.map(([name]) => name));
 
@@ -105,7 +106,7 @@ function apply(p: Profile) {
   const root = document.documentElement;
   root.classList.add("gl-custom-appearance");
   for (const [key, value] of Object.entries({
-    "font-family": p.font, accent: p.accent, surface: tint(p.surface, p.surfaceOpacity),
+    "font-family": fontStack(p.font), "font-tracking": fontTracking(p.font), accent: p.accent, surface: tint(p.surface, p.surfaceOpacity),
     "text-primary": p.text, "text-secondary": p.muted,
     border: tint(p.border, p.borderOpacity), "glass-tint": tint(p.glass, p.glassOpacity), "glass-solid": p.glass,
     "selection-bg": p.selectionBg || p.accent, "selection-text": p.selectionText || "#101116",
@@ -366,9 +367,9 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
-            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: draft.font }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">
+            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">
               {!FONT_NAMES.includes(draft.font) && <option value={draft.font}>{draft.font}</option>}
-              {FONT_GROUPS.map(g => <optgroup key={g.group} label={g.group}>{g.fonts.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: name }}>{label}</option>)}</optgroup>)}
+              {FONT_GROUPS.map(g => <optgroup key={g.group} label={g.group}>{g.fonts.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: fontStack(name) }}>{label}</option>)}</optgroup>)}
             </select></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
@@ -407,10 +408,10 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             </div>
             <div className="gl-custom-appearance w-full min-w-0 space-y-4 rounded-2xl border p-4 sm:p-5"
               style={{
-                fontFamily: draft.font, color: draft.text,
+                fontFamily: fontStack(draft.font), letterSpacing: fontTracking(draft.font), color: draft.text,
                 backgroundColor: tint(draft.glass, draft.glassOpacity),
                 borderColor: tint(draft.border, draft.borderOpacity),
-                "--gl-font-family": draft.font, "--gl-accent": draft.accent,
+                "--gl-font-family": fontStack(draft.font), "--gl-font-tracking": fontTracking(draft.font), "--gl-accent": draft.accent,
                 "--gl-surface": tint(draft.surface, draft.surfaceOpacity),
                 "--gl-text-primary": draft.text, "--gl-text-secondary": draft.muted,
                 "--gl-border": tint(draft.border, draft.borderOpacity),

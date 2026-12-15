@@ -1,3 +1,5 @@
+import { fontStack, fontTracking } from "./fonts";
+
 type RuntimeProfile = {
   id: string;
   name: string;
@@ -67,7 +69,8 @@ function apply(profile: RuntimeProfile) {
   // depending on color-scheme: follow the theme so the eye stays visible on any background.
   root.style.setProperty("--gl-color-scheme", luminance(profile.surface) > 0.55 && luminance(profile.text) < 0.45 ? "light" : "dark");
   for (const [key, value] of Object.entries({
-    "font-family": profile.font,
+    "font-family": fontStack(profile.font),
+    "font-tracking": fontTracking(profile.font),
     accent: profile.accent,
     surface: tint(profile.surface, profile.surfaceOpacity),
     "text-primary": profile.text,

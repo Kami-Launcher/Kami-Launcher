@@ -65,7 +65,7 @@ body,
 /* html, body and #root each set their own font above, so the profile font must be forced on all three to be inherited by the app. */
 .gl-custom-appearance,
 .gl-custom-appearance body,
-.gl-custom-appearance #root { font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif !important; }
+.gl-custom-appearance #root { font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif !important; letter-spacing: var(--gl-font-tracking, normal); }
 .gl-custom-appearance button, .gl-custom-appearance input, .gl-custom-appearance select { font-family: inherit; }
 .gl-custom-appearance [class*="backdrop-blur"] { background-color: var(--gl-glass-tint, rgba(255,255,255,.055)); border-color: var(--gl-border, rgba(255,255,255,.12)); }
 .gl-custom-appearance [class*="text-white"]:not(svg):not(path) { color: var(--gl-text-primary, #fff); }
