@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
@@ -11,7 +11,7 @@ type Profile = {
   charts: [string, string, string, string, string];
   selectionBg: string; selectionText: string; dock: string;
   selectorA: string; selectorB: string; selectorC: string;
-  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string;
 };
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
@@ -25,7 +25,7 @@ const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", 
 const PRESETS: Profile[] = Object.entries(presetFiles)
   .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
   .sort(([a], [b]) => {
-    const order = ["mono", "ocean", "sage", "amber"];
+    const order = ["mono", "ocean", "sage", "amber", "cncbunni"];
     const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
     const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -55,7 +55,7 @@ function apply(p: Profile) {
     "dock-bg": p.dock || "#08090d", "selector-a": p.selectorA || p.charts[0],
     "selector-b": p.selectorB || p.charts[1], "selector-c": p.selectorC || p.charts[2],
     "status-online": p.statusOnline || "#38bdf8", "status-ingame": p.statusInGame || "#34d399",
-    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent,
+    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent, dots: p.dots || "#6b6b6f",
   })) root.style.setProperty("--gl-" + key, value);
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
@@ -75,6 +75,24 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   const [active, setActive] = useState(() => localStorage.getItem(ACTIVE) || base.id);
   const [edit, setEdit] = useState(false);
   const [importError, setImportError] = useState("");
+  const [recent, setRecent] = useState<string[]>(() => {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem("game-launcher.recent-colors") || "[]");
+      return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [];
+    } catch { return []; }
+  });
+  const [activeColorKey, setActiveColorKey] = useState<string | null>(null);
+  const recentTimer = useRef<number | undefined>(undefined);
+  const rememberColor = (color: string) => {
+    window.clearTimeout(recentTimer.current);
+    recentTimer.current = window.setTimeout(() => {
+      setRecent((list) => {
+        const next = [color.toLowerCase(), ...list.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, 5);
+        try { localStorage.setItem("game-launcher.recent-colors", JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    }, 700);
+  };
   const [draft, setDraft] = useState<Profile>(() => read().find(p => p.id === active) || base);
   useEffect(() => {
     const custom = profiles.filter(p => !PRESETS.some(preset => preset.id === p.id));
@@ -147,10 +165,11 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     link.remove();
     URL.revokeObjectURL(url);
   };
-  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice") => (
+  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice" | "dots") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
       {label}<input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
-        onChange={e => patch(key, e.target.value)} className="h-7 w-10 bg-transparent" />
+        onFocus={() => setActiveColorKey(key)} onClick={() => setActiveColorKey(key)}
+        onChange={e => { patch(key, e.target.value); rememberColor(e.target.value); }} className="h-7 w-10 bg-transparent" />
     </label>
   );
   const isPreset = (id: string) => PRESETS.some(p => p.id === id);
@@ -159,6 +178,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     ocean: "Une ambiance bleue et aquatique, avec des accents cyan.",
     sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
     amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
+    cncbunni: "Rose pastel très mignon, doux et harmonieux (cute core).",
   };
 
   return (
@@ -247,13 +267,23 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
         </div>
         <div className="mt-4 flex flex-col gap-5">
           <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xs font-semibold text-white/75">Ce que modifient les réglages</p><p className="mt-1 text-xs leading-relaxed text-white/45">Accent : boutons et éléments mis en avant. Surfaces : fonds des panneaux. Texte principal et secondaire : hiérarchie et contraste. Contours : séparation des cartes. Teinte et transparence du verre : panneaux translucides. Police : typographie globale. Palette des graphiques : courbes, barres et calendrier d’activité.</p></div>
+          {recent.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
+              <span>Couleurs récentes{activeColorKey ? "" : " (clique d’abord sur une couleur à modifier)"}</span>
+              {recent.map(color => (
+                <button key={color} type="button" title={color} aria-label={`Couleur récente ${color}`} disabled={!activeColorKey}
+                  onClick={() => { if (activeColorKey) patch(activeColorKey as keyof Profile, color); }}
+                  className="h-6 w-6 rounded-full border border-white/25 disabled:opacity-40" style={{ background: color }} />
+              ))}
+            </div>
+          )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
             <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white"><option>Inter</option><option>Segoe UI</option><option>Arial</option><option>Roboto</option><option>system-ui</option><option>Georgia</option><option>Trebuchet MS</option></select></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
-            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}
+            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes", "dots")}
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>

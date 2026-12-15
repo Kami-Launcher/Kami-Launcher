@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Gamepad2, LayoutGrid } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gamepad2, GripHorizontal, GripVertical, LayoutGrid } from "lucide-react";
 import type { Game } from "../types";
 import { fallbackArt } from "../lib/fallbackArt";
 import { resolveImageSrc } from "../lib/tauri";
+import { isTop, isVertical, type Zone } from "../lib/dockLayout";
+import { useDockDrag } from "./DockDragLayer";
+import { DockItemSlot } from "./DockZones";
+import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
+import { useI18n } from "../lib/i18n";
+import { useLocalPref } from "../lib/localPref";
 
 function GameDockIcon({
   game,
   isSelected,
   onClick,
+  zone,
 }: {
   game: Game;
   isSelected: boolean;
   onClick: () => void;
+  zone: Zone;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
 
@@ -45,6 +53,7 @@ function GameDockIcon({
         type="button"
         onClick={onClick}
         aria-label={game.name}
+        title={isVertical(zone) ? game.name : undefined}
         className={`relative w-7 h-7 rounded-full overflow-hidden transition-opacity duration-150 flex items-center justify-center bg-zinc-900 ${
           isSelected
             ? "ring-2 ring-white/85 opacity-100"
@@ -63,7 +72,7 @@ function GameDockIcon({
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
         )}
       </button>
-      <div className="pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute bottom-11 left-1/2 -translate-x-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded-lg bg-black border border-white/10 text-[11px] font-medium text-white shadow-2xl">
+      <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded-lg bg-black border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
         {game.name}
       </div>
     </div>
@@ -74,15 +83,23 @@ export function HeroQuickDock({
   games,
   selectedGameId,
   hasFriendsDock,
+  listCount,
+  onListCountChange,
   onSelectGame,
   onOpenLibrary,
 }: {
   games: Game[];
   selectedGameId: string | null;
   hasFriendsDock: boolean;
+  listCount: number;
+  onListCountChange: (count: number) => void;
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
+  const drag = useDockDrag("quick");
+  const { pick } = useI18n();
+  const menu = useDockMenu();
+  const [, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
   const selectRelative = (delta: number) => {
     const index = games.findIndex((game) => game.id === selectedGameId);
     const current = index >= 0 ? index : 0;
@@ -101,47 +118,59 @@ export function HeroQuickDock({
     <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} ${hasFriendsDock ? "right-[22px]" : "right-5"}`}>
       <ChevronRight className="w-5 h-5" strokeWidth={2} />
     </button>
-    {/* Fades and shrinks gently while the page is scrolled towards the game's details; the
-        --hero-scroll variable (0 → 1) is maintained by the scroll container in App. */}
-    <div
-      className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-11rem)] pointer-events-none"
-      style={{
-        opacity: "calc(1 - var(--hero-scroll, 0))",
-        scale: "calc(1 - var(--hero-scroll, 0) * 0.06)",
-        visibility: "var(--hero-dock-vis, visible)" as never,
-      }}
-    >
-      <motion.nav
-        aria-label="Jeux rapides"
-        initial={{ opacity: 0, y: 14, scale: 0.94 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-auto gl-nav-dock h-12 max-w-full flex items-center gap-2 px-2.5 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl"
-      >
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        {games.map((game) => (
-          <GameDockIcon
-            key={game.id}
-            game={game}
-            isSelected={game.id === selectedGameId}
-            onClick={() => onSelectGame(game)}
-          />
-        ))}
-      </div>
-
-      <div className="h-5 border-l border-white/10 mx-0.5 shrink-0" />
-
-      <button
-        type="button"
-        onClick={onOpenLibrary}
-        title="Voir toute la bibliothèque"
-        aria-label="Bibliothèque complète"
-        className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
-      >
-        <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
+    {drag.layer}
+    <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Dock rapide", "Quick dock")}>
+      <MenuChoices
+        label={pick("Nombre d'icônes", "Number of icons")}
+        value={listCount}
+        options={[6, 8, 10, 12, 16].map((n) => ({ value: n, label: String(n) }))}
+        onChange={onListCountChange}
+      />
+      <button type="button" role="menuitem" onClick={() => { setHomeDock(false); menu.close(); }} className={menuItemClass}>
+        {pick("Masquer ce dock (réactivable dans les réglages)", "Hide this dock (can be re-enabled in settings)")}
       </button>
-      </motion.nav>
-    </div>
+    </DockMenu>
+    <DockItemSlot item="quick" fade>
+      {(zone) => {
+        const vertical = isVertical(zone);
+        return (
+          <motion.nav
+            key={zone}
+            aria-label="Jeux rapides"
+            onContextMenu={menu.onContextMenu}
+            initial={false}
+            
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-12 flex-col py-2.5" : "h-12 px-2.5"}`}
+          >
+            <button
+              type="button"
+              onPointerDown={drag.start}
+              aria-label="Déplacer le dock"
+              title="Déplacer le dock (glisse vers une zone)"
+              className="shrink-0 cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none"
+            >
+              {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
+            </button>
+            <div className={`flex items-center gap-1.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
+              {games.map((game) => (
+                <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
+              ))}
+            </div>
+            <div className={vertical ? "w-5 border-t border-white/10 my-0.5 shrink-0" : "h-5 border-l border-white/10 mx-0.5 shrink-0"} />
+            <button
+              type="button"
+              onClick={onOpenLibrary}
+              title="Voir toute la bibliothèque"
+              aria-label="Bibliothèque complète"
+              className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
+            >
+              <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </motion.nav>
+        );
+      }}
+    </DockItemSlot>
     </>
   );
 }

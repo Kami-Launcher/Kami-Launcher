@@ -62,6 +62,7 @@ export function GameDossier({
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
+  const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
@@ -743,7 +744,12 @@ export function GameDossier({
               <span className="text-xs text-white/60">min</span>
               <button
                 type="button"
-                onClick={() => void onSetPlaytimeOffset(game.id, (Math.max(0, parseInt(offsetHours, 10) || 0)) * 60 + Math.max(0, parseInt(offsetMins, 10) || 0))}
+                onClick={() => {
+                  const minutes = (Math.max(0, parseInt(offsetHours, 10) || 0)) * 60 + Math.max(0, parseInt(offsetMins, 10) || 0);
+                  // Erasing a time that was typed by hand always asks first.
+                  if (minutes === 0 && playtimeOffsetMinutes > 0) setConfirmRemoveOffset(true);
+                  else void onSetPlaytimeOffset(game.id, minutes);
+                }}
                 className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
               >
                 {pick("Enregistrer", "Save", "Guardar", "Speichern")}
@@ -751,7 +757,7 @@ export function GameDossier({
               {playtimeOffsetMinutes > 0 && (
                 <button
                   type="button"
-                  onClick={() => void onSetPlaytimeOffset(game.id, 0)}
+                  onClick={() => setConfirmRemoveOffset(true)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -759,6 +765,18 @@ export function GameDossier({
                 </button>
               )}
             </div>
+            {confirmRemoveOffset && (
+              <ConfirmDialog
+                title={pick("Supprimer le temps de jeu saisi à la main ?", "Remove the hand-entered playtime?", "¿Quitar el tiempo de juego introducido a mano?", "Von Hand eingetragene Spielzeit entfernen?")}
+                message={pick(
+                  `Les ${Math.floor(playtimeOffsetMinutes / 60)} h ${playtimeOffsetMinutes % 60} min que tu as saisies pour ${game.name} seront retirées. Tu devras les ressaisir si tu changes d'avis.`,
+                  `The ${Math.floor(playtimeOffsetMinutes / 60)} h ${playtimeOffsetMinutes % 60} min you entered for ${game.name} will be removed. You will have to enter them again if you change your mind.`
+                )}
+                confirmLabel={pick("Supprimer", "Remove", "Quitar", "Entfernen")}
+                onConfirm={() => { setConfirmRemoveOffset(false); void onSetPlaytimeOffset(game.id, 0); }}
+                onCancel={() => setConfirmRemoveOffset(false)}
+              />
+            )}
             <p className="text-xs text-white/45">
               {pick(
                 "Ajouté au temps déjà mesuré par le launcher. Utile pour Epic ou Riot, qui ne fournissent aucun historique de temps de jeu.",

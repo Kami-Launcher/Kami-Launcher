@@ -17,6 +17,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  GripVertical,
   Search,
   User,
   X,
@@ -31,6 +32,8 @@ import type {
 import { personaStateLabel, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { fallbackArt } from "../lib/fallbackArt";
+import { useDockDrag } from "./DockDragLayer";
+import { DockItemSlot } from "./DockZones";
 import { getActiveLanguage, pickText, useI18n } from "../lib/i18n";
 
 interface TopBarProps {
@@ -367,6 +370,17 @@ export function TopBar({
   // Keep the secondary dock clear of the whole top bar (search, profile, window buttons).
   // A margin is used so the position saved by the user is left untouched.
   const headerRef = useRef<HTMLElement>(null);
+  const searchDrag = useDockDrag("search");
+  // Publish the width of the top-right group so the top zones stop before it.
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const publish = () => document.documentElement.style.setProperty("--gl-header-w", `${Math.round(header.getBoundingClientRect().width)}px`);
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     let frame = 0;
     const avoidTopBar = () => {
@@ -593,15 +607,27 @@ export function TopBar({
         className="fixed top-0 inset-x-0 h-14 z-30 select-none"
       />
 
-      {/* Aligned Top-Right Pills + Home Search + Discreet Window Controls */}
-      <header ref={headerRef} className="fixed top-4 right-5 z-40 flex items-center gap-2.5 pointer-events-none">
+      {/* Home search: a movable element placed in one of the top zones */}
         {showGameAndProfile && (
+          <>
+            {searchDrag.layer}
+            <DockItemSlot item="search">
+              {(zone) => (
           <div ref={searchContainerRef} className="pointer-events-auto relative">
             <div
               className={`gl-nav-dock h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
                 heroScrolled || searchOpen || searchQuery ? "w-64" : "w-48"
               }`}
             >
+              <button
+                type="button"
+                onPointerDown={searchDrag.start}
+                aria-label="Déplacer la recherche"
+                title="Déplacer la recherche (glisse vers une zone du haut)"
+                className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/80 touch-none shrink-0"
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </button>
               <Search className="w-3.5 h-3.5 text-white/45 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -642,7 +668,7 @@ export function TopBar({
             </div>
 
             {searchOpen && (
-              <div className="absolute right-0 top-[52px] w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50">
+              <div className={`absolute top-[52px] ${zone === "top-left" ? "left-0" : zone === "top-center" ? "left-1/2 -translate-x-1/2" : "right-0"} w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
                 <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-white/40">
                   <span>
                     {searchQuery.trim()
@@ -714,7 +740,13 @@ export function TopBar({
               </div>
             )}
           </div>
+              )}
+            </DockItemSlot>
+          </>
         )}
+
+      {/* Aligned Top-Right Pills + Home Search + Discreet Window Controls */}
+      <header ref={headerRef} className="fixed top-4 right-5 z-40 flex items-center gap-2.5 pointer-events-none">
 
 
 

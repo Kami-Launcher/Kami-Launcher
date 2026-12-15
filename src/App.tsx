@@ -35,6 +35,10 @@ import type { SettingsTab } from "./components/SettingsView";
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./lib/appearanceProfile";
+import { resolveVignette, useVignetteStore } from "./lib/vignette";
+import { useDockLayout } from "./lib/dockLayout";
+import { useLocalPref } from "./lib/localPref";
+import { DockZones, heroFade } from "./components/DockZones";
 
 const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
 const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
@@ -135,6 +139,10 @@ export default function App() {
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
+  const vignetteStore = useVignetteStore();
+  const dockLayout = useDockLayout();
+  // The quick dock on the home page and the one shown at the top of other pages are two separate choices.
+  const [homeDockEnabled] = useLocalPref<boolean>("game-launcher.home-dock", true);
   const [keepPageLevel, setKeepPageLevel] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("game-launcher.keep-page-level") !== "0";
@@ -815,9 +823,11 @@ export default function App() {
     return true;
   });
 
-  const hasFriendsDock = Boolean(
+  const hasFriends = Boolean(
     (settings.show_friends ?? true) && ((social?.all_friends?.length ?? 0) > 0 || (social?.friends?.length ?? 0) > 0)
   );
+  // Right-hand padding bookkeeping: true while the friends column sits on the right edge (arrows line up with it).
+  const hasFriendsDock = hasFriends && dockLayout.zones.friends === "right";
 
   const handlePlay = async (game: Game) => {
     if (game.source === "steam" && !game.install_dir && game.appid) {
@@ -1451,6 +1461,11 @@ export default function App() {
     setAvailableUpdate(null);
   };
 
+  const lastPlayedGame = useMemo(
+    () => visibleGames.reduce<Game | null>((best, g) => (g.last_played > 0 && (!best || g.last_played > best.last_played) ? g : best), null),
+    [visibleGames]
+  );
+
   const handleSelectGame = (game: Game) => {
     setSelectedGameId(game.id);
     setHeroSelectionNonce((n) => n + 1);
@@ -1471,12 +1486,15 @@ export default function App() {
         <HeroBackdrop
           game={selectedGame}
           dimmed={viewMode !== "hero"}
-          vignette={settings.hero_vignette ?? "normal"}
+          vignette={resolveVignette(vignetteStore, selectedGame?.id, settings.hero_vignette ?? "normal")}
           customHeroUrl={selectedGame ? settings.custom_heroes?.[selectedGame.id] ?? null : null}
           reducedMotion={settings.reduced_motion ?? false}
           selectionNonce={heroSelectionNonce}
           shuffleImages={selectedGame ? settings.hero_shuffle_images?.[selectedGame.id] ?? [] : []}
         />
+
+        {/* Containers for the movable docks (menu, quick dock, friends, search) */}
+        <DockZones />
 
         {/* Left Navigation Dock */}
         <LeftDock
@@ -1495,6 +1513,13 @@ export default function App() {
           }}
           onRefresh={() => void loadLibrary()}
           refreshing={refreshingLibrary}
+          onOpenSettingsTab={(tab) => openSettings(tab)}
+          canResume={lastPlayedGame !== null}
+          onResumeLast={() => { if (lastPlayedGame) void handlePlay(lastPlayedGame); }}
+          onRandomGame={() => {
+            if (visibleGames.length === 0) return;
+            handleSelectGame(visibleGames[Math.floor(Math.random() * visibleGames.length)]);
+          }}
         />
 
         {/* Frameless Title Bar + Top-Right Quick Game Dock & Profile */}
@@ -1532,7 +1557,7 @@ export default function App() {
         />
 
         {/* Right Friends Dock */}
-        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
+        {hasFriends && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
 
         {/* Main Hero Foreground View + Scrollable Game Dossier below */}
         {viewMode === "hero" && (
@@ -1545,8 +1570,13 @@ export default function App() {
               // Scroll-linked fade for the quick dock: written straight to CSS variables so the
               // (large) App component does not re-render on every scroll event.
               const progress = Math.min(1, Math.max(0, el.scrollTop / 200));
-              el.style.setProperty("--hero-scroll", progress.toFixed(3));
-              el.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
+              heroFade.progress = progress;
+              // The quick dock lives in a dock zone outside this scroll area, so it is updated directly.
+              const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"]');
+              if (dockEl) {
+                dockEl.style.setProperty("--hero-scroll", progress.toFixed(3));
+                dockEl.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
+              }
             }}
             className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
@@ -1608,10 +1638,12 @@ export default function App() {
                 />
               )}
 
-              {settings.show_favorites_bar ?? true ? (
+              {homeDockEnabled ? (
                 <HeroQuickDock
                   games={quickDockGames}
-                  hasFriendsDock={hasFriendsDock}
+                  hasFriendsDock={hasFriends}
+                  listCount={settings.right_list_count ?? 10}
+                  onListCountChange={(count) => void handleUpdatePreferences({ right_list_count: count })}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
                   onOpenLibrary={() => {

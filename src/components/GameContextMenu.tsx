@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { Game } from "../types";
+import { VignetteEditor } from "./VignetteEditor";
+import { resolveVignette, setGameVignette, useVignetteStore } from "../lib/vignette";
 
 interface GameContextMenuProps {
   scope: "library" | "activity";
@@ -17,6 +19,8 @@ interface GameContextMenuProps {
 /** Right-click menu for any element carrying data-game-id. */
 export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc }: GameContextMenuProps) {
   const { pick } = useI18n();
+  const vignetteStore = useVignetteStore();
+  const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
   const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -37,6 +41,17 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
   }, []);
 
   useEffect(() => {
+    if (!vignetteFor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setVignetteFor(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [vignetteFor]);
+
+  useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -51,6 +66,35 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
       window.removeEventListener("resize", close);
     };
   }, [menu]);
+
+  if (vignetteFor) {
+    const own = vignetteStore.games[vignetteFor.id];
+    const current = resolveVignette(vignetteStore, vignetteFor.id);
+    return (
+      <>
+        <div className="fixed inset-0 z-[90]" onPointerDown={() => setVignetteFor(null)} />
+        <div role="dialog" aria-label="Vignette" className="fixed left-1/2 top-1/2 z-[91] w-80 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-[#141416] p-4 shadow-2xl">
+          <div className="truncate text-xs font-semibold text-white">{pick("Vignette de", "Vignette for")} {vignetteFor.name}</div>
+          <div className="mt-1 text-[11px] text-white/50">
+            {own ? pick("Réglage propre à ce jeu.", "Custom setting for this game.") : pick("Suit le réglage général.", "Follows the global setting.")}
+          </div>
+          <div className="mt-3">
+            <VignetteEditor value={current} onChange={(next) => setGameVignette(vignetteFor.id, next)} />
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            {own && (
+              <button type="button" onClick={() => setGameVignette(vignetteFor.id, null)} className="rounded-full bg-[#27272a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3f3f46]">
+                {pick("Par défaut", "Default")}
+              </button>
+            )}
+            <button type="button" autoFocus onClick={() => setVignetteFor(null)} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
+              {pick("Fermer", "Close")}
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (!menu) return null;
 
@@ -110,6 +154,11 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
         {!hiddenInActivity && (
           <button type="button" role="menuitem" onClick={() => apply(hiddenInLibrary, true)} className={itemClass}>
             {pick("Masquer dans l'activité", "Hide from activity")}
+          </button>
+        )}
+        {scope === "library" && (
+          <button type="button" role="menuitem" onClick={() => { setVignetteFor({ id: menu.id, name: menu.name }); setMenu(null); }} className={itemClass}>
+            {pick("Vignette du fond…", "Background vignette…")}
           </button>
         )}
       </div>

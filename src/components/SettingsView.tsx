@@ -18,6 +18,7 @@ import {
   Gamepad2,
   ShieldCheck,
   Trash2,
+  Pin,
   X,
   Zap,
 } from "lucide-react";
@@ -34,7 +35,6 @@ import type {
   GameDiscordRpcProfile,
   GameSource,
   GlassIntensity,
-  HeroVignette,
   IgdbGameMetadata,
   LauncherPreferences,
   LibrarySortMode,
@@ -57,6 +57,11 @@ import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
+import { VignetteEditor } from "./VignetteEditor";
+import { useLocalPref } from "../lib/localPref";
+import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
+import { ALL_ITEMS, ALLOWED_ZONES, ITEM_LABELS, ZONE_LABELS, placeItem, resetDockLayout, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
+import { clearAllGameVignettes, resolveVignette, setGlobalVignette, useVignetteStore, type VignetteConfig } from "../lib/vignette";
 import {
   ActivityKpiGrid,
   ActivityPerformanceGauge,
@@ -1057,6 +1062,24 @@ export function SettingsView({
   const customHeroCount = Object.keys(settings.custom_heroes ?? {}).length;
   const [confirmHeroReset, setConfirmHeroReset] = useState(false);
   const [confirmHiddenSection, setConfirmHiddenSection] = useState(false);
+  const vignetteStore = useVignetteStore();
+  const dockLayout = useDockLayout();
+  const { prefs: menuPrefs, toggleShortcut } = useMenuPrefs();
+  const pinnableTab: MenuShortcut | null = ({ appearance: "appearance", saves: "saves", system: "system", boost: "boost" } as Record<string, MenuShortcut>)[tab] ?? null;
+  const pinnedActive = pinnableTab !== null && menuPrefs.shortcuts.includes(pinnableTab);
+  const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [confirmDockOff, setConfirmDockOff] = useState<null | "top" | "home">(null);
+  const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
+  const [confirmVignetteAll, setConfirmVignetteAll] = useState(false);
+  const customVignetteCount = Object.keys(vignetteStore.games).length;
+  const applyVignette = (overwriteCustom: boolean) => {
+    setGlobalVignette(vignetteDraft);
+    if (overwriteCustom) clearAllGameVignettes();
+    if (vignetteDraft.mode === "light" || vignetteDraft.mode === "normal" || vignetteDraft.mode === "dark") {
+      void onUpdatePreferences({ hero_vignette: vignetteDraft.mode });
+    }
+    setConfirmVignetteAll(false);
+  };
   const steamGamesCount = games.filter((g) => g.source === "steam").length;
   const epicGamesCount = games.filter((g) => g.source === "epic").length;
   const otherPlatformsList = PLATFORM_ORDER.filter(
@@ -1141,6 +1164,18 @@ export function SettingsView({
               );
             })}
           </div>}
+          {!standalone && pinnableTab && (
+            <button
+              type="button"
+              onClick={() => toggleShortcut(pinnableTab)}
+              aria-pressed={pinnedActive}
+              title={pinnedActive ? pick("Retirer ce raccourci du menu", "Remove this shortcut from the menu") : pick("Épingler cette rubrique dans le menu", "Pin this section to the menu")}
+              aria-label={pinnedActive ? pick("Retirer du menu", "Unpin from menu") : pick("Épingler dans le menu", "Pin to menu")}
+              className={`ml-2 h-8 w-8 shrink-0 rounded-full flex items-center justify-center transition ${pinnedActive ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/60 hover:text-white"}`}
+            >
+              <Pin className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <button
@@ -3980,25 +4015,6 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Emplacement du dock secondaire", "Secondary dock position", "Posición del dock secundario", "Position des sekundären Docks")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick("Replace le dock à sa position par défaut en haut à droite.", "Move the dock back to its default position at the top right.", "Devuelve el dock a su posición predeterminada arriba a la derecha.", "Setzt das Dock auf die Standardposition oben rechts zurück.")}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new Event("game-launcher:reset-secondary-dock-position"))}
-                    className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {pick("Réinitialiser la position", "Reset position", "Restablecer posición", "Position zurücksetzen")}
-                  </button>
-                </div>
-
                 {/* Games: advanced per-game artwork customization */}
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="min-w-0 max-w-xl">
@@ -4099,33 +4115,50 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
-                      {(
-                        [
-                          ["light", pick("Légère", "Light", "Ligera", "Leicht")],
-                          ["normal", pick("Normale", "Normal", "Normal", "Normal")],
-                          ["dark", pick("Sombre", "Dark", "Oscura", "Dunkel")],
-                        ] as [HeroVignette, string][]
-                      ).map(([id, label]) => {
-                        const on = (settings.hero_vignette ?? "normal") === id;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ hero_vignette: id })
-                            }
-                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
-                                ? "bg-white text-zinc-950"
-                                : "text-white/65 hover:text-white"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
+                    <div className="w-full max-w-sm flex flex-col gap-3">
+                      <VignetteEditor value={vignetteDraft} onChange={setVignetteDraft} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setGlobalVignette(vignetteDraft); }}
+                          className="rounded-full bg-white px-4 h-8 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
+                        >
+                          {pick("Enregistrer", "Save")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVignetteAll(true)}
+                          className="rounded-full bg-white/[0.08] px-4 h-8 text-xs font-semibold text-white hover:bg-white/[0.14]"
+                        >
+                          {pick("Appliquer à tous les jeux", "Apply to all games")}
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-white/45">
+                        {pick("« Enregistrer » règle la vignette générale (les jeux avec une vignette propre ne changent pas). Clic droit sur un jeu pour régler la sienne.", "“Save” sets the global vignette (games with their own vignette are unchanged). Right-click a game to set its own.")}
+                        {customVignetteCount > 0 && ` ${pick(`${customVignetteCount} jeu(x) ont une vignette personnalisée.`, `${customVignetteCount} game(s) have a custom vignette.`)}`}
+                      </div>
                     </div>
+                    {confirmVignetteAll && (
+                      customVignetteCount > 0 ? (
+                        <ConfirmDialog
+                          title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                          message={pick(`${customVignetteCount} jeu(x) ont déjà une vignette personnalisée. Que faire ?`, `${customVignetteCount} game(s) already have a custom vignette. What should happen?`)}
+                          confirmLabel={pick("Écraser toutes", "Overwrite all")}
+                          secondaryLabel={pick("Seulement les autres", "Only the others")}
+                          onSecondary={() => applyVignette(false)}
+                          onConfirm={() => applyVignette(true)}
+                          onCancel={() => setConfirmVignetteAll(false)}
+                        />
+                      ) : (
+                        <ConfirmDialog
+                          title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                          message={pick("Tous les fonds utiliseront ce réglage.", "All backgrounds will use this setting.")}
+                          confirmLabel={pick("Appliquer", "Apply")}
+                          onConfirm={() => applyVignette(true)}
+                          onCancel={() => setConfirmVignetteAll(false)}
+                        />
+                      )
+                    )}
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
@@ -4169,6 +4202,44 @@ export function SettingsView({
                       })}
                     </div>
                   </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-col gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Tu peux aussi les glisser avec leur poignée vers une zone. Les éléments d'une même zone se rangent côte à côte.", "You can also drag them by their handle to a zone. Elements in the same zone line up side by side.")}</div>
+                    </div>
+                    {ALL_ITEMS.map((item) => (
+                      <label key={item} className="flex items-center justify-between gap-3 text-xs text-white/75">
+                        {ITEM_LABELS[item]}
+                        <select
+                          aria-label={ITEM_LABELS[item]}
+                          value={dockLayout.zones[item]}
+                          onChange={(e) => placeItem(item, e.target.value as Zone)}
+                          className="h-8 rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white"
+                        >
+                          {ALLOWED_ZONES[item].map((zone) => (
+                            <option key={zone} value={zone}>{ZONE_LABELS[zone]}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Amis en ligne affichés", "Online friends shown")} · {dockLayout.friendsCount}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
+                    </div>
+                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis en ligne affichés", "Online friends shown")} className="w-44 accent-white" />
+                  </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="text-xs text-white/50 max-w-md">{pick("Remet tout à sa place d'origine : menu, dock rapide, amis, recherche et dock secondaire du haut.", "Puts everything back in its original place: menu, quick dock, friends, search and the top secondary dock.")}</div>
+                    <button type="button" onClick={resetDockLayout} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]">
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {pick("Réinitialiser les positions", "Reset positions")}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Interface Elements */}
@@ -4186,15 +4257,15 @@ export function SettingsView({
                     <div>
                       <div className="text-sm font-semibold text-white">
                         {pick(
-                          "Dock de jeux rapide (en haut)",
-                          "Quick game dock (top)",
+                          "Dock de jeux rapide du haut (autres pages)",
+                          "Top quick game dock (other pages)",
                           "Dock rápido de juegos (arriba)",
                           "Schnell-Spiele-Dock (oben)"
                         )}
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Accès rapide à vos jeux favoris et récents en haut à droite",
+                          "Le petit dock qui apparaît en haut des pages autres que l'accueil",
                           "Quick access to favorite and recent games at top right",
                           "Acceso rápido a juegos favoritos y recientes arriba a la derecha",
                           "Schnellzugriff auf Favoriten und letzte Spiele oben rechts"
@@ -4209,11 +4280,46 @@ export function SettingsView({
                         "Mostrar dock rápido de juegos",
                         "Schnell-Spiele-Dock anzeigen"
                       )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_favorites_bar: next })
-                      }
+                      onChange={(next) => {
+                        if (!next && homeDock) setConfirmDockOff("top");
+                        else void onUpdatePreferences({ show_favorites_bar: next });
+                      }}
                     />
                   </div>
+
+                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil. Indépendant de celui du haut.", "The game dock on the home page. Independent of the top one.")}</div>
+                    </div>
+                    <CorbelSwitch
+                      on={homeDock}
+                      label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
+                      onChange={(next) => {
+                        if (!next && (settings.show_favorites_bar ?? true)) setConfirmDockOff("home");
+                        else setHomeDock(next);
+                      }}
+                    />
+                  </div>
+                  {confirmDockOff && (
+                    <ConfirmDialog
+                      title={confirmDockOff === "top" ? pick("Désactiver aussi le dock de l'accueil ?", "Also turn off the home page dock?") : pick("Désactiver aussi le dock du haut ?", "Also turn off the top dock?")}
+                      message={pick("Ce sont deux docks séparés. Tu peux n'en couper qu'un seul.", "These are two separate docks. You can turn off just one.")}
+                      confirmLabel={pick("Les deux", "Both")}
+                      secondaryLabel={pick("Seulement celui-ci", "Only this one")}
+                      onSecondary={() => {
+                        if (confirmDockOff === "top") void onUpdatePreferences({ show_favorites_bar: false });
+                        else setHomeDock(false);
+                        setConfirmDockOff(null);
+                      }}
+                      onConfirm={() => {
+                        void onUpdatePreferences({ show_favorites_bar: false });
+                        setHomeDock(false);
+                        setConfirmDockOff(null);
+                      }}
+                      onCancel={() => setConfirmDockOff(null)}
+                    />
+                  )}
 
                   <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
                     <div>

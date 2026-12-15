@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Game, HeroVignette } from "../types";
+import type { Game } from "../types";
+import { vignetteLayers, type VignetteConfig } from "../lib/vignette";
 import { api, resolveImageSrc } from "../lib/tauri";
 
 interface HeroBackdropProps {
   game: Game | null;
   dimmed?: boolean;
-  vignette?: HeroVignette;
+  vignette: VignetteConfig;
   reducedMotion?: boolean;
   selectionNonce?: number;
   shuffleImages?: string[];
@@ -30,7 +31,7 @@ function pickRandomIndex(pool: string[], excludeUrl?: string): number {
 export function HeroBackdrop({
   game,
   dimmed = false,
-  vignette = "normal",
+  vignette,
   reducedMotion = false,
   selectionNonce = 0,
   shuffleImages = [],
@@ -176,25 +177,6 @@ export function HeroBackdrop({
     }
   };
 
-  const vignetteClasses =
-    vignette === "light"
-      ? {
-          horiz: "from-black/70 via-black/25 to-black/25",
-          bottom: "from-black/75 via-black/30 to-transparent",
-          top: "from-black/35 via-transparent to-transparent",
-        }
-      : vignette === "dark"
-        ? {
-            horiz: "from-black/95 via-black/50 to-black/55",
-            bottom: "from-black/95 via-black/55 to-transparent",
-            top: "from-black/55 via-transparent to-transparent",
-          }
-        : {
-            horiz: "from-black/85 via-black/35 to-black/40",
-            bottom: "from-black/90 via-black/40 to-transparent",
-            top: "from-black/45 via-transparent to-transparent",
-          };
-
   return (
     <div className="absolute inset-0 overflow-hidden bg-zinc-950 pointer-events-none">
       <AnimatePresence initial={false}>
@@ -226,9 +208,9 @@ export function HeroBackdrop({
       </AnimatePresence>
 
       {/* Reinforced directional gradients securing UI legibility over vivid artwork */}
-      <div className={`absolute inset-0 bg-gradient-to-r ${vignetteClasses.horiz}`} />
-      <div className={`absolute inset-0 bg-gradient-to-t ${vignetteClasses.bottom}`} />
-      <div className={`absolute inset-0 bg-gradient-to-b ${vignetteClasses.top}`} />
+      {vignetteLayers(vignette).map((layer, index) => (
+        <div key={index} className="absolute inset-0" style={{ backgroundImage: layer }} />
+      ))}
 
       {dimmed && (
         <div className="absolute inset-0 bg-black/55 backdrop-blur-md transition-opacity duration-300" />

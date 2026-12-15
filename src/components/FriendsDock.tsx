@@ -1,10 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { LogicalSize } from "@tauri-apps/api/dpi";
-import { Gamepad2, Search, User, Users, X } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Gamepad2, GripHorizontal, GripVertical, Search, Star, User, Users, X } from "lucide-react";
 import type { SteamProfile } from "../types";
 import { personaStateLabel, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { isTop, isVertical, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
+import { useDockDrag } from "./DockDragLayer";
+import { DockItemSlot } from "./DockZones";
+import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
+import { useLocalPref } from "../lib/localPref";
 
 interface FriendsDockProps {
   friends: SteamProfile[];
@@ -14,11 +21,20 @@ interface FriendsDockProps {
 function FriendAvatar({
   friend,
   onClick,
+  zone,
+  favorite,
+  onToggleFavorite,
 }: {
   friend: SteamProfile;
   onClick: (friend: SteamProfile) => void;
+  zone: Zone;
+  favorite: boolean;
+  onToggleFavorite: (friend: SteamProfile) => void;
 }) {
+  const { pick } = useI18n();
+  const menu = useDockMenu();
   const [failed, setFailed] = useState(false);
+  const [tip, setTip] = useState<DOMRect | null>(null);
   const src = resolveImageSrc(friend.avatar_url);
   const inGame = Boolean(friend.game_extra_info);
   const isOnline = friend.persona_state > 0;
@@ -32,6 +48,9 @@ function FriendAvatar({
     <button
       type="button"
       onClick={() => onClick(friend)}
+      onContextMenu={menu.onContextMenu}
+      onMouseEnter={(event) => setTip(event.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => setTip(null)}
       aria-label={`Steam: ${friend.persona_name}`}
       className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
@@ -54,20 +73,54 @@ function FriendAvatar({
       <span
         className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-black ${dotClass}`}
       />
-      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-14 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left">
-        <span className="block text-xs font-semibold text-white">{friend.persona_name}</span>
-        <span className="flex items-center gap-1.5 text-[11px] text-white/70 mt-0.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-          {personaStateLabel(friend.persona_state, friend.game_extra_info)}
-        </span>
-      </span>
+      {favorite && <Star className="absolute -left-0.5 -top-0.5 h-3.5 w-3.5 fill-amber-300 text-amber-300 drop-shadow" />}
+      <DockMenu pos={menu.pos} onClose={menu.close} title={friend.persona_name}>
+        <button type="button" role="menuitem" onClick={() => { onToggleFavorite(friend); menu.close(); }} className={menuItemClass}>
+          {favorite ? pick("Retirer des favoris", "Remove from favourites") : pick("Ajouter aux favoris", "Add to favourites")}
+        </button>
+        <button type="button" role="menuitem" onClick={() => { onClick(friend); menu.close(); }} className={menuItemClass}>
+          {pick("Voir le profil Steam", "View Steam profile")}
+        </button>
+      </DockMenu>
+      {tip &&
+        createPortal(
+          <span
+            className="pointer-events-none fixed z-[96] whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left"
+            style={{
+              ...(isTop(zone)
+                ? { top: tip.bottom + 10, left: tip.left + tip.width / 2, transform: "translateX(-50%)" }
+                : zone === "right"
+                  ? { top: tip.top + tip.height / 2, right: window.innerWidth - tip.left + 10, transform: "translateY(-50%)" }
+                  : { top: tip.top + tip.height / 2, left: tip.right + 10, transform: "translateY(-50%)" }),
+            }}
+          >
+            <span className="block text-xs font-semibold text-white">{friend.persona_name}</span>
+            <span className="flex items-center gap-1.5 text-[11px] text-white/70 mt-0.5">
+              <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
+              {personaStateLabel(friend.persona_state, friend.game_extra_info)}
+            </span>
+          </span>,
+          document.body
+        )}
     </button>
   );
 }
 
 export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const { pick } = useI18n();
+  const layout = useDockLayout();
+  const zone = layout.zones.friends;
+  const vertical = isVertical(zone);
+  const drag = useDockDrag("friends");
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ top: false, bottom: false });
   const [listOpen, setListOpen] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useLocalPref<string[]>("game-launcher.friend-favorites", []);
+  const [profileMode, setProfileMode] = useLocalPref<"window" | "steam">("game-launcher.friend-profile-mode", "window");
+  const dockMenu = useDockMenu();
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  const toggleFavorite = (friend: SteamProfile) =>
+    setFavoriteIds(favoriteSet.has(friend.steam_id) ? favoriteIds.filter((id) => id !== friend.steam_id) : [...favoriteIds, friend.steam_id]);
   const [search, setSearch] = useState("");
   const completeFriends = allFriends.length > 0 ? allFriends : friends;
   const sortedFriends = useMemo(
@@ -82,11 +135,13 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
   const filteredFriends = sortedFriends.filter((friend) =>
     friend.persona_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   );
-  const inGameFriends = filteredFriends.filter((friend) => Boolean(friend.game_extra_info));
-  const onlineFriends = filteredFriends.filter(
+  const favoriteFriends = filteredFriends.filter((friend) => favoriteSet.has(friend.steam_id));
+  const others = filteredFriends.filter((friend) => !favoriteSet.has(friend.steam_id));
+  const inGameFriends = others.filter((friend) => Boolean(friend.game_extra_info));
+  const onlineFriends = others.filter(
     (friend) => !friend.game_extra_info && friend.persona_state > 0
   );
-  const offlineFriends = filteredFriends.filter(
+  const offlineFriends = others.filter(
     (friend) => friend.persona_state <= 0 && !friend.game_extra_info
   );
 
@@ -115,6 +170,15 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
 
   const openSteamProfile = async (friend: SteamProfile) => {
     if (!/^\d+$/.test(friend.steam_id)) return;
+    if (profileMode === "steam") {
+      // Opens the profile in the Steam application itself; falls back to the in-launcher window if that fails.
+      try {
+        await openUrl(`steam://url/SteamIDPage/${friend.steam_id}`);
+        return;
+      } catch (error) {
+        console.warn("Unable to open the Steam app, using the launcher window instead:", error);
+      }
+    }
     const label = `steam-profile-${friend.steam_id}`;
     const rememberedSize = readRememberedSize();
 
@@ -171,18 +235,67 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
     }
   };
 
-  if (completeFriends.length === 0) return null;
-
   const onlineCount = completeFriends.filter((friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)).length;
   // Only online friends get an avatar; the full list stays behind the friends icon.
-  const visibleFriends = friends.filter((friend) => friend.persona_state > 0 || Boolean(friend.game_extra_info)).slice(0, 7);
+  const isOnline = (f: SteamProfile) => f.persona_state > 0 || Boolean(f.game_extra_info);
+  const byName = (a: SteamProfile, b: SteamProfile) => a.persona_name.localeCompare(b.persona_name);
+  const favoritesShown = completeFriends.filter((f) => favoriteSet.has(f.steam_id)).sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)) || byName(a, b));
+  const onlineOthers = completeFriends.filter((f) => !favoriteSet.has(f.steam_id) && isOnline(f)).sort((a, b) => Number(Boolean(b.game_extra_info)) - Number(Boolean(a.game_extra_info)) || byName(a, b));
+  // Never more than 10 in the column: favourites first, then the friends who are online.
+  const visibleFriends = [...favoritesShown, ...onlineOthers].slice(0, 10);
+  const maxListSize = layout.friendsCount * 50 + 8;
+  const updateFade = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const start = (vertical ? el.scrollTop : el.scrollLeft) > 2;
+    const end = vertical
+      ? el.scrollTop + el.clientHeight < el.scrollHeight - 2
+      : el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setFade((prev) => (prev.top === start && prev.bottom === end ? prev : { top: start, bottom: end }));
+  };
+  useEffect(updateFade, [visibleFriends.length, layout.friendsCount, zone]);
+
+  if (completeFriends.length === 0) return null;
 
   return (
     <>
+      {drag.layer}
+      <DockMenu pos={dockMenu.pos} onClose={dockMenu.close} title={pick("Amis Steam", "Steam friends")}>
+        <MenuChoices
+          label={pick("Amis visibles sans défiler (10 maximum)", "Friends visible without scrolling (10 max)")}
+          value={layout.friendsCount}
+          options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: String(n) }))}
+          onChange={setFriendsCount}
+        />
+        <MenuChoices
+          label={pick("Un clic sur un ami ouvre son profil…", "Clicking a friend opens their profile…")}
+          value={profileMode}
+          options={[
+            { value: "window" as const, label: pick("Dans le launcher", "In the launcher") },
+            { value: "steam" as const, label: pick("Dans Steam", "In Steam") },
+          ]}
+          onChange={setProfileMode}
+        />
+        <div className="px-3 py-2 text-[11px] leading-snug text-white/45">
+          {pick("Clic droit sur un ami : l'ajouter aux favoris (ils passent en premier).", "Right-click a friend to favourite them (they come first).")}
+        </div>
+      </DockMenu>
+      <DockItemSlot item="friends">
+        {() => (
       <aside
         aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
-        className="gl-nav-dock fixed right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-3 px-2.5 py-3.5 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
+        onContextMenu={dockMenu.onContextMenu}
+        className={`gl-nav-dock flex items-center gap-3 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition-opacity duration-200 ${vertical ? "flex-col px-2.5 py-3.5 max-h-full" : "flex-row px-3.5 py-1.5 max-w-full min-w-0"}`}
       >
+        <button
+          type="button"
+          onPointerDown={drag.start}
+          aria-label={pick("Déplacer la liste d'amis", "Move the friends list")}
+          title={pick("Déplacer (glisse vers une zone)", "Move (drag to a zone)")}
+          className={`cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none ${vertical ? "-mb-1" : "-mr-1"}`}
+        >
+          {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
+        </button>
         <button
           type="button"
           onClick={() => setListOpen(true)}
@@ -194,10 +307,22 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           <span className="text-[10px] tabular-nums">{completeFriends.length}</span>
         </button>
 
-        {visibleFriends.length > 0 && <div className="flex flex-col items-center gap-2.5">
-          {visibleFriends.map((friend) => (
-            <FriendAvatar key={friend.steam_id} friend={friend} onClick={(selected) => void openSteamProfile(selected)} />
-          ))}
+        {visibleFriends.length > 0 && <div className={`flex items-center gap-2.5 min-w-0 ${vertical ? "flex-col" : "flex-row"}`}>
+          <div
+            ref={listRef}
+            onScroll={updateFade}
+            data-friends-scroll
+            className={`flex items-center gap-2.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto px-1 py-1" : "flex-row overflow-x-auto px-1 py-0"}`}
+            style={{
+              ...(vertical ? { maxHeight: maxListSize } : { maxWidth: maxListSize }),
+              WebkitMaskImage: `linear-gradient(to ${vertical ? "bottom" : "right"}, ${fade.top ? "transparent 0, #000 22px" : "#000 0"}, ${fade.bottom ? "#000 calc(100% - 22px), transparent 100%" : "#000 100%"})`,
+              maskImage: `linear-gradient(to ${vertical ? "bottom" : "right"}, ${fade.top ? "transparent 0, #000 22px" : "#000 0"}, ${fade.bottom ? "#000 calc(100% - 22px), transparent 100%" : "#000 100%"})`,
+            }}
+          >
+            {visibleFriends.map((friend) => (
+              <FriendAvatar key={friend.steam_id} friend={friend} zone={zone} favorite={favoriteSet.has(friend.steam_id)} onToggleFavorite={toggleFavorite} onClick={(selected) => void openSteamProfile(selected)} />
+            ))}
+          </div>
           {completeFriends.length > visibleFriends.length && (
             <button
               type="button"
@@ -210,6 +335,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
           )}
         </div>}
       </aside>
+        )}
+      </DockItemSlot>
 
       {listOpen && (
         <div
@@ -252,6 +379,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
               ) : (
                 <div className="space-y-1">
                   {[
+                    ...(favoriteFriends.length > 0 ? [{ title: pick("Favoris", "Favourites", "Favoritos", "Favoriten"), people: favoriteFriends, online: true }] : []),
                     { title: pick("En jeu", "In game", "En juego", "Im Spiel"), people: inGameFriends, online: true },
                     { title: pick("En ligne", "Online", "En línea", "Online"), people: onlineFriends, online: true },
                     { title: pick("Hors ligne", "Offline", "Desconectados", "Offline"), people: offlineFriends, online: false },
@@ -269,7 +397,8 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
                           const dot = inGame ? "bg-emerald-400" : online ? "bg-sky-400" : "bg-zinc-500";
                           const avatar = resolveImageSrc(friend.avatar_url);
                           return (
-                            <button key={friend.steam_id} type="button" onClick={() => void openSteamProfile(friend)} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.07] transition-colors">
+                            <div key={friend.steam_id} className="flex items-center gap-1 rounded-xl pr-2 hover:bg-white/[0.07] transition-colors">
+                            <button type="button" onClick={() => void openSteamProfile(friend)} className="min-w-0 flex-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-left">
                               <div className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden bg-zinc-800">
                                 {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs text-white/60">{friend.persona_name.slice(0, 2).toUpperCase()}</div>}
                                 <span className={"absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#111] " + dot} />
@@ -283,6 +412,17 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
                               </span>
                               <span className="text-xs text-white/35">{pick("Voir le profil", "View profile", "Ver perfil", "Profil ansehen")}</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleFavorite(friend)}
+                              aria-label={favoriteSet.has(friend.steam_id) ? pick("Retirer des favoris", "Remove from favourites") : pick("Ajouter aux favoris", "Add to favourites")}
+                              aria-pressed={favoriteSet.has(friend.steam_id)}
+                              title={favoriteSet.has(friend.steam_id) ? pick("Retirer des favoris", "Remove from favourites") : pick("Ajouter aux favoris", "Add to favourites")}
+                              className="shrink-0 rounded-full p-1.5 text-white/35 hover:text-amber-300"
+                            >
+                              <Star className={`h-4 w-4 ${favoriteSet.has(friend.steam_id) ? "fill-amber-300 text-amber-300" : ""}`} />
+                            </button>
+                            </div>
                           );
                         })
                       )}

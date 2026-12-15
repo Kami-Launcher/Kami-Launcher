@@ -1,0 +1,36 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "cncbunni",
+    "name": "cncbunni",
+    "font": "Inter",
+    "accent": "#ffb3d9",
+    "surface": "#ffc9e6",
+    "surfaceOpacity": 0.1,
+    "text": "#fff5fb",
+    "muted": "rgba(255,214,236,.68)",
+    "border": "#ffb3d9",
+    "borderOpacity": 0.26,
+    "glass": "#6b2a52",
+    "glassOpacity": 0.24,
+    "charts": [
+      "#ffb3d9",
+      "#c9b6ff",
+      "#ffd6e8",
+      "#a8e6f0",
+      "#fff0b8"
+    ],
+    "selectionBg": "#ffb3d9",
+    "selectionText": "#4a1a38",
+    "dock": "#2a1021",
+    "selectorA": "#ffb3d9",
+    "selectorB": "#c9b6ff",
+    "selectorC": "#a8e6f0",
+    "statusOnline": "#8fd8ff",
+    "statusInGame": "#ffb3d9",
+    "statusOffline": "#9a7a8e",
+    "statusDevice": "#ffd1ea",
+    "dots": "#ffc2e0"
+  }
+}

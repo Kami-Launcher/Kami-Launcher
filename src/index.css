@@ -75,7 +75,7 @@ body,
 .gl-custom-appearance [class~="bg-white"]:not(button) {
   background-color: var(--gl-surface, rgba(255,255,255,.055));
 }
-.gl-custom-appearance input:not([type="color"]):not([type="range"]),
+.gl-custom-appearance input:not([type="color"]):not([type="range"]):not([class*="bg-transparent"]),
 .gl-custom-appearance select,
 .gl-custom-appearance textarea {
   color: var(--gl-text-primary, #fff);
@@ -94,6 +94,9 @@ body,
 input, textarea, select {
   color-scheme: var(--gl-color-scheme, dark);
 }
+
+/* Small round separator dots keep their own colour, independent from the surfaces. */
+.gl-custom-appearance .gl-dot { background-color: var(--gl-dots, rgba(255,255,255,.35)) !important; }
 
 /* Fine-grained appearance studio tokens */
 .gl-nav-dock {
@@ -125,3 +128,10 @@ input, textarea, select {
 /* Device marker in the device selector */
 .gl-custom-appearance .bg-emerald-400\/15 { background-color: color-mix(in srgb, var(--gl-status-device, var(--gl-accent, #a5b4fc)) 15%, transparent) !important; }
 .gl-custom-appearance .text-emerald-300 { color: var(--gl-status-device, var(--gl-accent, #a5b4fc)) !important; }
+
+/* Pages keep their content clear of whatever the movable docks occupy on each side
+   (the values are measured by the dock zones). */
+#game-launcher-app-shell .pl-28 { padding-left: var(--gl-left-pad, 7rem); }
+#game-launcher-app-shell .pr-28,
+#game-launcher-app-shell .pr-24,
+#game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }

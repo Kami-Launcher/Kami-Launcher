@@ -22,6 +22,7 @@ type RuntimeProfile = {
   statusInGame?: string;
   statusOffline?: string;
   statusDevice?: string;
+  dots?: string;
 };
 
 type ProfileFile = { format: string; version: number; profile: RuntimeProfile };
@@ -37,7 +38,7 @@ const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", 
 const presets = Object.entries(presetFiles)
   .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
   .sort(([a], [b]) => {
-    const order = ["mono", "ocean", "sage", "amber"];
+    const order = ["mono", "ocean", "sage", "amber", "cncbunni"];
     const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
     const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -82,6 +83,7 @@ function apply(profile: RuntimeProfile) {
     "status-ingame": profile.statusInGame || "#34d399",
     "status-offline": profile.statusOffline || "#71717a",
     "status-device": profile.statusDevice || profile.accent,
+    dots: profile.dots || "#6b6b6f",
   })) root.style.setProperty("--gl-" + key, value);
   profile.charts.forEach((color, index) => {
     root.style.setProperty("--gl-chart-" + (index + 1), color);
@@ -99,5 +101,41 @@ export function restoreAppearanceProfile() {
     apply(profiles.find((profile) => profile.id === activeId) || base);
   } catch {
     // localStorage or appearance data may be unavailable.
+  }
+}
+
+function allProfiles(): RuntimeProfile[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
+    const custom = Array.isArray(saved) ? saved as RuntimeProfile[] : [];
+    return [...presets, ...custom.filter((profile) => !presets.some((preset) => preset.id === profile.id))
+      .map((profile) => ({ ...base, ...profile, charts: profile.charts || base.charts }))];
+  } catch {
+    return [...presets];
+  }
+}
+
+/** Themes the user can pick from (built-in presets + the ones they saved). */
+export function listAppearanceProfiles(): { id: string; name: string }[] {
+  return allProfiles().map((profile) => ({ id: profile.id, name: profile.name }));
+}
+
+export function activeAppearanceProfileId(): string {
+  try {
+    return localStorage.getItem(ACTIVE) || base.id;
+  } catch {
+    return base.id;
+  }
+}
+
+/** Applies a theme by id and remembers it as the active one. */
+export function applyAppearanceProfileById(id: string) {
+  const profile = allProfiles().find((candidate) => candidate.id === id);
+  if (!profile) return;
+  apply(profile);
+  try {
+    localStorage.setItem(ACTIVE, id);
+  } catch {
+    // ignore
   }
 }
