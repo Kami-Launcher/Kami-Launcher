@@ -67,7 +67,7 @@ const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", 
 const PRESETS: Profile[] = Object.entries(presetFiles)
   .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
   .sort(([a], [b]) => {
-    const order = ["mono", "ocean", "sage", "amber", "cncbunni"];
+    const order = ["mono", "ocean", "sage", "amber", "cncbunni", "lavin"];
     const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
     const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -232,6 +232,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
     amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
     cncbunni: "Rose pastel : du rose soutenu vers le blanc, sans violet.",
+    lavin: "Violet pastel : de l’améthyste profond vers le lilas clair.",
   };
 
   return (

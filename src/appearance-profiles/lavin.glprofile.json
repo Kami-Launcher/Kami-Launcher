@@ -1,0 +1,36 @@
+{
+  "format": "game-launcher-appearance-profile",
+  "version": 1,
+  "profile": {
+    "id": "lavin",
+    "name": "Lavin",
+    "font": "Inter",
+    "accent": "#b79cff",
+    "surface": "#ffffff",
+    "surfaceOpacity": 0.16,
+    "text": "#f8f4ff",
+    "muted": "rgba(232,224,255,.74)",
+    "border": "#d4c6ff",
+    "borderOpacity": 0.3,
+    "glass": "#d4c6ff",
+    "glassOpacity": 0.22,
+    "charts": [
+      "#4b2f8f",
+      "#7a57c9",
+      "#a98af0",
+      "#cdb9ff",
+      "#efe7ff"
+    ],
+    "selectionBg": "#e3d8ff",
+    "selectionText": "#3b1f6b",
+    "dock": "#4b2f8f",
+    "selectorA": "#b79cff",
+    "selectorB": "#d4c6ff",
+    "selectorC": "#efe7ff",
+    "statusOnline": "#d9ccff",
+    "statusInGame": "#9b6bff",
+    "statusOffline": "#9a8ab8",
+    "statusDevice": "#c4b0ff",
+    "dots": "#d4c6ff"
+  }
+}
