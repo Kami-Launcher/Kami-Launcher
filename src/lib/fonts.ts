@@ -2,7 +2,7 @@
  * Fonts of the appearance profiles. The bundled ones (see assets/fonts/fonts.css) are size-adjusted so their text is as wide as
  * the default font's; the two that cannot be matched with the size alone also get a small letter-spacing.
  */
-const TRACKING: Record<string, string> = { "Grenze Gotisch": "0.05em", "Courier New": "-0.052em" };
+const TRACKING: Record<string, string> = { "Grenze Gotisch": "0.02em", "Courier New": "-0.052em" };
 
 /** CSS font-family value for a profile font name ("Inter" is the app's default font and stays unquoted-safe). */
 export function fontStack(name: string): string {

@@ -56,11 +56,8 @@ function ProfileSwatch({ p, withSelection = false }: { p: Profile; withSelection
 }
 
 /** Fonts offered in the editor. All are width-matched to the default font, so changing the font never moves the layout. */
-const FONT_GROUPS: { group: string; fonts: [string, string][] }[] = [
-  { group: "Simples", fonts: [["Inter", "Par défaut"], ["Nunito", "Nunito"], ["Lora", "Lora"]] },
-  { group: "Fun", fonts: [["Fredoka", "Fredoka"], ["Comfortaa", "Comfortaa"], ["Quicksand", "Quicksand"], ["Lilita One", "Lilita One"], ["Pixelify Sans", "Pixelify Sans"], ["Special Elite", "Special Elite"], ["Courier New", "Courier New"], ["Grenze Gotisch", "Grenze Gotisch"]] },
-];
-const FONT_NAMES = FONT_GROUPS.flatMap(g => g.fonts.map(([name]) => name));
+const FONT_LIST: [string, string][] = [["Inter", "Par défaut"], ["Nunito", "Nunito"], ["Lora", "Lora"], ["Fredoka", "Fredoka"], ["Comfortaa", "Comfortaa"], ["Quicksand", "Quicksand"], ["DotGothic16", "DotGothic16"], ["Special Elite", "Special Elite"], ["Courier New", "Courier New"], ["Grenze Gotisch", "Grenze Gotisch"]];
+const FONT_NAMES = FONT_LIST.map(([name]) => name);
 
 type Profile = {
   id: string; name: string; font: string; accent: string; surface: string;
@@ -300,7 +297,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
     amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
     cncbunni: "Rose pastel : du rose soutenu vers le blanc, sans violet.",
-    lavin: "Violet pastel : de l’améthyste profond vers le lilas clair.",
+    lavin: "Noir et violet profond, textes blancs.",
   };
 
   return (
@@ -369,7 +366,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
             <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">
               {!FONT_NAMES.includes(draft.font) && <option value={draft.font}>{draft.font}</option>}
-              {FONT_GROUPS.map(g => <optgroup key={g.group} label={g.group}>{g.fonts.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: fontStack(name) }}>{label}</option>)}</optgroup>)}
+              {FONT_LIST.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: fontStack(name) }}>{label}</option>)}
             </select></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
