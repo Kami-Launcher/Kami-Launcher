@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { ArrowLeft, Copy, Download, Eye, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { ArrowLeft, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -25,20 +25,30 @@ function ThemePalette({ p, className = "", onPick }: { p: Profile; className?: s
       </div>
     );
   }
+  // Display mode: four different colours at most, so the dots show the variety of the theme rather than repeats.
+  const seen = new Set<string>();
+  const shown: [string, string][] = [];
+  for (const [name, color] of [...chips.map(([n, c]) => [n, c] as [string, string]), ...p.charts.map((c, i) => [`Graphique ${i + 1}`, c] as [string, string])]) {
+    const key = color.toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    shown.push([name, color]);
+    if (shown.length === 4) break;
+  }
   return (
-    <div className={`flex items-center gap-1 ${className}`} role="img" aria-label={`Palette générale : ${chips.map(([n, c]) => `${n} ${c}`).join(", ")}`}>
-      {chips.map(([name, color]) => (
-        <i key={name} title={`${name} ${color}`} className="h-3.5 w-3.5 rounded-full border border-white/25" style={{ background: color }} />
+    <div className={`flex items-center gap-1.5 ${className}`} role="img" aria-label={`Palette : ${shown.map(([n, c]) => `${n} ${c}`).join(", ")}`}>
+      {shown.map(([name, color]) => (
+        <i key={name} title={`${name} ${color}`} className="h-4 w-4 rounded-full border border-white/25" style={{ background: color }} />
       ))}
     </div>
   );
 }
 
-/** Small square showing the colours that dominate a profile: accent, dock, glass and text. */
-function ProfileSwatch({ p }: { p: Profile }) {
+/** Square showing the colours that dominate a profile (accent, dock, glass or selection, text). */
+function ProfileSwatch({ p, withSelection = false }: { p: Profile; withSelection?: boolean }) {
   return (
-    <span className="grid h-10 w-10 flex-none grid-cols-2 overflow-hidden rounded-xl border border-white/15" aria-hidden="true">
-      {[p.accent, p.dock || "#08090d", p.glass, p.text].map((color, i) => <i key={i} style={{ background: color }} />)}
+    <span className="grid h-12 w-12 flex-none grid-cols-2 overflow-hidden rounded-xl border border-white/15" aria-hidden="true">
+      {[p.accent, p.dock || "#08090d", withSelection ? (p.selectionBg || p.accent) : p.glass, p.text].map((color, i) => <i key={i} style={{ background: color }} />)}
     </span>
   );
 }
@@ -114,6 +124,34 @@ export function restoreAppearanceProfile() {
   } catch { /* localStorage may be unavailable */ }
 }
 
+/** Small icon-only action (tooltip on hover), placed in the corner of a profile card. */
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" title={label} aria-label={label} onClick={onClick}
+      className="grid h-7 w-7 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white">
+      {children}
+    </button>
+  );
+}
+
+/** One profile card: colour square, name, four different colour dots; actions as small icons at the top right. */
+function ProfileCard({ p, active, custom = false, onSelect, title, actions }: { p: Profile; active: boolean; custom?: boolean; onSelect: () => void; title: string; actions: ReactNode }) {
+  return (
+    <div className="relative min-w-0">
+      <button type="button" title={title} onClick={onSelect} aria-pressed={active}
+        className={`flex w-full min-w-0 items-center gap-4 rounded-2xl p-4 text-left transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+        <ProfileSwatch p={p} withSelection={custom} />
+        <span className="min-w-0 flex-1 pb-1">
+          <span className={`block truncate text-sm font-semibold ${custom ? "pr-[112px]" : "pr-[60px]"}`}>{p.name}</span>
+          <ThemePalette p={p} className="mt-2" />
+        </span>
+        {active && <span className="absolute bottom-3 right-4 text-sm" aria-label="Actif">✓</span>}
+      </button>
+      <div className="absolute right-2 top-2 flex items-center gap-0.5">{actions}</div>
+    </div>
+  );
+}
+
 export function AppearanceStudio({ games, analytics }: { games: Game[]; analytics: PlaytimeAnalytics }) {
   const [profiles, setProfiles] = useState<Profile[]>(read);
   const [active, setActive] = useState(() => localStorage.getItem(ACTIVE) || base.id);
@@ -170,6 +208,14 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     setProfiles(current => current.some(p => p.id === profile.id)
       ? current.map(p => p.id === profile.id ? profile : p) : [...current, profile]);
     setActive(profile.id);
+  };
+  // Copies a palette (original or personal) into "Mes profils", numbered so that copies never clash.
+  const duplicateProfile = (profile: Profile) => {
+    const root = profile.name.replace(/\s+\d+$/, "");
+    setProfiles(current => {
+      const used = current.filter(x => !isPreset(x.id) && (x.name === root || new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\d+$").test(x.name))).length;
+      return [...current, { ...profile, id: crypto.randomUUID(), name: `${root} ${used + 1}`, charts: [...profile.charts] as Profile["charts"] }];
+    });
   };
   const importProfile = async (file: File) => {
     try {
@@ -259,54 +305,24 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
         </div>
         {importError && <p role="alert" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{importError}</p>}
         <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Palettes d’origine · application en un clic</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {PRESETS.map(p => <div key={p.id} className="flex min-w-0 flex-col gap-1">
-            <button type="button" title={presetDescriptions[p.id] || "Applique cette palette au launcher. Cliquer pour l’appliquer."} onClick={() => applyPreset(p)} aria-pressed={active === p.id}
-              className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
-              <ProfileSwatch p={p} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{p.name}</span>
-                <ThemePalette p={p} className="mt-1.5" />
-              </span>
-              {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
-            </button>
-            <div className="flex justify-end">
-              <div className="flex flex-col items-end gap-0.5">
-                <button type="button" title={`Télécharge la palette ${p.name} en fichier JSON.`} aria-label={`Exporter ${p.name}`}
-                  onClick={() => exportProfile(p)}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-white/65 transition hover:bg-white/10 hover:text-white">
-                  <Download size={12} />Exporter
-                </button>
-              </div>
-            </div>
-          </div>)}
-        </div>
-        <div className="mt-3 flex justify-end">
-          <div className="flex flex-col items-end gap-1">
-            <button type="button" title="Ouvre l’éditeur pour ajuster les couleurs, la typographie et les effets de la palette sélectionnée." onClick={() => begin(profiles.find(p => p.id === active) || base)}
-              className="text-[11px] text-white/55 transition hover:text-white/80">Personnaliser la palette sélectionnée</button>
-          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PRESETS.map(p => <ProfileCard key={p.id} p={p} active={active === p.id} onSelect={() => applyPreset(p)}
+            title={presetDescriptions[p.id] || "Applique cette palette au launcher. Cliquer pour l’appliquer."}
+            actions={<>
+              <IconAction label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
+              <IconAction label={`Dupliquer ${p.name} dans mes profils`} onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
+            </>} />)}
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
           <p className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/45">Mes profils</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{profiles.filter(p => !isPreset(p.id)).map(p =>
-            <div key={p.id} className="flex min-w-0 flex-col gap-1">
-              <button type="button" title="Active ce profil dans le launcher." onClick={() => setActive(p.id)} aria-pressed={active === p.id}
-                className={`flex min-w-0 items-center gap-3 rounded-xl p-3 text-left transition ${active === p.id ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
-                <ProfileSwatch p={p} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{p.name}</span>
-                  <ThemePalette p={p} className="mt-1.5" />
-                </span>
-                {active === p.id && <span className="ml-auto text-sm" aria-label="Actif">✓</span>}
-              </button>
-              <div className="flex flex-wrap justify-end gap-0.5 text-[10px] text-white/65">
-                <button type="button" title="Ouvre l’éditeur pour modifier ce profil." onClick={() => begin(p)} className="rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white">Modifier</button>
-                <button type="button" aria-label={`Exporter ${p.name}`} title="Télécharge une copie JSON de ce profil." onClick={() => exportProfile(p)} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Download size={11} />Exporter</button>
-                <button type="button" aria-label="Dupliquer" title="Crée une copie indépendante et modifiable de ce profil." onClick={() => begin({ ...p, id: crypto.randomUUID(), name: p.name + " (copie)" })} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Copy size={11} />Dupliquer</button>
-                <button type="button" aria-label="Supprimer" title="Supprime ce profil enregistré." onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }} className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition hover:bg-white/10 hover:text-white"><Trash2 size={11} />Supprimer</button>
-              </div>
-            </div>)}</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{profiles.filter(p => !isPreset(p.id)).map(p =>
+            <ProfileCard key={p.id} p={p} custom active={active === p.id} onSelect={() => setActive(p.id)} title="Active ce profil dans le launcher."
+              actions={<>
+                <IconAction label="Modifier ce profil" onClick={() => begin(p)}><Pencil size={14} /></IconAction>
+                <IconAction label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
+                <IconAction label="Dupliquer ce profil" onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
+                <IconAction label="Supprimer ce profil" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }}><Trash2 size={14} /></IconAction>
+              </>} />)}</div>
         </>}
       </> : <>
         <div className="flex flex-wrap justify-between gap-3">
