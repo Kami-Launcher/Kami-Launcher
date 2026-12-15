@@ -373,20 +373,25 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 flex items-center gap-2 text-xs" style={{ color: draft.muted }}>Barre d’actions<span className="gl-dot h-1 w-1 rounded-full" />État<span className="gl-dot h-1 w-1 rounded-full" />Pastilles rondes</p></div>
                 <div className="flex flex-wrap gap-2"><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</span><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</span><span className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</span></div>
               </div>
-              <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
+              <div className="min-w-0 [&>div:last-child]:!grid-cols-2"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
                 <ActivityKpiGrid games={gamesPreview} localGames={gamesPreview} dailyTotals={analytics.daily_totals} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} dailySessionCounts={analytics.daily_session_counts ?? {}} palette="mono" /></div>
               <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
                 <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                   <p className="mb-3 text-xs font-semibold">Temps de jeu par titre</p>
                   <PerGameInteractiveChart games={gamesPreview} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} palette="mono" />
                 </div>
-                <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
-                  <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
+                {/* Right column: habits + last session stacked, never taller than the per-title chart on wide screens (it scrolls inside). */}
+                <div className="min-w-0 xl:relative">
+                  <div className="flex flex-col gap-3 xl:absolute xl:inset-0 xl:overflow-y-auto xl:no-scrollbar">
+                    <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                      <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
+                    </div>
+                    {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                      <RecentSessionsList sessions={analytics.recent_sessions.slice(0, 2)} games={gamesPreview} />
+                    </div>}
+                  </div>
                 </div>
               </div>
-              {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
-                <RecentSessionsList sessions={analytics.recent_sessions} games={gamesPreview} />
-              </div>}
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                   <p className="mb-2 text-xs font-semibold">Dock et navigation</p>
