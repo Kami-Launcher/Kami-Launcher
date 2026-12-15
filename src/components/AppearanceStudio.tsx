@@ -443,10 +443,10 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 {/* Right column: everything else stacked under the habits, so the preview stays compact with no empty gap. */}
                 <div className="min-w-0">
                   <div className="flex flex-col gap-3">
-                    <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                    <div className="min-w-0 overflow-hidden rounded-2xl border [&>div]:!rounded-none [&>div]:!bg-transparent [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                       <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
                     </div>
-                    {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                    {analytics.recent_sessions.length > 0 && <div className="min-w-0 overflow-hidden rounded-2xl border [&>div]:!rounded-none [&>div]:!bg-transparent [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                       <RecentSessionsList sessions={analytics.recent_sessions.slice(0, 2)} games={gamesPreview} />
                     </div>}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
