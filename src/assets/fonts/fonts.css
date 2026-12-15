@@ -1,0 +1,10 @@
+/* Bundled fonts (SIL Open Font License, see licenses/), latin subset, so profile fonts work offline on Windows and Mac. */
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fredoka-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fredoka-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Quicksand"; font-style: normal; font-weight: 400; font-display: swap; src: url("./quicksand-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Quicksand"; font-style: normal; font-weight: 700; font-display: swap; src: url("./quicksand-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Lilita One"; font-style: normal; font-weight: 400; font-display: swap; src: url("./lilita-one-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("./pixelify-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("./pixelify-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Special Elite"; font-style: normal; font-weight: 400; font-display: swap; src: url("./special-elite-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Pirata One"; font-style: normal; font-weight: 400; font-display: swap; src: url("./pirata-one-latin-400-normal.woff2") format("woff2"); }

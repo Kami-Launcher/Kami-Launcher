@@ -53,8 +53,12 @@ function ProfileSwatch({ p, withSelection = false }: { p: Profile; withSelection
   );
 }
 
-/** Fonts that really look different on both Windows and Mac. */
-const FONTS = ["Inter", "Segoe UI", "Arial", "Verdana", "Trebuchet MS", "Georgia", "Courier New"];
+/** Fonts offered in the editor: plain ones and fun ones. The fun ones are bundled with the app, so they work offline on Windows and Mac. */
+const FONT_GROUPS: { group: string; fonts: [string, string][] }[] = [
+  { group: "Simples", fonts: [["Inter", "Par défaut"], ["Segoe UI", "Segoe UI"], ["Arial", "Arial"], ["Verdana", "Verdana (large)"], ["Trebuchet MS", "Trebuchet MS"], ["Georgia", "Georgia (à empattements)"]] },
+  { group: "Fun", fonts: [["Fredoka", "Fredoka · mignon, tout rond"], ["Quicksand", "Quicksand · fin et doux"], ["Lilita One", "Lilita One · épais"], ["Pixelify Sans", "Pixelify Sans · pixel"], ["Special Elite", "Special Elite · machine à écrire"], ["Courier New", "Courier New · typewriter"], ["Pirata One", "Pirata One · gothique"]] },
+];
+const FONT_NAMES = FONT_GROUPS.flatMap(g => g.fonts.map(([name]) => name));
 
 type Profile = {
   id: string; name: string; font: string; accent: string; surface: string;
@@ -347,7 +351,10 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
-            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: draft.font }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">{[...new Set([...FONTS, draft.font])].map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}</select></label>
+            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: draft.font }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">
+              {!FONT_NAMES.includes(draft.font) && <option value={draft.font}>{draft.font}</option>}
+              {FONT_GROUPS.map(g => <optgroup key={g.group} label={g.group}>{g.fonts.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: name }}>{label}</option>)}</optgroup>)}
+            </select></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
