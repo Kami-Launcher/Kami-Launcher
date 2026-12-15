@@ -49,19 +49,19 @@ export function LogoStyleCard() {
           return (
             <div
               key={preset}
-              className={`rounded-xl transition ${isCustom && active ? "sm:col-span-2" : ""} ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}
+              className={`flex flex-wrap items-center rounded-xl transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}
             >
               <button
                 type="button"
                 onClick={() => choose(preset)}
                 aria-pressed={active}
-                className="flex w-full items-center gap-3 rounded-xl p-2.5 text-left text-xs"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 text-left text-xs"
               >
                 <Preview body={colors.body} eyes={colors.eyes} />
                 <span className="min-w-0 flex-1">{label}</span>
               </button>
               {isCustom && active && (
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 pb-3.5 pt-1 text-xs">
+                <div className="flex shrink-0 items-center gap-5 pl-1 pr-4 text-xs">
                   <ColorDot label={pick("Corps", "Body")} value={current.body} onChange={(body) => setStyle({ ...current, body })} />
                   <ColorDot label={pick("Yeux", "Eyes")} value={current.eyes} onChange={(eyes) => setStyle({ ...current, eyes })} />
                 </div>
