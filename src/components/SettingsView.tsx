@@ -5071,7 +5071,6 @@ export function SettingsView({
                       <div className="mt-1 text-xl font-bold tracking-tight text-white tabular-nums">
                         {appVersion ? `v${appVersion}` : "—"}
                       </div>
-                      <div className="mt-1 text-[10px] text-white/35">Test Sacha : v10</div>
                     </div>
                   </div>
 
