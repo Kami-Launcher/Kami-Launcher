@@ -104,7 +104,7 @@ input, textarea, select {
 }
 /* Side windows (search, profile, friends list, tooltips): the dock colour, but see-through glass. */
 .gl-nav-glass {
-  background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 58%, transparent) !important;
+  background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 76%, transparent) !important;
   -webkit-backdrop-filter: blur(24px) saturate(1.2);
   backdrop-filter: blur(24px) saturate(1.2);
 }
