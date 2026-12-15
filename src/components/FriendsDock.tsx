@@ -104,7 +104,7 @@ function FriendAvatar({
       {tip &&
         createPortal(
           <span
-            className="pointer-events-none fixed z-[96] whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left"
+            className="gl-nav-dock pointer-events-none fixed z-[96] whitespace-nowrap px-3 py-2 rounded-xl bg-black/90 backdrop-blur-xl shadow-2xl text-left"
             style={{
               ...(isTop(zone)
                 ? { top: tip.bottom + 10, left: tip.left + tip.width / 2, transform: "translateX(-50%)" }
@@ -395,7 +395,7 @@ export function FriendsDock({ friends, allFriends, onHide }: FriendsDockProps) {
             role="dialog"
             aria-modal="true"
             aria-label={pick("Liste complète des amis Steam", "Full Steam friends list", "Lista completa de amigos de Steam", "Vollständige Steam-Freundesliste")}
-            className="w-full max-w-xl max-h-[85vh] rounded-2xl border border-white/10 bg-[#111] shadow-2xl flex flex-col overflow-hidden"
+            className="gl-nav-dock w-full max-w-xl max-h-[85vh] rounded-2xl border border-white/10 bg-[#111] shadow-2xl flex flex-col overflow-hidden"
           >
             <header className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
               <div>
