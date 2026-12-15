@@ -46,7 +46,7 @@ import type {
 } from "../types";
 import { api, formatSize, resolveImageSrc, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
-import { OVERLAY_FADE } from "../lib/overlayMotion";
+import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n } from "../lib/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
@@ -331,6 +331,7 @@ export function SettingsView({
   onRescanSteam,
   onClose,
 }: SettingsViewProps) {
+  const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "SettingsView mounted");
     return () => dlog("mount", "SettingsView unmounted");
@@ -1074,6 +1075,8 @@ export function SettingsView({
       initial="hidden"
       animate="shown"
       exit="leave"
+      style={leavingGuard.style}
+      aria-hidden={leavingGuard["aria-hidden"]}
       onWheel={(event) => {
         // Keep wheel scrolling active when the pointer is over the empty side gutters.
         const scrollArea = event.currentTarget.querySelector<HTMLElement>("[data-settings-scroll]");

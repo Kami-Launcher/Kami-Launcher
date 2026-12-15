@@ -6,7 +6,7 @@ import { formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { dlog } from "../lib/debug";
 import { fallbackArt } from "../lib/fallbackArt";
-import { OVERLAY_FADE } from "../lib/overlayMotion";
+import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { useI18n } from "../lib/i18n";
 
 type FilterKind = "all" | "favorites" | "hidden" | GameSource;
@@ -191,6 +191,7 @@ export function LibraryGrid({
   onOpenSettings,
   onClose,
 }: LibraryGridProps) {
+  const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "LibraryGrid mounted");
     return () => dlog("mount", "LibraryGrid unmounted");
@@ -293,6 +294,8 @@ export function LibraryGrid({
       initial="hidden"
       animate="shown"
       exit="leave"
+      style={leavingGuard.style}
+      aria-hidden={leavingGuard["aria-hidden"]}
       className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
         hasFriendsDock ? "pr-28" : "pr-10"
       }`}

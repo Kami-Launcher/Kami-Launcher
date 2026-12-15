@@ -242,6 +242,7 @@ export default function App() {
       prevViewRef.current = viewMode;
       setCanGoBack(navigationHistoryRef.current.length > 0);
     }
+    restoringNavigationRef.current = false;
 
     previousNavigationSnapshotRef.current = {
       viewMode,
@@ -322,39 +323,43 @@ export default function App() {
     setViewMode("settings");
   }, [viewMode, settingsTabMemorySeconds]);
 
+  // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
+  // the effect) so that very fast successive clicks always start from the page really being shown.
+  const restoreSnapshot = useCallback((target: NavigationSnapshot, direction: "back" | "forward") => {
+    const current = previousNavigationSnapshotRef.current;
+    if (direction === "back") {
+      forwardHistoryRef.current.push(current);
+    } else {
+      navigationHistoryRef.current.push(current);
+    }
+    // Only a real page change goes through the history effect; otherwise the flag would stay armed
+    // and swallow the next genuine navigation.
+    restoringNavigationRef.current = target.viewMode !== current.viewMode;
+    previousNavigationSnapshotRef.current = target;
+    setBackButtonActivity((activity) => activity + 1);
+    setSettingsTab(target.settingsTab);
+    setLibraryFilter(target.libraryFilter);
+    setSelectedGameId(target.selectedGameId);
+    setViewMode(target.viewMode);
+    setCanGoBack(navigationHistoryRef.current.length > 0);
+    setCanGoForward(forwardHistoryRef.current.length > 0);
+  }, []);
   const handleNavigateBack = useCallback(() => {
     const previous = navigationHistoryRef.current.pop();
     if (!previous) {
       setCanGoBack(false);
       return;
     }
-
-    forwardHistoryRef.current.push(previousNavigationSnapshotRef.current);
-    restoringNavigationRef.current = true;
-    setBackButtonActivity((activity) => activity + 1);
-    setSettingsTab(previous.settingsTab);
-    setLibraryFilter(previous.libraryFilter);
-    setSelectedGameId(previous.selectedGameId);
-    setViewMode(previous.viewMode);
-    setCanGoBack(navigationHistoryRef.current.length > 0);
-    setCanGoForward(true);
-  }, []);
+    restoreSnapshot(previous, "back");
+  }, [restoreSnapshot]);
   const handleNavigateForward = useCallback(() => {
     const next = forwardHistoryRef.current.pop();
     if (!next) {
       setCanGoForward(false);
       return;
     }
-    navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
-    restoringNavigationRef.current = true;
-    setBackButtonActivity((activity) => activity + 1);
-    setSettingsTab(next.settingsTab);
-    setLibraryFilter(next.libraryFilter);
-    setSelectedGameId(next.selectedGameId);
-    setViewMode(next.viewMode);
-    setCanGoBack(true);
-    setCanGoForward(forwardHistoryRef.current.length > 0);
-  }, []);
+    restoreSnapshot(next, "forward");
+  }, [restoreSnapshot]);
   useEffect(() => {
     dlog("nav", `settingsTab = ${settingsTab}`);
   }, [settingsTab]);
@@ -1623,8 +1628,7 @@ export default function App() {
         >
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
-            <Suspense fallback={null}><LibraryGrid
-              key="library"
+            <Suspense key="library" fallback={null}><LibraryGrid
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
               showUninstalled={showUninstalledSteam}
@@ -1647,8 +1651,7 @@ export default function App() {
 
           {/* Captures & Clips Overlay */}
           {viewMode === "captures" && (
-            <Suspense fallback={null}><CapturesView
-              key="captures"
+            <Suspense key="captures" fallback={null}><CapturesView
               captures={captures}
               replayStatus={replayStatus}
               togglingReplay={togglingReplay}
@@ -1673,8 +1676,7 @@ export default function App() {
 
           {/* Dedicated Activity page and Settings overlay */}
           {(viewMode === "settings" || viewMode === "activity") && (
-            <Suspense fallback={null}><SettingsView
-              key={viewMode}
+            <Suspense key={viewMode} fallback={null}><SettingsView
               settings={settings}
               analytics={analytics}
               standalone={viewMode === "activity"}
@@ -1859,7 +1861,7 @@ export default function App() {
         </AnimatePresence>
 
         {!initialLoading && navMode === "arrows" && (
-          <div className="gl-nav-dock fixed left-[72px] top-[22px] z-40 flex items-center gap-1 rounded-full bg-black p-1 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+          <div className="gl-nav-dock fixed left-[92px] top-4 z-40 h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
             <button type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
               <ChevronLeft className="h-4 w-4" strokeWidth={2} />
             </button>

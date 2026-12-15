@@ -54,8 +54,10 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
 
   if (!menu) return null;
 
-  const hide = (library: boolean, stats: boolean) => {
-    onSetGameVisibility(menu, library || hiddenIds.includes(menu.id), stats || statsExcludedIds.includes(menu.id));
+  const hiddenInLibrary = hiddenIds.includes(menu.id);
+  const hiddenInActivity = statsExcludedIds.includes(menu.id);
+  const apply = (hideLibrary: boolean, hideStats: boolean) => {
+    onSetGameVisibility(menu, hideLibrary, hideStats);
     setMenu(null);
   };
   const game = scope === "library" ? games.find((item) => item.id === menu.id) : undefined;
@@ -76,17 +78,40 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
             ✧ Personnaliser Discord RPC
           </button>
         )}
-        {scope === "library" && hiddenIds.includes(menu.id) && (
-          <button type="button" role="menuitem" onClick={() => { onSetGameVisibility(menu, false, statsExcludedIds.includes(menu.id)); setMenu(null); }} className={itemClass}>
+
+        {/* Show again: only what is actually hidden is offered */}
+        {hiddenInLibrary && (
+          <button type="button" role="menuitem" onClick={() => apply(false, hiddenInActivity)} className={itemClass}>
             {pick("Réafficher dans la bibliothèque", "Show in library")}
           </button>
         )}
-        <button type="button" role="menuitem" onClick={() => hide(true, true)} className={itemClass}>
-          {pick("Masquer partout", "Hide everywhere")}
-        </button>
-        <button type="button" role="menuitem" onClick={() => hide(scope === "library", scope === "activity")} className={itemClass}>
-          {scope === "library" ? pick("Masquer dans la bibliothèque", "Hide from library") : pick("Masquer dans l'activité", "Hide from activity")}
-        </button>
+        {hiddenInActivity && (
+          <button type="button" role="menuitem" onClick={() => apply(hiddenInLibrary, false)} className={itemClass}>
+            {pick("Réafficher dans l'activité", "Show in activity")}
+          </button>
+        )}
+        {hiddenInLibrary && hiddenInActivity && (
+          <button type="button" role="menuitem" onClick={() => apply(false, false)} className={itemClass}>
+            {pick("Réafficher partout", "Show everywhere")}
+          </button>
+        )}
+
+        {/* Hide: only what is not hidden yet */}
+        {!(hiddenInLibrary && hiddenInActivity) && (
+          <button type="button" role="menuitem" onClick={() => apply(true, true)} className={itemClass}>
+            {pick("Masquer partout", "Hide everywhere")}
+          </button>
+        )}
+        {!hiddenInLibrary && (
+          <button type="button" role="menuitem" onClick={() => apply(true, hiddenInActivity)} className={itemClass}>
+            {pick("Masquer dans la bibliothèque", "Hide from library")}
+          </button>
+        )}
+        {!hiddenInActivity && (
+          <button type="button" role="menuitem" onClick={() => apply(hiddenInLibrary, true)} className={itemClass}>
+            {pick("Masquer dans l'activité", "Hide from activity")}
+          </button>
+        )}
       </div>
     </>
   );

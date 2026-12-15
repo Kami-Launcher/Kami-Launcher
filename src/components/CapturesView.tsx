@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { CaptureItem, ReplayStatus } from "../types";
 import { dlog } from "../lib/debug";
-import { OVERLAY_FADE } from "../lib/overlayMotion";
+import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { api, formatSize, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
@@ -123,6 +123,7 @@ export function CapturesView({
   onOpenCaptureSettings,
   onClose,
 }: CapturesViewProps) {
+  const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "CapturesView mounted");
     return () => dlog("mount", "CapturesView unmounted");
@@ -285,6 +286,8 @@ export function CapturesView({
       initial="hidden"
       animate={previewItem ? "preview" : "shown"}
       exit="leave"
+      style={leavingGuard.style}
+      aria-hidden={leavingGuard["aria-hidden"]}
       className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
         previewItem ? "pointer-events-none" : ""
       } ${hasFriendsDock ? "pr-28" : "pr-10"}`}
