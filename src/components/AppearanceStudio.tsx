@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Eye, Pipette, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { fontStack, fontTracking } from "../lib/fonts";
@@ -182,6 +182,17 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   });
   const [activeColorKey, setActiveColorKey] = useState<string | null>(null);
   const recentTimer = useRef<number | undefined>(undefined);
+  const hasEyeDropper = typeof window !== "undefined" && "EyeDropper" in window;
+  // Own pipette (works even where the system colour picker has none): picks any colour on screen for the selected colour.
+  const pickFromScreen = async () => {
+    if (!activeColorKey) return;
+    try {
+      const EyeDropperCtor = (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+      const { sRGBHex } = await new EyeDropperCtor().open();
+      patch(activeColorKey as keyof Profile, sRGBHex);
+      rememberColor(sRGBHex);
+    } catch { /* cancelled with Escape */ }
+  };
   const rememberColor = (color: string) => {
     window.clearTimeout(recentTimer.current);
     recentTimer.current = window.setTimeout(() => {
@@ -352,9 +363,13 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
         </div>
         <div className="mt-4 flex flex-col gap-5">
           <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xs font-semibold text-white/75">Ce que modifient les réglages</p><p className="mt-1 text-xs leading-relaxed text-white/45">Accent : boutons et éléments mis en avant. Surfaces : fonds des panneaux. Texte principal et secondaire : hiérarchie et contraste. Contours : séparation des cartes. Teinte et transparence du verre : panneaux translucides. Police : typographie globale. Palette des graphiques : courbes, barres et calendrier d’activité.</p></div>
-          {recent.length > 0 && (
+          {(recent.length > 0 || hasEyeDropper) && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
-              <span>Couleurs récentes{activeColorKey ? "" : " (clique d’abord sur une couleur à modifier)"}</span>
+              {hasEyeDropper && (
+                <button type="button" onClick={pickFromScreen} disabled={!activeColorKey} title="Prélève une couleur n’importe où à l’écran (Échap pour annuler)"
+                  className="flex h-7 items-center gap-1.5 rounded-full bg-white/10 px-3 text-white disabled:opacity-40"><Pipette className="h-3.5 w-3.5" />Pipette</button>
+              )}
+              <span>{recent.length > 0 ? "Couleurs récentes" : "Couleur à modifier"}{activeColorKey ? "" : " (clique d’abord sur une couleur à modifier)"}</span>
               {recent.map(color => (
                 <button key={color} type="button" title={color} aria-label={`Couleur récente ${color}`} disabled={!activeColorKey}
                   onClick={() => { if (activeColorKey) patch(activeColorKey as keyof Profile, color); }}
