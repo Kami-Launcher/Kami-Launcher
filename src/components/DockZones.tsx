@@ -167,15 +167,18 @@ export function DockZones() {
         });
       }
     };
-    const schedule = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(resolve, 160);
+    // Throttled, not debounced: while the window is being dragged larger or smaller the check runs every ~50 ms,
+    // so the elements squeeze / move in real time instead of only when the mouse is released.
+    const run = (delay: number) => {
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        resolve();
+      }, delay);
     };
+    const schedule = () => run(50);
     // Re-check quickly while squeezing (one step at a time) so the window feels responsive.
-    const fast = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(resolve, 140);
-    };
+    const fast = () => run(60);
     // A bigger window: forget the temporary adjustments (elements go back to where they were) and check again.
     const onResize = () => {
       if (window.innerWidth > lastSize.current.w || window.innerHeight > lastSize.current.h) clearAutoLayout();
