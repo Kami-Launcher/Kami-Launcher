@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArrowLeft, Copy, Download, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Copy, Download, Eye, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -141,6 +141,14 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     const profile = profiles.find(p => p.id === active);
     if (profile) { apply(profile); localStorage.setItem(ACTIVE, active); }
   }, [profiles, active]);
+  // "Voir le rendu": while editing, show the draft on the whole launcher in real time; leaving the editor restores the active profile.
+  const [live, setLive] = useState(false);
+  useEffect(() => { if (edit && live) apply(draft); }, [draft, edit, live]);
+  useEffect(() => {
+    if (edit && live) return;
+    const profile = profiles.find(p => p.id === active);
+    if (profile) apply(profile);
+  }, [edit, live]);
   const gamesPreview = useMemo(() => games.slice(0, 4), [games]);
   const patch = (key: keyof Profile, value: any) => setDraft(p => ({ ...p, [key]: value }));
   const begin = (profile: Profile) => {
@@ -335,6 +343,13 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           <div className="flex flex-wrap justify-end gap-3">
             <div className="flex flex-col items-end gap-1">
               <button title="Ferme l’éditeur sans enregistrer les modifications en cours." onClick={() => setEdit(false)} className="rounded-full bg-white/10 px-4 py-2 text-xs text-white">Annuler</button>
+            </div>
+            <div className="flex flex-col items-end gap-1">
+              <button type="button" aria-pressed={live} onClick={() => setLive(v => !v)}
+                title="Applique tes réglages en direct sur tout le launcher, sans enregistrer. « Annuler » remet le profil actif."
+                className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs text-white">
+                <Eye size={13} />Voir le rendu{live ? " : activé" : ""}
+              </button>
             </div>
             <div className="flex flex-col items-end gap-1">
               <button title="Sauvegarde tes réglages et active ce profil dans le launcher." onClick={save} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-zinc-950"><Save size={13} />Enregistrer et appliquer</button>
