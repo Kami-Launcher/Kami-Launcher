@@ -37,7 +37,23 @@ function FriendAvatar({
   const menu = useDockMenu();
   const [failed, setFailed] = useState(false);
   const [tip, setTip] = useState<DOMRect | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const src = resolveImageSrc(friend.avatar_url);
+  // The list scrolled under a still pointer: the old tooltip would stay stuck (and the avatar now under the
+  // pointer would not show its own), so hide it while scrolling and show it again for whichever avatar is hovered once it stops.
+  useEffect(() => {
+    const hide = () => setTip(null);
+    const recheck = () => {
+      const el = buttonRef.current;
+      setTip(el && el.matches(":hover") ? el.getBoundingClientRect() : null);
+    };
+    window.addEventListener("game-launcher:friends-scroll", hide);
+    window.addEventListener("game-launcher:friends-scroll-end", recheck);
+    return () => {
+      window.removeEventListener("game-launcher:friends-scroll", hide);
+      window.removeEventListener("game-launcher:friends-scroll-end", recheck);
+    };
+  }, []);
   const inGame = Boolean(friend.game_extra_info);
   const isOnline = friend.persona_state > 0;
   const dotClass = inGame
@@ -48,6 +64,7 @@ function FriendAvatar({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={() => onClick(friend)}
       onContextMenu={menu.onContextMenu}
@@ -115,6 +132,7 @@ export function FriendsDock({ friends, allFriends, onHide }: FriendsDockProps) {
   const vertical = isVertical(zone);
   const drag = useDockDrag("friends");
   const listRef = useRef<HTMLDivElement>(null);
+  const scrollEndTimer = useRef(0);
   const [fade, setFade] = useState({ top: false, bottom: false });
   const [listOpen, setListOpen] = useState(false);
   const [favoriteIds, setFavoriteIds] = useLocalPref<string[]>("game-launcher.friend-favorites", []);
@@ -324,7 +342,12 @@ export function FriendsDock({ friends, allFriends, onHide }: FriendsDockProps) {
         {visibleFriends.length > 0 && <div className={`flex items-center gap-2.5 min-w-0 ${vertical ? "flex-col" : "flex-row"}`}>
           <div
             ref={listRef}
-            onScroll={updateFade}
+            onScroll={() => {
+              updateFade();
+              window.dispatchEvent(new Event("game-launcher:friends-scroll"));
+              window.clearTimeout(scrollEndTimer.current);
+              scrollEndTimer.current = window.setTimeout(() => window.dispatchEvent(new Event("game-launcher:friends-scroll-end")), 100);
+            }}
             onWheel={(event) => {
               // A mouse wheel only scrolls vertically: in the horizontal list it scrolls sideways instead.
               if (vertical) return;
