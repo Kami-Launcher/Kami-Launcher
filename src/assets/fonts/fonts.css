@@ -1,18 +1,18 @@
 /* Bundled fonts (SIL Open Font License, see licenses/), latin subset, so profile fonts work offline on Windows and Mac.
  * Each one carries a size-adjust so its average text width matches the default font: changing the font never moves the layout. */
-@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 103%; src: url("./fredoka-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 103%; src: url("./fredoka-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 108%; src: url("./fredoka-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 108%; src: url("./fredoka-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "Quicksand"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 91%; src: url("./quicksand-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Quicksand"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 91%; src: url("./quicksand-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Special Elite"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 85.0%; src: url("./special-elite-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Special Elite"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 95%; src: url("./special-elite-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Lora"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 93.9%; src: url("./lora-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Lora"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 93.9%; src: url("./lora-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "Nunito"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 96.5%; src: url("./nunito-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Nunito"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 96.5%; src: url("./nunito-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "Comfortaa"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 90%; src: url("./comfortaa-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Comfortaa"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 90%; src: url("./comfortaa-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 104%; src: url("./grenze-gotisch-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 104%; src: url("./grenze-gotisch-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "DotGothic16"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 90%; src: url("./dotgothic16-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "GL Courier"; font-weight: 400; size-adjust: 82.0%; src: local("Courier New"), local("CourierNewPSMT"), local("Courier"); }
-@font-face { font-family: "GL Courier"; font-weight: 700; size-adjust: 82.0%; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), local("Courier Bold"); }
+@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 112%; src: url("./grenze-gotisch-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze Gotisch"; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 112%; src: url("./grenze-gotisch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "DotGothic16"; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 96%; src: url("./dotgothic16-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "GL Courier"; font-weight: 400; size-adjust: 92%; src: local("Courier New"), local("CourierNewPSMT"), local("Courier"); }
+@font-face { font-family: "GL Courier"; font-weight: 700; size-adjust: 92%; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), local("Courier Bold"); }
