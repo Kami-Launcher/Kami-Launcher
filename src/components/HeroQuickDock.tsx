@@ -118,15 +118,15 @@ export function HeroQuickDock({
 
   // Centred on the same vertical axes as the logo and the left menu (left-5, 44 px wide) and the friends column (right-5).
   const arrowClass =
-    "gl-nav-dock fixed bottom-5 z-30 w-12 h-12 rounded-full flex items-center justify-center bg-black border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] text-white/65 hover:text-white active:scale-95 disabled:opacity-30 transition";
+    "gl-nav-dock fixed bottom-5 z-30 w-10 h-10 rounded-full flex items-center justify-center bg-black border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] text-white/65 hover:text-white active:scale-95 disabled:opacity-30 transition";
 
   return (
     <>
-    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} left-[18px]`}>
-      <ChevronLeft className="w-5 h-5" strokeWidth={2} />
+    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} left-[22px]`}>
+      <ChevronLeft className="w-4 h-4" strokeWidth={2} />
     </button>}
-    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} right-[18px]`}>
-      <ChevronRight className="w-5 h-5" strokeWidth={2} />
+    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} right-[22px]`}>
+      <ChevronRight className="w-4 h-4" strokeWidth={2} />
     </button>}
     {!isHome && drag.layer}
     <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Dock rapide", "Quick dock")}>
