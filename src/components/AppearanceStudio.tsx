@@ -206,9 +206,12 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   };
   const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice" | "dots") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
-      {label}<input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
-        onFocus={() => setActiveColorKey(key)} onClick={() => setActiveColorKey(key)}
-        onChange={e => { patch(key, e.target.value); rememberColor(e.target.value); }} className="h-7 w-10 bg-transparent" />
+      {label}
+      <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: (draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b" }}>
+        <input type="color" value={(draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b"}
+          onFocus={() => setActiveColorKey(key)} onClick={() => setActiveColorKey(key)}
+          onChange={e => { patch(key, e.target.value); rememberColor(e.target.value); }} aria-label={label} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </span>
     </label>
   );
   const isPreset = (id: string) => PRESETS.some(p => p.id === id);
@@ -327,7 +330,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           </div>
           <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette générale du thème</p><ThemePalette p={draft} className="mb-4" onPick={(key, color) => patch(key, color)} />
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques (activité, cartes de chaleur)</p>
-            <div className="grid grid-cols-5 gap-2">{draft.charts.map((c, i) => <label key={i} className="rounded-lg bg-white/[0.04] p-2 text-center text-[10px] text-white/50"><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} className="h-8 w-full bg-transparent" />{i + 1}</label>)}</div>
+            <div className="flex flex-wrap items-center gap-4">{draft.charts.map((c, i) => <label key={i} className="flex cursor-pointer items-center gap-2 text-xs text-white/55"><span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: c }}><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} aria-label={`Couleur du graphique ${i + 1}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></span>{i + 1}</label>)}</div>
           </div>
           <div className="flex flex-wrap justify-end gap-3">
             <div className="flex flex-col items-end gap-1">
