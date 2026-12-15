@@ -1117,7 +1117,7 @@ export function SettingsView({
       <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
       {/* Header with segmented pill */}
       <div className="flex flex-nowrap items-center justify-between gap-4 pb-5 border-b border-white/10 min-w-0">
-        <div className="flex flex-nowrap items-center gap-6 min-w-0">
+        <div className="flex flex-nowrap items-center gap-6 min-w-0 mr-5">
           <h2 className="text-lg font-semibold text-white tracking-tight">
             {standalone
               ? pick("Activité", "Activity", "Actividad", "Aktivität")
