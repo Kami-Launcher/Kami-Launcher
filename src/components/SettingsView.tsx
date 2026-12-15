@@ -60,6 +60,7 @@ import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
 import { LogoStyleCard } from "./LogoStyleCard";
+import { DockArrowsChoice } from "./DockArrowsChoice";
 import { PanelGlassCard } from "./PanelGlassCard";
 import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
 import { resetDockLayout, setFriendsCount, useDockLayout } from "../lib/dockLayout";
@@ -4238,6 +4239,14 @@ export function SettingsView({
                       label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
                       onChange={setHomeDock}
                     />
+                  </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Flèches du dock de l'accueil", "Home dock arrows")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Collées dans le dock, ou séparées de chaque côté.", "Stuck inside the dock, or apart on each side.")}</div>
+                    </div>
+                    <DockArrowsChoice />
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">

@@ -10,6 +10,7 @@ import { DockItemSlot } from "./DockZones";
 import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
 import { useI18n } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
   game,
@@ -102,7 +103,11 @@ export function HeroQuickDock({
   /** Preference switched off by "Hide this dock" (home page or other pages). */
   hidePref?: string;
 }) {
-  const showArrows = item === "quick";
+  const isHome = item === "quick";
+  const [arrowMode] = useLocalPref<DockArrows>(DOCK_ARROWS_KEY, DEFAULT_DOCK_ARROWS);
+  // Home dock only: arrows either stuck inside the dock ("attached") or apart on each side.
+  const attached = isHome && arrowMode === "attached";
+  const showArrows = isHome && !attached;
   const drag = useDockDrag(item);
   const { pick } = useI18n();
   const menu = useDockMenu();
@@ -125,7 +130,7 @@ export function HeroQuickDock({
     {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} ${hasFriendsDock ? "right-[22px]" : "right-5"}`}>
       <ChevronRight className="w-5 h-5" strokeWidth={2} />
     </button>}
-    {!showArrows && drag.layer}
+    {!isHome && drag.layer}
     <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Dock rapide", "Quick dock")}>
       <MenuChoices
         label={pick("Nombre d'icônes", "Number of icons")}
@@ -137,7 +142,7 @@ export function HeroQuickDock({
         {pick("Masquer ce dock (réactivable dans les réglages)", "Hide this dock (can be re-enabled in settings)")}
       </button>
     </DockMenu>
-    <DockItemSlot item={item} fade={showArrows}>
+    <DockItemSlot item={item} fade={isHome}>
       {(zone) => {
         const vertical = isVertical(zone);
         return (
@@ -150,7 +155,7 @@ export function HeroQuickDock({
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
             className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-11 flex-col py-2" : "h-11 px-2.5"}`}
           >
-            {!showArrows && <button
+            {!isHome && <button
               type="button"
               onPointerDown={drag.start}
               aria-label="Déplacer le dock"
@@ -159,6 +164,11 @@ export function HeroQuickDock({
             >
               {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
             </button>}
+            {attached && (
+              <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
+                <ChevronLeft className="w-4 h-4" strokeWidth={2} />
+              </button>
+            )}
             <div className={`flex items-center gap-1.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
               {games.map((game) => (
                 <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
@@ -174,6 +184,11 @@ export function HeroQuickDock({
             >
               <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
             </button>
+            {attached && (
+              <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
+                <ChevronRight className="w-4 h-4" strokeWidth={2} />
+              </button>
+            )}
           </motion.nav>
         );
       }}
