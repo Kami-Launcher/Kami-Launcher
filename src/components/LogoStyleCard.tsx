@@ -14,6 +14,40 @@ function Preview({ body, eyes }: { body: string; eyes: string }) {
   );
 }
 
+const SWATCHES = ["#ffffff", "#101116", "#ff9cc4", "#8f3a63", "#3d749a", "#6aa57f", "#d98a2b", "#a78bfa"];
+
+/** One line of the custom box: the part's name, round colour swatches, and a round picker for any other colour. */
+function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (color: string) => void }) {
+  const known = SWATCHES.some((c) => c.toLowerCase() === value.toLowerCase());
+  return (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <span className="w-12 shrink-0 text-white/70">{label}</span>
+      {SWATCHES.map((color) => {
+        const selected = color.toLowerCase() === value.toLowerCase();
+        return (
+          <button
+            key={color}
+            type="button"
+            aria-label={`${label} ${color}`}
+            aria-pressed={selected}
+            onClick={() => onChange(color)}
+            style={{ backgroundColor: color }}
+            className={`h-7 w-7 rounded-full border border-white/25 transition ${selected ? "ring-2 ring-white ring-offset-2 ring-offset-[#1a1b20]" : "hover:scale-110"}`}
+          />
+        );
+      })}
+      <label
+        title="Autre couleur"
+        style={{ backgroundColor: known ? "transparent" : value }}
+        className={`relative flex h-7 w-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-white/50 text-white/70 transition hover:scale-110 ${known ? "" : "ring-2 ring-white ring-offset-2 ring-offset-[#1a1b20]"}`}
+      >
+        {known && <span aria-hidden="true">+</span>}
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${label} : autre couleur`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </label>
+    </div>
+  );
+}
+
 export function LogoStyleCard() {
   const { pick } = useI18n();
   const [style, setStyle] = useLocalPref<LogoStyle>(LOGO_STYLE_KEY, DEFAULT_LOGO_STYLE);
@@ -33,30 +67,31 @@ export function LogoStyleCard() {
         {entries.map(([preset, label]) => {
           const colors = resolveLogoColors({ ...current, preset });
           const active = current.preset === preset;
+          const isCustom = preset === "custom";
           return (
-            <button
+            <div
               key={preset}
-              type="button"
-              onClick={() => choose(preset)}
-              aria-pressed={active}
-              className={`flex items-center gap-3 rounded-xl p-2.5 text-left text-xs transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}
+              className={`rounded-xl transition ${isCustom && active ? "sm:col-span-2" : ""} ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}
             >
-              <Preview body={colors.body} eyes={colors.eyes} />
-              <span className="min-w-0 flex-1">{label}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => choose(preset)}
+                aria-pressed={active}
+                className="flex w-full items-center gap-3 rounded-xl p-2.5 text-left text-xs"
+              >
+                <Preview body={colors.body} eyes={colors.eyes} />
+                <span className="min-w-0 flex-1">{label}</span>
+              </button>
+              {isCustom && active && (
+                <div className="flex flex-col gap-3 px-3 pb-3 pt-1 text-xs text-white/80">
+                  <ColorRow label={pick("Corps", "Body")} value={current.body} onChange={(body) => setStyle({ ...current, body })} />
+                  <ColorRow label={pick("Yeux", "Eyes")} value={current.eyes} onChange={(eyes) => setStyle({ ...current, eyes })} />
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
-      {current.preset === "custom" && (
-        <div className="flex flex-wrap items-center gap-4 text-xs text-white/70">
-          <label className="flex items-center gap-2">{pick("Corps", "Body")}
-            <input type="color" value={current.body} onChange={(e) => setStyle({ ...current, body: e.target.value })} className="h-8 w-12 rounded bg-transparent" />
-          </label>
-          <label className="flex items-center gap-2">{pick("Yeux", "Eyes")}
-            <input type="color" value={current.eyes} onChange={(e) => setStyle({ ...current, eyes: e.target.value })} className="h-8 w-12 rounded bg-transparent" />
-          </label>
-        </div>
-      )}
     </div>
   );
 }
