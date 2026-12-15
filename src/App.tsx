@@ -168,17 +168,6 @@ export default function App() {
     setShowHiddenSection(value);
     try { window.localStorage.setItem("game-launcher.show-hidden-section", value ? "1" : "0"); } catch { /* keep in memory */ }
   }, []);
-  const [advancedGameArt, setAdvancedGameArt] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("game-launcher.advanced-game-art") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const handleAdvancedGameArtChange = useCallback((value: boolean) => {
-    setAdvancedGameArt(value);
-    try { window.localStorage.setItem("game-launcher.advanced-game-art", value ? "1" : "0"); } catch { /* keep in memory */ }
-  }, []);
   const [navMode, setNavMode] = useState<"back" | "arrows">(() => {
     try {
       return window.localStorage.getItem("game-launcher.nav-mode") === "arrows" ? "arrows" : "back";
@@ -1717,7 +1706,6 @@ export default function App() {
               }
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
-              advancedGameArt={advancedGameArt}
               customArt={{
                 cover: Boolean(selectedGame && settings.custom_covers?.[selectedGame.id]),
                 logo: Boolean(selectedGame && settings.custom_logos?.[selectedGame.id]),
@@ -1815,8 +1803,6 @@ export default function App() {
               onShowHiddenSectionChange={handleShowHiddenSectionChange}
               keepPageLevel={keepPageLevel}
               onKeepPageLevelChange={handleKeepPageLevelChange}
-              advancedGameArt={advancedGameArt}
-              onAdvancedGameArtChange={handleAdvancedGameArtChange}
               navMode={navMode}
               onNavModeChange={handleNavModeChange}
               backButtonAutoHideSeconds={backButtonAutoHideSeconds}

@@ -245,8 +245,6 @@ interface SettingsViewProps {
   onTabChange?: (tab: SettingsTab) => void;
   keepPageLevel: boolean;
   onKeepPageLevelChange: (value: boolean) => void;
-  advancedGameArt: boolean;
-  onAdvancedGameArtChange: (value: boolean) => void;
   showHiddenSection: boolean;
   onShowHiddenSectionChange: (value: boolean) => void;
   navMode: "back" | "arrows";
@@ -306,8 +304,6 @@ export function SettingsView({
   onTabChange,
   keepPageLevel,
   onKeepPageLevelChange,
-  advancedGameArt,
-  onAdvancedGameArtChange,
   showHiddenSection,
   onShowHiddenSectionChange,
   navMode,
@@ -4019,25 +4015,6 @@ export function SettingsView({
                 </div>
 
                 {/* Games: advanced per-game artwork customization */}
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0 max-w-xl">
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Personnalisation avancée des jeux", "Advanced game customization", "Personalización avanzada de juegos", "Erweiterte Spielanpassung")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick(
-                        "Ajoute, dans la page de chaque jeu, la possibilité de changer sa jaquette, son logo (par-dessus le fond d'écran) et son icône (dock, statistiques, activité).",
-                        "Adds, on each game's page, the option to change its cover art, its logo (over the wallpaper) and its icon (dock, statistics, activity).",
-                        "Añade, en la página de cada juego, la opción de cambiar su carátula, su logo (sobre el fondo) y su icono (dock, estadísticas, actividad).",
-                        "Fügt auf der Seite jedes Spiels die Möglichkeit hinzu, Cover, Logo (über dem Hintergrund) und Symbol (Dock, Statistiken, Aktivität) zu ändern."
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" role="switch" aria-checked={advancedGameArt} onClick={() => onAdvancedGameArtChange(!advancedGameArt)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${advancedGameArt ? "bg-white" : "bg-white/15"}`}>
-                    <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${advancedGameArt ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
-                  </button>
-                </div>
-
                 {/* Palette & Visual Atmosphere */}
                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
                   <div className="text-xs font-medium text-white/45 uppercase tracking-wider">

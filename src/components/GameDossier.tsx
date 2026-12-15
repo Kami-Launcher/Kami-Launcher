@@ -28,7 +28,6 @@ interface GameDossierProps {
   onUpdateShuffleImages: (gameId: string, images: string[]) => Promise<void>;
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
-  advancedGameArt: boolean;
   customArt: Record<GameArtKind, boolean>;
   onSetCustomArt: (gameId: string, kind: GameArtKind, path: string) => Promise<void>;
   playtimeOffsetMinutes: number;
@@ -49,7 +48,6 @@ export function GameDossier({
   onUpdateShuffleImages,
   hasFriendsDock,
   onSetCustomHero,
-  advancedGameArt,
   customArt,
   onSetCustomArt,
   playtimeOffsetMinutes,
@@ -652,8 +650,8 @@ export function GameDossier({
           )}
         </div>
 
-        {/* Advanced game customization: cover, logo and icon (enabled in Settings > Appearance) */}
-        {advancedGameArt && (
+        {/* Advanced game customization: cover, logo and icon (always available) */}
+        {(
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-white/60" />
