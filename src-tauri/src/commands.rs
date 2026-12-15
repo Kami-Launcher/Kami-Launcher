@@ -730,28 +730,6 @@ pub fn launch_game(
             .map(|g| g.name.clone())
             .unwrap_or_else(|| id.clone());
 
-        // Games found only by their install folder (newer Epic launcher): started directly from their executable.
-        if id.starts_with("epic_dir_") {
-            let exe = exe_path
-                .clone()
-                .ok_or_else(|| "Chemin du jeu manquant".to_string())?;
-            trigger_launch_boost_if_enabled(&settings, &id, gname, Some(exe.clone()));
-            let mut cmd = Command::new(&exe);
-            if let Some(extra) = custom_args.as_ref() {
-                cmd.args(extra.split_whitespace());
-            }
-            if let Some(parent) = Path::new(&exe).parent() {
-                cmd.current_dir(parent);
-            }
-            cmd.spawn()
-                .map_err(|e| format!("Impossible de lancer {exe}: {e}"))?;
-            settings.game_last_played.insert(id, now_unix());
-            let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
-            *entry = entry.saturating_add(1);
-            let _ = save_settings_to_disk(&app, &settings);
-            return Ok(());
-        }
-
         if let Some((exe, dir, mut args)) = find_epic_direct_launch(&id) {
             trigger_launch_boost_if_enabled(
                 &settings,
