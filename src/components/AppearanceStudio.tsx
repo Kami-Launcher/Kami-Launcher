@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowLeft, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -128,30 +129,44 @@ export function restoreAppearanceProfile() {
   } catch { /* localStorage may be unavailable */ }
 }
 
-/** Small icon-only action (tooltip on hover), placed in the corner of a profile card. */
-function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+/** Small icon-only action (tooltip on hover). With `confirm`, a check mark pops in for a moment to show it worked. */
+function IconAction({ label, onClick, children, confirm = false }: { label: string; onClick: () => void; children: ReactNode; confirm?: boolean }) {
+  const [done, setDone] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   return (
-    <button type="button" title={label} aria-label={label} onClick={onClick}
-      className="grid h-7 w-7 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white">
-      {children}
+    <button type="button" title={done ? "Fait !" : label} aria-label={label}
+      onClick={() => {
+        onClick();
+        if (!confirm) return;
+        setDone(true);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setDone(false), 1600);
+      }}
+      className={`grid h-7 w-7 place-items-center rounded-lg transition hover:bg-white/10 ${done ? "text-emerald-300" : "text-white/50 hover:text-white"}`}>
+      {done
+        ? <motion.span key="done" initial={{ scale: 0.2, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 520, damping: 18 }} className="grid place-items-center"><Check size={15} strokeWidth={3} /></motion.span>
+        : children}
     </button>
   );
 }
 
-/** One profile card: colour square, name, four different colour dots; actions as small icons at the top right. */
+/** One profile card: colour square, name, four different colour dots; actions as small icons on the right, in a centred square. */
 function ProfileCard({ p, active, custom = false, onSelect, title, actions }: { p: Profile; active: boolean; custom?: boolean; onSelect: () => void; title: string; actions: ReactNode }) {
   return (
     <div className="relative min-w-0">
       <button type="button" title={title} onClick={onSelect} aria-pressed={active}
-        className={`flex w-full min-w-0 items-center gap-4 rounded-2xl p-4 text-left transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+        className={`flex w-full min-w-0 items-center gap-4 rounded-2xl p-4 pr-[84px] text-left transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
         <ProfileSwatch p={p} withSelection={custom} />
-        <span className="min-w-0 flex-1 pb-1">
-          <span className={`block truncate text-sm font-semibold ${custom ? "pr-[112px]" : "pr-[60px]"}`}>{p.name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-semibold">{p.name}</span>
+            {active && <Check size={14} strokeWidth={2.5} className="shrink-0" aria-label="Actif" />}
+          </span>
           <ThemePalette p={p} className="mt-2" />
         </span>
-        {active && <span className="absolute bottom-3 right-4 text-sm" aria-label="Actif">✓</span>}
       </button>
-      <div className="absolute right-2 top-2 flex items-center gap-0.5">{actions}</div>
+      <div className="absolute right-3 top-1/2 grid -translate-y-1/2 grid-cols-2 place-items-center gap-0.5">{actions}</div>
     </div>
   );
 }
@@ -313,8 +328,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           {PRESETS.map(p => <ProfileCard key={p.id} p={p} active={active === p.id} onSelect={() => applyPreset(p)}
             title={presetDescriptions[p.id] || "Applique cette palette au launcher. Cliquer pour l’appliquer."}
             actions={<>
-              <IconAction label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
-              <IconAction label={`Dupliquer ${p.name} dans mes profils`} onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
+              <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
+              <IconAction confirm label={`Dupliquer ${p.name} dans mes profils`} onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
             </>} />)}
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
@@ -323,8 +338,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <ProfileCard key={p.id} p={p} custom active={active === p.id} onSelect={() => setActive(p.id)} title="Active ce profil dans le launcher."
               actions={<>
                 <IconAction label="Modifier ce profil" onClick={() => begin(p)}><Pencil size={14} /></IconAction>
-                <IconAction label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
-                <IconAction label="Dupliquer ce profil" onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
+                <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
+                <IconAction confirm label="Dupliquer ce profil" onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
                 <IconAction label="Supprimer ce profil" onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }}><Trash2 size={14} /></IconAction>
               </>} />)}</div>
         </>}
