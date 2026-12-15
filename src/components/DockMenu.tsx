@@ -44,7 +44,7 @@ export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; 
       <div
         role="menu"
         aria-label={title}
-        className="fixed z-[98] w-64 overflow-y-auto rounded-xl border border-white/15 bg-black/40 p-1.5 shadow-2xl backdrop-blur-2xl"
+        className="fixed z-[98] w-64 overflow-y-auto rounded-xl border border-white/15 gl-menu-glass p-1.5 shadow-2xl backdrop-blur-2xl"
         style={{ left: x, top: y, maxHeight }}
       >
         <div className="truncate px-3 py-2 text-xs font-semibold text-white/55">{title}</div>

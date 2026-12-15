@@ -75,7 +75,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
     return (
       <>
         <div className="fixed inset-0 z-[90]" onPointerDown={() => setVignetteFor(null)} />
-        <div role="dialog" aria-label="Vignette" className="fixed left-1/2 top-1/2 z-[91] w-80 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-black/40 p-4 shadow-2xl backdrop-blur-2xl">
+        <div role="dialog" aria-label="Vignette" className="fixed left-1/2 top-1/2 z-[91] w-80 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 gl-menu-glass p-4 shadow-2xl backdrop-blur-2xl">
           <div className="truncate text-xs font-semibold text-white">{pick("Vignette de", "Vignette for")} {vignetteFor.name}</div>
           <div className="mt-1 text-[11px] text-white/50">
             {own ? pick("Réglage propre à ce jeu.", "Custom setting for this game.") : pick("Suit le réglage général.", "Follows the global setting.")}
@@ -112,7 +112,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
   return (
     <>
       <div className="fixed inset-0 z-[90]" onPointerDown={() => setMenu(null)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); setMenu(null); }} />
-      <div role="menu" className="fixed z-[91] w-60 rounded-xl border border-white/15 bg-black/40 p-1.5 shadow-2xl backdrop-blur-2xl" style={{ left: menu.x, top: menu.y }}>
+      <div role="menu" className="fixed z-[91] w-60 rounded-xl border border-white/15 gl-menu-glass p-1.5 shadow-2xl backdrop-blur-2xl" style={{ left: menu.x, top: menu.y }}>
         <div className="truncate px-3 py-2 text-xs font-semibold text-white/55">{menu.name}</div>
         {game && favoriteIds.includes(game.id) && (
           <button type="button" role="menuitem" onClick={() => { onToggleTrayPin(game); setMenu(null); }} className={itemClass}>
