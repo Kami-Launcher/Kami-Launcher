@@ -1,3 +1,4 @@
+import { notifyThemeChanged } from "./themeScope";
 import { fontStack, fontTracking } from "./fonts";
 
 type RuntimeProfile = {
@@ -143,6 +144,7 @@ export function applyAppearanceProfileById(id: string) {
   apply(profile);
   try {
     localStorage.setItem(ACTIVE, id);
+    notifyThemeChanged();
   } catch {
     // ignore
   }

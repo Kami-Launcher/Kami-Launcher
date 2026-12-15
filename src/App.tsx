@@ -39,6 +39,7 @@ import { resolveVignette, useVignetteStore } from "./lib/vignette";
 import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayout } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
+import { useThemeId } from "./lib/themeScope";
 import { DockZones, heroFade } from "./components/DockZones";
 
 const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
@@ -78,6 +79,7 @@ export default function App() {
       return false;
     }
   });
+  const [settingsReady, setSettingsReady] = useState(false);
   const [uninstalledSteamGames, setUninstalledSteamGames] = useState<Game[]>([]);
   const [loadingUninstalled, setLoadingUninstalled] = useState(false);
   const [uninstalledSteamLoaded, setUninstalledSteamLoaded] = useState(false);
@@ -524,6 +526,7 @@ export default function App() {
       ]);
       setGames(fetchedGames);
       setSettings(fetchedSettings);
+      setSettingsReady(true);
       setSteamPath(detectedPath);
       setEpicPath(detectedEpicPath);
       setAnalytics(fetchedAnalytics);
@@ -969,6 +972,40 @@ export default function App() {
     const updated = await api.updatePreferences(nextPrefs);
     setSettings(updated);
   };
+
+  // "Intensité du verre" belongs to the appearance profile: each profile remembers its own value.
+  const themeId = useThemeId();
+  const glassThemeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settingsReady) return;
+    const valid = ["subtle", "normal", "strong"];
+    if (!valid.includes(settings.glass_intensity)) return;
+    const key = `game-launcher.glass-intensity@${themeId}`;
+    try {
+      if (glassThemeRef.current !== themeId) {
+        glassThemeRef.current = themeId;
+        const stored = window.localStorage.getItem(key);
+        const saved = stored && valid.includes(stored) ? stored : null;
+        if (saved && saved !== settings.glass_intensity) {
+          void handleUpdatePreferences({ glass_intensity: saved as AppSettings["glass_intensity"] });
+        } else if (!saved) {
+          // First time with this profile: it starts from the default (the value set before profiles owned it goes to the active one).
+          const migratedKey = "game-launcher.glass-intensity-migrated";
+          if (!window.localStorage.getItem(migratedKey)) {
+            window.localStorage.setItem(migratedKey, "1");
+            window.localStorage.setItem(key, settings.glass_intensity);
+          } else if (settings.glass_intensity !== "normal") {
+            void handleUpdatePreferences({ glass_intensity: "normal" });
+          } else {
+            window.localStorage.setItem(key, "normal");
+          }
+        }
+      } else if (settings.glass_intensity) {
+        window.localStorage.setItem(key, settings.glass_intensity);
+      }
+    } catch { /* storage unavailable */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeId, settings.glass_intensity, settingsReady]);
 
   const handleUpdateProfileCustom = async (profile: ProfileCustomization) => {
     const updated = await api.updateProfileCustomization(profile);

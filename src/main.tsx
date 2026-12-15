@@ -5,11 +5,13 @@ import { ScreenOverlay } from "./components/ScreenOverlay";
 import { preloadPlatformInfo } from "./lib/platformInfo";
 import { installGlobalErrorLogging } from "./lib/debug";
 import { installScrollFade } from "./lib/scrollFade";
+import { migrateThemedPrefs } from "./lib/themeScope";
 import "./assets/fonts/fonts.css";
 import "./index.css";
 
 installGlobalErrorLogging();
 installScrollFade();
+migrateThemedPrefs();
 
 const isOverlay =
   new URLSearchParams(window.location.search).get("overlay") === "1";

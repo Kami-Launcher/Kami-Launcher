@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from "react";
+import { THEME_EVENT, themedKey } from "./themeScope";
 
 export type VignetteMode = "none" | "light" | "normal" | "dark" | "color";
 export type VignetteConfig = { mode: VignetteMode; color: string; intensity: number };
 
-const GLOBAL_KEY = "game-launcher.vignette-global";
-const GAMES_KEY = "game-launcher.vignette-games";
+const GLOBAL_BASE = "game-launcher.vignette-global";
+const GAMES_BASE = "game-launcher.vignette-games";
+/** Stored per appearance profile (see themeScope). */
+const globalKey = () => themedKey(GLOBAL_BASE);
+const gamesKey = () => themedKey(GAMES_BASE);
 const EVENT = "game-launcher:vignette-changed";
 
 export const DEFAULT_VIGNETTE: VignetteConfig = { mode: "normal", color: "#1e3a8a", intensity: 100 };
@@ -44,15 +48,15 @@ let cached: { global: VignetteConfig | null; games: Record<string, VignetteConfi
 function snapshot() {
   let g = "", s = "";
   try {
-    g = window.localStorage.getItem(GLOBAL_KEY) ?? "";
-    s = window.localStorage.getItem(GAMES_KEY) ?? "";
+    g = window.localStorage.getItem(globalKey()) ?? "";
+    s = window.localStorage.getItem(gamesKey()) ?? "";
   } catch { /* ignore */ }
   if (g !== cache.global || s !== cache.games) {
     cache = { global: g, games: s };
-    const rawGames = read<Record<string, unknown>>(GAMES_KEY) ?? {};
+    const rawGames = read<Record<string, unknown>>(gamesKey()) ?? {};
     const games: Record<string, VignetteConfig> = {};
     for (const [id, value] of Object.entries(rawGames)) games[id] = clean(value, DEFAULT_VIGNETTE);
-    const rawGlobal = read<unknown>(GLOBAL_KEY);
+    const rawGlobal = read<unknown>(globalKey());
     cached = { global: rawGlobal ? clean(rawGlobal, DEFAULT_VIGNETTE) : null, games };
   }
   return cached;
@@ -60,8 +64,10 @@ function snapshot() {
 
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);
+  window.addEventListener(THEME_EVENT, cb);
   window.addEventListener("storage", cb);
   return () => {
+    window.removeEventListener(THEME_EVENT, cb);
     window.removeEventListener(EVENT, cb);
     window.removeEventListener("storage", cb);
   };
@@ -72,18 +78,18 @@ export function useVignetteStore() {
 }
 
 export function setGlobalVignette(config: VignetteConfig) {
-  write(GLOBAL_KEY, config);
+  write(globalKey(), config);
 }
 
 export function setGameVignette(gameId: string, config: VignetteConfig | null) {
   const games = { ...snapshot().games };
   if (config) games[gameId] = config;
   else delete games[gameId];
-  write(GAMES_KEY, games);
+  write(gamesKey(), games);
 }
 
 export function clearAllGameVignettes() {
-  write(GAMES_KEY, {});
+  write(gamesKey(), {});
 }
 
 /** Effective vignette for a game: its own, else the global one, else the old backend setting. */

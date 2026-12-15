@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
+import { notifyThemeChanged } from "../lib/themeScope";
 import { fontStack, fontTracking } from "../lib/fonts";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
@@ -199,7 +200,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
   }, [profiles]);
   useEffect(() => {
     const profile = profiles.find(p => p.id === active);
-    if (profile) { apply(profile); localStorage.setItem(ACTIVE, active); }
+    if (profile) { apply(profile); localStorage.setItem(ACTIVE, active); notifyThemeChanged(); }
   }, [profiles, active]);
   // "Voir le rendu": while editing, show the draft on the whole launcher in real time; leaving the editor restores the active profile.
   const [live, setLive] = useState(false);
