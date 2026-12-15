@@ -369,7 +369,7 @@ export function ActivityKpiGrid({
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {/* Card 1: Aujourd'hui (Frosted glass card + interactive 3 vertical bars) */}
-      <div className="rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
+      <div className="min-w-0 min-h-[116px] rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-white/60">
             {hoveredBar3 !== null
@@ -383,7 +383,7 @@ export function ActivityKpiGrid({
 
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-2xl font-bold tracking-tight text-white tabular-nums">
+            <div className="text-2xl font-bold tracking-tight text-white tabular-nums whitespace-nowrap">
               <AnimatedCount
                 value={hoveredBar3 !== null ? last3[hoveredBar3] : todayMins}
                 format={(n) => formatMinutesShort(Math.round(n))}
@@ -453,7 +453,7 @@ export function ActivityKpiGrid({
       </div>
 
       {/* Card 2: 7 derniers jours (Frosted glass + interactive SVG sparkline) */}
-      <div className="rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
+      <div className="min-w-0 min-h-[116px] rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-white/60">
             {pick(
@@ -472,7 +472,7 @@ export function ActivityKpiGrid({
 
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-2xl font-bold tracking-tight text-white tabular-nums">
+            <div className="text-2xl font-bold tracking-tight text-white tabular-nums whitespace-nowrap">
               <AnimatedCount
                 value={
                   hoveredDay7 !== null ? series7[hoveredDay7] : weekMins
@@ -569,7 +569,7 @@ export function ActivityKpiGrid({
       </div>
 
       {/* Card 3: 30 derniers jours (Frosted glass + interactive circular ring gauge) */}
-      <div className="rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
+      <div className="min-w-0 min-h-[116px] rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-white/60">
             {pick(
@@ -586,7 +586,7 @@ export function ActivityKpiGrid({
 
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-2xl font-bold tracking-tight text-white tabular-nums">
+            <div className="text-2xl font-bold tracking-tight text-white tabular-nums whitespace-nowrap">
               <AnimatedCount
                 value={monthMins}
                 format={(n) => formatMinutesShort(Math.round(n))}
@@ -652,7 +652,7 @@ export function ActivityKpiGrid({
       </div>
 
       {/* Card 4: Temps de jeu total (Frosted glass + interactive 8-bar top games equalizer) */}
-      <div className="rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
+      <div className="min-w-0 min-h-[116px] rounded-2xl bg-white/[0.05] hover:bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col justify-between gap-3 transition-colors">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-white/60">
             {pick(
@@ -674,7 +674,7 @@ export function ActivityKpiGrid({
 
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="text-2xl font-bold tracking-tight text-white tabular-nums">
+            <div className="text-2xl font-bold tracking-tight text-white tabular-nums whitespace-nowrap">
               <AnimatedCount
                 value={
                   hoveredTopGame !== null
