@@ -1,53 +1,75 @@
 import { motion } from "framer-motion";
+import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import { useLocalPref } from "../lib/localPref";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 import { useI18n } from "../lib/i18n";
 
-/** Tiny symbol of the dock with its arrows stuck inside (one pill). */
-function AttachedIcon() {
+const pill = "gl-nav-dock flex h-10 items-center gap-1.5 rounded-full border border-white/10 px-2 shadow-[0_8px_22px_rgba(0,0,0,0.45)]";
+const roundButton = "gl-nav-dock flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 text-white/65 shadow-[0_8px_22px_rgba(0,0,0,0.45)]";
+
+/** Stand-in for the game icons: a lighter round dot. */
+function Dots() {
   return (
-    <svg viewBox="0 0 64 22" className="h-5 w-16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="1" y="1.5" width="62" height="19" rx="9.5" />
-      <path d="M9 7.5 6 11l3 3.5" />
-      <circle cx="21" cy="11" r="3.2" />
-      <circle cx="31" cy="11" r="3.2" />
-      <circle cx="41" cy="11" r="3.2" />
-      <rect x="48" y="8" width="3.4" height="3.4" rx=".8" />
-      <path d="m58 7.5 3 3.5-3 3.5" />
-    </svg>
+    <>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-6 w-6 shrink-0 rounded-full" style={{ backgroundColor: "color-mix(in srgb, var(--gl-dock-bg, #08090d) 70%, #fff)" }} />
+      ))}
+    </>
   );
 }
 
-/** Tiny symbol of the dock with its arrows apart: a round button on each side of the pill. */
-function ApartIcon() {
+/** Same bits as the real dock: separator, then the library button. */
+function Library() {
   return (
-    <svg viewBox="0 0 64 22" className="h-5 w-16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="9" cy="11" r="8" />
-      <path d="M10.5 7.5 7.5 11l3 3.5" />
-      <rect x="20" y="2.5" width="24" height="17" rx="8.5" />
-      <circle cx="27" cy="11" r="2.6" />
-      <circle cx="34" cy="11" r="2.6" />
-      <rect x="39" y="9.4" width="3" height="3" rx=".7" />
-      <circle cx="55" cy="11" r="8" />
-      <path d="m53.5 7.5 3 3.5-3 3.5" />
-    </svg>
+    <>
+      <span className="mx-0.5 h-5 shrink-0 border-l border-white/10" />
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center text-white/65">
+        <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
+      </span>
+    </>
   );
 }
 
-/** Two-way switch with the two dock symbols; the highlight glides from one to the other like the settings tabs. */
+/** The real dock with its arrows stuck inside (one pill). */
+function AttachedDock() {
+  return (
+    <div className={pill}>
+      <ChevronLeft className="h-4 w-4 shrink-0 text-white/65" strokeWidth={2} />
+      <Dots />
+      <Library />
+      <ChevronRight className="h-4 w-4 shrink-0 text-white/65" strokeWidth={2} />
+    </div>
+  );
+}
+
+/** The real dock with a round arrow button on each side. */
+function ApartDock() {
+  return (
+    <div className="flex items-center gap-2">
+      <span className={roundButton}><ChevronLeft className="h-4 w-4" strokeWidth={2} /></span>
+      <div className={pill}>
+        <Dots />
+        <Library />
+      </div>
+      <span className={roundButton}><ChevronRight className="h-4 w-4" strokeWidth={2} /></span>
+    </div>
+  );
+}
+
+/** Two-way choice showing the two docks; the highlight glides from one to the other like the settings tabs. */
 export function DockArrowsChoice() {
   const { pick } = useI18n();
   const [value, setValue] = useLocalPref<DockArrows>(DOCK_ARROWS_KEY, DEFAULT_DOCK_ARROWS);
   const current: DockArrows = value === "attached" ? "attached" : "apart";
-  const options: { id: DockArrows; label: string; icon: JSX.Element }[] = [
-    { id: "attached", label: pick("Flèches collées au dock", "Arrows attached to the dock"), icon: <AttachedIcon /> },
-    { id: "apart", label: pick("Flèches séparées sur les côtés", "Arrows apart, on the sides"), icon: <ApartIcon /> },
+  const options: { id: DockArrows; label: string; preview: JSX.Element }[] = [
+    { id: "attached", label: pick("Flèches collées au dock", "Arrows attached to the dock"), preview: <AttachedDock /> },
+    { id: "apart", label: pick("Flèches séparées sur les côtés", "Arrows apart, on the sides"), preview: <ApartDock /> },
   ];
   const index = current === "attached" ? 0 : 1;
   return (
-    <div role="radiogroup" aria-label={pick("Flèches du dock de l'accueil", "Home dock arrows")} className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]">
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-[3px] left-[3px]" style={{ width: "calc((100% - 6px) / 2)" }}>
-        <motion.span className="block h-full rounded-full bg-white shadow-sm" initial={false} animate={{ x: `${index * 100}%` }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} />
+    <div role="radiogroup" aria-label={pick("Flèches du dock de l'accueil", "Home dock arrows")} className="relative grid w-full grid-cols-2 gap-2 rounded-3xl bg-white/[0.06] p-1.5">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-1.5" style={{ width: "calc((100% - 20px) / 2)" }}>
+        <motion.span className="block h-full rounded-2xl bg-white/15 ring-1 ring-white/70" initial={false} animate={{ x: `calc(${index * 100}% + ${index * 8}px)` }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} />
       </span>
       {options.map((option) => {
         const active = option.id === current;
@@ -60,9 +82,9 @@ export function DockArrowsChoice() {
             aria-label={option.label}
             title={option.label}
             onClick={() => setValue(option.id)}
-            className={`relative z-[1] flex h-9 items-center justify-center rounded-full px-4 transition-colors ${active ? "text-zinc-950" : "text-white/60 hover:text-white"}`}
+            className={`relative z-[1] flex h-16 items-center justify-center rounded-2xl transition-opacity ${active ? "opacity-100" : "opacity-60 hover:opacity-100"}`}
           >
-            {option.icon}
+            {option.preview}
           </button>
         );
       })}
