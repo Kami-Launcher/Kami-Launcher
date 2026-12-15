@@ -418,41 +418,41 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                   <p className="mb-3 text-xs font-semibold">Temps de jeu par titre</p>
                   <PerGameInteractiveChart games={gamesPreview} gameDailyMinutes={analytics.game_daily_minutes} gameLifetimeMinutes={analytics.game_lifetime_minutes ?? {}} palette="mono" />
                 </div>
-                {/* Right column: habits + last session stacked, never taller than the per-title chart on wide screens (it scrolls inside). */}
-                <div className="min-w-0 xl:relative">
-                  <div className="flex flex-col gap-3 xl:absolute xl:inset-0 xl:overflow-y-auto xl:no-scrollbar">
+                {/* Right column: everything else stacked under the habits, so the preview stays compact with no empty gap. */}
+                <div className="min-w-0">
+                  <div className="flex flex-col gap-3">
                     <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                       <PlaytimeByHourHeatmap hourlyMatrix={analytics.hourly_matrix} palette="mono" />
                     </div>
                     {analytics.recent_sessions.length > 0 && <div className="min-w-0 rounded-xl border [&>div]:!p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
                       <RecentSessionsList sessions={analytics.recent_sessions.slice(0, 2)} games={gamesPreview} />
                     </div>}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                      <p className="mb-2 text-xs font-semibold">Dock et navigation</p>
+                      <div className="inline-flex items-center gap-1 rounded-full p-1.5" style={{ background: draft.dock || "#08090d" }}>
+                        <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>⌂</span>
+                        <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>▦</span>
+                        <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>⚙</span>
+                      </div>
+                      <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Fond du dock · couleur et texte de l’élément sélectionné</p>
+                    </div>
+                    <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                      <p className="mb-2 text-xs font-semibold">Sélecteur à trois états</p>
+                      <div className="flex overflow-hidden rounded-lg">
+                        <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorA || draft.charts[0], color: "#101116" }}>Option 1</span>
+                        <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorB || draft.charts[1], color: "#101116" }}>Option 2</span>
+                        <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorC || draft.charts[2], color: "#101116" }}>Option 3</span>
+                      </div>
+                      <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Chaque état possède sa propre couleur.</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
+                    <div><p className="text-xs font-semibold">État des composants</p><p className="mt-0.5 text-[11px]" style={{ color: draft.muted }}>Texte secondaire, contour, surface et accent</p></div>
+                    <div className="flex flex-wrap items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOnline || "#38bdf8", .16), color: draft.statusOnline || "#38bdf8" }}>En ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusInGame || "#34d399", .16), color: draft.statusInGame || "#34d399" }}>En jeu</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOffline || "#71717a", .16), color: draft.statusOffline || "#71717a" }}>Hors ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusDevice || draft.accent, .16), color: draft.statusDevice || draft.accent }}>Cet appareil</span><span className="gl-track inline-flex rounded-full bg-white/[0.06] p-0.5 text-[10px]"><span className="rounded-full px-2.5 py-1 font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Choisi</span><span className="rounded-full px-2.5 py-1" style={{ color: draft.muted }}>Autre</span></span></div>
+                  </div>
                   </div>
                 </div>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
-                  <p className="mb-2 text-xs font-semibold">Dock et navigation</p>
-                  <div className="inline-flex items-center gap-1 rounded-full p-1.5" style={{ background: draft.dock || "#08090d" }}>
-                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>⌂</span>
-                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>▦</span>
-                    <span className="grid h-8 w-8 place-items-center rounded-full text-xs" style={{ color: draft.muted }}>⚙</span>
-                  </div>
-                  <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Fond du dock · couleur et texte de l’élément sélectionné</p>
-                </div>
-                <div className="rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
-                  <p className="mb-2 text-xs font-semibold">Sélecteur à trois états</p>
-                  <div className="flex overflow-hidden rounded-lg">
-                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorA || draft.charts[0], color: "#101116" }}>Option 1</span>
-                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorB || draft.charts[1], color: "#101116" }}>Option 2</span>
-                    <span className="flex-1 py-2 text-center text-[10px] font-semibold" style={{ background: draft.selectorC || draft.charts[2], color: "#101116" }}>Option 3</span>
-                  </div>
-                  <p className="mt-2 text-[10px]" style={{ color: draft.muted }}>Chaque état possède sa propre couleur.</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ borderColor: tint(draft.border, draft.borderOpacity), background: tint(draft.surface, draft.surfaceOpacity) }}>
-                <div><p className="text-xs font-semibold">État des composants</p><p className="mt-0.5 text-[11px]" style={{ color: draft.muted }}>Texte secondaire, contour, surface et accent</p></div>
-                <div className="flex flex-wrap items-center gap-2"><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOnline || "#38bdf8", .16), color: draft.statusOnline || "#38bdf8" }}>En ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusInGame || "#34d399", .16), color: draft.statusInGame || "#34d399" }}>En jeu</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusOffline || "#71717a", .16), color: draft.statusOffline || "#71717a" }}>Hors ligne</span><span className="rounded-full px-2.5 py-1 text-[10px]" style={{ background: tint(draft.statusDevice || draft.accent, .16), color: draft.statusDevice || draft.accent }}>Cet appareil</span></div>
               </div>
             </div>
           </div>
