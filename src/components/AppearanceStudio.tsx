@@ -5,11 +5,26 @@ import type { Game, PlaytimeAnalytics } from "../types";
 import { ActivityKpiGrid, PerGameInteractiveChart, PlaytimeByHourHeatmap, RecentSessionsList } from "./StatsCharts";
 
 /** General colour palette of a theme (accent, surfaces, dock, text…), independent from the chart/heatmap colours. */
-function ThemePalette({ p, className = "" }: { p: Profile; className?: string }) {
-  const chips: [string, string][] = [
-    ["Accent", p.accent], ["Surface", p.surface], ["Verre", p.glass], ["Dock", p.dock || "#08090d"],
-    ["Texte", p.text], ["Sélection", p.selectionBg || p.accent], ["Pastilles", p.dots || p.muted],
+function ThemePalette({ p, className = "", onPick }: { p: Profile; className?: string; onPick?: (key: "accent" | "surface" | "glass" | "dock" | "text" | "selectionBg" | "dots", color: string) => void }) {
+  const chips: [string, string, "accent" | "surface" | "glass" | "dock" | "text" | "selectionBg" | "dots"][] = [
+    ["Accent", p.accent, "accent"], ["Surface", p.surface, "surface"], ["Verre", p.glass, "glass"], ["Dock", p.dock || "#08090d", "dock"],
+    ["Texte", p.text, "text"], ["Sélection", p.selectionBg || p.accent, "selectionBg"], ["Pastilles", p.dots || p.muted, "dots"],
   ];
+  if (onPick) {
+    // Editor: each round chip is a colour picker for its colour.
+    return (
+      <div className={`flex flex-wrap items-center gap-3 ${className}`}>
+        {chips.map(([name, color, key]) => (
+          <label key={key} title={`${name} : cliquer pour changer`} className="flex cursor-pointer items-center gap-2 text-xs text-white/70">
+            <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: color }}>
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#64748b"} onChange={(e) => onPick(key, e.target.value)} aria-label={`${name} : choisir la couleur`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+            </span>
+            {name}
+          </label>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={`flex items-center gap-1 ${className}`} role="img" aria-label={`Palette générale : ${chips.map(([n, c]) => `${n} ${c}`).join(", ")}`}>
       {chips.map(([name, color]) => (
@@ -79,7 +94,7 @@ function apply(p: Profile) {
     "dock-bg": p.dock || "#08090d", "selector-a": p.selectorA || p.charts[0],
     "selector-b": p.selectorB || p.charts[1], "selector-c": p.selectorC || p.charts[2],
     "status-online": p.statusOnline || "#38bdf8", "status-ingame": p.statusInGame || "#34d399",
-    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent, dots: p.dots || "#6b6b6f",
+    "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent, dots: p.dots || p.muted,
   })) root.style.setProperty("--gl-" + key, value);
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
@@ -303,14 +318,14 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
-            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes", "dots")}
+            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes (séparateurs)", "dots")}
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
             <label className="block text-xs text-white/55">Opacité des contours · {Math.round(draft.borderOpacity * 100)}%<input type="range" min="0.04" max="0.5" step="0.01" value={draft.borderOpacity} onChange={e => patch("borderOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
             <label className="block text-xs text-white/55">Transparence du verre · {Math.round(draft.glassOpacity * 100)}%<input type="range" min="0.04" max="0.42" step="0.01" value={draft.glassOpacity} onChange={e => patch("glassOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
           </div>
-          <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette générale du thème</p><ThemePalette p={draft} className="mb-4" />
+          <div><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette générale du thème</p><ThemePalette p={draft} className="mb-4" onPick={(key, color) => patch(key, color)} />
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Palette des graphiques (activité, cartes de chaleur)</p>
             <div className="grid grid-cols-5 gap-2">{draft.charts.map((c, i) => <label key={i} className="rounded-lg bg-white/[0.04] p-2 text-center text-[10px] text-white/50"><input type="color" value={c} onChange={e => setDraft(p => ({ ...p, charts: p.charts.map((v, j) => i === j ? e.target.value : v) as Profile["charts"] }))} className="h-8 w-full bg-transparent" />{i + 1}</label>)}</div>
           </div>
@@ -343,6 +358,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-selector-b": draft.selectorB || draft.charts[1], "--gl-selector-c": draft.selectorC || draft.charts[2],
                 "--gl-status-online": draft.statusOnline || "#38bdf8", "--gl-status-ingame": draft.statusInGame || "#34d399",
                 "--gl-status-offline": draft.statusOffline || "#71717a", "--gl-status-device": draft.statusDevice || draft.accent,
+                "--gl-dots": draft.dots || draft.muted,
                 "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
                 "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
                 "--gl-chart-5": draft.charts[4],
@@ -351,7 +367,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-heat-5": draft.charts[4],
               } as unknown as CSSProperties}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style={{ background: tint(draft.surface, draft.surfaceOpacity), borderColor: tint(draft.border, draft.borderOpacity) }}>
-                <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 text-xs" style={{ color: draft.muted }}>Exemple de barre d’actions et d’état</p></div>
+                <div><p className="text-sm font-semibold">Vue d’ensemble</p><p className="mt-0.5 flex items-center gap-2 text-xs" style={{ color: draft.muted }}>Barre d’actions<span className="gl-dot h-1 w-1 rounded-full" />État<span className="gl-dot h-1 w-1 rounded-full" />Pastilles rondes</p></div>
                 <div className="flex flex-wrap gap-2"><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.selectionBg || draft.accent, color: draft.selectionText || "#101116" }}>Sélectionné</span><span className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: draft.accent, color: "#101116" }}>Action principale</span><span className="rounded-full border px-3 py-1.5 text-xs" style={{ borderColor: tint(draft.border, draft.borderOpacity), color: draft.text }}>Favoris</span></div>
               </div>
               <div className="min-w-0"><p className="mb-2 text-xs font-semibold">Indicateurs d’activité</p>
