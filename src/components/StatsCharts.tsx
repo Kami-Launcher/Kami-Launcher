@@ -1790,7 +1790,7 @@ export function StorageBreakdownDonut({
           <div
             role="group"
             aria-label={pick("Mode d'affichage du graphique", "Chart display mode")}
-            className="relative inline-grid grid-cols-2 rounded-full bg-white/[0.06] p-[3px]"
+            className="relative inline-grid grid-cols-2 rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-[3px] left-[3px] w-[calc((100%-6px)/2)]">
               <motion.span
@@ -2223,7 +2223,7 @@ export function MonthlyWrappedCard({
           </div>
         </div>
 
-        <div className="inline-flex rounded-full bg-white/[0.06] border border-white/[0.08] p-0.5 gap-0.5">
+        <div className="inline-flex rounded-full bg-white/[0.06] gl-track border border-white/[0.08] p-0.5 gap-0.5">
           {(
             [
               [0, pick("Ce mois", "This month", "Este mes", "Dieser Monat")],

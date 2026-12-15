@@ -23,6 +23,7 @@ type RuntimeProfile = {
   statusOffline?: string;
   statusDevice?: string;
   dots?: string;
+  trackBg?: string;
 };
 
 type ProfileFile = { format: string; version: number; profile: RuntimeProfile };
@@ -38,7 +39,7 @@ const presetFiles = import.meta.glob("../appearance-profiles/*.glprofile.json", 
 const presets = Object.entries(presetFiles)
   .filter(([, file]) => file?.format === "game-launcher-appearance-profile" && file.version === 1 && file.profile?.id && file.profile?.name)
   .sort(([a], [b]) => {
-    const order = ["mono", "ocean", "sage", "amber", "cncbunni"];
+    const order = ["mono", "ocean", "sage", "amber", "cncbunni", "lavin"];
     const ai = order.indexOf(a.split("/").pop()?.replace(".glprofile.json", "") || "");
     const bi = order.indexOf(b.split("/").pop()?.replace(".glprofile.json", "") || "");
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -84,8 +85,11 @@ function apply(profile: RuntimeProfile) {
     "status-ingame": profile.statusInGame || "#34d399",
     "status-offline": profile.statusOffline || "#71717a",
     "status-device": profile.statusDevice || profile.accent,
-    dots: profile.dots || "#6b6b6f",
+    dots: profile.dots || profile.muted,
   })) root.style.setProperty("--gl-" + key, value);
+  // Colour of the selector tracks: only when the profile sets one (otherwise the default translucent grey stays).
+  if (profile.trackBg) root.style.setProperty("--gl-track-bg", profile.trackBg);
+  else root.style.removeProperty("--gl-track-bg");
   profile.charts.forEach((color, index) => {
     root.style.setProperty("--gl-chart-" + (index + 1), color);
     root.style.setProperty("--gl-heat-" + (index + 1), color);

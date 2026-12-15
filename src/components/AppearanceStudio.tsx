@@ -53,7 +53,7 @@ type Profile = {
   charts: [string, string, string, string, string];
   selectionBg: string; selectionText: string; dock: string;
   selectorA: string; selectorB: string; selectorC: string;
-  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string; trackBg?: string;
 };
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
@@ -99,6 +99,8 @@ function apply(p: Profile) {
     "status-online": p.statusOnline || "#38bdf8", "status-ingame": p.statusInGame || "#34d399",
     "status-offline": p.statusOffline || "#71717a", "status-device": p.statusDevice || p.accent, dots: p.dots || p.muted,
   })) root.style.setProperty("--gl-" + key, value);
+  if (p.trackBg) root.style.setProperty("--gl-track-bg", p.trackBg);
+  else root.style.removeProperty("--gl-track-bg");
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
     root.style.setProperty("--gl-heat-" + (i + 1), color);
@@ -215,7 +217,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
     link.remove();
     URL.revokeObjectURL(url);
   };
-  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice" | "dots") => (
+  const field = (label: string, key: "accent" | "surface" | "text" | "muted" | "border" | "glass" | "selectionBg" | "selectionText" | "dock" | "selectorA" | "selectorB" | "selectorC" | "statusOnline" | "statusInGame" | "statusOffline" | "statusDevice" | "dots" | "trackBg") => (
     <label key={key} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
       {label}
       <span className="relative block h-7 w-7 overflow-hidden rounded-full border border-white/30 transition hover:scale-110" style={{ background: (draft[key] || "#64748b").startsWith("#") ? draft[key] || "#64748b" : "#64748b" }}>
@@ -333,7 +335,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
-            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes (séparateurs)", "dots")}
+            {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes (séparateurs)", "dots")}{field("Fond des sélecteurs (non sélectionnés)", "trackBg")}
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>
@@ -381,6 +383,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
                 "--gl-status-online": draft.statusOnline || "#38bdf8", "--gl-status-ingame": draft.statusInGame || "#34d399",
                 "--gl-status-offline": draft.statusOffline || "#71717a", "--gl-status-device": draft.statusDevice || draft.accent,
                 "--gl-dots": draft.dots || draft.muted,
+                ...(draft.trackBg ? { "--gl-track-bg": draft.trackBg } : {}),
                 "--gl-chart-1": draft.charts[0], "--gl-chart-2": draft.charts[1],
                 "--gl-chart-3": draft.charts[2], "--gl-chart-4": draft.charts[3],
                 "--gl-chart-5": draft.charts[4],

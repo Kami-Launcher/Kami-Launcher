@@ -432,7 +432,7 @@ export function GameDossier({
                   </span>
                 </div>
 
-                <div className="inline-flex rounded-full bg-white/[0.06] p-0.5 gap-0.5">
+                <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-0.5 gap-0.5">
                   {(
                     [
                       ["all", pick("Tous", "All", "Todos", "Alle")],
@@ -797,7 +797,7 @@ export function GameDossier({
           <div
             role="tablist"
             aria-label={pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}
-            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] p-[3px]"
+            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
               aria-hidden="true"

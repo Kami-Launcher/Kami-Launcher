@@ -305,7 +305,7 @@ export function CapturesView({
               )}
             </h2>
 
-            <div className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]">
+            <div className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] gl-track p-[3px]">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-[3px] left-[3px]"

@@ -110,6 +110,8 @@ input, textarea, select {
 .gl-menu-glass {
   background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 52%, transparent) !important;
 }
+/* Selector tracks (the pill behind the unselected options): colour chosen in the profile, unchanged when none is set. */
+.gl-custom-appearance .gl-track { background-color: var(--gl-track-bg, rgba(255, 255, 255, 0.06)) !important; }
 /* Side windows (search, profile, friends list, tooltips): the dock colour, but see-through glass. */
 .gl-nav-glass {
   background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 76%, transparent) !important;

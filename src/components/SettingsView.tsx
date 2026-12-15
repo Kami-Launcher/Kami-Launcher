@@ -1127,7 +1127,7 @@ export function SettingsView({
           {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
-            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
+            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
               aria-hidden="true"
@@ -1794,7 +1794,7 @@ export function SettingsView({
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                         {(
                           [
                             ["top-right", pick("Haut-Droite", "Top-Right", "Arr.-Der.", "Oben-Rechts")],
@@ -1860,7 +1860,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[15, 30, 60, 120].map((sec) => {
                         const on = settings.capture.replay_duration === sec;
                         return (
@@ -1897,7 +1897,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[30, 60, 120].map((fps) => {
                         const on = settings.capture.fps === fps;
                         return (
@@ -1937,7 +1937,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["h264", "H.264"],
@@ -1980,7 +1980,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["low", pick("Basse", "Low", "Baja", "Niedrig")],
@@ -2023,7 +2023,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["native", pick("Native", "Native", "Nativa", "Nativ")],
@@ -2385,7 +2385,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[
                         [0, pick("Illimité", "Unlimited", "Ilimitado", "Unbegrenzt")],
                         [5, "5 GB"],
@@ -2734,7 +2734,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[15, 25, 45, 60].map((sec) => {
                         const on =
                           (settings.capture.auto_clip_cooldown_secs ?? 25) === sec;
@@ -3930,7 +3930,7 @@ export function SettingsView({
                       {pick("Bouton Retour en bas à gauche, ou flèches précédent / suivant à côté du logo.", "Back button at the bottom left, or previous / next arrows next to the logo.")}
                     </div>
                   </div>
-                  <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                  <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                     {([["back", pick("Bouton retour", "Back button")], ["arrows", pick("Flèches", "Arrows")]] as const).map(([mode, label]) => (
                       <button key={mode} type="button" aria-pressed={navMode === mode} onClick={() => onNavModeChange(mode)} className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${navMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
                         {label}
@@ -3951,7 +3951,7 @@ export function SettingsView({
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
+                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                     {([0, 3, 5, 8, 15] as const).map((seconds) => {
                       const active = backButtonAutoHideSeconds === seconds;
                       const label = seconds === 0
@@ -3988,7 +3988,7 @@ export function SettingsView({
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
+                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                     {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
                       const active = settingsTabMemorySeconds === seconds;
                       const label = seconds === 0
@@ -4048,7 +4048,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["subtle", pick("Subtil", "Subtle", "Sutil", "Dezent")],
@@ -4161,7 +4161,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[6, 8, 10, 12, 16].map((count) => {
                         const on = (settings.right_list_count ?? 6) === count;
                         return (
@@ -4475,7 +4475,7 @@ export function SettingsView({
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                  <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                     {LANGUAGE_OPTIONS.map((opt) => {
                       const on = lang === opt.id;
                       return (
@@ -4511,7 +4511,7 @@ export function SettingsView({
                         {pick("Ordre d'affichage utilisé sur l'accueil et la grille", "Display order used on home and the grid", "Orden usado en inicio y en la cuadrícula", "Reihenfolge auf Startseite und Raster")}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["recent", pick("Récents", "Recent", "Recientes", "Zuletzt")],
@@ -4626,7 +4626,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[3, 5, 10].map((sec) => {
                         const on = (settings.process_poll_secs ?? 3) === sec;
                         return (

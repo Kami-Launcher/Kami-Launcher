@@ -13,7 +13,7 @@ export function VignetteEditor({ value, onChange }: { value: VignetteConfig; onC
   ];
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-white/[0.06] p-1">
+      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-white/[0.06] gl-track p-1">
         {modes.map(([id, label]) => (
           <button
             key={id}
