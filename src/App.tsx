@@ -1571,7 +1571,6 @@ export default function App() {
         {otherDockEnabled && viewMode !== "hero" && otherDockGames.length > 0 ? (
           <HeroQuickDock
             games={otherDockGames}
-            hasFriendsDock={hasFriends}
             listCount={otherDockCount}
             onListCountChange={setOtherDockCount}
             selectedGameId={selectedGame?.id ?? null}
@@ -1671,8 +1670,7 @@ export default function App() {
               {homeDockEnabled ? (
                 <HeroQuickDock
                   games={quickDockGames}
-                  hasFriendsDock={hasFriends}
-                  listCount={settings.right_list_count ?? 10}
+                        listCount={settings.right_list_count ?? 10}
                   onListCountChange={(count) => void handleUpdatePreferences({ right_list_count: count })}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
