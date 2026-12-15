@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowLeft, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Copy, Download, Eye, Pencil, Plus, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Game, PlaytimeAnalytics } from "../types";
 import { ColorDot } from "./ColorDot";
@@ -364,11 +364,11 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             </div>
           )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            <label className="text-xs text-white/55">Nom<input value={draft.name} onChange={e => patch("name", e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
-            <label className="text-xs text-white/55">Police<select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white">
+            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span>Nom</span><input value={draft.name} onChange={e => patch("name", e.target.value)} className="h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
+            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span>Police</span><span className="relative block"><select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="block h-9 w-full appearance-none rounded-lg border border-white/10 bg-black/20 pl-3 pr-10 text-white">
               {!FONT_NAMES.includes(draft.font) && <option value={draft.font}>{draft.font}</option>}
               {FONT_LIST.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: fontStack(name) }}>{label}</option>)}
-            </select></label>
+            </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" /></span></label>
             {field("Accent et actions", "accent")}{field("Surfaces", "surface")}{field("Texte principal", "text")}{field("Texte secondaire", "muted")}{field("Contours", "border")}{field("Teinte du verre", "glass")}
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
