@@ -716,7 +716,7 @@ export function GameDossier({
                 {pick("Temps de jeu de départ", "Starting playtime", "Tiempo de juego inicial", "Startspielzeit")}
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+            <div className="gl-nav-dock flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
               <input
                 type="number"
                 min={0}
@@ -725,9 +725,10 @@ export function GameDossier({
                 onChange={(event) => setOffsetHours(event.target.value)}
                 placeholder="0"
                 aria-label={pick("Heures", "Hours", "Horas", "Stunden")}
-                className="h-9 w-20 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+                style={{ color: "var(--gl-text-primary, #fff)", borderColor: "var(--gl-border, rgba(255,255,255,.18))", backgroundColor: "rgba(0,0,0,.25)" }}
+                className="h-9 w-20 rounded-xl border bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
               />
-              <span className="text-xs text-white/60">{pick("h", "h", "h", "Std.")}</span>
+              <span className="text-xs" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,.7))" }}>{pick("h", "h", "h", "Std.")}</span>
               <input
                 type="number"
                 min={0}
@@ -737,9 +738,10 @@ export function GameDossier({
                 onChange={(event) => setOffsetMins(event.target.value)}
                 placeholder="0"
                 aria-label={pick("Minutes", "Minutes", "Minutos", "Minuten")}
-                className="h-9 w-20 rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+                style={{ color: "var(--gl-text-primary, #fff)", borderColor: "var(--gl-border, rgba(255,255,255,.18))", backgroundColor: "rgba(0,0,0,.25)" }}
+                className="h-9 w-20 rounded-xl border bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
               />
-              <span className="text-xs text-white/60">min</span>
+              <span className="text-xs" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,.7))" }}>min</span>
               <button
                 type="button"
                 onClick={() => {
