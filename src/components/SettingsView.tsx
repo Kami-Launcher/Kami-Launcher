@@ -34,7 +34,6 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameSource,
-  GlassIntensity,
   IgdbGameMetadata,
   LauncherPreferences,
   LibrarySortMode,
@@ -4030,54 +4029,6 @@ export function SettingsView({
                   </div>
 
                   <AppearanceStudio games={games} analytics={analytics} />
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Intensité du verre (liste de jeux)",
-                          "Glass intensity (game list)",
-                          "Intensidad del cristal (lista de juegos)",
-                          "Glas-Intensität (Spieleliste)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Transparence et contraste des cartes à droite de l'accueil",
-                          "Transparency and contrast of home right-side cards",
-                          "Transparencia y contraste de las tarjetas a la derecha del inicio",
-                          "Transparenz und Kontrast der Karten rechts auf der Startseite"
-                        )}
-                      </div>
-                    </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
-                      {(
-                        [
-                          ["subtle", pick("Subtil", "Subtle", "Sutil", "Dezent")],
-                          ["normal", pick("Normal", "Normal", "Normal", "Normal")],
-                          ["strong", pick("Prononcé", "Strong", "Intenso", "Kräftig")],
-                        ] as [GlassIntensity, string][]
-                      ).map(([id, label]) => {
-                        const on = (settings.glass_intensity ?? "normal") === id;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ glass_intensity: id })
-                            }
-                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
-                                ? "bg-white text-zinc-950"
-                                : "text-white/65 hover:text-white"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-start justify-between gap-4">
                     <div>
