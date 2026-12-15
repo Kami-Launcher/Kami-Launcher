@@ -164,9 +164,13 @@ input, textarea, select {
 .gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
   background-image: linear-gradient(color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent), color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent));
 }
+/* A masked container (the bottom fade) would hide what lies behind its panels from the blur, so the fade steps aside while blur is on. */
+.gl-panel-blur .gl-scroll-fade {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 /* Blur only blurs what is behind a panel (its colour never changes), and it is skipped for a panel inside a panel. */
-.gl-panel-blur [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]),
-.gl-panel-blur [class*="backdrop-blur"] {
+.gl-panel-blur [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
   -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px));
   backdrop-filter: blur(var(--gl-panel-blur, 0px));
 }
