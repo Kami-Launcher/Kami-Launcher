@@ -15,7 +15,7 @@
     <a href="https://github.com/LeNomade75/game-launcher/issues"><strong>Signaler un problème</strong></a>
   </p>
 </div>
-
+ 
 ---
 
 ## 🎮 Votre bibliothèque, enfin réunie
