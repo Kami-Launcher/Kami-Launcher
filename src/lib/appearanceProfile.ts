@@ -28,6 +28,7 @@ type RuntimeProfile = {
   dots?: string;
   trackBg?: string;
   panelColor?: string;
+  loadingBg?: string;
 };
 
 type ProfileFile = { format: string; version: number; profile: RuntimeProfile };
@@ -98,6 +99,9 @@ function apply(profile: RuntimeProfile) {
   else root.style.removeProperty("--gl-track-bg");
   if (profile.panelColor) root.style.setProperty("--gl-panel-color", profile.panelColor);
   else root.style.removeProperty("--gl-panel-color");
+  // Background of the startup screen; without one the launcher picks it by itself (see splashBackground.ts).
+  if (profile.loadingBg) root.style.setProperty("--gl-loading-bg", profile.loadingBg);
+  else root.style.removeProperty("--gl-loading-bg");
   profile.charts.forEach((color, index) => {
     root.style.setProperty("--gl-chart-" + (index + 1), color);
     root.style.setProperty("--gl-heat-" + (index + 1), color);
