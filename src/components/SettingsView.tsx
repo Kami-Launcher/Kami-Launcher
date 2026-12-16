@@ -1061,6 +1061,14 @@ export function SettingsView({
     return true;
   });
   const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
+  // Which way the page slides: toward the new tab's side (right when it comes after the previous one).
+  const previousTabIndex = useRef(activeTabIndex);
+  const slideDirRef = useRef(1);
+  if (previousTabIndex.current !== activeTabIndex) {
+    slideDirRef.current = activeTabIndex > previousTabIndex.current ? 1 : -1;
+    previousTabIndex.current = activeTabIndex;
+  }
+  const slideDir = slideDirRef.current;
   const customHeroCount = Object.keys(settings.custom_heroes ?? {}).length;
   const [confirmHeroReset, setConfirmHeroReset] = useState(false);
   const [confirmHiddenSection, setConfirmHiddenSection] = useState(false);
@@ -1194,12 +1202,18 @@ export function SettingsView({
 
       {/* Tab body */}
       <div data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait" initial={false} custom={slideDir}>
           <motion.div
             key={tab}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6, transition: { duration: 0.15 } }}
+            custom={slideDir}
+            variants={{
+              enter: (dir: number) => ({ opacity: 0, x: 36 * dir }),
+              center: { opacity: 1, x: 0 },
+              exit: (dir: number) => ({ opacity: 0, x: -36 * dir, transition: { duration: 0.15 } }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >

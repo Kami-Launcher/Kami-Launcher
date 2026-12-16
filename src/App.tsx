@@ -2065,7 +2065,7 @@ export default function App() {
 
         {!initialLoading && navMode === "arrows" && (
           <div className="gl-nav-dock fixed left-[92px] top-4 z-40 h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
-            <button type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
+            <button key={canGoBack ? "back-on" : "back-off"} type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className={`${canGoBack ? "gl-pop-in " : ""}grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25`}>
               <ChevronLeft className="h-4 w-4" strokeWidth={2} />
             </button>
             <button type="button" onClick={handleNavigateForward} disabled={!canGoForward} aria-label={pick("Page suivante", "Next page")} title={pick("Page suivante", "Next page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
