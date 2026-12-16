@@ -126,6 +126,8 @@ export const api = {
     invoke<AppSettings>("update_steam_api_key", { apiKey }),
   updateSteamGridDbApiKey: (apiKey: string) =>
     invoke<AppSettings>("update_steamgriddb_api_key", { apiKey }),
+  updateArtworkProvider: (provider: "igdb" | "steamgriddb" | "auto") =>
+    invoke<AppSettings>("update_artwork_provider", { provider }),
   testSupabaseConnection: (url: string, anonKey: string) =>
     invoke<string>("test_supabase_connection", { url, anonKey }),
   gameLauncherSignUp: (email: string, password: string) =>
