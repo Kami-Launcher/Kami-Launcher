@@ -363,6 +363,70 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
 }
 
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicBackgroundOption {
+    pub url: String,
+    pub source: String,
+    pub kind: String,
+}
+
+async fn fetch_item_backgrounds(client: &Client, api_key: &str, item_id: &str) -> Vec<EpicBackgroundOption> {
+    let encoded = url::form_urlencoded::byte_serialize(item_id.as_bytes()).collect::<String>();
+    let item_path = format!("/items/{encoded}");
+    let offer_path = format!("/items/{encoded}/offer");
+    let (item, offer) = tokio::join!(
+        egdata_get_json(client, api_key, &item_path),
+        egdata_get_json(client, api_key, &offer_path)
+    );
+    let mut images = item.as_ref().map(collect_key_images).unwrap_or_default();
+    if let Some(value) = offer.as_ref() { images.extend(collect_key_images(value)); }
+    if let Some(value) = item.as_ref().and_then(|v| v.get("offer")) {
+        images.extend(collect_key_images(value));
+    }
+    const WIDE_TYPES: &[&str] = &[
+        "DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide",
+        "TakeoverWide", "Featured", "DieselGameBox",
+    ];
+    let mut seen = std::collections::HashSet::new();
+    images.into_iter().filter_map(|(kind, url)| {
+        let is_background = WIDE_TYPES.iter().any(|candidate| kind.eq_ignore_ascii_case(candidate));
+        let valid_url = url.starts_with("https://") || url.starts_with("http://");
+        (is_background && valid_url && seen.insert(url.clone())).then_some(EpicBackgroundOption {
+            url, source: "EGData".to_string(), kind,
+        })
+    }).collect()
+}
+
+#[tauri::command]
+pub async fn get_epic_game_backgrounds(app: AppHandle, artifact_id: String) -> Result<Vec<EpicBackgroundOption>, String> {
+    let artifact_id = artifact_id.trim().to_ascii_lowercase();
+    if artifact_id.len() != 32 || !artifact_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("ArtifactId Epic invalide.".to_string());
+    }
+    let api_key = read_api_key()?.ok_or_else(|| "Clé API EGData non configurée.".to_string())?;
+    let mut cache = load_cache(&app)?;
+    let identity = match cache.get(&artifact_id).cloned() {
+        Some(found) => found,
+        None => {
+            let client = Client::builder().timeout(Duration::from_secs(12))
+                .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+                .map_err(|error| error.to_string())?;
+            resolve_artifact(&client, &api_key, &artifact_id).await?
+                .ok_or_else(|| "Jeu introuvable dans EGData.".to_string())?
+        }
+    };
+    let client = Client::builder().timeout(Duration::from_secs(12))
+        .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+        .map_err(|error| error.to_string())?;
+    let backgrounds = fetch_item_backgrounds(&client, &api_key, &identity.item_id).await;
+    egdata_log(format!("background gallery: artifact={artifact_id} results={}", backgrounds.len()));
+    cache.insert(artifact_id, identity);
+    let _ = save_cache(&app, &cache);
+    Ok(backgrounds)
+}
+
 /// Force-refresh one Epic game's EGData artwork, bypassing the normal artwork cache guard.
 #[tauri::command]
 pub async fn refresh_epic_game_artwork(app: AppHandle, artifact_id: String) -> Result<(), String> {
