@@ -95,6 +95,8 @@ export interface IgdbGameMetadata {
   developers: string[];
   publishers: string[];
   url: string | null;
+  source?: "IGDB" | "SteamGridDB" | "IGDB + SteamGridDB";
+  iconUrl?: string | null;
 }
 
 export interface IgdbStatus {
