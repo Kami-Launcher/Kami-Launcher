@@ -13,7 +13,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, WallpaperOption } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -54,6 +54,7 @@ export function GameDossier({
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [details, setDetails] = useState<GameDetails | null>(null);
+  const [externalWallpapers, setExternalWallpapers] = useState<WallpaperOption[]>([]);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
@@ -117,6 +118,36 @@ export function GameDossier({
     };
   }, [game?.id, game?.appid, game?.source]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setExternalWallpapers([]);
+    if (!game || game.source !== "epic") return () => { cancelled = true; };
+    const artifactId = (game.appid ?? "").split(":").filter(Boolean).pop() ?? "";
+    const isArtifactId = /^[a-f0-9]{32}$/i.test(artifactId);
+    const loadWallpapers = async () => {
+      const tasks: Promise<WallpaperOption[]>[] = [];
+      if (isArtifactId) tasks.push(api.getEpicGameBackgrounds(artifactId).catch(() => [] as WallpaperOption[]));
+      tasks.push((async () => {
+        const matches = await api.searchIgdbGames(game.name).catch(() => []);
+        const exact = matches.find((entry) => entry.name.trim().toLowerCase() === game.name.trim().toLowerCase()) ?? matches[0];
+        return (exact?.artworkUrls ?? []).map((url) => ({ url, source: "IGDB", kind: "artwork" }));
+      })());
+      tasks.push((async () => {
+        const settings = await api.getSettings().catch(() => null);
+        const key = settings?.steamgriddb_api_key?.trim();
+        if (!key) return [];
+        const matches = await api.searchSteamGridDbGames(game.name, key).catch(() => []);
+        const exact = matches.find((entry) => entry.name.trim().toLowerCase() === game.name.trim().toLowerCase()) ?? matches[0];
+        return exact?.heroUrl ? [{ url: exact.heroUrl, source: "SteamGridDB", kind: "hero" }] : [];
+      })());
+      const groups = await Promise.all(tasks);
+      if (cancelled) return;
+      const seen = new Set<string>();
+      setExternalWallpapers(groups.flat().filter((item) => { if (!item.url || seen.has(item.url)) return false; seen.add(item.url); return true; }));
+    };
+    void loadWallpapers();
+    return () => { cancelled = true; };
+  }, [game?.id, game?.name, game?.appid, game?.source]);
   if (!game) {
     return null;
   }
@@ -134,7 +165,7 @@ export function GameDossier({
   };
 
   const screenshots = details?.screenshots ?? [];
-  const wallpaperOptions = Array.from(new Set([game.hero_url, ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  const wallpaperOptions = Array.from(new Set([game.hero_url, ...screenshots, ...externalWallpapers.map((item) => item.url), customHeroUrl ?? ""].filter(Boolean)));
   const shuffleEnabled = shuffleImages.length > 0;
   const toggleShuffleImage = (imageUrl: string) => {
     const next = shuffleImages.includes(imageUrl) ? shuffleImages.filter((url) => url !== imageUrl) : [...shuffleImages, imageUrl];
@@ -550,6 +581,11 @@ export function GameDossier({
                       loading="lazy"
                       className="w-full h-full object-cover"
                     />
+                    {externalWallpapers.find((item) => item.url === shotUrl) && (
+                      <span className="absolute left-2 top-2 z-10 rounded-md bg-black/75 px-2 py-1 text-[10px] font-semibold text-white">
+                        {externalWallpapers.find((item) => item.url === shotUrl)?.source}
+                      </span>
+                    )}
                     <div
                       className={`absolute inset-0 transition-opacity ${
                         isSelected
