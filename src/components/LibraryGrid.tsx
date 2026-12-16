@@ -18,7 +18,12 @@ interface LibraryGridProps {
   showUninstalled?: boolean;
   loadingUninstalled?: boolean;
   onToggleShowUninstalled?: () => void;
-  onRefreshEpicGame: (game: Game) => Promise<void>;
+  onRefreshEpicGame: (game: Game) => Promise<{
+    details: GameDetails;
+    logoUrl: string;
+    metadataSource: string;
+    displayName: string;
+  } | void>;
   runningGameIds: Set<string>;
   initialFilter?: FilterKind;
   defaultSort?: LibrarySortMode;
