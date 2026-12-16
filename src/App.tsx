@@ -997,11 +997,21 @@ export default function App() {
     const appIdParts = game.appid.split(":").filter(Boolean);
     const artifactId = appIdParts[appIdParts.length - 1] ?? "";
     try {
+      // Refresh catalog artwork first, then force a fresh metadata lookup:
+      // EGData owns the canonical title and IGDB owns descriptive metadata.
       await api.refreshEpicGameArtwork(artifactId);
+      const metadata = await api.getEpicGameMetadata(artifactId, game.name);
       await loadLibrary();
-      showToast(`${game.name} : illustrations EGData actualisées`);
+      if (metadata.displayName.trim()) {
+        setGames((current) => current.map((entry) =>
+          entry.id === game.id ? { ...entry, name: metadata.displayName } : entry
+        ));
+      }
+      showToast(`${metadata.displayName || game.name} : illustrations et métadonnées actualisées`);
+      return metadata;
     } catch (error) {
       showToast(`Erreur d’actualisation EGData : ${String(error)}`);
+      throw error;
     }
   };
 
