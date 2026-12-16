@@ -128,6 +128,8 @@ export const api = {
     invoke<AppSettings>("update_steam_api_key", { apiKey }),
   updateSteamGridDbApiKey: (apiKey: string) =>
     invoke<AppSettings>("update_steamgriddb_api_key", { apiKey }),
+  updateSteamGridDbWallpaperCount: (count: number) =>
+    invoke<AppSettings>("update_steamgriddb_wallpaper_count", { count }),
   updateArtworkProvider: (provider: "igdb" | "steamgriddb" | "auto") =>
     invoke<AppSettings>("update_artwork_provider", { provider }),
   testSupabaseConnection: (url: string, anonKey: string) =>
@@ -197,8 +199,8 @@ export const api = {
   testIgdbConnection: () => invoke<string>("test_igdb_connection"),
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
-  searchSteamGridDbGames: (query: string, apiKey: string) =>
-    invoke<{ id: number; name: string; coverUrl: string | null; logoUrl: string | null; heroUrl: string | null; iconUrl: string | null; source: string }[]>("search_steamgriddb_games", { query, apiKey }),
+  searchSteamGridDbGames: (query: string, apiKey: string, wallpaperCount = 1) =>
+    invoke<{ id: number; name: string; coverUrl: string | null; logoUrl: string | null; heroUrl: string | null; heroUrls: string[]; iconUrl: string | null; source: string }[]>("search_steamgriddb_games", { query, apiKey, wallpaperCount }),
   addCustomGame: (
     name: string,
     exePath: string,
