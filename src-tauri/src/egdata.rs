@@ -154,16 +154,16 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
             }
         };
         if let Some(identity) = identity {
-            game.appid = Some(format!("{}:{}:{}", identity.namespace, identity.item_id, game.name));
+            game.appid = Some(format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id));
         }
     }
     let _ = save_cache(app, &cache);
 }
 
 
-/// Rebuilds the launcher's composite namespace:item:appName ID from the cache.
-pub fn cached_launch_id(app: &AppHandle, artifact_id: &str, app_name: &str) -> Option<String> {
+/// Rebuilds the launcher-compatible namespace:item:ArtifactId ID from the cache.
+pub fn cached_launch_id(app: &AppHandle, artifact_id: &str, _app_name: &str) -> Option<String> {
     let cache = load_cache(app).ok()?;
     let identity = cache.get(&artifact_id.to_ascii_lowercase())?;
-    Some(format!("{}:{}:{}", identity.namespace, identity.item_id, app_name))
+    Some(format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id))
 }
