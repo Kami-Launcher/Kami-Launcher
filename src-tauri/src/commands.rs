@@ -711,19 +711,29 @@ pub fn launch_game(
         // Always delegate native Epic installs to the launcher's URI protocol.
         trigger_launch_boost_if_enabled(&settings, &id, gname, exe_path.clone());
 
-        // Native Epic records use namespace:item:app identifiers. On Linux,
-        // Heroic/Legendary records use a bare app name and must keep their own URI.
-        #[cfg(target_os = "linux")]
-        let uri = if launch_id.contains(':') {
-            crate::epic_local::epic_launch_uri(&launch_id)
-        } else {
-            crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
-        };
-        #[cfg(not(target_os = "linux"))]
-        let uri = crate::epic_local::epic_launch_uri(&launch_id);
+        // On Windows, launch through an actual InternetShortcut (.url) file,
+        // just like the shortcuts created by Epic Games Launcher.
+        #[cfg(target_os = "windows")]
+        crate::platform::open_epic_shortcut(&launch_id)?;
 
-        crate::platform::open_uri(&uri)
-            .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
+        // Linux uses Heroic/Legendary rather than the native Epic launcher.
+        #[cfg(target_os = "linux")]
+        {
+            let uri = if launch_id.contains(':') {
+                crate::epic_local::epic_launch_uri(&launch_id)
+            } else {
+                crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
+            };
+            crate::platform::open_uri(&uri)
+                .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let uri = crate::epic_local::epic_launch_uri(&launch_id);
+            crate::platform::open_uri(&uri)
+                .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
+        }
 
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
