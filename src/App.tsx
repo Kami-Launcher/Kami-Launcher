@@ -1559,6 +1559,8 @@ export default function App() {
               showUninstalled={showUninstalledSteam}
               loadingUninstalled={loadingUninstalled}
               onToggleShowUninstalled={handleToggleShowUninstalled}
+              onRefreshEpic={() => void loadLibrary()}
+              refreshingLibrary={refreshingLibrary}
               runningGameIds={runningGameIds}
               initialFilter={libraryFilter}
               defaultSort={settings.default_sort ?? "recent"}
