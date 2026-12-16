@@ -363,6 +363,55 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
 }
 
 
+/// Force-refresh one Epic game's EGData artwork, bypassing the normal artwork cache guard.
+#[tauri::command]
+pub async fn refresh_epic_game_artwork(app: AppHandle, artifact_id: String) -> Result<(), String> {
+    let artifact_id = artifact_id.trim().to_ascii_lowercase();
+    if artifact_id.len() != 32 || !artifact_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("ArtifactId Epic invalide.".to_string());
+    }
+    egdata_log(format!("manual artwork refresh requested: artifact={artifact_id}"));
+    let api_key = read_api_key()?.ok_or_else(|| "Configurez votre clé API EGData dans les paramètres.".to_string())?;
+    let mut cache = load_cache(&app)?;
+    let mut identity = match cache.get(&artifact_id).cloned() {
+        Some(identity) => identity,
+        None => {
+            egdata_log(format!("manual refresh: cache miss artifact={artifact_id}; resolving identity"));
+            let client = Client::builder().timeout(Duration::from_secs(12))
+                .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+                .map_err(|error| error.to_string())?;
+            resolve_artifact(&client, &api_key, &artifact_id).await?
+                .ok_or_else(|| format!("Jeu Epic introuvable dans EGData ({artifact_id})."))?
+        }
+    };
+    if identity.item_id.trim().is_empty() {
+        return Err("EGData n'a pas fourni d'identifiant d'article pour ce jeu.".to_string());
+    }
+    let client = Client::builder().timeout(Duration::from_secs(12))
+        .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+        .map_err(|error| error.to_string())?;
+    let (hero, logo, cover, icon, installed_size) =
+        fetch_item_artwork(&client, &api_key, &identity.item_id).await;
+    if !hero.is_empty() { identity.hero_url = hero; }
+    if !logo.is_empty() { identity.logo_url = logo; }
+    if !cover.is_empty() { identity.cover_url = cover; }
+    if !icon.is_empty() { identity.icon_url = icon; }
+    if identity.installed_size_bytes == 0 && installed_size > 0 {
+        identity.installed_size_bytes = installed_size;
+    }
+    identity.artwork_checked = true;
+    identity.updated_at = chrono::Utc::now().timestamp().max(0) as u64;
+    egdata_log(format!(
+        "manual refresh finished: artifact={artifact_id} hero={} logo={} cover={} icon={} size={}",
+        !identity.hero_url.is_empty(), !identity.logo_url.is_empty(),
+        !identity.cover_url.is_empty(), !identity.icon_url.is_empty(),
+        identity.installed_size_bytes
+    ));
+    cache.insert(artifact_id, identity);
+    save_cache(&app, &cache)?;
+    Ok(())
+}
+
 /// Rebuilds the launcher-compatible namespace:item:ArtifactId ID from the cache.
 pub fn cached_launch_id(app: &AppHandle, artifact_id: &str, app_name: &str) -> Option<String> {
     egdata_log(format!("launch cache lookup: game={app_name:?} artifact={artifact_id:?}"));
