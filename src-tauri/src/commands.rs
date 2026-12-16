@@ -1531,6 +1531,18 @@ pub fn update_steam_api_key(app: AppHandle, api_key: String) -> Result<AppSettin
 }
 
 #[tauri::command]
+pub fn update_steamgriddb_api_key(app: AppHandle, api_key: String) -> Result<AppSettings, String> {
+    let key = api_key.trim();
+    if key.len() > 256 {
+        return Err("La clé API SteamGridDB est trop longue".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.steamgriddb_api_key = key.to_string();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub async fn test_supabase_connection(url: String, anon_key: String) -> Result<String, String> {
     let base = url.trim().trim_end_matches('/');
     let parsed = reqwest::Url::parse(base).map_err(|_| "URL Supabase invalide".to_string())?;
