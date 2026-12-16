@@ -424,6 +424,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
+  // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
+  useEffect(() => { if (!initialLoading) document.documentElement.style.removeProperty("background"); }, [initialLoading]);
   // On a light loading background, the bar and text turn dark too.
   const splashLight = splashBackground?.light ?? false;
   const [bootMessage, setBootMessage] = useState(() =>

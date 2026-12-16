@@ -21,6 +21,11 @@ const luma = ([r, g, b]: Rgb) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 /** Below this gap in lightness, two colours are too close to tell apart. */
 const MIN_GAP = 0.3;
 
+/** The colour is kept so the next start can paint it before the app code even loads (see public/boot.js). */
+function remember(color: string) {
+  try { localStorage.setItem("game-launcher.splash-bg", color); } catch { /* storage may be unavailable */ }
+}
+
 export interface SplashBackground {
   color: string;
   /** True when the colour is light, so the bar and text must be dark. */
@@ -42,16 +47,19 @@ export function useSplashBackground(): SplashBackground | null {
       const chosen = toRgb(styles.getPropertyValue("--gl-loading-bg").trim());
       if (chosen) {
         const color = `rgb(${Math.round(chosen[0])}, ${Math.round(chosen[1])}, ${Math.round(chosen[2])})`;
+        remember(color);
         return setBackground((current) => (current?.color === color ? current : { color, light: luma(chosen) > 0.6 }));
       }
       const themeBg = toRgb(styles.getPropertyValue("--gl-dock-bg").trim() || "#08090d");
       const body = toRgb(styles.getPropertyValue("--gl-logo-body").trim() || "#ffffff");
       const eyes = toRgb(styles.getPropertyValue("--gl-logo-eyes").trim() || "#0b0c10");
       const bodyLight = body ? luma(body) : 0;
+      if (themeBg) remember(`rgb(${Math.round(themeBg[0])}, ${Math.round(themeBg[1])}, ${Math.round(themeBg[2])})`);
       if (!themeBg || !body || !eyes || Math.abs(bodyLight - luma(themeBg)) >= MIN_GAP || Math.abs(luma(eyes) - bodyLight) < MIN_GAP) {
         return setBackground((current) => (current === null ? current : null));
       }
       const color = `rgb(${Math.round(eyes[0])}, ${Math.round(eyes[1])}, ${Math.round(eyes[2])})`;
+      remember(color);
       setBackground((current) => (current?.color === color ? current : { color, light: luma(eyes) > 0.6 }));
     };
     evaluate();
