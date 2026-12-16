@@ -21,6 +21,10 @@ export const GAME_IDENTITY_KEY = "game-launcher.game-identity.v1";
 export const DEFAULT_IDENTITIES: Record<string, GameIdentity> = {};
 const RETRY_AFTER_MS = 7 * 24 * 3600 * 1000;
 
+/** Launchers whose games are found by folder/manifest and may lack a proper name or artwork. */
+export const IDENTITY_SOURCES = ["epic", "riot", "gog", "ea", "battlenet"];
+export const isIdentitySource = (game: Game) => IDENTITY_SOURCES.includes(game.source);
+
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export function applyGameIdentities(games: Game[], identities: Record<string, GameIdentity>): Game[] {
@@ -31,16 +35,17 @@ export function applyGameIdentities(games: Game[], identities: Record<string, Ga
     return {
       ...game,
       name: identity.name || game.name,
-      cover_url: game.cover_url || identity.cover || "",
-      hero_url: game.hero_url || identity.hero || "",
-      logo_url: game.logo_url || identity.logo || "",
+      // Picked by hand: IGDB artwork wins over the launcher's. Automatic match: only fills what is missing.
+      cover_url: identity.manual ? identity.cover || game.cover_url : game.cover_url || identity.cover || "",
+      hero_url: identity.manual ? identity.hero || game.hero_url : game.hero_url || identity.hero || "",
+      logo_url: identity.manual ? identity.logo || game.logo_url : game.logo_url || identity.logo || "",
     };
   });
 }
 
 /** A game needs the automatic lookup when it has no art of its own and nothing was tried (or the last try is old). */
 export function needsAutoIdentity(game: Game, identities: Record<string, GameIdentity>, now = Date.now()): boolean {
-  if (game.source !== "epic" || game.cover_url || game.hero_url) return false;
+  if (!isIdentitySource(game) || game.cover_url || game.hero_url) return false;
   const known = identities[game.id];
   if (!known) return true;
   if (known.igdbId || known.manual) return false;

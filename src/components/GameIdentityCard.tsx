@@ -4,7 +4,7 @@ import type { Game, IgdbGameMetadata } from "../types";
 import { api } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
-import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, identityFromIgdb, type GameIdentity } from "../lib/gameIdentity";
+import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, identityFromIgdb, isIdentitySource, type GameIdentity } from "../lib/gameIdentity";
 
 /** Lets the user pick the right IGDB entry (name + artwork) for Epic games the launcher could not describe. */
 export function GameIdentityCard({ games }: { games: Game[] }) {
@@ -15,7 +15,7 @@ export function GameIdentityCard({ games }: { games: Game[] }) {
   const [results, setResults] = useState<IgdbGameMetadata[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const epic = games.filter((g) => g.source === "epic");
+  const epic = games.filter(isIdentitySource);
   if (epic.length === 0) return null;
 
   const startSearch = (game: Game) => {
@@ -62,7 +62,7 @@ export function GameIdentityCard({ games }: { games: Game[] }) {
   return (
     <section className="rounded-3xl border border-white/[0.09] bg-white/[0.05] p-5 flex flex-col gap-4">
       <div>
-        <div className="text-sm font-semibold text-white">{pick("Nom et images des jeux Epic (IGDB)", "Epic game names and artwork (IGDB)")}</div>
+        <div className="text-sm font-semibold text-white">{pick("Nom et images des jeux détectés (IGDB)", "Detected games: names and artwork (IGDB)")}</div>
         <p className="mt-1 text-xs leading-5 text-white/55">
           {pick(
             "Kami essaie de reconnaître seul chaque jeu sur IGDB quand la correspondance est évidente. Sinon, ou en cas d'erreur, associe-le ici à la main.",
