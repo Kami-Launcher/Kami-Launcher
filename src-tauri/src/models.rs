@@ -285,6 +285,8 @@ fn default_plugins_initialized() -> bool {
 #[serde(default)]
 pub struct AppSettings {
     pub steam_api_key: String,
+    #[serde(default)]
+    pub steamgriddb_api_key: String,
     pub steam_id: String,
     pub favorites: Vec<String>,
     #[serde(default)]
@@ -391,6 +393,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             steam_api_key: String::new(),
+            steamgriddb_api_key: String::new(),
             steam_id: String::new(),
             favorites: Vec::new(),
             tray_pinned_favorites: Vec::new(),
