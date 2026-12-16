@@ -43,17 +43,18 @@ export function applyGameIdentities(games: Game[], identities: Record<string, Ga
   return games.map((game) => {
     const identity = identities[game.id];
     if (!identity || !identity.igdbId) return game;
-    // Matched by hand: IGDB artwork wins over the launcher's. Matched automatically: only fills what is missing.
-    const merge = (own: string, igdb: string | undefined, custom: string | undefined) => {
+    // Cover and wallpaper: matched by hand, IGDB wins over the launcher's; matched automatically, it only fills what is missing.
+    const merge = (own: string, igdb: string | undefined, custom: string | undefined, igdbFirst = identity.manual) => {
       if (custom?.trim()) return own;
-      return identity.manual ? igdb || own : own || igdb || "";
+      return igdbFirst ? igdb || own : own || igdb || "";
     };
     return {
       ...game,
       name: identity.name || game.name,
       cover_url: merge(game.cover_url, identity.cover, custom.cover[game.id]),
       hero_url: merge(game.hero_url, identity.hero, custom.hero[game.id]),
-      logo_url: merge(game.logo_url, identity.logo, custom.logo[game.id]),
+      // The launcher's own logo is poor: a matched game always shows its IGDB logo (unless the user chose one).
+      logo_url: merge(game.logo_url, identity.logo, custom.logo[game.id], true),
     };
   });
 }
