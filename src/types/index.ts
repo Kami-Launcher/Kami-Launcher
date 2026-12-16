@@ -199,6 +199,7 @@ export interface AppSettings {
   supabase_anon_key?: string;
   device_name?: string;
   steam_api_key: string;
+  steamgriddb_api_key?: string;
   steam_id: string;
   favorites: string[];
   tray_pinned_favorites?: string[];
