@@ -16,13 +16,14 @@ import {
   Lock,
   Sparkles,
   RotateCcw,
+  RefreshCw,
   Trophy,
   Upload,
   X,
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, WallpaperOption } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -43,6 +44,7 @@ interface GameDossierProps {
   playtimeOffsetMinutes: number;
   onSetPlaytimeOffset: (gameId: string, minutes: number) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  onRefreshEpicGame: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
@@ -93,6 +95,7 @@ export function GameDossier({
   playtimeOffsetMinutes,
   onSetPlaytimeOffset,
   onOpenFolder,
+  onRefreshEpicGame,
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
@@ -117,6 +120,9 @@ export function GameDossier({
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
+  const [epicGameInfo, setEpicGameInfo] = useState<{ logoUrl: string; displayName: string } | null>(null);
+  const [epicWallpapers, setEpicWallpapers] = useState<WallpaperOption[]>([]);
+  const [refreshingEpicArtwork, setRefreshingEpicArtwork] = useState(false);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
@@ -180,6 +186,28 @@ export function GameDossier({
       cancelled = true;
     };
   }, [game?.id, game?.appid, game?.source]);
+
+  // Resolve Epic catalog identity and additional official background art through EGData.
+  useEffect(() => {
+    let cancelled = false;
+    setEpicGameInfo(null);
+    setEpicWallpapers([]);
+    if (game?.source !== "epic" || !game.appid) return;
+    const appIdParts = game.appid.split(":").filter(Boolean);
+    const artifactId = appIdParts[appIdParts.length - 1] ?? "";
+    if (!/^[0-9a-f]{32}$/i.test(artifactId)) return;
+    void api.getEpicGameMetadata(artifactId, game.name).then((metadata) => {
+      if (cancelled) return;
+      setEpicGameInfo({ logoUrl: metadata.logoUrl, displayName: metadata.displayName });
+      if (metadata.details?.short_description) {
+        setDetails((current) => current?.short_description ? current : metadata.details);
+      }
+    }).catch(() => {});
+    void api.getEpicGameBackgrounds(artifactId).then((items) => {
+      if (!cancelled) setEpicWallpapers(items);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [game?.id, game?.appid, game?.name, game?.source]);
 
   // Starting playtime typed by hand (hours + minutes), reset whenever the game or the saved value changes.
   const [offsetHours, setOffsetHours] = useState("");
@@ -248,7 +276,7 @@ export function GameDossier({
   } catch {
     // Storage unavailable: fall back to the current hero only.
   }
-  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...(addedWallpapers[game.id] ?? []), ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...(addedWallpapers[game.id] ?? []), ...screenshots, ...epicWallpapers.map((item) => item.url), customHeroUrl ?? ""].filter(Boolean)));
   // Sets a wallpaper chosen by the user (also joins the shuffle when it is on) and remembers it for this game.
   const applyAddedWallpaper = async (url: string, source: WallpaperSource) => {
     setWallpaperSources({ ...wallpaperSources, [url]: source });
@@ -270,6 +298,8 @@ export function GameDossier({
   const wallpaperLabel = (url: string) => {
     if (isOriginalWallpaper(url)) return pick("Fond d'écran d'origine", "Original wallpaper");
     if (screenshots.includes(url) && !isAddedWallpaper(url)) return pick("Capture d'écran du jeu", "Game screenshot");
+    const epicBackground = epicWallpapers.find((item) => item.url === url);
+    if (epicBackground) return pick("Visuel officiel Epic (EGData)", "Official Epic artwork (EGData)");
     switch (wallpaperSources[url]) {
       case "link": return pick("Fond d'écran ajouté depuis un lien", "Wallpaper added from a link");
       case "local": return pick("Fond d'écran ajouté depuis une image locale", "Wallpaper added from a local image");
@@ -328,8 +358,11 @@ export function GameDossier({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
+              {game.source === "epic" && epicGameInfo?.logoUrl && (
+                <img src={resolveImageSrc(epicGameInfo.logoUrl)} alt="" className="mb-1 max-h-12 max-w-48 object-contain object-left" />
+              )}
               <h2 className="text-2xl font-bold tracking-tight text-white">
-                {game.name}
+                {game.source === "epic" ? (epicGameInfo?.displayName || game.name) : game.name}
               </h2>
               {details?.metacritic_score !== null &&
                 details?.metacritic_score !== undefined && (
@@ -688,6 +721,21 @@ export function GameDossier({
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
               <ImageLinkButton onSubmit={(url) => applyAddedWallpaper(url, "link")} />
+              {game.source === "epic" && (
+                <button
+                  type="button"
+                  disabled={refreshingEpicArtwork}
+                  onClick={async () => {
+                    setRefreshingEpicArtwork(true);
+                    try { await onRefreshEpicGame(game); }
+                    finally { setRefreshingEpicArtwork(false); }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingEpicArtwork ? "animate-spin" : ""}`} />
+                  <span>{pick("Actualiser Epic", "Refresh Epic")}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}

@@ -1227,6 +1227,27 @@ export default function App() {
     }
   };
 
+  const handleRefreshEpicGame = async (targetGame: Game) => {
+    const appIdParts = targetGame.appid?.split(":").filter(Boolean) ?? [];
+    const artifactId = (appIdParts[appIdParts.length - 1] ?? "").toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(artifactId)) {
+      showToast(pick("Identifiant Epic indisponible pour ce jeu.", "No Epic ArtifactId is available for this game."));
+      return;
+    }
+    try {
+      await api.refreshEpicGameArtwork(artifactId);
+      const metadata = await api.getEpicGameMetadata(artifactId, targetGame.name);
+      await loadLibrary();
+      showToast(
+        metadata.displayName
+          ? pick(`Visuels Epic actualisés : ${metadata.displayName}`, `Epic artwork refreshed: ${metadata.displayName}`)
+          : pick("Visuels Epic actualisés.", "Epic artwork refreshed.")
+      );
+    } catch (error) {
+      showToast(`${pick("Actualisation Epic impossible", "Could not refresh Epic artwork")}: ${String(error)}`);
+    }
+  };
+
   const handleSetPlaytimeOffset = async (gameId: string, minutes: number) => {
     try {
       const updated = await api.setPlaytimeOffset(gameId, Math.max(0, Math.round(minutes)));
@@ -1879,6 +1900,7 @@ export default function App() {
               playtimeOffsetMinutes={selectedGame ? settings.playtime_offsets?.[selectedGame.id] ?? 0 : 0}
               onSetPlaytimeOffset={handleSetPlaytimeOffset}
               onOpenFolder={handleOpenFolder}
+              onRefreshEpicGame={handleRefreshEpicGame}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}

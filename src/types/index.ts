@@ -111,6 +111,12 @@ export interface IgdbStatus {
   configured: boolean;
 }
 
+export interface WallpaperOption {
+  url: string;
+  source: string;
+  kind: string;
+}
+
 export interface SgdbStatus {
   configured: boolean;
 }

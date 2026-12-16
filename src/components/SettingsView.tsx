@@ -765,6 +765,10 @@ export function SettingsView({
   const [igdbSearching, setIgdbSearching] = useState(false);
   const [igdbSearchNotice, setIgdbSearchNotice] = useState<string | null>(null);
   const [igdbConfigured, setIgdbConfigured] = useState<boolean | null>(null);
+  const [egdataApiKey, setEgdataApiKey] = useState("");
+  const [egdataConfigured, setEgdataConfigured] = useState(false);
+  const [egdataBusy, setEgdataBusy] = useState(false);
+  const [egdataNotice, setEgdataNotice] = useState<string | null>(null);
   const [igdbCredentialsEditing, setIgdbCredentialsEditing] = useState(false);
   const [igdbClientId, setIgdbClientId] = useState("");
   const [igdbClientSecret, setIgdbClientSecret] = useState("");
@@ -783,6 +787,9 @@ export function SettingsView({
   useEffect(() => {
     if (tab !== "local") return;
     let active = true;
+    void api.getEgdataStatus()
+      .then((status) => { if (active) setEgdataConfigured(status.configured); })
+      .catch(() => { if (active) setEgdataConfigured(false); });
     void api.getIgdbStatus()
       .then((status) => {
         if (active) setIgdbConfigured(status.configured);
@@ -3644,6 +3651,64 @@ export function SettingsView({
                       "IGDB est un service externe soumis à ses limites d'API. Les identifiants sont propres à votre application Twitch et restent sur cet appareil.",
                       "IGDB is an external service subject to API limits. Your Twitch application credentials remain on this device."
                     )}
+                  </p>
+                </section>
+
+                <section className="rounded-3xl border border-white/[0.09] bg-white/[0.04] p-5 sm:p-6 flex flex-col gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-white">EGData · Détection Epic</div>
+                      <p className="mt-1 max-w-2xl text-xs leading-relaxed text-white/50">
+                        {pick(
+                          "Clé facultative pour résoudre les ArtifactId Epic, récupérer les noms du catalogue et actualiser les illustrations officielles.",
+                          "Optional key to resolve Epic ArtifactIds, retrieve catalog names and refresh official artwork."
+                        )}
+                      </p>
+                      <a href="https://devs.egdata.app/" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-[11px] text-sky-300 hover:text-sky-200 underline underline-offset-4">
+                        {pick("Documentation EGData", "EGData documentation")}
+                      </a>
+                    </div>
+                    <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${egdataConfigured ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/[0.04] text-white/50"}`}>
+                      {egdataConfigured ? pick("Configuré", "Configured") : pick("Non configuré", "Not configured")}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      spellCheck={false}
+                      value={egdataApiKey}
+                      onChange={(event) => setEgdataApiKey(event.target.value)}
+                      placeholder={pick("Clé API EGData", "EGData API key")}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-3 text-xs text-white outline-none focus:border-white/30"
+                    />
+                    <button
+                      type="button"
+                      disabled={egdataBusy || (!egdataApiKey.trim() && !egdataConfigured)}
+                      onClick={async () => {
+                        setEgdataBusy(true);
+                        setEgdataNotice(null);
+                        try {
+                          const status = await api.setEgdataApiKey(egdataApiKey.trim());
+                          setEgdataConfigured(status.configured);
+                          setEgdataApiKey("");
+                          setEgdataNotice(status.configured
+                            ? pick("Clé EGData enregistrée.", "EGData key saved.")
+                            : pick("Clé EGData supprimée.", "EGData key removed."));
+                        } catch (error) {
+                          setEgdataNotice(String(error));
+                        } finally {
+                          setEgdataBusy(false);
+                        }
+                      }}
+                      className="h-10 rounded-xl bg-white px-4 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-40"
+                    >
+                      {egdataBusy ? pick("Enregistrement…", "Saving…") : egdataApiKey.trim() ? pick("Enregistrer", "Save") : pick("Effacer la clé", "Clear key")}
+                    </button>
+                  </div>
+                  {egdataNotice && <p className="break-words text-[11px] text-white/65">{egdataNotice}</p>}
+                  <p className="text-[10px] leading-relaxed text-white/30">
+                    {pick("La clé est conservée dans le coffre sécurisé du système. La bibliothèque reste détectable sans clé EGData.", "The key is stored in the system keychain. Library discovery still works without an EGData key.")}
                   </p>
                 </section>
 
