@@ -992,6 +992,19 @@ export default function App() {
     );
   };
 
+  const handleRefreshEpicGame = async (game: Game) => {
+    if (game.source !== "epic" || !game.appid) return;
+    const artifactId = game.appid.split(":").filter(Boolean).at(-1) ?? "";
+    try {
+      await api.refreshEpicGameArtwork(artifactId);
+      await loadLibrary();
+      showToast(`${game.name} : illustrations EGData actualisées`);
+    } catch (error) {
+      showToast(`Erreur d’actualisation EGData : ${String(error)}`);
+      throw error;
+    }
+  };
+
   const handleOpenFolder = async (game: Game) => {
     try {
       await api.openGameFolder(game.id, game.source, game.exe_path);
@@ -1522,6 +1535,7 @@ export default function App() {
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
               onOpenFolder={handleOpenFolder}
+              onRefreshEpicGame={handleRefreshEpicGame}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
@@ -1559,8 +1573,6 @@ export default function App() {
               showUninstalled={showUninstalledSteam}
               loadingUninstalled={loadingUninstalled}
               onToggleShowUninstalled={handleToggleShowUninstalled}
-              onRefreshEpic={() => void loadLibrary()}
-              refreshingLibrary={refreshingLibrary}
               runningGameIds={runningGameIds}
               initialFilter={libraryFilter}
               defaultSort={settings.default_sort ?? "recent"}
@@ -1575,6 +1587,7 @@ export default function App() {
               statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
               onSetGameVisibility={handleSetGameVisibility}
               onCustomizeRpc={setRpcEditorGame}
+              onRefreshEpicGame={handleRefreshEpicGame}
               onOpenSettings={() => openSettings("local")}
               onClose={() => setViewMode("hero")}
             /></Suspense>
