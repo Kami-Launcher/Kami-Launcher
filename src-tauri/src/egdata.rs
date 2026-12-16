@@ -350,6 +350,26 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
             if !identity.logo_url.is_empty() { game.logo_url = identity.logo_url.clone(); }
             if !identity.cover_url.is_empty() { game.cover_url = identity.cover_url.clone(); }
             if !identity.icon_url.is_empty() { game.icon_url = identity.icon_url.clone(); }
+            // Prefer SteamGridDB for transparent logos, then fall back to IGDB.
+            if game.logo_url.trim().is_empty() {
+                let artwork_settings = crate::storage::load_settings(app);
+                if !artwork_settings.steamgriddb_api_key.trim().is_empty() {
+                    if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game.name.clone(), artwork_settings.steamgriddb_api_key.clone()).await {
+                        let wanted = game.name.trim().to_lowercase();
+                        if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted) {
+                            if let Some(logo) = found.logo_url.filter(|url| !url.trim().is_empty()) { game.logo_url = logo; }
+                        }
+                    }
+                }
+                if game.logo_url.trim().is_empty() {
+                    if let Ok(matches) = crate::igdb::search_igdb_games(game.name.clone()).await {
+                        let wanted = game.name.trim().to_lowercase();
+                        if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted) {
+                            if let Some(logo) = found.logo_url.filter(|url| !url.trim().is_empty()) { game.logo_url = logo; }
+                        }
+                    }
+                }
+            }
             let launch_id = format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id);
             egdata_log(format!("RESOLVED game={} launch_id={} artwork(hero={}, logo={}, cover={}, icon={})", game.name, launch_id, !identity.hero_url.is_empty(), !identity.logo_url.is_empty(), !identity.cover_url.is_empty(), !identity.icon_url.is_empty()));
             game.appid = Some(launch_id);
