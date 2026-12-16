@@ -440,7 +440,7 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
     // merge order in the function body stable for duplicate/artwork precedence.
     let settings = load_settings(&app);
     let enabled_plugins = settings.enabled_plugins.clone();
-    let (steam_games, epic_games, other_games, plugin_games) =
+    let (steam_games, mut epic_games, other_games, plugin_games) =
         tauri::async_runtime::spawn_blocking(move || {
             std::thread::scope(|scope| {
                 let steam = scope.spawn(scan_steam_games);
@@ -457,6 +457,8 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         })
         .await
         .map_err(|error| format!("Game discovery task failed: {error}"))?;
+
+    crate::egdata::enrich_epic_games(&app, &mut epic_games).await;
 
     let fav_set: HashSet<String> = settings.favorites.into_iter().collect();
 
@@ -705,6 +707,8 @@ pub fn launch_game(
         let launch_id = found_game
             .and_then(|g| g.appid.clone())
             .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
+        let launch_id = crate::egdata::cached_launch_id(&app, &launch_id, &gname)
+            .unwrap_or(launch_id);
 
         #[cfg(target_os = "windows")]
         crate::platform::epic_debug_log(&format!(
