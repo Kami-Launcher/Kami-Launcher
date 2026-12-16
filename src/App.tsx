@@ -41,6 +41,7 @@ import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayoutValue } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
 import { ConfirmHost } from "./components/ConfirmHost";
+import { LanguagePrompt } from "./components/LanguagePrompt";
 import {
   DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, IDENTITY_VERSION, identityFromIgdb, identityQueries, needsArtRefresh, needsAutoIdentity, pickIgdbMatch,
   type GameIdentity,
@@ -1685,6 +1686,9 @@ export default function App() {
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
         <ConfirmHost />
+        {settingsReady && !initialLoading && !settings.language && (
+          <LanguagePrompt onChoose={(language) => void handleUpdatePreferences({ language })} />
+        )}
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop
