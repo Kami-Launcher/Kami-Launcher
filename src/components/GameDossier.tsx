@@ -52,6 +52,22 @@ const ADDED_ART_KEY = "game-launcher.added-art";
 type AddedArt = Record<string, { items: string[]; active: string }>;
 const NO_ART: AddedArt = {};
 
+const DETAILS_CACHE_KEY = "game-launcher.details-cache";
+
+/** Returns the fresh details and stores them; when none could be loaded (offline, launcher missing), returns the stored ones. */
+function rememberDetails(appid: string, fresh: GameDetails | null): GameDetails | null {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(DETAILS_CACHE_KEY) ?? "{}") as Record<string, GameDetails>;
+    if (fresh?.short_description) {
+      window.localStorage.setItem(DETAILS_CACHE_KEY, JSON.stringify({ ...cache, [appid]: fresh }));
+      return fresh;
+    }
+    return fresh ?? cache[appid] ?? null;
+  } catch {
+    return fresh;
+  }
+}
+
 export function GameDossier({
   game,
   gameDailyMinutes,
@@ -129,7 +145,9 @@ export function GameDossier({
     void Promise.all([detailsPromise, achPromise, prismPromise])
       .then(([det, ach, prism]) => {
         if (!cancelled) {
-          setDetails(det);
+          // The description comes from the launcher / the store; keep the last one received so it stays available offline.
+          const remembered = rememberDetails(game.appid ?? "", det);
+          setDetails(remembered);
           setPrismDetails(prism);
           setAchievements(ach);
         }
