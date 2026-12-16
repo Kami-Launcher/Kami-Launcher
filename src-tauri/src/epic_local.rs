@@ -58,7 +58,7 @@ fn log_windows_egstore_candidates() {
                     let signature = bytes.get(payload_offset as usize..payload_offset as usize + 2)
                         .map(|pair| format!("{:02X}{:02X}", pair[0], pair[1]))
                         .unwrap_or_else(|| "out-of-range".to_string());
-                    let json_offset = bytes.windows(2).position(|pair| pair == b"{\\"")
+                    let json_offset = bytes.iter().position(|byte| *byte == b'{')
                         .map(|offset| offset.to_string())
                         .unwrap_or_else(|| "none".to_string());
                     epic_debug(format!(
