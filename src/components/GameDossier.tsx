@@ -102,6 +102,10 @@ export function GameDossier({
   const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
   const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
+  // The framing editor belongs to one game: it closes when another game is shown.
+  useEffect(() => {
+    setCropOpen(false);
+  }, [game?.id]);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [wallpaperSources, setWallpaperSources] = useLocalPref<Record<string, WallpaperSource>>(WALLPAPER_SOURCES_KEY, NO_SOURCES);
