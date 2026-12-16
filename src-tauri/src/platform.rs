@@ -136,9 +136,13 @@ pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
 
     let appid = appid.trim();
     epic_debug_log(&format!("Starting Epic shortcut launch; appid={appid:?}"));
-    if appid.is_empty() || !appid.contains(':') {
-        epic_debug_log("ERROR: Epic appid is empty or does not contain namespace:catalogItem:appName");
-        return Err(format!("Identifiant Epic incomplet pour créer le raccourci : {appid}"));
+    let is_artifact_id = appid.len() == 32 && appid.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let is_legacy_id = appid.split(':').count() == 3
+        && appid.split(':').all(|part| !part.trim().is_empty())
+        && appid.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b':' || byte == b'_' || byte == b'-');
+    if !is_artifact_id && !is_legacy_id {
+        epic_debug_log("ERROR: Epic launch ID is neither a 32-character ArtifactId nor namespace:catalogItem:appName");
+        return Err(format!("Identifiant Epic incomplet ou invalide pour créer le raccourci : {appid}"));
     }
 
     let shortcut_dir = std::env::temp_dir().join("KamiLauncher").join("EpicShortcuts");
