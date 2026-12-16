@@ -710,7 +710,7 @@ export function GameDossier({
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
-                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-cover"}`}
+                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : row.kind === "cover" ? "object-contain" : "object-cover"}`}
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>

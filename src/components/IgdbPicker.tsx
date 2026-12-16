@@ -138,7 +138,7 @@ export function IgdbPicker({
             return (
               <button key={image.url} type="button" onClick={() => void onPick(image.url)} title={label} className="flex flex-col gap-1 rounded-xl border border-white/10 p-1.5 text-left transition hover:border-white/40">
                 <div className={`flex w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-800 ${kind === "cover" ? "aspect-[3/4]" : kind === "icon" ? "aspect-square" : kind === "logo" ? "aspect-[2/1]" : "aspect-video"}`}>
-                  <img src={image.thumbUrl} alt="" loading="lazy" className={`h-full w-full ${kind === "logo" ? "object-contain p-2" : "object-cover"}`} />
+                  <img src={image.thumbUrl} alt="" loading="lazy" className={`h-full w-full object-contain ${kind === "logo" ? "p-2" : ""}`} />
                 </div>
                 <span className="truncate text-[10px] text-white/55">{label}{image.width && image.height ? ` · ${image.width}×${image.height}` : ""}</span>
               </button>
