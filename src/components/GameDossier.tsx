@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageLinkButton } from "./ImageLinkButton";
 import { SgdbPicker } from "./SgdbPicker";
+import { EgdataPicker } from "./EgdataPicker";
 import { HeroCropper } from "./HeroCropper";
 import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } from "../lib/heroCrop";
 import { AddedImages } from "./AddedImages";
@@ -56,7 +57,7 @@ const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
 // Cover / logo / icon pictures the user added per game, and which one of them is applied.
 // Where each added wallpaper came from, shown when the mouse rests on it.
 const WALLPAPER_SOURCES_KEY = "game-launcher.added-wallpaper-sources";
-type WallpaperSource = "link" | "local" | "sgdb" | "igdb";
+type WallpaperSource = "link" | "local" | "sgdb" | "igdb" | "egdata";
 const NO_SOURCES: Record<string, WallpaperSource> = {};
 // Name the galleries search for, per game (e.g. "Minecraft" for a launcher entry called "26.1"). The game's own name is untouched.
 const SEARCH_NAMES_KEY = "game-launcher.gallery-search-names";
@@ -114,6 +115,7 @@ export function GameDossier({
   // Which kind of picture the IGDB gallery is open for (one at a time).
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
   const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
+  const [egdataKind, setEgdataKind] = useState<PickerKind | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
   const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
   // The framing editor belongs to one game: it closes when another game is shown.
@@ -244,6 +246,8 @@ export function GameDossier({
     },
   ];
 
+  // EGData only knows Epic games, by their Epic id.
+  const epicLaunchId = game.source === "epic" ? game.appid : null;
   const screenshots = details?.screenshots ?? [];
   // When a custom wallpaper is set, the app replaces game.hero_url with it. Remember the
   // original one so it stays available in the list of wallpapers.
@@ -286,6 +290,7 @@ export function GameDossier({
       case "local": return pick("Fond d'écran ajouté depuis une image locale", "Wallpaper added from a local image");
       case "sgdb": return pick("Fond d'écran ajouté depuis la galerie SteamGridDB", "Wallpaper added from the SteamGridDB gallery");
       case "igdb": return pick("Fond d'écran ajouté depuis la galerie IGDB", "Wallpaper added from the IGDB gallery");
+      case "egdata": return pick("Fond d'écran ajouté depuis la galerie EGData", "Wallpaper added from the EGData gallery");
       default: return pick("Fond d'écran ajouté", "Added wallpaper");
     }
   };
@@ -701,7 +706,7 @@ export function GameDossier({
               <ImageLinkButton onSubmit={(url) => applyAddedWallpaper(url, "link")} />
               <button
                 type="button"
-                onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}
+                onClick={() => { setGalleryKind(null); setEgdataKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
               >
                 <ImageIcon className="h-3.5 w-3.5" />
@@ -709,12 +714,22 @@ export function GameDossier({
               </button>
               <button
                 type="button"
-                onClick={() => { setSgdbKind(null); setGalleryKind((current) => (current === "hero" ? null : "hero")); }}
+                onClick={() => { setSgdbKind(null); setEgdataKind(null); setGalleryKind((current) => (current === "hero" ? null : "hero")); }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
               >
                 <ImageIcon className="h-3.5 w-3.5" />
                 <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
               </button>
+              {epicLaunchId && (
+                <button
+                  type="button"
+                  onClick={() => { setSgdbKind(null); setGalleryKind(null); setEgdataKind((current) => (current === "hero" ? null : "hero")); }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  <span>{pick("Galerie EGData", "EGData gallery")}</span>
+                </button>
+              )}
               {hasCustomHero && (
                 <button
                   onClick={() => setConfirmResetFor(game.id)}
@@ -750,6 +765,19 @@ export function GameDossier({
                 setCrops(rest);
               }}
               onClose={() => setCropOpen(false)}
+            />
+          )}
+          {epicLaunchId && egdataKind === "hero" && (
+            <EgdataPicker
+              launchId={epicLaunchId}
+              gameName={game.name}
+              kind="hero"
+              version={epicMetadataVersion}
+              onClose={() => setEgdataKind(null)}
+              onPick={async (url) => {
+                await applyAddedWallpaper(url, "egdata");
+                setEgdataKind(null);
+              }}
             />
           )}
           {sgdbKind === "hero" && (
@@ -896,7 +924,7 @@ export function GameDossier({
                     <ImageLinkButton onSubmit={(url) => applyArt(row.kind, url)} />
                     <button
                       type="button"
-                      onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === row.kind ? null : row.kind)); }}
+                      onClick={() => { setGalleryKind(null); setEgdataKind(null); setSgdbKind((current) => (current === row.kind ? null : row.kind)); }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
                     >
                       <ImageIcon className="h-3.5 w-3.5" />
@@ -904,12 +932,22 @@ export function GameDossier({
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setSgdbKind(null); setGalleryKind((current) => (current === row.kind ? null : row.kind)); }}
+                      onClick={() => { setSgdbKind(null); setEgdataKind(null); setGalleryKind((current) => (current === row.kind ? null : row.kind)); }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
                     >
                       <ImageIcon className="h-3.5 w-3.5" />
                       <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
                     </button>
+                    {epicLaunchId && (
+                      <button
+                        type="button"
+                        onClick={() => { setSgdbKind(null); setGalleryKind(null); setEgdataKind((current) => (current === row.kind ? null : row.kind)); }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        <span>{pick("Galerie EGData", "EGData gallery")}</span>
+                      </button>
+                    )}
                     {customArt[row.kind] && (
                       <button
                         type="button"
@@ -930,6 +968,19 @@ export function GameDossier({
                   onSelect={(url) => void applyArt(row.kind, url)}
                   onRemove={(url) => void removeAddedArt(row.kind, url)}
                 />
+                {epicLaunchId && egdataKind === row.kind && (
+                  <EgdataPicker
+                    launchId={epicLaunchId}
+                    gameName={game.name}
+                    kind={row.kind}
+                    version={epicMetadataVersion}
+                    onClose={() => setEgdataKind(null)}
+                    onPick={async (url) => {
+                      await applyArt(row.kind, url);
+                      setEgdataKind(null);
+                    }}
+                  />
+                )}
                 {sgdbKind === row.kind && (
                   <SgdbPicker
                     gameId={game.id}
