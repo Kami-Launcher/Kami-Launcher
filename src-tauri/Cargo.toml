@@ -34,6 +34,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sysinfo = "0.33"
 sha1 = "0.10"
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
@@ -47,8 +48,6 @@ screencapturekit = { version = "12.0.2", features = ["macos_13_0"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
-
-flate2 = "1"
 
 [dependencies.image]
 version = "0.25"
