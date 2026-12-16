@@ -863,7 +863,7 @@ export function TopBar({
             className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
           >
             {/* A plain bar (the icon's line fell between two pixel rows and looked off-centre). */}
-            <span aria-hidden className="block h-[2px] w-3 rounded-full bg-current" />
+            <span aria-hidden className="block h-px w-3 bg-current" />
           </button>
           <button
             type="button"

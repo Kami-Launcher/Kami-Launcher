@@ -1444,7 +1444,7 @@ export default function App() {
   // Where the top line for movable docks starts: right after the logo, or after the navigation arrows when they are shown.
   useEffect(() => {
     const arrowsShown = !initialLoading && navMode === "arrows";
-    document.documentElement.style.setProperty("--gl-top-left", arrowsShown ? "174px" : "84px");
+    document.documentElement.style.setProperty("--gl-top-left", arrowsShown ? "166px" : "76px");
   }, [navMode, initialLoading]);
 
   const handleAddCustomGame = async (
@@ -2108,7 +2108,7 @@ export default function App() {
         </AnimatePresence>
 
         {!initialLoading && navMode === "arrows" && (
-          <div className="gl-nav-dock fixed left-[84px] top-4 z-40 h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+          <div className="gl-nav-dock fixed left-[76px] top-4 z-40 h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
             <button key={canGoBack ? "back-on" : "back-off"} type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className={`${canGoBack ? "gl-pop-in " : ""}grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25`}>
               <ChevronLeft className="h-4 w-4" strokeWidth={2} />
             </button>
