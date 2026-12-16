@@ -41,7 +41,7 @@ import { useDockLayoutValue } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
 import { ConfirmHost } from "./components/ConfirmHost";
 import {
-  DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, identityFromIgdb, identityQueries, needsAutoIdentity, pickIgdbMatch,
+  DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, IDENTITY_VERSION, identityFromIgdb, identityQueries, needsArtRefresh, needsAutoIdentity, pickIgdbMatch,
   type GameIdentity,
 } from "./lib/gameIdentity";
 import { useThemeId } from "./lib/themeScope";
@@ -1067,6 +1067,35 @@ export default function App() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawGames, gameIdentities]);
+
+  // Matches stored with older image rules get their images fetched again from IGDB (same game id, nothing else changes).
+  const refreshBusyRef = useRef(false);
+  useEffect(() => {
+    if (refreshBusyRef.current) return;
+    const stale = Object.entries(gameIdentities).filter(([, identity]) => needsArtRefresh(identity)).slice(0, 6);
+    if (stale.length === 0) return;
+    refreshBusyRef.current = true;
+    void (async () => {
+      try {
+        const status = await api.getIgdbStatus();
+        if (!status.configured) return;
+        const updates: Record<string, GameIdentity> = {};
+        for (const [gameId, identity] of stale) {
+          const results = await api.searchIgdbGames(identity.name ?? "");
+          const same = results.find((result) => result.id === identity.igdbId);
+          updates[gameId] = same ? identityFromIgdb(same, !!identity.manual) : { ...identity, v: IDENTITY_VERSION };
+        }
+        const next = { ...identitiesRef.current };
+        for (const [id, identity] of Object.entries(updates)) next[id] = identity;
+        setGameIdentities(next);
+      } catch {
+        /* IGDB unreachable: tried again at the next launch */
+      } finally {
+        refreshBusyRef.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameIdentities]);
 
   // Per-game launch arguments (for Epic games: the full launch link of the launcher's desktop shortcut).
   const handleSetGameLaunchArgs = async (gameId: string, args: string) => {

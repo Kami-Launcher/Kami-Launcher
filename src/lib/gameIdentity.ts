@@ -15,7 +15,15 @@ export type GameIdentity = {
   failedAt?: number;
   /** Chosen by hand: never replaced by an automatic match. */
   manual?: boolean;
+  /** Version of the artwork rules used when the images were stored (see IDENTITY_VERSION). */
+  v?: number;
 };
+
+/** Raised when the way images are picked changes, so identities stored earlier get their images refreshed. */
+export const IDENTITY_VERSION = 2;
+
+/** True for a stored match whose images come from older rules (small cover, wrong artwork as background…). */
+export const needsArtRefresh = (identity: GameIdentity | undefined) => !!identity?.igdbId && identity.v !== IDENTITY_VERSION;
 
 export const GAME_IDENTITY_KEY = "game-launcher.game-identity.v1";
 export const DEFAULT_IDENTITIES: Record<string, GameIdentity> = {};
@@ -91,5 +99,6 @@ export function identityFromIgdb(game: IgdbGameMetadata, manual: boolean): GameI
     hero: game.artworkUrls?.[0] ?? undefined,
     logo: game.logoUrl ?? undefined,
     manual,
+    v: IDENTITY_VERSION,
   };
 }
