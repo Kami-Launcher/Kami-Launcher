@@ -34,12 +34,17 @@ fn egdata_log(message: impl AsRef<str>) {
 pub struct EgdataStatus { pub configured: bool, pub cached_games: usize }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 struct CachedEpicIdentity {
     artifact_id: String,
     namespace: String,
     item_id: String,
     offer_id: Option<String>,
+    installed_size_bytes: u64,
+    hero_url: String,
+    logo_url: String,
+    cover_url: String,
+    icon_url: String,
     updated_at: u64,
 }
 
@@ -133,6 +138,11 @@ fn extract_asset_identity(raw: Value, artifact_id: &str) -> Option<CachedEpicIde
         namespace: namespace.trim().to_string(),
         item_id: item_id.trim().to_string(),
         offer_id: string_field(asset, &["offerId", "offer_id"]).map(str::to_string),
+        installed_size_bytes: asset.get("installedSizeBytes").or_else(|| asset.get("installed_size_bytes")).and_then(Value::as_u64).unwrap_or(0),
+        hero_url: String::new(),
+        logo_url: String::new(),
+        cover_url: String::new(),
+        icon_url: String::new(),
         updated_at: chrono::Utc::now().timestamp().max(0) as u64,
     })
 }
@@ -157,6 +167,68 @@ async fn resolve_artifact(client: &Client, api_key: &str, artifact_id: &str) -> 
         None => egdata_log(format!("api parse miss artifact={artifact_id}; response={}", raw.to_string().chars().take(1200).collect::<String>())),
     }
     Ok(identity)
+}
+
+fn key_images_from_item(raw: &Value) -> Vec<(String, String)> {
+    let mut candidates = vec![raw];
+    if let Some(data) = raw.get("data") { candidates.push(data); }
+    if let Some(item) = raw.get("item") { candidates.push(item); }
+    if let Some(data) = raw.get("data").and_then(|value| value.get("item")) { candidates.push(data); }
+
+    for candidate in candidates {
+        let images = candidate.get("keyImages").or_else(|| candidate.get("key_images"));
+        if let Some(images) = images.and_then(Value::as_array) {
+            return images.iter().filter_map(|image| {
+                let kind = string_field(image, &["type", "kind"])?;
+                let url = string_field(image, &["url"])?;
+                (!kind.trim().is_empty() && !url.trim().is_empty())
+                    .then(|| (kind.trim().to_string(), url.trim().to_string()))
+            }).collect();
+        }
+    }
+    Vec::new()
+}
+
+fn pick_egdata_image(images: &[(String, String)], priorities: &[&str]) -> String {
+    priorities.iter().find_map(|priority| {
+        images.iter().find(|(kind, url)| {
+            kind.eq_ignore_ascii_case(priority) && !url.trim().is_empty()
+        }).map(|(_, url)| url.clone())
+    }).unwrap_or_default()
+}
+
+async fn fetch_item_artwork(
+    client: &Client,
+    api_key: &str,
+    item_id: &str,
+) -> (String, String, String, String) {
+    let url = format!("{API_BASE}/items/{}", url::form_urlencoded::byte_serialize(item_id.as_bytes()).collect::<String>());
+    egdata_log(format!("artwork: GET item metadata item={item_id}"));
+    let response = match client.get(&url).header("X-API-Key", api_key).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            egdata_log(format!("artwork: item request failed item={item_id}: {error}"));
+            return (String::new(), String::new(), String::new(), String::new());
+        }
+    };
+    if !response.status().is_success() {
+        egdata_log(format!("artwork: item endpoint HTTP {} item={item_id}", response.status()));
+        return (String::new(), String::new(), String::new(), String::new());
+    }
+    let raw: Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => {
+            egdata_log(format!("artwork: item JSON parse failed item={item_id}: {error}"));
+            return (String::new(), String::new(), String::new(), String::new());
+        }
+    };
+    let images = key_images_from_item(&raw);
+    egdata_log(format!("artwork: item={item_id} keyImages={}", images.len()));
+    let hero = pick_egdata_image(&images, &["DieselGameBox", "OfferImageWide", "Featured", "DieselStoreFrontWide", "TakeoverWide"]);
+    let logo = pick_egdata_image(&images, &["DieselGameBoxLogo"]);
+    let cover = pick_egdata_image(&images, &["DieselGameBoxTall", "OfferImageTall", "DieselGameBox", "Featured"]);
+    let icon = pick_egdata_image(&images, &["AndroidIcon", "Featured", "DieselGameBoxTall", "DieselGameBox"]);
+    (hero, logo, cover, icon)
 }
 
 /// Resolves ArtifactIds once and stores namespace/item IDs locally. A miss or
@@ -199,9 +271,25 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
                 Err(error) => { egdata_log(format!("LOOKUP ERROR game={} artifact={artifact_id}: {error}", game.name)); None }
             }
         };
-        if let Some(identity) = identity {
+        if let Some(mut identity) = identity {
+            if identity.hero_url.is_empty() || identity.logo_url.is_empty() || identity.cover_url.is_empty() {
+                let (hero, logo, cover, icon) = fetch_item_artwork(&client, &api_key, &identity.item_id).await;
+                if !hero.is_empty() { identity.hero_url = hero; }
+                if !logo.is_empty() { identity.logo_url = logo; }
+                if !cover.is_empty() { identity.cover_url = cover; }
+                if !icon.is_empty() { identity.icon_url = icon; }
+                cache.insert(artifact_id.clone(), identity.clone());
+            }
+            if game.size_on_disk == 0 && identity.installed_size_bytes > 0 {
+                game.size_on_disk = identity.installed_size_bytes;
+                egdata_log(format!("size: game={} using EGData installedSizeBytes={}", game.name, game.size_on_disk));
+            }
+            if !identity.hero_url.is_empty() { game.hero_url = identity.hero_url.clone(); }
+            if !identity.logo_url.is_empty() { game.logo_url = identity.logo_url.clone(); }
+            if !identity.cover_url.is_empty() { game.cover_url = identity.cover_url.clone(); }
+            if !identity.icon_url.is_empty() { game.icon_url = identity.icon_url.clone(); }
             let launch_id = format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id);
-            egdata_log(format!("RESOLVED game={} launch_id={launch_id}", game.name));
+            egdata_log(format!("RESOLVED game={} launch_id={} artwork(hero={}, logo={}, cover={}, icon={})", game.name, launch_id, !identity.hero_url.is_empty(), !identity.logo_url.is_empty(), !identity.cover_url.is_empty(), !identity.icon_url.is_empty()));
             game.appid = Some(launch_id);
             resolved_count += 1;
         } else {
