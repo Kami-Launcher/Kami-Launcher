@@ -111,6 +111,25 @@ export interface IgdbStatus {
   configured: boolean;
 }
 
+export interface EgdataStatus {
+  configured: boolean;
+}
+
+export interface EgdataImage {
+  url: string;
+  kind: string;
+  category: "hero" | "cover" | "logo" | "icon";
+  width: number | null;
+  height: number | null;
+}
+
+/** Official name, texts and pictures of an Epic game (EGData, completed with IGDB). */
+export interface EpicMetadata {
+  title: string;
+  details: GameDetails;
+  images: EgdataImage[];
+}
+
 export interface SgdbStatus {
   configured: boolean;
 }

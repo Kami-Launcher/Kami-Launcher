@@ -16,6 +16,8 @@ import type {
   GameSource,
   IgdbGameMetadata,
   IgdbStatus,
+  EgdataStatus,
+  EpicMetadata,
   SgdbGame,
   SgdbImage,
   SgdbStatus,
@@ -190,6 +192,11 @@ export const api = {
   testIgdbConnection: () => invoke<string>("test_igdb_connection"),
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
+  getEgdataStatus: () => invoke<EgdataStatus>("get_egdata_status"),
+  setEgdataKey: (key: string) => invoke<EgdataStatus>("set_egdata_key", { key }),
+  clearEgdataKey: () => invoke<EgdataStatus>("clear_egdata_key"),
+  getEpicMetadata: (launchId: string, gameName: string, force = false) =>
+    invoke<EpicMetadata>("get_epic_metadata", { launchId, gameName, force }),
   getSgdbStatus: () => invoke<SgdbStatus>("get_sgdb_status"),
   setSgdbKey: (key: string) => invoke<SgdbStatus>("set_sgdb_key", { key }),
   clearSgdbKey: () => invoke<SgdbStatus>("clear_sgdb_key"),

@@ -43,6 +43,8 @@ interface GameDossierProps {
   playtimeOffsetMinutes: number;
   onSetPlaytimeOffset: (gameId: string, minutes: number) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  /** Changes when the stored information of Epic games was updated. */
+  epicMetadataVersion: number;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
@@ -79,6 +81,14 @@ function rememberDetails(appid: string, fresh: GameDetails | null): GameDetails 
   }
 }
 
+/** Epic games: EGData / IGDB first, then what the launcher itself knows about the game. */
+async function loadGameDetails(game: Game, launchId: string): Promise<GameDetails | null> {
+  if (game.source !== "epic") return api.getGameDetails(launchId);
+  const details = await api.getEpicMetadata(launchId, game.name).then((metadata) => metadata.details).catch(() => null);
+  if (details?.short_description) return details;
+  return (launchId.includes(":") ? await api.getGameDetails(launchId) : null) ?? details;
+}
+
 export function GameDossier({
   game,
   gameDailyMinutes,
@@ -93,6 +103,7 @@ export function GameDossier({
   playtimeOffsetMinutes,
   onSetPlaytimeOffset,
   onOpenFolder,
+  epicMetadataVersion,
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
@@ -153,7 +164,7 @@ export function GameDossier({
     }
 
     setLoading(true);
-    const detailsPromise = api.getGameDetails(game.appid);
+    const detailsPromise = loadGameDetails(game, game.appid);
     const prismPromise = game.source === "prism"
       ? api.getPrismInstanceDetails(game.id)
       : Promise.resolve(null);
@@ -179,7 +190,7 @@ export function GameDossier({
     return () => {
       cancelled = true;
     };
-  }, [game?.id, game?.appid, game?.source]);
+  }, [game?.id, game?.appid, game?.source, epicMetadataVersion]);
 
   // Starting playtime typed by hand (hours + minutes), reset whenever the game or the saved value changes.
   const [offsetHours, setOffsetHours] = useState("");

@@ -73,6 +73,8 @@ type NavigationSnapshot = {
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
   const [rawGames, setGames] = useState<Game[]>([]);
+  // Raised when EGData brought something new, so the open game page reads it again.
+  const [epicMetadataVersion, setEpicMetadataVersion] = useState(0);
   // Names/artwork found on IGDB for games the launchers cannot describe (see lib/gameIdentity).
   const [gameIdentities, setGameIdentities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const identitiesRef = useRef(gameIdentities);
@@ -714,6 +716,12 @@ export default function App() {
       void api.getGames().then(setGames).catch(() => {});
     });
 
+    // EGData answered for new Epic games: show their names and pictures, and reload the open game page.
+    const unlistenEpic = listen("epic-metadata-updated", () => {
+      void api.getGames().then(setGames).catch(() => {});
+      setEpicMetadataVersion((version) => version + 1);
+    });
+
     const unlistenReplay = listen<ReplayStatus>(
       "replay-status-changed",
       (event) => {
@@ -727,6 +735,7 @@ export default function App() {
       void unlistenPlaytime.then((fn) => fn());
       void unlistenReplay.then((fn) => fn());
       void unlistenThumbs.then((fn) => fn());
+      void unlistenEpic.then((fn) => fn());
     };
   }, [showToast, loadLibrary]);
 
@@ -1879,6 +1888,7 @@ export default function App() {
               playtimeOffsetMinutes={selectedGame ? settings.playtime_offsets?.[selectedGame.id] ?? 0 : 0}
               onSetPlaytimeOffset={handleSetPlaytimeOffset}
               onOpenFolder={handleOpenFolder}
+              epicMetadataVersion={epicMetadataVersion}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}

@@ -8,6 +8,7 @@ mod commands;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
+mod egdata;
 #[cfg(any(target_os = "windows", test))]
 mod epic_egstore;
 mod epic_local;
@@ -553,6 +554,10 @@ pub fn run() {
             igdb::clear_igdb_credentials,
             igdb::test_igdb_connection,
             igdb::search_igdb_games,
+            egdata::get_egdata_status,
+            egdata::set_egdata_key,
+            egdata::clear_egdata_key,
+            egdata::get_epic_metadata,
             sgdb::get_sgdb_status,
             sgdb::set_sgdb_key,
             sgdb::clear_sgdb_key,
