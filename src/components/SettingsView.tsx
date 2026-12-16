@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
+import { askConfirm } from "./ConfirmHost";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -1588,8 +1589,8 @@ export function SettingsView({
                       <div className="mt-4 border-t border-white/10 pt-4 flex flex-col gap-3">
 <div><div className="text-xs font-semibold text-white">Réinitialisation des données</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.</p></div>
 <div className="flex flex-wrap gap-2">
-<button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!window.confirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées.")) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
-<button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!window.confirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible.")) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
+<button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées."))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
+<button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible."))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
 </div>{resetNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{resetNotice}</div>}</div>{authNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{authNotice}</div>}
                       <p className="text-[11px] leading-relaxed text-white/40">La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.</p>
                     </div>
@@ -3936,7 +3937,7 @@ export function SettingsView({
                             <button type="button" onClick={() => startEditingCustomGame(cg)} title={pick("Modifier", "Edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
-                            <button type="button" onClick={() => { if (window.confirm(pick(`Supprimer « ${cg.name} » de la bibliothèque ?`, `Remove “${cg.name}” from the library?`))) void onRemoveCustomGame(cg.id); }} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
+                            <button type="button" onClick={() => { void askConfirm(pick(`Supprimer « ${cg.name} » de la bibliothèque ?`, `Remove “${cg.name}” from the library?`)).then((ok) => { if (ok) void onRemoveCustomGame(cg.id); }); }} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
