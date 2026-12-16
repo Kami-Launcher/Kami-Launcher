@@ -864,7 +864,7 @@ fn load_launcher_installed_fallback(
             let existing_index = games.iter().position(|game| {
                 let same_id = game.id.eq_ignore_ascii_case(&id);
                 let same_path = game.install_dir.as_deref().is_some_and(|path| {
-                    path.trim_end_matches(['\\\\', '/']).eq_ignore_ascii_case(&normalized_install)
+                    path.trim_end_matches(|c| c == '\\' || c == '/').eq_ignore_ascii_case(&normalized_install)
                 });
                 same_id || same_path
             });
