@@ -521,24 +521,42 @@ pub async fn get_epic_game_metadata(app: AppHandle, artifact_id: String, game_na
     if display_name.is_empty() { display_name = game_name.trim().to_string(); }
     if display_name.is_empty() { return Err("EGData n'a pas fourni le nom du jeu et aucun nom local n'est disponible.".to_string()); }
 
-    let igdb_matches = crate::igdb::search_igdb_games(display_name.clone()).await
-        .map_err(|error| format!("Recherche IGDB impossible pour \"{display_name}\" : {error}"))?;
-    let found = find_igdb_match(igdb_matches, &display_name)
-        .ok_or_else(|| format!("IGDB n'a trouvé aucune correspondance exacte pour \"{display_name}\"."))?;
-
-    let details = crate::models::GameDetails {
+    let empty_details = crate::models::GameDetails {
         appid: artifact_id.clone(),
-        short_description: found.summary.unwrap_or_default(),
-        developers: found.developers,
-        publishers: found.publishers,
-        release_date: found.first_release_date
-            .map(|stamp| chrono::DateTime::from_timestamp(stamp as i64, 0)
-                .map(|date| date.format("%d/%m/%Y").to_string()).unwrap_or_default())
-            .unwrap_or_default(),
-        genres: found.genres,
+        short_description: String::new(),
+        developers: Vec::new(),
+        publishers: Vec::new(),
+        release_date: String::new(),
+        genres: Vec::new(),
         metacritic_score: None,
-        screenshots: found.artwork_urls,
-        header_image: found.cover_url.unwrap_or_default(),
+        screenshots: Vec::new(),
+        header_image: String::new(),
+    };
+    let details = match crate::igdb::search_igdb_games(display_name.clone()).await {
+        Ok(matches) => match find_igdb_match(matches, &display_name) {
+            Some(found) => crate::models::GameDetails {
+                appid: artifact_id.clone(),
+                short_description: found.summary.unwrap_or_default(),
+                developers: found.developers,
+                publishers: found.publishers,
+                release_date: found.first_release_date
+                    .map(|stamp| chrono::DateTime::from_timestamp(stamp as i64, 0)
+                        .map(|date| date.format("%d/%m/%Y").to_string()).unwrap_or_default())
+                    .unwrap_or_default(),
+                genres: found.genres,
+                metacritic_score: None,
+                screenshots: found.artwork_urls,
+                header_image: found.cover_url.unwrap_or_default(),
+            },
+            None => {
+                egdata_log(format!("metadata: IGDB exact match not found for EGData title={display_name:?}"));
+                empty_details
+            }
+        },
+        Err(error) => {
+            egdata_log(format!("metadata: IGDB request failed for EGData title={display_name:?}: {error}"));
+            empty_details
+        }
     };
 
     let settings = crate::storage::load_settings(&app);
