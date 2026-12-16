@@ -41,9 +41,13 @@ pub struct EgdataImage {
     pub height: Option<u32>,
 }
 
+/// Raised when the way answers are read changes: what was stored before is asked again.
+const RECORD_VERSION: u32 = 2;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Record {
+    version: u32,
     namespace: String,
     item_id: String,
     title: String,
@@ -265,26 +269,46 @@ fn installed_size(assets: &Value, app_name: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn build_record(namespace: String, item_id: String, item: &Value, offer: &Value) -> Record {
-    let first = |own: String, other: String| if own.is_empty() { other } else { own };
+/// True when a catalogue title is the game installed in a folder ("Arknights: Endfield" for "Arknights Endfieldgowo U").
+fn same_game(title: &str, folder_name: &str) -> bool {
+    let (title, folder) = (squash(title), squash(folder_name));
+    title.len().min(folder.len()) >= 4 && (title.starts_with(&folder) || folder.starts_with(&title))
+}
+
+/// Only what is sold in the store has an offer type; the other entries can be internal builds with meaningless names.
+fn is_offer(value: &Value) -> bool {
+    !text(value, &["offerType"]).is_empty()
+}
+
+/// `sources`: the game's item, its offer, and the base game of its namespace (Null when missing).
+fn build_record(namespace: String, item_id: String, folder_name: &str, sources: [&Value; 3]) -> Record {
+    let [item, offer, base] = sources;
+    let title_of = |value: &Value| text(value, &["title"]);
+    let trusted: Vec<&Value> = [item, offer, base].into_iter().filter(|value| same_game(&title_of(value), folder_name)).collect();
+    let trusted = if trusted.is_empty() { [offer, base].into_iter().filter(|value| is_offer(value)).collect() } else { trusted };
+    let first = |values: &[&Value], names: &[&str]| values.iter().map(|value| text(value, names)).find(|found| !found.is_empty()).unwrap_or_default();
+    // Store pages are better described than items.
+    let pages: Vec<&Value> = trusted.iter().rev().copied().collect();
+    let seller = pages.iter().filter_map(|value| value.get("seller")).map(|seller| text(seller, &["name"])).find(|name| !name.is_empty());
     let mut seen = HashSet::new();
-    let mut images = images_of(item);
-    images.extend(images_of(offer));
+    let mut images: Vec<EgdataImage> = sources.iter().flat_map(|value| images_of(value)).collect();
     images.retain(|image| seen.insert(image.url.clone()));
     Record {
+        version: RECORD_VERSION,
         namespace,
         item_id,
-        title: first(text(item, &["title"]), text(offer, &["title"])),
-        description: first(text(offer, &["description"]), text(item, &["description"])),
-        developer: first(text(offer, &["developerDisplayName"]), text(item, &["developer"])),
-        publisher: first(text(offer, &["publisherDisplayName"]), text(offer.get("seller").unwrap_or(&Value::Null), &["name"])),
-        release_date: text(offer, &["releaseDate"]),
+        // Left empty when no name can be trusted: the game then keeps the name of its folder.
+        title: first(&trusted, &["title"]),
+        description: first(&pages, &["description"]),
+        developer: first(&pages, &["developerDisplayName", "developer"]),
+        publisher: Some(first(&pages, &["publisherDisplayName"])).filter(|name| !name.is_empty()).or(seller).unwrap_or_default(),
+        release_date: first(&pages, &["releaseDate"]),
         images,
         ..Record::default()
     }
 }
 
-async fn fetch_record(client: &Client, key: &str, launch_id: &str) -> Result<Option<Record>, String> {
+async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: &str) -> Result<Option<Record>, String> {
     let (namespace, item_id, app_name) = split_launch_id(launch_id);
     let encode = |part: &str| url::form_urlencoded::byte_serialize(part.as_bytes()).collect::<String>();
     let (mut namespace, mut item_id, mut size) = (namespace.to_string(), item_id.to_string(), 0);
@@ -314,7 +338,24 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str) -> Result<Opt
     if size == 0 {
         size = assets.ok().flatten().map(|list| installed_size(&list, app_name)).unwrap_or(0);
     }
-    let mut record = build_record(namespace, item_id, &item, &offer);
+    // Some games are installed from an internal build: the base game of their namespace leads to the real store page.
+    let mut store_page = Value::Null;
+    if ![&item, &offer].iter().any(|value| same_game(&text(value, &["title"]), folder_name)) {
+        store_page = match get_json(client, key, &format!("/sandboxes/{}/base-game", encode(&namespace))).await {
+            Ok(found) => found.unwrap_or(Value::Null),
+            Err(error) => {
+                log(&format!("EGData, jeu de base de {namespace} : {error}"));
+                Value::Null
+            }
+        };
+    }
+    log(&format!(
+        "EGData, {folder_name} : fiche = {:?}, offre = {:?}, jeu de base = {:?}",
+        text(&item, &["title"]),
+        text(&offer, &["title"]),
+        text(&store_page, &["title"])
+    ));
+    let mut record = build_record(namespace, item_id, folder_name, [&item, &offer, &store_page]);
     record.installed_size_bytes = size;
     Ok(Some(record))
 }
@@ -368,12 +409,12 @@ pub fn enrich_games(app: &AppHandle, games: &mut [Game]) {
             continue;
         };
         match cache.get(&split_launch_id(&launch_id).2.to_ascii_lowercase()) {
-            Some(record) => apply_record(game, record),
-            None => missing.push(launch_id),
+            Some(record) if record.version == RECORD_VERSION => apply_record(game, record),
+            _ => missing.push((launch_id, game.name.clone())),
         }
     }
     if let Ok(tried) = TRIED.lock() {
-        missing.retain(|id| tried.as_ref().and_then(|map| map.get(id)).map_or(true, |at| at.elapsed() > RETRY_AFTER));
+        missing.retain(|(id, _)| tried.as_ref().and_then(|map| map.get(id)).map_or(true, |at| at.elapsed() > RETRY_AFTER));
     }
     if missing.is_empty() || FETCHING.swap(true, Ordering::SeqCst) {
         return;
@@ -387,7 +428,7 @@ pub fn enrich_games(app: &AppHandle, games: &mut [Game]) {
     });
 }
 
-async fn fetch_missing(app: &AppHandle, missing: Vec<String>) -> bool {
+async fn fetch_missing(app: &AppHandle, missing: Vec<(String, String)>) -> bool {
     let Ok(Some(key)) = read_key() else {
         return false;
     };
@@ -395,11 +436,11 @@ async fn fetch_missing(app: &AppHandle, missing: Vec<String>) -> bool {
         return false;
     };
     let mut changed = false;
-    for launch_id in missing {
+    for (launch_id, folder_name) in missing {
         if let Ok(mut tried) = TRIED.lock() {
             tried.get_or_insert_with(HashMap::new).insert(launch_id.clone(), Instant::now());
         }
-        match fetch_record(&client, &key, &launch_id).await {
+        match fetch_record(&client, &key, &launch_id, &folder_name).await {
             Ok(Some(record)) => {
                 log(&format!("EGData : {launch_id} = {} ({}:{})", record.title, record.namespace, record.item_id));
                 store(app, split_launch_id(&launch_id).2, &record);
@@ -456,6 +497,15 @@ fn build_details(launch_id: &str, record: &Record, igdb: Option<crate::igdb::Igd
     details
 }
 
+/// Name the library scan gives to a game, before any catalogue renames it.
+async fn folder_name(app_name: &str) -> Option<String> {
+    let games = tauri::async_runtime::spawn_blocking(crate::epic_local::scan_epic_games).await.ok()?;
+    games
+        .into_iter()
+        .find(|game| game.appid.as_deref().is_some_and(|id| split_launch_id(id).2.eq_ignore_ascii_case(app_name)))
+        .map(|game| game.name)
+}
+
 /// Official name, description and pictures of an Epic game. `force` asks EGData and IGDB again instead of using what is stored.
 #[tauri::command]
 pub async fn get_epic_metadata(app: AppHandle, launch_id: String, game_name: String, force: bool) -> Result<EpicMetadata, String> {
@@ -463,11 +513,11 @@ pub async fn get_epic_metadata(app: AppHandle, launch_id: String, game_name: Str
     if app_name.is_empty() {
         return Err("Identifiant Epic manquant.".to_string());
     }
-    let stored = read_cache(&app).remove(&app_name.to_ascii_lowercase());
+    let stored = read_cache(&app).remove(&app_name.to_ascii_lowercase()).filter(|record| record.version == RECORD_VERSION);
     let mut record = stored.clone();
     if force || record.is_none() {
         match read_key()? {
-            Some(key) => match fetch_record(&http_client()?, &key, &launch_id).await {
+            Some(key) => match fetch_record(&http_client()?, &key, &launch_id, &folder_name(&app_name).await.unwrap_or_else(|| game_name.clone())).await {
                 Ok(Some(fresh)) => record = Some(fresh),
                 Ok(None) if force && stored.is_none() => return Err("EGData ne connaît pas ce jeu.".to_string()),
                 Ok(None) => {}
@@ -519,11 +569,11 @@ mod tests {
             {"type":"DieselGameBoxLogo","url":"https://cdn/logo.png"},
             {"type":"heroCarouselVideo","url":"https://cdn/film.mp4"},
             {"type":"Thumbnail","url":"http://cdn/insecure.jpg"}]});
-        let offer = json!({"title":"Fall Guys (offre)","description":"Course","developerDisplayName":"Mediatonic","seller":{"name":"Epic"},
+        let offer = json!({"title":"Fall Guys (offre)","offerType":"BASE_GAME","description":"Course","developerDisplayName":"Mediatonic","seller":{"name":"Epic"},
             "releaseDate":"2022-06-21T00:00:00.000Z","keyImages":[
             {"type":"DieselGameBoxTall","url":"https://cdn/tall.jpg"},
             {"type":"OfferImageWide","url":"https://cdn/offer.jpg"}]});
-        build_record("ns".into(), "item".into(), &item, &offer)
+        build_record("ns".into(), "item".into(), "Fall Guys", [&item, &offer, &Value::Null])
     }
 
     #[test]
@@ -536,8 +586,26 @@ mod tests {
 
     #[test]
     fn missing_answers_give_an_empty_record() {
-        let found = build_record("ns".into(), "item".into(), &Value::Null, &Value::Null);
+        let found = build_record("ns".into(), "item".into(), "Fall Guys", [&Value::Null; 3]);
         assert!(found.title.is_empty() && found.images.is_empty());
+    }
+
+    #[test]
+    fn internal_names_are_never_shown() {
+        let staging = json!({"title":"pici Staging A","description":"pici Staging A"});
+        let page = json!({"title":"Fall Guys","description":"Course","offerType":"BASE_GAME"});
+        let found = build_record("ns".into(), "item".into(), "Fall Guys", [&staging, &Value::Null, &page]);
+        assert_eq!((found.title.as_str(), found.description.as_str()), ("Fall Guys", "Course"));
+        // No store page: the folder's name is kept.
+        for base in [&Value::Null, &staging] {
+            let found = build_record("ns".into(), "item".into(), "Fall Guys", [&staging, &Value::Null, base]);
+            assert!(found.title.is_empty() && found.description.is_empty());
+        }
+        // A folder named after a code name still gets the store's name.
+        let found = build_record("ns".into(), "item".into(), "Sugar", [&staging, &Value::Null, &page]);
+        assert_eq!(found.title, "Fall Guys");
+        assert!(same_game("Arknights: Endfield", "Arknights Endfieldgowo U"));
+        assert!(!same_game("", "Fall Guys"));
     }
 
     #[test]
