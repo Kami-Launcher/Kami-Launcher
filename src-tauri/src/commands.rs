@@ -436,6 +436,8 @@ pub fn set_plugin_enabled(
 
 #[tauri::command]
 pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
+    #[cfg(target_os = "windows")]
+    crate::platform::epic_debug_log("get_games: library discovery requested");
     // Independent launcher databases can be scanned concurrently. Keep the
     // merge order in the function body stable for duplicate/artwork precedence.
     let settings = load_settings(&app);
@@ -458,7 +460,11 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         .await
         .map_err(|error| format!("Game discovery task failed: {error}"))?;
 
+    #[cfg(target_os = "windows")]
+    crate::platform::epic_debug_log(&format!("get_games: scanners finished; steam={} epic={} other={} plugins={}", steam_games.len(), epic_games.len(), other_games.len(), plugin_games.len()));
     crate::egdata::enrich_epic_games(&app, &mut epic_games).await;
+    #[cfg(target_os = "windows")]
+    crate::platform::epic_debug_log(&format!("get_games: EGData enrichment finished; epic games={}", epic_games.len()));
 
     let fav_set: HashSet<String> = settings.favorites.into_iter().collect();
 
@@ -509,6 +515,9 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
     let cutoff_14d_ymd = (chrono::Local::now() - chrono::Duration::days(14))
         .format("%Y-%m-%d")
         .to_string();
+
+    #[cfg(target_os = "windows")]
+    crate::platform::epic_debug_log(&format!("get_games: merged launcher games before custom entries={}", games.len()));
 
     for custom in settings.custom_games {
         let install_dir = custom.install_dir.clone().or_else(|| infer_custom_game_install_dir(&custom.exe_path));
@@ -661,6 +670,8 @@ pub fn launch_game(
     source: String,
     exe_path: Option<String>,
 ) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    crate::platform::epic_debug_log(&format!("launch_game entry: id={id:?} source={source:?} exe_path={exe_path:?}"));
     let mut settings = load_settings(&app);
     let custom_args = settings
         .game_launch_args
@@ -699,7 +710,11 @@ pub fn launch_game(
     }
 
     if source == "epic" {
+        #[cfg(target_os = "windows")]
+        crate::platform::epic_debug_log(&format!("Epic launch: rescanning installed games for id={id:?}"));
         let epic_games = scan_epic_games();
+        #[cfg(target_os = "windows")]
+        crate::platform::epic_debug_log(&format!("Epic launch: rescan returned {} entries: {:?}", epic_games.len(), epic_games.iter().map(|g| (&g.id, &g.name, &g.appid)).collect::<Vec<_>>()));
         let found_game = epic_games.iter().find(|g| g.id == id);
         let gname = found_game
             .map(|g| g.name.clone())
@@ -707,8 +722,11 @@ pub fn launch_game(
         let launch_id = found_game
             .and_then(|g| g.appid.clone())
             .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
+        let original_launch_id = launch_id.clone();
         let launch_id = crate::egdata::cached_launch_id(&app, &launch_id, &gname)
             .unwrap_or(launch_id);
+        #[cfg(target_os = "windows")]
+        crate::platform::epic_debug_log(&format!("Epic launch identity: game={gname:?} original_id={original_launch_id:?} final_id={launch_id:?}"));
 
         #[cfg(target_os = "windows")]
         crate::platform::epic_debug_log(&format!(
