@@ -1,4 +1,4 @@
-import type { Variants } from "framer-motion";
+import { useIsPresent, type Variants } from "framer-motion";
 
 /**
  * Fade for full-screen overlays. `custom` (set on AnimatePresence) is true when one overlay
@@ -15,3 +15,17 @@ export const OVERLAY_FADE: Variants = {
     transition: { duration: instant ? 0 : 0.2 },
   }),
 };
+
+/**
+ * An overlay that is playing its exit animation is still mounted for a moment (and can even get
+ * stuck there if the user navigates very fast). It must never catch clicks meant for the page that
+ * is now on screen, so it becomes click-through and hidden from keyboard/AT as soon as it is leaving.
+ */
+export function useLeavingGuard() {
+  const isPresent = useIsPresent();
+  return {
+    isPresent,
+    style: isPresent ? undefined : ({ pointerEvents: "none" } as const),
+    "aria-hidden": isPresent ? undefined : true,
+  };
+}

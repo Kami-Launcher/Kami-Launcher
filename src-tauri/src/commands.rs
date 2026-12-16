@@ -14,7 +14,7 @@ use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use crate::capture;
 use crate::discord_rpc;
 use crate::epic_local::{
-    detect_epic_data_path, epic_known_process_names, find_epic_direct_launch,
+    detect_epic_data_path, epic_known_process_names,
     get_epic_game_details, is_ignored_epic_helper_process, scan_epic_games,
 };
 use crate::launchers_local::{
@@ -440,7 +440,7 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
     // merge order in the function body stable for duplicate/artwork precedence.
     let settings = load_settings(&app);
     let enabled_plugins = settings.enabled_plugins.clone();
-    let (steam_games, epic_games, other_games, plugin_games) =
+    let (steam_games, mut epic_games, other_games, plugin_games) =
         tauri::async_runtime::spawn_blocking(move || {
             std::thread::scope(|scope| {
                 let steam = scope.spawn(scan_steam_games);
@@ -457,6 +457,7 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         })
         .await
         .map_err(|error| format!("Game discovery task failed: {error}"))?;
+    crate::egdata::enrich_games(&app, &mut epic_games);
 
     let fav_set: HashSet<String> = settings.favorites.into_iter().collect();
 
@@ -572,6 +573,10 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
             if tracked_total > g.playtime_minutes {
                 g.playtime_minutes = tracked_total;
             }
+            // Starting playtime typed in by the user (Epic, Riot... have no counter to import).
+            if let Some(offset) = settings.playtime_offsets.get(&g.id) {
+                g.playtime_minutes = g.playtime_minutes.saturating_add(*offset);
+            }
         }
 
         // Every recent-period value comes from Game Launcher watcher sessions,
@@ -586,6 +591,28 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         if let Some(custom_hero) = settings.custom_heroes.get(&g.id) {
             if !custom_hero.trim().is_empty() {
                 g.hero_url = custom_hero.clone();
+            }
+        }
+
+        // The user's own artwork replaces the launcher's: cover (library grid), icon (docks, stats,
+        // activity) and logo (title art over the wallpaper) are three independent pictures.
+        if let Some(custom_cover) = settings.custom_covers.get(&g.id) {
+            let custom_cover = custom_cover.trim();
+            if !custom_cover.is_empty() {
+                g.cover_url = crate::thumbs::cached_or_queue(&app, custom_cover, crate::thumbs::COVER_WIDTH);
+            }
+        }
+        if let Some(custom_icon) = settings.custom_icons.get(&g.id) {
+            let custom_icon = custom_icon.trim();
+            if !custom_icon.is_empty() {
+                g.icon_url = crate::thumbs::cached_or_queue(&app, custom_icon, crate::thumbs::ICON_WIDTH);
+            }
+        }
+        if let Some(custom_logo) = settings.custom_logos.get(&g.id) {
+            let custom_logo = custom_logo.trim();
+            if !custom_logo.is_empty() {
+                // Used at full quality (no thumbnail) so the transparent title art stays sharp.
+                g.logo_url = custom_logo.to_string();
             }
         }
     }
@@ -697,49 +724,19 @@ pub fn launch_game(
     }
 
     if source == "epic" {
-        let epic_games = scan_epic_games();
-        let gname = epic_games
-            .iter()
-            .find(|g| g.id == id)
-            .map(|g| g.name.clone())
-            .unwrap_or_else(|| id.clone());
+        let found = scan_epic_games().into_iter().find(|g| g.id == id);
+        let (gname, launch_id, known_exe) = match found {
+            Some(g) => (g.name, g.appid, g.exe_path),
+            None => (id.clone(), None, None),
+        };
+        let launch_id = launch_id.unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
+        let launch_id = crate::egdata::cached_launch_id(&app, &launch_id);
+        trigger_launch_boost_if_enabled(&settings, &id, gname.clone(), exe_path.clone().or(known_exe));
 
-        if let Some((exe, dir, mut args)) = find_epic_direct_launch(&id) {
-            trigger_launch_boost_if_enabled(
-                &settings,
-                &id,
-                gname,
-                Some(exe.to_string_lossy().to_string()),
-            );
-            if let Some(ref extra) = custom_args {
-                for tok in extra.split_whitespace() {
-                    args.push(tok.to_string());
-                }
-            }
-            let mut cmd = Command::new(&exe);
-            cmd.args(&args).current_dir(&dir);
-            cmd.spawn()
-                .map_err(|e| format!("Impossible de lancer {}: {e}", exe.display()))?;
-        } else {
-            trigger_launch_boost_if_enabled(&settings, &id, gname, exe_path.clone());
-            let launch_id = epic_games
-                .into_iter()
-                .find(|g| g.id == id)
-                .and_then(|g| g.appid)
-                .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
-            // Native Epic Launcher records carry namespace:item:app ids;
-            // Heroic/Legendary records keep the bare app name.
-            #[cfg(target_os = "linux")]
-            let uri = if launch_id.contains(':') {
-                crate::epic_local::epic_launch_uri(&launch_id)
-            } else {
-                crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
-            };
-            #[cfg(not(target_os = "linux"))]
-            let uri = crate::epic_local::epic_launch_uri(&launch_id);
-            crate::platform::open_uri(&uri)
-                .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
-        }
+        let uri = crate::epic_local::epic_start_link(&launch_id, custom_args.as_deref());
+        let opened = crate::platform::open_launcher_link(&uri, &id);
+        crate::epic_log::log(&format!("Lancement de {gname} : {uri} -> {opened:?}"));
+        opened.map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
         *entry = entry.saturating_add(1);
@@ -1778,6 +1775,63 @@ pub fn add_custom_game(
     Ok(custom)
 }
 
+/// Edits a custom game in place (same id, so playtime, favourites and settings keyed on it are kept).
+#[tauri::command]
+pub fn update_custom_game(
+    app: AppHandle,
+    game_id: String,
+    name: String,
+    exe_path: String,
+    hero_url: Option<String>,
+    cover_url: Option<String>,
+    igdb_metadata: Option<crate::igdb::IgdbGame>,
+    logo_url: Option<String>,
+    install_dir: Option<String>,
+) -> Result<CustomGame, String> {
+    let clean_name = name.trim().to_string();
+    let clean_exe = exe_path.trim().to_string();
+    if clean_name.is_empty() || clean_exe.is_empty() {
+        return Err("Le nom et le chemin du jeu sont requis".to_string());
+    }
+    if !Path::new(&clean_exe).exists() {
+        return Err("Le fichier ou dossier du jeu sélectionné n'existe pas".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    let (clean_exe, process_path) = resolve_custom_game_import_path(&clean_exe)?;
+    #[cfg(not(target_os = "macos"))]
+    let process_path: Option<String> = None;
+
+    let clean = |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+
+    let mut settings = load_settings(&app);
+    let game = settings
+        .custom_games
+        .iter_mut()
+        .find(|g| g.id == game_id)
+        .ok_or_else(|| "Jeu introuvable".to_string())?;
+
+    game.name = clean_name;
+    game.exe_path = clean_exe;
+    game.install_dir = clean(install_dir);
+    game.process_path = process_path;
+    game.logo_url = clean(logo_url);
+    game.hero_url = clean(hero_url);
+    game.cover_url = clean(cover_url);
+    if let Some(metadata) = igdb_metadata.as_ref() {
+        game.igdb_id = Some(metadata.id);
+        game.igdb_summary = metadata.summary.clone();
+        game.igdb_first_release_date = metadata.first_release_date;
+        game.igdb_genres = metadata.genres.clone();
+        game.igdb_platforms = metadata.platforms.clone();
+        game.igdb_developers = metadata.developers.clone();
+        game.igdb_publishers = metadata.publishers.clone();
+        game.igdb_url = metadata.url.clone();
+    }
+    let updated = game.clone();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(updated)
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1850,6 +1904,18 @@ fn migrate_custom_game_id_references(
 
     if let Some(value) = settings.custom_heroes.remove(old_id) {
         settings.custom_heroes.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.custom_covers.remove(old_id) {
+        settings.custom_covers.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.custom_logos.remove(old_id) {
+        settings.custom_logos.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.custom_icons.remove(old_id) {
+        settings.custom_icons.entry(new_id.to_string()).or_insert(value);
+    }
+    if let Some(value) = settings.playtime_offsets.remove(old_id) {
+        settings.playtime_offsets.entry(new_id.to_string()).or_insert(value);
     }
     if let Some(value) = settings.game_boost_profiles.remove(old_id) {
         settings.game_boost_profiles.entry(new_id.to_string()).or_insert(value);
@@ -2548,6 +2614,53 @@ pub fn set_custom_hero(
         settings.custom_heroes.insert(game_id, clean);
     }
     save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+/// Sets or clears one of a game's custom pictures. `kind` is "cover", "logo" or "icon";
+/// an empty `path` restores the launcher's own artwork.
+#[tauri::command]
+pub fn set_custom_art(
+    app: AppHandle,
+    game_id: String,
+    kind: String,
+    path: String,
+) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    let clean = path.trim().to_string();
+    {
+        let map = match kind.as_str() {
+            "cover" => &mut settings.custom_covers,
+            "logo" => &mut settings.custom_logos,
+            "icon" => &mut settings.custom_icons,
+            other => return Err(format!("Type d'image inconnu : {other}")),
+        };
+        if clean.is_empty() {
+            map.remove(&game_id);
+        } else {
+            map.insert(game_id, clean);
+        }
+    }
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn set_playtime_offset(
+    app: AppHandle,
+    game_id: String,
+    minutes: u64,
+) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    // Cap at 1,000,000 hours-ish nonsense; 0 removes the offset.
+    let minutes = minutes.min(60 * 100_000);
+    if minutes == 0 {
+        settings.playtime_offsets.remove(&game_id);
+    } else {
+        settings.playtime_offsets.insert(game_id, minutes);
+    }
+    save_settings_to_disk(&app, &settings)?;
+    let _ = app.emit("playtime-updated", ());
     Ok(settings)
 }
 

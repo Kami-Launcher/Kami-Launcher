@@ -309,6 +309,12 @@ pub fn scan_steam_games() -> Vec<Game> {
                         .to_string()
                 });
 
+            // Steam leaves SizeOnDisk at 0 for some installs (first download, odd updates): measure the real folder then.
+            let size_on_disk = match (size_on_disk, install_dir.as_deref()) {
+                (0, Some(dir)) if Path::new(dir).is_dir() => crate::launchers_local::dir_size_cached(Path::new(dir)),
+                (size, _) => size,
+            };
+
             let (cdn_hero, cdn_logo, cdn_cover, cdn_icon) = steam_cdn_urls(&appid);
             let (local_hero, local_logo, local_cover, local_icon) =
                 find_local_steam_art(&steam_path, &appid);

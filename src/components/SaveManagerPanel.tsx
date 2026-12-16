@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { api, type SaveManagerCommandResult, type SaveManagerStatus } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { askConfirm } from "./ConfirmHost";
 
 type LudusaviGame = {
   name: string;
@@ -147,12 +148,12 @@ export default function SaveManagerPanel() {
       setNotice(pick("Sélectionnez d'abord l'exécutable Ludusavi.", "Select the Ludusavi executable first."));
       return;
     }
-    if (action === "restore" && !window.confirm(pick(
+    if (action === "restore" && !(await askConfirm(pick(
       `Restaurer la sauvegarde de ${gameName || "tous les jeux"} ? Les fichiers de jeu concernés pourront être remplacés.`,
       `Restore the backup for ${gameName || "all games"}? Matching game files may be overwritten.`
-    ))) return;
-    if (action === "cloud-upload" && !window.confirm(pick("Envoyer les sauvegardes locales vers le cloud ? Les sauvegardes distantes correspondantes peuvent être remplacées.", "Upload local backups to the cloud? Matching remote backups may be overwritten."))) return;
-    if (action === "cloud-download" && !window.confirm(pick("Télécharger les sauvegardes cloud ? Les sauvegardes locales correspondantes peuvent être remplacées.", "Download cloud backups? Matching local backups may be overwritten."))) return;
+    )))) return;
+    if (action === "cloud-upload" && !(await askConfirm(pick("Envoyer les sauvegardes locales vers le cloud ? Les sauvegardes distantes correspondantes peuvent être remplacées.", "Upload local backups to the cloud? Matching remote backups may be overwritten.")))) return;
+    if (action === "cloud-download" && !(await askConfirm(pick("Télécharger les sauvegardes cloud ? Les sauvegardes locales correspondantes peuvent être remplacées.", "Download cloud backups? Matching local backups may be overwritten.")))) return;
 
     setBusy(true);
     setNotice(null);
@@ -167,10 +168,10 @@ export default function SaveManagerPanel() {
 
   const runSelectedModeAction = async () => {
     if (!selected.length) return;
-    if (mode === "restore" && !window.confirm(pick(
+    if (mode === "restore" && !(await askConfirm(pick(
       `Restaurer les sauvegardes de ${selected.length} jeu(x) sélectionné(s) ? Les fichiers correspondants pourront être remplacés.`,
       `Restore backups for ${selected.length} selected game(s)? Matching files may be overwritten.`
-    ))) return;
+    )))) return;
     setBusy(true);
     setNotice(null);
     try {

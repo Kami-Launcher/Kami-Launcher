@@ -1,0 +1,1024 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index ff29d81..2cc3583 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -36,6 +36,7 @@ import { BrandLogo } from "./components/BrandLogo";
+ import { dlog, watchFrames } from "./lib/debug";
+ import { restoreAppearanceProfile } from "./lib/appearanceProfile";
+ import { resolveVignette, useVignetteStore } from "./lib/vignette";
++import { useApplyPanelGlass } from "./lib/panelGlass";
+ import { useDockLayout } from "./lib/dockLayout";
+ import { useLocalPref } from "./lib/localPref";
+ import { DockZones, heroFade } from "./components/DockZones";
+@@ -140,6 +141,7 @@ export default function App() {
+   const [canGoBack, setCanGoBack] = useState(false);
+   const [canGoForward, setCanGoForward] = useState(false);
+   const vignetteStore = useVignetteStore();
++  useApplyPanelGlass();
+   const dockLayout = useDockLayout();
+   // The quick dock on the home page and the one shown at the top of other pages are two separate choices.
+   const [homeDockEnabled] = useLocalPref<boolean>("game-launcher.home-dock", true);
+@@ -1554,6 +1556,7 @@ export default function App() {
+           trayPinnedIds={settings.tray_pinned_favorites ?? []}
+           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
+           onCustomizeRpc={setRpcEditorGame}
++          vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
+         />
+ 
+         {/* Right Friends Dock */}
+diff --git a/src/appearance-profiles/cncbunni.glprofile.json b/src/appearance-profiles/cncbunni.glprofile.json
+index c08d5ba..5d8ba21 100644
+--- a/src/appearance-profiles/cncbunni.glprofile.json
++++ b/src/appearance-profiles/cncbunni.glprofile.json
+@@ -5,32 +5,32 @@
+     "id": "cncbunni",
+     "name": "cncbunni",
+     "font": "Inter",
+-    "accent": "#ffb3d9",
+-    "surface": "#ffc9e6",
+-    "surfaceOpacity": 0.1,
+-    "text": "#fff5fb",
+-    "muted": "rgba(255,214,236,.68)",
+-    "border": "#ffb3d9",
+-    "borderOpacity": 0.26,
+-    "glass": "#6b2a52",
+-    "glassOpacity": 0.24,
++    "accent": "#ff9cc4",
++    "surface": "#ffffff",
++    "surfaceOpacity": 0.16,
++    "text": "#fff7fb",
++    "muted": "rgba(255,226,238,.74)",
++    "border": "#ffc2da",
++    "borderOpacity": 0.3,
++    "glass": "#ffc2da",
++    "glassOpacity": 0.22,
+     "charts": [
+-      "#ffb3d9",
+-      "#c9b6ff",
+-      "#ffd6e8",
+-      "#a8e6f0",
+-      "#fff0b8"
++      "#8f3a63",
++      "#c9578a",
++      "#f07fb0",
++      "#ffb3d1",
++      "#ffe9f2"
+     ],
+-    "selectionBg": "#ffb3d9",
+-    "selectionText": "#4a1a38",
+-    "dock": "#2a1021",
+-    "selectorA": "#ffb3d9",
+-    "selectorB": "#c9b6ff",
+-    "selectorC": "#a8e6f0",
+-    "statusOnline": "#8fd8ff",
+-    "statusInGame": "#ffb3d9",
+-    "statusOffline": "#9a7a8e",
+-    "statusDevice": "#ffd1ea",
+-    "dots": "#ffc2e0"
++    "selectionBg": "#ffd6e6",
++    "selectionText": "#6b1f45",
++    "dock": "#8f3a63",
++    "selectorA": "#ff9cc4",
++    "selectorB": "#ffc2da",
++    "selectorC": "#ffe9f2",
++    "statusOnline": "#ffd1e3",
++    "statusInGame": "#ff6fa5",
++    "statusOffline": "#b98aa0",
++    "statusDevice": "#ffb3d1",
++    "dots": "#ffc2da"
+   }
+ }
+diff --git a/src/components/AppearanceStudio.tsx b/src/components/AppearanceStudio.tsx
+index 4260946..ab04b94 100644
+--- a/src/components/AppearanceStudio.tsx
++++ b/src/components/AppearanceStudio.tsx
+@@ -193,7 +193,7 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
+     ocean: "Une ambiance bleue et aquatique, avec des accents cyan.",
+     sage: "Des tons verts doux et naturels, avec quelques nuances sauge.",
+     amber: "Une palette chaude dorée et ambrée, plus chaleureuse.",
+-    cncbunni: "Rose pastel très mignon, doux et harmonieux (cute core).",
++    cncbunni: "Rose pastel : du rose soutenu vers le blanc, sans violet.",
+   };
+ 
+   return (
+diff --git a/src/components/BrandLogo.tsx b/src/components/BrandLogo.tsx
+index d7adbb1..06ed4be 100644
+--- a/src/components/BrandLogo.tsx
++++ b/src/components/BrandLogo.tsx
+@@ -33,8 +33,9 @@ export function BrandLogo({ className = "w-5 h-5" }: { className?: string }) {
+       className={className}
+       aria-hidden="true"
+     >
+-      <path d={KAMI_BODY} fill="var(--gl-logo-body, #ffffff)" />
+-      <path d={KAMI_EYES} fill="var(--gl-logo-eyes, #0b0c10)" />
++      {/* style (not the fill attribute): Safari/WebKit (macOS) ignores var() in presentation attributes */}
++      <path d={KAMI_BODY} style={{ fill: "var(--gl-logo-body, #ffffff)" }} />
++      <path d={KAMI_EYES} style={{ fill: "var(--gl-logo-eyes, #0b0c10)" }} />
+     </svg>
+   );
+ }
+diff --git a/src/components/DockDragLayer.tsx b/src/components/DockDragLayer.tsx
+index 0c8ab45..5235e5d 100644
+--- a/src/components/DockDragLayer.tsx
++++ b/src/components/DockDragLayer.tsx
+@@ -1,16 +1,18 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ import { motion } from "framer-motion";
+-import { ALLOWED_ZONES, placeItem, useDockLayout, type DockItem, type Zone } from "../lib/dockLayout";
++import { ALLOWED_ZONES, ZONE_LABELS, isVertical, placeItem, useDockLayout, type DockItem, type Zone } from "../lib/dockLayout";
+ import { getZoneElement, setCollapsedItem } from "./DockZones";
+ 
+-const EDGE = 110; // px from an edge in which a drop snaps
++const EDGE = 110; // px from an edge in which a drop is accepted
++const MAGNET = 26; // px: closer than this to the middle / an end, the element snaps there
++const GAP = 12; // minimal space kept between two elements of the same zone
+ 
+ const zoneAt = (item: DockItem, x: number, y: number): Zone | null => {
+   const w = window.innerWidth;
+   const h = window.innerHeight;
+   const cands: [Zone, number][] = [];
+-  if (y < EDGE) cands.push([x < w / 3 ? "top-left" : x < (2 * w) / 3 ? "top-center" : "top-right", y]);
++  if (y < EDGE) cands.push(["top", y]);
+   if (x < EDGE) cands.push(["left", x]);
+   if (w - x < EDGE) cands.push(["right", w - x]);
+   if (h - y < EDGE) cands.push(["bottom", h - y]);
+@@ -18,53 +20,95 @@ const zoneAt = (item: DockItem, x: number, y: number): Zone | null => {
+   return ok.length ? ok[0][0] : null;
+ };
+ 
+-/** The item that must come right after the dropped one: the first one in that zone lying beyond the pointer. */
+-const insertionPoint = (item: DockItem, zone: Zone, x: number): DockItem | null => {
+-  const container = getZoneElement(zone);
+-  if (!container) return null;
+-  let best: { id: DockItem; cx: number } | null = null;
+-  container.querySelectorAll<HTMLElement>("[data-dock-item]").forEach((el) => {
+-    const id = el.dataset.dockItem as DockItem;
+-    if (id === item) return;
++type Placement = { pos: number; left: number; top: number; width: number; height: number };
++
++/**
++ * Where an element of the given size lands when dropped at (x, y) in `zone`: it follows the pointer along the
++ * edge, snaps to the middle / the ends when close to them, and slides clear of the other elements of the zone.
++ */
++function computePlacement(item: DockItem, zone: Zone, size: { w: number; h: number }, x: number, y: number): Placement | null {
++  const box = getZoneElement(zone)?.getBoundingClientRect();
++  if (!box) return null;
++  const vertical = isVertical(zone);
++  const start = vertical ? box.top : box.left;
++  const length = vertical ? box.height : box.width;
++  const extent = vertical ? size.h : size.w;
++  const free = Math.max(1, length - extent);
++  let lead = (vertical ? y : x) - extent / 2 - start; // leading edge, relative to the zone start
++  lead = Math.max(0, Math.min(free, lead));
++  // magnets: both ends and the middle
++  if (lead < MAGNET) lead = 0;
++  else if (free - lead < MAGNET) lead = free;
++  else if (Math.abs(lead - free / 2) < MAGNET) lead = free / 2;
++  // keep clear of the other elements
++  const others: [number, number][] = [];
++  getZoneElement(zone)?.querySelectorAll<HTMLElement>("[data-dock-item]").forEach((el) => {
++    if (el.dataset.dockItem === item) return;
+     const r = el.getBoundingClientRect();
+-    const cx = r.left + r.width / 2;
+-    if (cx > x && (!best || cx < best.cx)) best = { id, cx };
++    others.push(vertical ? [r.top - start, r.bottom - start] : [r.left - start, r.right - start]);
+   });
+-  return best ? (best as { id: DockItem }).id : null;
+-};
+-
+-const ZONE_BOX: Record<Zone, string> = {
+-  "top-left": "left-0 top-0 h-[110px] w-1/3",
+-  "top-center": "left-1/3 top-0 h-[110px] w-1/3",
+-  "top-right": "left-2/3 top-0 h-[110px] w-1/3",
+-  left: "left-0 top-[110px] bottom-[110px] w-[110px]",
+-  right: "right-0 top-[110px] bottom-[110px] w-[110px]",
+-  bottom: "bottom-0 left-0 right-0 h-[110px]",
+-};
++  const clash = (l: number) => others.some(([a, b]) => l < b + GAP && l + extent > a - GAP);
++  if (clash(lead)) {
++    const candidates = others
++      .flatMap(([a, b]) => [a - GAP - extent, b + GAP])
++      .filter((l) => l >= 0 && l <= free && !clash(l))
++      .sort((p, q) => Math.abs(p - lead) - Math.abs(q - lead));
++    // No free room next to the others here: this drop is refused (the element goes back).
++    if (!candidates.length) return null;
++    lead = candidates[0];
++  }
++  const pos = lead / free;
++  const outer = zone === "left" ? 20 : zone === "right" ? window.innerWidth - 20 - size.w : 0;
++  return vertical
++    ? { pos, left: outer, top: start + lead, width: size.w, height: size.h }
++    : { pos, left: start + lead, top: box.top, width: size.w, height: size.h };
++}
+ 
+ /**
+- * Drag helper for a movable element. While dragging, the element is hidden and a small circle follows the
+- * pointer; the zones it may go to light up. Dropping on one places it there (next to its neighbours, in
+- * the order of the drop position); dropping anywhere else sends the circle back to where it came from.
++ * Drag helper for a movable element. While dragging, the element folds into a small circle that follows the
++ * pointer; the allowed edges light up and a dashed outline shows where it will land. Dropping inside one
++ * places it there, at the exact spot (with magnets); dropping anywhere else sends the circle back.
+  */
+ export function useDockDrag(item: DockItem) {
+   const layout = useDockLayout();
+-  const [drag, setDrag] = useState<{ x: number; y: number; zone: Zone | null } | null>(null);
++  const [drag, setDrag] = useState<{ x: number; y: number; zone: Zone | null; place: Placement | null } | null>(null);
+   const [ret, setRet] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null);
+   const originRef = useRef({ x: 40, y: 40 });
++  const sizeRef = useRef({ w: 48, h: 48 });
++  const horizontalRef = useRef(true);
++
++  const evaluate = useCallback(
++    (x: number, y: number) => {
++      const zone = zoneAt(item, x, y);
++      let place: Placement | null = null;
++      if (zone) {
++        // The element turns when it changes orientation: swap its dimensions.
++        const swap = isVertical(zone) === horizontalRef.current;
++        const size = swap ? { w: sizeRef.current.h, h: sizeRef.current.w } : sizeRef.current;
++        place = computePlacement(item, zone, size, x, y);
++      }
++      return { x, y, zone, place };
++    },
++    [item]
++  );
+ 
+-  const start = useCallback((event: React.PointerEvent) => {
+-    if (event.button !== 0) return;
+-    event.preventDefault();
+-    event.stopPropagation();
+-    const el = document.querySelector<HTMLElement>(`[data-dock-item="${item}"]`);
+-    if (el) {
+-      const r = el.getBoundingClientRect();
+-      originRef.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+-    }
+-    setRet(null);
+-    setDrag({ x: event.clientX, y: event.clientY, zone: zoneAt(item, event.clientX, event.clientY) });
+-  }, [item]);
++  const start = useCallback(
++    (event: React.PointerEvent) => {
++      if (event.button !== 0) return;
++      event.preventDefault();
++      event.stopPropagation();
++      const el = document.querySelector<HTMLElement>(`[data-dock-item="${item}"]`);
++      if (el) {
++        const r = el.getBoundingClientRect();
++        originRef.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
++        sizeRef.current = { w: r.width, h: r.height };
++        horizontalRef.current = r.width >= r.height;
++      }
++      setRet(null);
++      setDrag(evaluate(event.clientX, event.clientY));
++    },
++    [item, evaluate]
++  );
+ 
+   const dragging = drag !== null;
+   useEffect(() => {
+@@ -73,13 +117,12 @@ export function useDockDrag(item: DockItem) {
+       setDrag(null);
+       setRet({ from: { x, y }, to: originRef.current });
+     };
+-    const move = (e: PointerEvent) => setDrag({ x: e.clientX, y: e.clientY, zone: zoneAt(item, e.clientX, e.clientY) });
++    const move = (e: PointerEvent) => setDrag(evaluate(e.clientX, e.clientY));
+     const up = (e: PointerEvent) => {
+-      const zone = zoneAt(item, e.clientX, e.clientY);
+-      if (!zone) return goBack(e.clientX, e.clientY);
+-      const before = insertionPoint(item, zone, e.clientX);
++      const result = evaluate(e.clientX, e.clientY);
++      if (!result.zone || !result.place) return goBack(e.clientX, e.clientY);
+       setDrag(null);
+-      placeItem(item, zone, before);
++      placeItem(item, result.zone, result.place.pos);
+     };
+     const key = (e: KeyboardEvent) => {
+       if (e.key !== "Escape") return;
+@@ -97,7 +140,14 @@ export function useDockDrag(item: DockItem) {
+       window.removeEventListener("pointerup", up);
+       window.removeEventListener("keydown", key, true);
+     };
+-  }, [dragging, item]);
++  }, [dragging, item, evaluate]);
++
++  const bands: Record<Zone, string> = {
++    top: "left-3 right-3 top-2 h-[84px]",
++    left: "left-2 top-[96px] bottom-[96px] w-[84px]",
++    right: "right-2 top-[96px] bottom-[96px] w-[84px]",
++    bottom: "left-3 right-3 bottom-2 h-[84px]",
++  };
+ 
+   const layer =
+     drag || ret
+@@ -109,10 +159,24 @@ export function useDockDrag(item: DockItem) {
+                 return (
+                   <div
+                     key={zone}
+-                    className={`absolute ${ZONE_BOX[zone]} transition-colors duration-150 ${active ? "bg-white/20 border-2" : zone === layout.zones[item] ? "bg-white/5 border border-dashed" : "bg-white/[0.07] border border-dashed"} border-white/40`}
+-                  />
++                    className={`absolute ${bands[zone]} flex items-center justify-center rounded-[28px] border-[1.5px] border-dashed backdrop-blur-md transition-all duration-200 ${
++                      active
++                        ? "border-white/70 bg-white/[0.16] shadow-[0_0_40px_rgba(255,255,255,0.18)]"
++                        : "border-white/25 bg-white/[0.04]"
++                    }`}
++                  >
++                    <span className={`text-[10px] font-semibold uppercase tracking-[0.2em] transition-opacity ${active ? "text-white/80" : "text-white/30"}`}>
++                      {ZONE_LABELS[zone]}
++                    </span>
++                  </div>
+                 );
+               })}
++            {drag?.place && (
++              <div
++                className="absolute rounded-full border-[1.5px] border-dashed border-white/80 bg-white/10 transition-[left,top] duration-100"
++                style={{ left: drag.place.left, top: drag.place.top, width: drag.place.width, height: drag.place.height }}
++              />
++            )}
+             {drag && <div className="absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-black shadow-2xl" style={{ left: drag.x, top: drag.y }} />}
+             {ret && (
+               <motion.div
+@@ -134,5 +198,6 @@ export function useDockDrag(item: DockItem) {
+     return () => setCollapsedItem(null);
+   }, [hidden, item]);
+ 
++  void layout;
+   return { start, dragging, hidden, layer };
+ }
+diff --git a/src/components/DockZones.tsx b/src/components/DockZones.tsx
+index 73c48f8..fe0fcd7 100644
+--- a/src/components/DockZones.tsx
++++ b/src/components/DockZones.tsx
+@@ -42,9 +42,9 @@ export function getZoneElement(zone: Zone): HTMLElement | undefined {
+ }
+ 
+ /**
+- * The containers the movable elements are placed in: one row at the top (left / centre / right slots,
+- * aligned with the logo and the window buttons), and one column group on each side, plus the bottom.
+- * Elements in the same zone sit side by side in order, so they never overlap.
++ * The containers the movable elements are placed in: the top line (aligned with the logo and the window
++ * buttons), one column on each side and the bottom line. Inside a container every element sits at its own
++ * position along the line (free, with magnets when it is dropped), so they can be slid anywhere.
+  */
+ export function DockZones() {
+   const leftRef = useRef<HTMLDivElement | null>(null);
+@@ -66,36 +66,51 @@ export function DockZones() {
+     return () => ro.disconnect();
+   }, []);
+ 
+-  const slot = (zone: Zone, extra = "") => (el: HTMLDivElement | null) => {
++  const slot = (zone: Zone) => (el: HTMLDivElement | null) => {
+     registerSlot(zone, el);
+     if (zone === "left") leftRef.current = el;
+     if (zone === "right") rightRef.current = el;
+-    void extra;
+   };
+ 
+   return (
+     <>
+       <div
+-        className="pointer-events-none fixed top-4 z-40 flex h-12 items-center justify-between gap-3"
++        ref={slot("top")}
++        className="pointer-events-none fixed top-4 z-40 h-11"
+         style={{ left: 190, right: "calc(var(--gl-header-w, 330px) + 28px)" }}
+-      >
+-        <div ref={slot("top-left")} className="flex min-w-0 items-center gap-2.5" />
+-        <div ref={slot("top-center")} className="flex min-w-0 items-center justify-center gap-2.5" />
+-        <div ref={slot("top-right")} className="flex min-w-0 items-center justify-end gap-2.5" />
+-      </div>
+-      <div className="pointer-events-none fixed bottom-0 left-0 top-0 z-30 flex items-center pl-5">
+-        <div ref={slot("left")} className="flex max-h-[calc(100vh-9rem)] items-center gap-3 self-center" />
+-      </div>
+-      <div className="pointer-events-none fixed bottom-0 right-0 top-0 z-30 flex items-center pr-5">
+-        <div ref={slot("right")} className="flex max-h-[calc(100vh-9rem)] items-center gap-3 self-center" />
+-      </div>
+-      <div className="pointer-events-none fixed bottom-5 left-[90px] right-[90px] z-30 flex justify-center">
+-        <div ref={slot("bottom")} className="flex min-w-0 max-w-full items-center gap-3" />
+-      </div>
++      />
++      <div ref={slot("left")} className="pointer-events-none fixed bottom-[84px] left-5 top-[72px] z-30 grid" />
++      <div ref={slot("right")} className="pointer-events-none fixed bottom-[84px] right-5 top-[72px] z-30 grid" />
++      <div ref={slot("bottom")} className="pointer-events-none fixed bottom-5 left-[90px] right-[90px] z-30 h-12" />
+     </>
+   );
+ }
+ 
++/** CSS placing an element at `pos` (0 → 1) along its zone, inside the zone's box. */
++function placementStyle(zone: Zone, pos: number): React.CSSProperties {
++  const pct = `${(pos * 100).toFixed(3)}%`;
++  if (zone === "left" || zone === "right") {
++    return {
++      gridArea: "1 / 1",
++      position: "relative",
++      top: pct,
++      translate: `0 -${pct}`,
++      justifySelf: zone === "left" ? "start" : "end",
++      alignSelf: "start",
++      maxHeight: "100%",
++      transition: "top .35s cubic-bezier(.22,1,.36,1), translate .35s cubic-bezier(.22,1,.36,1)",
++    };
++  }
++  return {
++    position: "absolute",
++    top: 0,
++    left: pct,
++    translate: `-${pct} 0`,
++    maxWidth: "100%",
++    transition: "left .35s cubic-bezier(.22,1,.36,1), translate .35s cubic-bezier(.22,1,.36,1)",
++  };
++}
++
+ /** Renders an element into the zone it is currently assigned to. `fade` ties it to the home-page scroll. */
+ export function DockItemSlot({
+   item,
+@@ -104,11 +119,12 @@ export function DockItemSlot({
+ }: {
+   item: DockItem;
+   fade?: boolean;
+-  children: (zone: Zone) => ReactNode;
++  children: (zone: Zone, pos: number) => ReactNode;
+ }) {
+   const layout = useDockLayout();
+   const all = useSlots();
+   const zone = layout.zones[item];
++  const pos = layout.pos[item];
+   const target = all[zone];
+   const collapsed = useCollapsed() === item;
+   if (!target) return null;
+@@ -120,16 +136,9 @@ export function DockItemSlot({
+     (fadeStyle as Record<string, string>)["--hero-scroll"] = heroFade.progress.toFixed(3);
+     (fadeStyle as Record<string, string>)["--hero-dock-vis"] = heroFade.progress >= 1 ? "hidden" : "visible";
+   }
+-  // Outer: takes part in the zone's flex row and glides when its neighbours change.
+-  // Inner: folds into a dot while the element is being dragged and unfolds when it lands.
++  // Outer: positioned along the zone. Inner: folds into a dot while dragged and unfolds when it lands.
+   return createPortal(
+-    <motion.div
+-      layout="position"
+-      transition={{ type: "spring", stiffness: 420, damping: 38 }}
+-      data-dock-item={item}
+-      style={{ order: layout.order.indexOf(item) }}
+-      className={`pointer-events-auto min-h-0 min-w-0 ${item === "quick" || item === "friends" ? "shrink" : "shrink-0"}`}
+-    >
++    <div data-dock-item={item} style={placementStyle(zone, pos)} className="pointer-events-auto min-h-0 min-w-0">
+       <div style={fadeStyle} className="min-h-0 min-w-0">
+         <motion.div
+           initial={{ scale: 0.15, opacity: 0 }}
+@@ -137,10 +146,10 @@ export function DockItemSlot({
+           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+           className="min-h-0 min-w-0"
+         >
+-          {children(zone)}
++          {children(zone, pos)}
+         </motion.div>
+       </div>
+-    </motion.div>,
++    </div>,
+     target
+   );
+ }
+diff --git a/src/components/FriendsDock.tsx b/src/components/FriendsDock.tsx
+index db21834..23dac66 100644
+--- a/src/components/FriendsDock.tsx
++++ b/src/components/FriendsDock.tsx
+@@ -10,7 +10,7 @@ import { useI18n } from "../lib/i18n";
+ import { isTop, isVertical, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
+ import { useDockDrag } from "./DockDragLayer";
+ import { DockItemSlot } from "./DockZones";
+-import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
++import { DockMenu, MenuCheck, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
+ import { useLocalPref } from "../lib/localPref";
+ 
+ interface FriendsDockProps {
+@@ -54,7 +54,7 @@ function FriendAvatar({
+       aria-label={`Steam: ${friend.persona_name}`}
+       className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+     >
+-      <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 group-hover:scale-110 transition-transform">
++      <div className="w-8 h-8 rounded-full overflow-hidden bg-zinc-800 group-hover:scale-110 transition-transform">
+         {src && !failed ? (
+           <img
+             src={src}
+@@ -116,6 +116,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+   const [fade, setFade] = useState({ top: false, bottom: false });
+   const [listOpen, setListOpen] = useState(false);
+   const [favoriteIds, setFavoriteIds] = useLocalPref<string[]>("game-launcher.friend-favorites", []);
++  const [onlyOnline, setOnlyOnline] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
+   const [profileMode, setProfileMode] = useLocalPref<"window" | "steam">("game-launcher.friend-profile-mode", "window");
+   const dockMenu = useDockMenu();
+   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+@@ -239,11 +240,12 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+   // Only online friends get an avatar; the full list stays behind the friends icon.
+   const isOnline = (f: SteamProfile) => f.persona_state > 0 || Boolean(f.game_extra_info);
+   const byName = (a: SteamProfile, b: SteamProfile) => a.persona_name.localeCompare(b.persona_name);
+-  const favoritesShown = completeFriends.filter((f) => favoriteSet.has(f.steam_id)).sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)) || byName(a, b));
++  const favoritesShown = completeFriends.filter((f) => favoriteSet.has(f.steam_id) && (!onlyOnline || isOnline(f))).sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)) || byName(a, b));
+   const onlineOthers = completeFriends.filter((f) => !favoriteSet.has(f.steam_id) && isOnline(f)).sort((a, b) => Number(Boolean(b.game_extra_info)) - Number(Boolean(a.game_extra_info)) || byName(a, b));
+-  // Never more than 10 in the column: favourites first, then the friends who are online.
+-  const visibleFriends = [...favoritesShown, ...onlineOthers].slice(0, 10);
+-  const maxListSize = layout.friendsCount * 50 + 8;
++  const offlineOthers = onlyOnline ? [] : completeFriends.filter((f) => !favoriteSet.has(f.steam_id) && !isOnline(f)).sort(byName);
++  // Never more than 10 in the column: favourites first, then online friends, then (unless "online only") offline ones.
++  const visibleFriends = [...favoritesShown, ...onlineOthers, ...offlineOthers].slice(0, 10);
++  const maxListSize = layout.friendsCount * 42 + 8;
+   const updateFade = () => {
+     const el = listRef.current;
+     if (!el) return;
+@@ -262,11 +264,16 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+       {drag.layer}
+       <DockMenu pos={dockMenu.pos} onClose={dockMenu.close} title={pick("Amis Steam", "Steam friends")}>
+         <MenuChoices
+-          label={pick("Amis visibles sans défiler (10 maximum)", "Friends visible without scrolling (10 max)")}
++          label={pick("Amis affichés sans défiler (10 maximum)", "Friends shown without scrolling (10 max)")}
+           value={layout.friendsCount}
+           options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: String(n) }))}
+           onChange={setFriendsCount}
+         />
++        <MenuCheck
++          label={pick("Afficher les amis seulement en ligne", "Show friends only when online")}
++          checked={onlyOnline}
++          onChange={setOnlyOnline}
++        />
+         <MenuChoices
+           label={pick("Un clic sur un ami ouvre son profil…", "Clicking a friend opens their profile…")}
+           value={profileMode}
+@@ -285,14 +292,14 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+       <aside
+         aria-label={pick("Amis Steam", "Steam Friends", "Amigos de Steam", "Steam-Freunde")}
+         onContextMenu={dockMenu.onContextMenu}
+-        className={`gl-nav-dock flex items-center gap-3 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition-opacity duration-200 ${vertical ? "flex-col px-2.5 py-3.5 max-h-full" : "flex-row px-3.5 py-1.5 max-w-full min-w-0"}`}
++        className={`gl-nav-dock flex items-center gap-3 rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition-opacity duration-200 ${vertical ? "flex-col px-1.5 py-3 max-h-full w-11" : "flex-row px-3 py-1.5 max-w-full min-w-0 h-11"}`}
+       >
+         <button
+           type="button"
+           onPointerDown={drag.start}
+           aria-label={pick("Déplacer la liste d'amis", "Move the friends list")}
+           title={pick("Déplacer (glisse vers une zone)", "Move (drag to a zone)")}
+-          className={`cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none ${vertical ? "-mb-1" : "-mr-1"}`}
++          className={`cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none ${vertical ? "-mb-1" : "-mr-1"}`}
+         >
+           {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
+         </button>
+@@ -300,7 +307,7 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+           type="button"
+           onClick={() => setListOpen(true)}
+           title={`${completeFriends.length} ${pick("amis", "friends", "amigos", "Freunde")}`}
+-          className="w-10 h-7 flex items-center justify-center gap-1.5 text-white/85 hover:text-white"
++          className={`${vertical ? "w-8 flex-col gap-0.5" : "w-10 gap-1.5"} h-7 flex items-center justify-center text-white/85 hover:text-white`}
+           aria-label={pick("Ouvrir la liste complète des amis", "Open the full friends list", "Abrir la lista completa de amigos", "Vollständige Freundesliste öffnen")}
+         >
+           <Users className="w-[18px] h-[18px]" />
+@@ -311,6 +318,15 @@ export function FriendsDock({ friends, allFriends }: FriendsDockProps) {
+           <div
+             ref={listRef}
+             onScroll={updateFade}
++            onWheel={(event) => {
++              // A mouse wheel only scrolls vertically: in the horizontal list it scrolls sideways instead.
++              if (vertical) return;
++              const el = event.currentTarget;
++              const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
++              if (delta === 0) return;
++              el.scrollLeft += delta;
++              updateFade();
++            }}
+             data-friends-scroll
+             className={`flex items-center gap-2.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto px-1 py-1" : "flex-row overflow-x-auto px-1 py-0"}`}
+             style={{
+diff --git a/src/components/GameContextMenu.tsx b/src/components/GameContextMenu.tsx
+index e574a75..dc64102 100644
+--- a/src/components/GameContextMenu.tsx
++++ b/src/components/GameContextMenu.tsx
+@@ -14,10 +14,12 @@ interface GameContextMenuProps {
+   trayPinnedIds: string[];
+   onToggleTrayPin: (game: Game) => void;
+   onCustomizeRpc: (game: Game) => void;
++  /** Game whose wallpaper is on screen right now (home page); the vignette can only be changed for it. */
++  vignetteGameId?: string | null;
+ }
+ 
+ /** Right-click menu for any element carrying data-game-id. */
+-export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc }: GameContextMenuProps) {
++export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, vignetteGameId = null }: GameContextMenuProps) {
+   const { pick } = useI18n();
+   const vignetteStore = useVignetteStore();
+   const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
+@@ -156,7 +158,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
+             {pick("Masquer dans l'activité", "Hide from activity")}
+           </button>
+         )}
+-        {scope === "library" && (
++        {vignetteGameId === menu.id && !hiddenInLibrary && (
+           <button type="button" role="menuitem" onClick={() => { setVignetteFor({ id: menu.id, name: menu.name }); setMenu(null); }} className={itemClass}>
+             {pick("Vignette du fond…", "Background vignette…")}
+           </button>
+diff --git a/src/components/HeroDetails.tsx b/src/components/HeroDetails.tsx
+index c5c6ec2..b92fe05 100644
+--- a/src/components/HeroDetails.tsx
++++ b/src/components/HeroDetails.tsx
+@@ -93,6 +93,8 @@ export function HeroDetails({
+     <AnimatePresence mode="wait">
+       <motion.div
+         key={game.id}
++        data-game-id={game.id}
++        data-game-name={game.name}
+         initial={{ opacity: 0, y: 8 }}
+         animate={{ opacity: 1, y: 0 }}
+         exit={{ opacity: 0, y: -6 }}
+diff --git a/src/components/HeroQuickDock.tsx b/src/components/HeroQuickDock.tsx
+index 9b1f27a..25f616f 100644
+--- a/src/components/HeroQuickDock.tsx
++++ b/src/components/HeroQuickDock.tsx
+@@ -141,14 +141,14 @@ export function HeroQuickDock({
+             initial={false}
+             
+             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+-            className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-12 flex-col py-2.5" : "h-12 px-2.5"}`}
++            className={`gl-nav-dock max-w-full max-h-full flex items-center gap-2 rounded-full bg-black/95 border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.7)] backdrop-blur-xl ${vertical ? "w-11 flex-col py-2" : "h-11 px-2.5"}`}
+           >
+             <button
+               type="button"
+               onPointerDown={drag.start}
+               aria-label="Déplacer le dock"
+               title="Déplacer le dock (glisse vers une zone)"
+-              className="shrink-0 cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none"
++              className="shrink-0 cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
+             >
+               {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
+             </button>
+diff --git a/src/components/LeftDock.tsx b/src/components/LeftDock.tsx
+index 771b1e2..306c526 100644
+--- a/src/components/LeftDock.tsx
++++ b/src/components/LeftDock.tsx
+@@ -86,7 +86,8 @@ export function LeftDock({
+       platform?.os === "windows" ||
+       (platform !== null && (platform.replay_capture || platform.screenshot))
+   );
+-  const navItems = availableItems.filter((n) => !prefs.hiddenEntries.includes(n.id as MenuEntry));
++  // Home and Settings always stay: they are the way back into the app.
++  const navItems = availableItems.filter((n) => n.id === "hero" || n.id === "settings" || !prefs.hiddenEntries.includes(n.id as MenuEntry));
+ 
+   const toggleTheme = () => {
+     const pair = prefs.themePair;
+@@ -133,7 +134,13 @@ export function LeftDock({
+       <DockMenu pos={menu.pos} onClose={menu.close} title={pick("Menu de navigation", "Navigation menu")}>
+         <div className="px-3 pt-1 text-[11px] text-white/55">{pick("Entrées affichées", "Visible entries")}</div>
+         {availableItems.map((item) => (
+-          <MenuCheck key={item.id} label={item.label} checked={!prefs.hiddenEntries.includes(item.id as MenuEntry)} onChange={(next) => setEntryVisible(item.id as MenuEntry, next)} />
++          <MenuCheck
++            key={item.id}
++            label={item.label}
++            checked={item.id === "hero" || item.id === "settings" || !prefs.hiddenEntries.includes(item.id as MenuEntry)}
++            disabled={item.id === "hero" || item.id === "settings"}
++            onChange={(next) => setEntryVisible(item.id as MenuEntry, next)}
++          />
+         ))}
+         <div className="mt-1 border-t border-white/10 px-3 pt-2 text-[11px] text-white/55">
+           {pick(`Raccourcis (${prefs.shortcuts.length}/${MAX_SHORTCUTS} max)`, `Shortcuts (${prefs.shortcuts.length}/${MAX_SHORTCUTS} max)`)}
+@@ -185,7 +192,7 @@ export function LeftDock({
+               aria-label="Navigation principale"
+               onContextMenu={menu.onContextMenu}
+               className={`gl-nav-dock rounded-full bg-black border-0 shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex items-center gap-1.5 transition-opacity duration-200 ${
+-                vertical ? "w-[52px] py-2 flex-col" : "h-[52px] px-2 flex-row"
++                vertical ? "w-11 py-2 flex-col" : "h-11 px-2 flex-row"
+               }`}
+             >
+               <button
+@@ -193,7 +200,7 @@ export function LeftDock({
+                 onPointerDown={drag.start}
+                 aria-label="Déplacer le menu"
+                 title="Déplacer le menu (glisse vers une zone)"
+-                className="cursor-grab active:cursor-grabbing text-white/35 hover:text-white/80 touch-none"
++                className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
+               >
+                 {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
+               </button>
+diff --git a/src/components/PanelGlassCard.tsx b/src/components/PanelGlassCard.tsx
+new file mode 100644
+index 0000000..7aded53
+--- /dev/null
++++ b/src/components/PanelGlassCard.tsx
+@@ -0,0 +1,35 @@
++import { useLocalPref } from "../lib/localPref";
++import { DEFAULT_PANEL_GLASS, PANEL_GLASS_KEY, type PanelGlass } from "../lib/panelGlass";
++import { useI18n } from "../lib/i18n";
++
++export function PanelGlassCard() {
++  const { pick } = useI18n();
++  const [glass, setGlass] = useLocalPref<PanelGlass>(PANEL_GLASS_KEY, DEFAULT_PANEL_GLASS);
++  const value = { ...DEFAULT_PANEL_GLASS, ...glass };
++  return (
++    <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
++      <div>
++        <div className="text-xs font-medium text-white/45 uppercase tracking-wider">{pick("Lisibilité des panneaux", "Panel readability")}</div>
++        <p className="mt-1 text-xs text-white/50">
++          {pick(
++            "Pour tous les thèmes : rends les cartes et listes plus opaques et/ou floues quand le fond gêne la lecture (par exemple sans vignette). 0 % = comme le thème.",
++            "For every theme: make cards and lists more opaque and/or blurred when the background hurts reading (for example with no vignette). 0 % = as the theme."
++          )}
++        </p>
++      </div>
++      <label className="block text-xs text-white/70">
++        {pick("Opacité", "Opacity")} · {value.opacity}%
++        <input type="range" min={0} max={90} step={5} value={value.opacity} onChange={(e) => setGlass({ ...value, opacity: Number(e.target.value) })} className="mt-2 w-full accent-white" />
++      </label>
++      <label className="block text-xs text-white/70">
++        {pick("Flou", "Blur")} · {value.blur}px
++        <input type="range" min={0} max={40} step={2} value={value.blur} onChange={(e) => setGlass({ ...value, blur: Number(e.target.value) })} className="mt-2 w-full accent-white" />
++      </label>
++      {(value.opacity > 0 || value.blur > 0) && (
++        <button type="button" onClick={() => setGlass(DEFAULT_PANEL_GLASS)} className="self-start rounded-full bg-white/[0.08] px-3 py-1.5 text-xs text-white/80 hover:bg-white/[0.15]">
++          {pick("Remettre comme le thème", "Back to the theme")}
++        </button>
++      )}
++    </div>
++  );
++}
+diff --git a/src/components/SettingsView.tsx b/src/components/SettingsView.tsx
+index 19d7efc..4e341bd 100644
+--- a/src/components/SettingsView.tsx
++++ b/src/components/SettingsView.tsx
+@@ -60,8 +60,9 @@ import { AppearanceStudio } from "./AppearanceStudio";
+ import { VignetteEditor } from "./VignetteEditor";
+ import { useLocalPref } from "../lib/localPref";
+ import { LogoStyleCard } from "./LogoStyleCard";
++import { PanelGlassCard } from "./PanelGlassCard";
+ import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
+-import { ALL_ITEMS, ALLOWED_ZONES, ITEM_LABELS, ZONE_LABELS, placeItem, resetDockLayout, setFriendsCount, useDockLayout, type Zone } from "../lib/dockLayout";
++import { resetDockLayout, setFriendsCount, useDockLayout } from "../lib/dockLayout";
+ import { clearAllGameVignettes, resolveVignette, setGlobalVignette, useVignetteStore, type VignetteConfig } from "../lib/vignette";
+ import {
+   ActivityKpiGrid,
+@@ -1068,6 +1069,7 @@ export function SettingsView({
+   const { prefs: menuPrefs, toggleShortcut } = useMenuPrefs();
+   const pinnableTab: MenuShortcut | null = ({ appearance: "appearance", saves: "saves", system: "system", boost: "boost" } as Record<string, MenuShortcut>)[tab] ?? null;
+   const pinnedActive = pinnableTab !== null && menuPrefs.shortcuts.includes(pinnableTab);
++  const [friendsOnlineOnly, setFriendsOnlineOnly] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
+   const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+   const [confirmDockOff, setConfirmDockOff] = useState<null | "top" | "home">(null);
+   const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
+@@ -4204,34 +4206,25 @@ export function SettingsView({
+                     </div>
+                   </div>
+ 
+-                  <div className="border-t border-white/10 pt-4 flex flex-col gap-3">
+-                    <div>
+-                      <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
+-                      <div className="text-xs text-white/50 mt-0.5">{pick("Tu peux aussi les glisser avec leur poignée vers une zone. Les éléments d'une même zone se rangent côte à côte.", "You can also drag them by their handle to a zone. Elements in the same zone line up side by side.")}</div>
+-                    </div>
+-                    {ALL_ITEMS.map((item) => (
+-                      <label key={item} className="flex items-center justify-between gap-3 text-xs text-white/75">
+-                        {ITEM_LABELS[item]}
+-                        <select
+-                          aria-label={ITEM_LABELS[item]}
+-                          value={dockLayout.zones[item]}
+-                          onChange={(e) => placeItem(item, e.target.value as Zone)}
+-                          className="h-8 rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white"
+-                        >
+-                          {ALLOWED_ZONES[item].map((zone) => (
+-                            <option key={zone} value={zone}>{ZONE_LABELS[zone]}</option>
+-                          ))}
+-                        </select>
+-                      </label>
+-                    ))}
++                  <div className="border-t border-white/10 pt-4">
++                    <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
++                    <div className="text-xs text-white/50 mt-0.5">{pick("Attrape un élément par sa poignée (les petits points) et glisse-le où tu veux le long du bord de l'écran. Il se cale au milieu ou aux extrémités si tu le lâches près d'eux.", "Grab an element by its handle (the small dots) and slide it anywhere along the screen edge. It snaps to the middle or the ends when you drop it close to them.")}</div>
+                   </div>
+ 
+                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                     <div>
+-                      <div className="text-sm font-semibold text-white">{pick("Amis en ligne affichés", "Online friends shown")} · {dockLayout.friendsCount}</div>
++                      <div className="text-sm font-semibold text-white">{pick("Amis affichés", "Friends shown")} · {dockLayout.friendsCount}</div>
+                       <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
+                     </div>
+-                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis en ligne affichés", "Online friends shown")} className="w-44 accent-white" />
++                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis affichés", "Friends shown")} className="w-44 accent-white" />
++                  </div>
++
++                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
++                    <div>
++                      <div className="text-sm font-semibold text-white">{pick("Afficher les amis seulement quand ils sont en ligne", "Show friends only when they are online")}</div>
++                      <div className="text-xs text-white/50 mt-0.5">{pick("Désactivé : les amis hors ligne apparaissent aussi (après les favoris et les amis en ligne).", "Off: offline friends are shown too (after favourites and online friends).")}</div>
++                    </div>
++                    <CorbelSwitch on={friendsOnlineOnly} label={pick("Amis en ligne seulement", "Online friends only")} onChange={setFriendsOnlineOnly} />
+                   </div>
+ 
+                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+@@ -4245,6 +4238,8 @@ export function SettingsView({
+ 
+                 <LogoStyleCard />
+ 
++                <PanelGlassCard />
++
+                 {/* Interface Elements */}
+                 <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                   <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
+diff --git a/src/components/TopBar.tsx b/src/components/TopBar.tsx
+index e9acbc5..2cdd34d 100644
+--- a/src/components/TopBar.tsx
++++ b/src/components/TopBar.tsx
+@@ -612,7 +612,7 @@ export function TopBar({
+           <>
+             {searchDrag.layer}
+             <DockItemSlot item="search">
+-              {(zone) => (
++              {(_zone, pos) => (
+           <div ref={searchContainerRef} className="pointer-events-auto relative">
+             <div
+               className={`gl-nav-dock h-11 flex items-center gap-2 px-3.5 rounded-full bg-black border border-white/10 focus-within:border-white/30 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition-all duration-200 ${
+@@ -624,7 +624,7 @@ export function TopBar({
+                 onPointerDown={searchDrag.start}
+                 aria-label="Déplacer la recherche"
+                 title="Déplacer la recherche (glisse vers une zone du haut)"
+-                className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/80 touch-none shrink-0"
++                className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none shrink-0"
+               >
+                 <GripVertical className="w-3.5 h-3.5" />
+               </button>
+@@ -668,7 +668,7 @@ export function TopBar({
+             </div>
+ 
+             {searchOpen && (
+-              <div className={`absolute top-[52px] ${zone === "top-left" ? "left-0" : zone === "top-center" ? "left-1/2 -translate-x-1/2" : "right-0"} w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
++              <div className={`absolute top-[52px] ${pos < 0.33 ? "left-0" : pos < 0.66 ? "left-1/2 -translate-x-1/2" : "right-0"} w-80 max-h-96 overflow-y-auto rounded-2xl bg-black border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-1.5 z-50`}>
+                 <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-white/40">
+                   <span>
+                     {searchQuery.trim()
+diff --git a/src/index.css b/src/index.css
+index 98b6b9f..7ea41ef 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -135,3 +135,10 @@ input, textarea, select {
+ #game-launcher-app-shell .pr-28,
+ #game-launcher-app-shell .pr-24,
+ #game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }
++
++/* Panel readability (Appearance → "Lisibilité des panneaux"): works with every theme. */
++.gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
++  background-color: color-mix(in srgb, var(--gl-dock-bg, #0b0c10) var(--gl-panel-opacity, 0%), rgba(255,255,255,.05)) !important;
++  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px));
++  backdrop-filter: blur(var(--gl-panel-blur, 0px));
++}
+diff --git a/src/lib/dockLayout.ts b/src/lib/dockLayout.ts
+index c20e2f8..31f8050 100644
+--- a/src/lib/dockLayout.ts
++++ b/src/lib/dockLayout.ts
+@@ -1,16 +1,14 @@
+ import { useSyncExternalStore } from "react";
+ 
+-/** Where a movable element can sit: a slot on the top row, the left or right edge, or the bottom (quick dock only). */
+-export type Zone = "top-left" | "top-center" | "top-right" | "left" | "right" | "bottom";
++/** Where a movable element can sit: along the top line, the left or right edge, or the bottom (quick dock only). */
++export type Zone = "top" | "left" | "right" | "bottom";
+ export type DockItem = "menu" | "quick" | "friends" | "search";
+ 
+ export const ALL_ITEMS: DockItem[] = ["menu", "quick", "friends", "search"];
+ export const ZONE_LABELS: Record<Zone, string> = {
+-  "top-left": "Haut · gauche",
+-  "top-center": "Haut · centre",
+-  "top-right": "Haut · droite",
+-  left: "Côté gauche",
+-  right: "Côté droit",
++  top: "Haut",
++  left: "Gauche",
++  right: "Droite",
+   bottom: "Bas",
+ };
+ export const ITEM_LABELS: Record<DockItem, string> = {
+@@ -20,24 +18,29 @@ export const ITEM_LABELS: Record<DockItem, string> = {
+   search: "Recherche",
+ };
+ 
+-const TOP: Zone[] = ["top-left", "top-center", "top-right"];
+ export const ALLOWED_ZONES: Record<DockItem, Zone[]> = {
+-  menu: [...TOP, "left", "right"],
+-  quick: [...TOP, "left", "right", "bottom"],
+-  friends: [...TOP, "left", "right"],
+-  search: [...TOP],
++  menu: ["top", "left", "right"],
++  quick: ["top", "left", "right", "bottom"],
++  friends: ["top", "left", "right"],
++  search: ["top"],
+ };
+ 
+ export const isVertical = (zone: Zone) => zone === "left" || zone === "right";
+-export const isTop = (zone: Zone) => zone.startsWith("top");
++export const isTop = (zone: Zone) => zone === "top";
+ 
+-export type DockLayout = { zones: Record<DockItem, Zone>; order: DockItem[]; friendsCount: number };
++/**
++ * zones: the edge each element sits on.
++ * pos: where it sits along that edge, from 0 (start) to 1 (end); 0.5 is centred. It is free (any value), the
++ * drop only snaps to the middle / the ends when it lands close to them (magnets).
++ */
++export type DockLayout = { zones: Record<DockItem, Zone>; pos: Record<DockItem, number>; friendsCount: number };
+ 
+-const KEY = "game-launcher.dock-layout.v2";
++const KEY = "game-launcher.dock-layout.v3";
++const OLD_KEY = "game-launcher.dock-layout.v2";
+ const EVENT = "game-launcher:dock-layout";
+ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
+-  zones: { menu: "left", quick: "bottom", friends: "right", search: "top-right" },
+-  order: ["menu", "quick", "friends", "search"],
++  zones: { menu: "left", quick: "bottom", friends: "right", search: "top" },
++  pos: { menu: 0.5, quick: 0.5, friends: 0.5, search: 1 },
+   friendsCount: 7,
+ };
+ 
+@@ -46,23 +49,35 @@ let cached: DockLayout = DEFAULT_DOCK_LAYOUT;
+ 
+ function snapshot(): DockLayout {
+   let value = "";
++  let legacy = false;
+   try {
+     value = window.localStorage.getItem(KEY) ?? "";
++    if (!value) {
++      value = window.localStorage.getItem(OLD_KEY) ?? "";
++      legacy = value !== "";
++    }
+   } catch { /* ignore */ }
+-  if (value !== raw) {
+-    raw = value;
+-    let parsed: Partial<DockLayout> = {};
+-    try { parsed = value ? (JSON.parse(value) as Partial<DockLayout>) : {}; } catch { /* ignore */ }
++  const signature = (legacy ? "old:" : "") + value;
++  if (signature !== raw) {
++    raw = signature;
++    let parsed: { zones?: Record<string, string>; pos?: Record<string, number>; friendsCount?: number } = {};
++    try { parsed = value ? JSON.parse(value) : {}; } catch { /* ignore */ }
+     const zones = { ...DEFAULT_DOCK_LAYOUT.zones };
++    const pos = { ...DEFAULT_DOCK_LAYOUT.pos };
+     for (const item of ALL_ITEMS) {
+-      const z = parsed.zones?.[item];
+-      if (z && ALLOWED_ZONES[item].includes(z)) zones[item] = z;
++      let z = parsed.zones?.[item];
++      let p = parsed.pos?.[item];
++      if (legacy && typeof z === "string" && z.startsWith("top-")) {
++        p = z === "top-left" ? 0 : z === "top-center" ? 0.5 : 1;
++        z = "top";
++      }
++      if (z && (ALLOWED_ZONES[item] as string[]).includes(z)) zones[item] = z as Zone;
++      if (typeof p === "number" && Number.isFinite(p)) pos[item] = Math.max(0, Math.min(1, p));
++      else if (z && z !== DEFAULT_DOCK_LAYOUT.zones[item] && !(typeof p === "number")) pos[item] = 0.5;
+     }
+-    const saved = Array.isArray(parsed.order) ? parsed.order.filter((i): i is DockItem => ALL_ITEMS.includes(i as DockItem)) : [];
+-    const order = [...new Set([...saved, ...DEFAULT_DOCK_LAYOUT.order])];
+     cached = {
+       zones,
+-      order,
++      pos,
+       friendsCount:
+         typeof parsed.friendsCount === "number" ? Math.max(3, Math.min(10, Math.round(parsed.friendsCount))) : DEFAULT_DOCK_LAYOUT.friendsCount,
+     };
+@@ -90,19 +105,15 @@ export function useDockLayout(): DockLayout {
+   return useSyncExternalStore(subscribe, snapshot, snapshot);
+ }
+ 
+-/** Moves an item to a zone; `before` is the item it must sit in front of (null = after the others there). */
+-export function placeItem(item: DockItem, zone: Zone, before: DockItem | null = null) {
++/** Puts an element on an edge at a given position (0 → 1 along that edge). */
++export function placeItem(item: DockItem, zone: Zone, pos: number) {
+   const current = snapshot();
+   if (!ALLOWED_ZONES[item].includes(zone)) return;
+-  const zones = { ...current.zones, [item]: zone };
+-  const rest = current.order.filter((i) => i !== item);
+-  let index = before ? rest.indexOf(before) : -1;
+-  if (index < 0) {
+-    const lastInZone = rest.map((i, n) => (zones[i] === zone ? n : -1)).filter((n) => n >= 0).pop();
+-    index = lastInZone === undefined ? rest.length : lastInZone + 1;
+-  }
+-  rest.splice(index, 0, item);
+-  save({ ...current, zones, order: rest });
++  save({
++    ...current,
++    zones: { ...current.zones, [item]: zone },
++    pos: { ...current.pos, [item]: Math.max(0, Math.min(1, pos)) },
++  });
+ }
+ 
+ export function setFriendsCount(count: number) {
+diff --git a/src/lib/panelGlass.ts b/src/lib/panelGlass.ts
+new file mode 100644
+index 0000000..0e82549
+--- /dev/null
++++ b/src/lib/panelGlass.ts
+@@ -0,0 +1,20 @@
++import { useEffect } from "react";
++import { useLocalPref } from "./localPref";
++
++/** Readability of the panels (settings cards, lists…) for every theme: how opaque and how blurred they are. */
++export type PanelGlass = { opacity: number; blur: number };
++export const PANEL_GLASS_KEY = "game-launcher.panel-glass";
++export const DEFAULT_PANEL_GLASS: PanelGlass = { opacity: 0, blur: 0 };
++
++/** Applies the setting app-wide (called once, from App). 0 % opacity leaves the theme untouched. */
++export function useApplyPanelGlass() {
++  const [glass] = useLocalPref<PanelGlass>(PANEL_GLASS_KEY, DEFAULT_PANEL_GLASS);
++  useEffect(() => {
++    const root = document.documentElement;
++    const opacity = Math.max(0, Math.min(90, Number(glass?.opacity) || 0));
++    const blur = Math.max(0, Math.min(40, Number(glass?.blur) || 0));
++    root.style.setProperty("--gl-panel-opacity", `${opacity}%`);
++    root.style.setProperty("--gl-panel-blur", `${blur}px`);
++    root.classList.toggle("gl-panels", opacity > 0 || blur > 0);
++  }, [glass]);
++}

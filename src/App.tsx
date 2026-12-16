@@ -2,9 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import type {
   AppSettings,
+  GameArtKind,
   IgdbGameMetadata,
   BoostPreset,
   BoostSettings,
@@ -24,19 +25,28 @@ import { detectSystemLanguage, I18nProvider, normalizeLang, pickText } from "./l
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
 import { HeroBackdrop } from "./components/HeroBackdrop";
+import { useSplashBackground } from "./lib/splashBackground";
 import { HeroDetails } from "./components/HeroDetails";
 import { HeroQuickDock } from "./components/HeroQuickDock";
 import { LeftDock } from "./components/LeftDock";
 import { TopBar } from "./components/TopBar";
 import { FriendsDock } from "./components/FriendsDock";
-
+import { GameContextMenu } from "./components/GameContextMenu";
 import type { SettingsTab } from "./components/SettingsView";
-
-
-
 import { BrandLogo } from "./components/BrandLogo";
 import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./lib/appearanceProfile";
+import { resolveVignette, useVignetteStore } from "./lib/vignette";
+import { useApplyPanelGlass } from "./lib/panelGlass";
+import { useDockLayoutValue } from "./lib/dockLayout";
+import { useLocalPref } from "./lib/localPref";
+import { ConfirmHost } from "./components/ConfirmHost";
+import {
+  DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, IDENTITY_VERSION, identityFromIgdb, identityQueries, needsArtRefresh, needsAutoIdentity, pickIgdbMatch,
+  type GameIdentity,
+} from "./lib/gameIdentity";
+import { useThemeId } from "./lib/themeScope";
+import { DockZones, heroFade } from "./components/DockZones";
 
 const LibraryGrid = lazy(() => import("./components/LibraryGrid").then((m) => ({ default: m.LibraryGrid })));
 const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
@@ -62,7 +72,13 @@ type NavigationSnapshot = {
 
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
-  const [games, setGames] = useState<Game[]>([]);
+  const [rawGames, setGames] = useState<Game[]>([]);
+  // Raised when EGData brought something new, so the open game page reads it again.
+  const [epicMetadataVersion, setEpicMetadataVersion] = useState(0);
+  // Names/artwork found on IGDB for games the launchers cannot describe (see lib/gameIdentity).
+  const [gameIdentities, setGameIdentities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
+  const identitiesRef = useRef(gameIdentities);
+  identitiesRef.current = gameIdentities;
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
@@ -75,6 +91,7 @@ export default function App() {
       return false;
     }
   });
+  const [settingsReady, setSettingsReady] = useState(false);
   const [uninstalledSteamGames, setUninstalledSteamGames] = useState<Game[]>([]);
   const [loadingUninstalled, setLoadingUninstalled] = useState(false);
   const [uninstalledSteamLoaded, setUninstalledSteamLoaded] = useState(false);
@@ -100,6 +117,10 @@ export default function App() {
     process_poll_secs: 3,
     language: detectSystemLanguage(),
     custom_heroes: {},
+    custom_covers: {},
+    custom_logos: {},
+    custom_icons: {},
+    playtime_offsets: {},
     hero_shuffle_images: {},    capture: {
       enabled: true,
       clip_hotkey: "F9",
@@ -129,9 +150,56 @@ export default function App() {
       overlay_position: "top-right",
     },
   });
+  const games = useMemo(
+    () => applyGameIdentities(rawGames, gameIdentities, { cover: settings.custom_covers ?? {}, logo: settings.custom_logos ?? {}, hero: settings.custom_heroes ?? {} }),
+    [rawGames, gameIdentities, settings.custom_covers, settings.custom_logos, settings.custom_heroes]
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+  const vignetteStore = useVignetteStore();
+  useApplyPanelGlass();
+  // Only these values matter here: the App must not re-render each time a dock slides or is pushed aside.
+  const capQuick = useDockLayoutValue((layout) => layout.caps.quick);
+  const capQuick2 = useDockLayoutValue((layout) => layout.caps.quick2);
+  const friendsZone = useDockLayoutValue((layout) => layout.zones.friends);
+  // The quick dock on the home page and the one shown at the top of other pages are two separate choices.
+  const [homeDockEnabled] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [otherDockEnabled] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
+  const [keepPageLevel, setKeepPageLevel] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.keep-page-level") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const handleKeepPageLevelChange = useCallback((value: boolean) => {
+    setKeepPageLevel(value);
+    try { window.localStorage.setItem("game-launcher.keep-page-level", value ? "1" : "0"); } catch { /* keep in memory */ }
+  }, []);
+  const [showHiddenSection, setShowHiddenSection] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.show-hidden-section") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const handleShowHiddenSectionChange = useCallback((value: boolean) => {
+    setShowHiddenSection(value);
+    try { window.localStorage.setItem("game-launcher.show-hidden-section", value ? "1" : "0"); } catch { /* keep in memory */ }
+  }, []);
+  const [navMode, setNavMode] = useState<"back" | "arrows">(() => {
+    try {
+      return window.localStorage.getItem("game-launcher.nav-mode") === "arrows" ? "arrows" : "back";
+    } catch {
+      return "back";
+    }
+  });
+  const handleNavModeChange = useCallback((mode: "back" | "arrows") => {
+    setNavMode(mode);
+    try { window.localStorage.setItem("game-launcher.nav-mode", mode); } catch { /* keep in memory */ }
+  }, []);
   const [backButtonVisible, setBackButtonVisible] = useState(false);
   const [backButtonActivity, setBackButtonActivity] = useState(0);
   const [backButtonAutoHideSeconds, setBackButtonAutoHideSeconds] = useState<number>(() => {
@@ -157,6 +225,7 @@ export default function App() {
     }
   });
   const navigationHistoryRef = useRef<NavigationSnapshot[]>([]);
+  const forwardHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
     viewMode: "hero",
@@ -189,6 +258,9 @@ export default function App() {
         restoringNavigationRef.current = false;
       } else {
         navigationHistoryRef.current.push(previousNavigationSnapshotRef.current);
+        // A new visit replaces whatever "forward" used to point to.
+        forwardHistoryRef.current = [];
+        setCanGoForward(false);
         if (navigationHistoryRef.current.length > 40) {
           navigationHistoryRef.current.shift();
         }
@@ -207,6 +279,7 @@ export default function App() {
       prevViewRef.current = viewMode;
       setCanGoBack(navigationHistoryRef.current.length > 0);
     }
+    restoringNavigationRef.current = false;
 
     previousNavigationSnapshotRef.current = {
       viewMode,
@@ -287,21 +360,43 @@ export default function App() {
     setViewMode("settings");
   }, [viewMode, settingsTabMemorySeconds]);
 
+  // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
+  // the effect) so that very fast successive clicks always start from the page really being shown.
+  const restoreSnapshot = useCallback((target: NavigationSnapshot, direction: "back" | "forward") => {
+    const current = previousNavigationSnapshotRef.current;
+    if (direction === "back") {
+      forwardHistoryRef.current.push(current);
+    } else {
+      navigationHistoryRef.current.push(current);
+    }
+    // Only a real page change goes through the history effect; otherwise the flag would stay armed
+    // and swallow the next genuine navigation.
+    restoringNavigationRef.current = target.viewMode !== current.viewMode;
+    previousNavigationSnapshotRef.current = target;
+    setBackButtonActivity((activity) => activity + 1);
+    setSettingsTab(target.settingsTab);
+    setLibraryFilter(target.libraryFilter);
+    setSelectedGameId(target.selectedGameId);
+    setViewMode(target.viewMode);
+    setCanGoBack(navigationHistoryRef.current.length > 0);
+    setCanGoForward(forwardHistoryRef.current.length > 0);
+  }, []);
   const handleNavigateBack = useCallback(() => {
     const previous = navigationHistoryRef.current.pop();
     if (!previous) {
       setCanGoBack(false);
       return;
     }
-
-    restoringNavigationRef.current = true;
-    setBackButtonActivity((activity) => activity + 1);
-    setSettingsTab(previous.settingsTab);
-    setLibraryFilter(previous.libraryFilter);
-    setSelectedGameId(previous.selectedGameId);
-    setViewMode(previous.viewMode);
-    setCanGoBack(navigationHistoryRef.current.length > 0);
-  }, []);
+    restoreSnapshot(previous, "back");
+  }, [restoreSnapshot]);
+  const handleNavigateForward = useCallback(() => {
+    const next = forwardHistoryRef.current.pop();
+    if (!next) {
+      setCanGoForward(false);
+      return;
+    }
+    restoreSnapshot(next, "forward");
+  }, [restoreSnapshot]);
   useEffect(() => {
     dlog("nav", `settingsTab = ${settingsTab}`);
   }, [settingsTab]);
@@ -328,6 +423,9 @@ export default function App() {
   const [justLaunched, setJustLaunched] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const splashBackground = useSplashBackground();
+  // On a light loading background, the bar and text turn dark too.
+  const splashLight = splashBackground?.light ?? false;
   const [bootMessage, setBootMessage] = useState(() =>
     pickText(
       detectSystemLanguage(),
@@ -450,6 +548,7 @@ export default function App() {
       ]);
       setGames(fetchedGames);
       setSettings(fetchedSettings);
+      setSettingsReady(true);
       setSteamPath(detectedPath);
       setEpicPath(detectedEpicPath);
       setAnalytics(fetchedAnalytics);
@@ -617,6 +716,12 @@ export default function App() {
       void api.getGames().then(setGames).catch(() => {});
     });
 
+    // EGData answered for new Epic games: show their names and pictures, and reload the open game page.
+    const unlistenEpic = listen("epic-metadata-updated", () => {
+      void api.getGames().then(setGames).catch(() => {});
+      setEpicMetadataVersion((version) => version + 1);
+    });
+
     const unlistenReplay = listen<ReplayStatus>(
       "replay-status-changed",
       (event) => {
@@ -630,6 +735,7 @@ export default function App() {
       void unlistenPlaytime.then((fn) => fn());
       void unlistenReplay.then((fn) => fn());
       void unlistenThumbs.then((fn) => fn());
+      void unlistenEpic.then((fn) => fn());
     };
   }, [showToast, loadLibrary]);
 
@@ -698,11 +804,11 @@ export default function App() {
 
   const selectedGame = useMemo(
     () =>
-      sortedGames.find((g) => g.id === selectedGameId) ??
-      uninstalledSteamGames.find((g) => g.id === selectedGameId) ??
-      sortedGames[0] ??
+      visibleGames.find((g) => g.id === selectedGameId) ??
+      uninstalledSteamGames.find((g) => g.id === selectedGameId && !(settings.hidden_game_ids ?? []).includes(g.id)) ??
+      visibleGames[0] ??
       null,
-    [sortedGames, uninstalledSteamGames, selectedGameId]
+    [visibleGames, uninstalledSteamGames, selectedGameId, settings.hidden_game_ids]
   );
 
   const quickDockGames = useMemo(() => {
@@ -717,8 +823,25 @@ export default function App() {
     }
     const configured = Math.min(16, Math.max(4, settings.right_list_count ?? 10));
     const limit = Math.min(16, Math.max(favs.length, configured));
-    return merged.slice(0, limit);
-  }, [visibleGames, quickListGames, settings.right_list_count]);
+    // Squeezed when the window is too small (never saved).
+    return merged.slice(0, Math.min(limit, capQuick ?? 99));
+  }, [visibleGames, quickListGames, settings.right_list_count, capQuick]);
+
+  // The dock of the other pages has its own number of icons.
+  const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
+  const otherDockGames = useMemo(() => {
+    const favs = visibleGames.filter((g) => g.is_favorite);
+    const seen = new Set(favs.map((g) => g.id));
+    const merged = [...favs];
+    for (const g of quickListGames) {
+      if (!seen.has(g.id)) {
+        merged.push(g);
+        seen.add(g.id);
+      }
+    }
+    const configured = Math.min(16, Math.max(4, otherDockCount));
+    return merged.slice(0, Math.min(16, Math.max(favs.length, configured), capQuick2 ?? 99));
+  }, [visibleGames, quickListGames, otherDockCount, capQuick2]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
@@ -730,8 +853,8 @@ export default function App() {
     if (!nextGame || nextGame.id === selectedGameId) return;
     setSelectedGameId(nextGame.id);
     setHeroSelectionNonce((nonce) => nonce + 1);
-    heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [quickDockGames, selectedGameId]);
+    if (!keepPageLevel) heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [quickDockGames, selectedGameId, keepPageLevel]);
 
   useGamepadNavigation(gamepadNavigationEnabled, () => {
     openSettings("system");
@@ -741,9 +864,11 @@ export default function App() {
     return true;
   });
 
-  const hasFriendsDock = Boolean(
+  const hasFriends = Boolean(
     (settings.show_friends ?? true) && ((social?.all_friends?.length ?? 0) > 0 || (social?.friends?.length ?? 0) > 0)
   );
+  // Right-hand padding bookkeeping: true while the friends column sits on the right edge (arrows line up with it).
+  const hasFriendsDock = hasFriends && friendsZone === "right";
 
   const handlePlay = async (game: Game) => {
     if (game.source === "steam" && !game.install_dir && game.appid) {
@@ -846,7 +971,7 @@ export default function App() {
     }
   };
 
-  const handleSetGameVisibility = async (game: Game, hideLibrary: boolean, hideStats: boolean) => {
+  const handleSetGameVisibility = async (game: { id: string; name: string }, hideLibrary: boolean, hideStats: boolean) => {
     try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
     catch (error) { showToast("Erreur de visibilité : " + String(error)); }
   };
@@ -877,6 +1002,40 @@ export default function App() {
     setSettings(updated);
   };
 
+  // "Intensité du verre" belongs to the appearance profile: each profile remembers its own value.
+  const themeId = useThemeId();
+  const glassThemeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settingsReady) return;
+    const valid = ["subtle", "normal", "strong"];
+    if (!valid.includes(settings.glass_intensity)) return;
+    const key = `game-launcher.glass-intensity@${themeId}`;
+    try {
+      if (glassThemeRef.current !== themeId) {
+        glassThemeRef.current = themeId;
+        const stored = window.localStorage.getItem(key);
+        const saved = stored && valid.includes(stored) ? stored : null;
+        if (saved && saved !== settings.glass_intensity) {
+          void handleUpdatePreferences({ glass_intensity: saved as AppSettings["glass_intensity"] });
+        } else if (!saved) {
+          // First time with this profile: it starts from the default (the value set before profiles owned it goes to the active one).
+          const migratedKey = "game-launcher.glass-intensity-migrated";
+          if (!window.localStorage.getItem(migratedKey)) {
+            window.localStorage.setItem(migratedKey, "1");
+            window.localStorage.setItem(key, settings.glass_intensity);
+          } else if (settings.glass_intensity !== "normal") {
+            void handleUpdatePreferences({ glass_intensity: "normal" });
+          } else {
+            window.localStorage.setItem(key, "normal");
+          }
+        }
+      } else if (settings.glass_intensity) {
+        window.localStorage.setItem(key, settings.glass_intensity);
+      }
+    } catch { /* storage unavailable */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeId, settings.glass_intensity, settingsReady]);
+
   const handleUpdateProfileCustom = async (profile: ProfileCustomization) => {
     const updated = await api.updateProfileCustomization(profile);
     setSettings(updated);
@@ -888,6 +1047,94 @@ export default function App() {
         "Profil aktualisiert"
       )
     );
+  };
+
+  // Automatic IGDB lookup (only when IGDB is set up, and only for obvious matches; the rest is left to the manual button in Settings).
+  const identityBusyRef = useRef(false);
+  useEffect(() => {
+    if (identityBusyRef.current) return;
+    const todo = rawGames.filter((game) => needsAutoIdentity(game, gameIdentities)).slice(0, 6);
+    if (todo.length === 0) return;
+    identityBusyRef.current = true;
+    void (async () => {
+      try {
+        const status = await api.getIgdbStatus();
+        if (!status.configured) return;
+        const found: Record<string, GameIdentity> = {};
+        for (const game of todo) {
+          let match = null;
+          const seen: Record<number, IgdbGameMetadata> = {};
+          for (const query of identityQueries(game.name)) {
+            const results = await api.searchIgdbGames(query);
+            results.forEach((result) => { seen[result.id] = result; });
+            match = pickIgdbMatch(game.name, Object.values(seen));
+            if (match) break;
+          }
+          found[game.id] = match ? { ...identityFromIgdb(match, false), renamed: !game.cover_url && !game.hero_url } : { failedAt: Date.now() };
+        }
+        const next = { ...identitiesRef.current };
+        for (const [id, identity] of Object.entries(found)) if (!next[id]?.manual) next[id] = identity;
+        setGameIdentities(next);
+      } catch {
+        /* IGDB unreachable: tried again at the next library refresh */
+      } finally {
+        identityBusyRef.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawGames, gameIdentities]);
+
+  // Matches stored with older image rules get their images fetched again from IGDB (same game id, nothing else changes).
+  const refreshBusyRef = useRef(false);
+  useEffect(() => {
+    if (refreshBusyRef.current) return;
+    const stale = Object.entries(gameIdentities).filter(([, identity]) => needsArtRefresh(identity)).slice(0, 6);
+    if (stale.length === 0) return;
+    refreshBusyRef.current = true;
+    void (async () => {
+      try {
+        const status = await api.getIgdbStatus();
+        if (!status.configured) return;
+        const updates: Record<string, GameIdentity> = {};
+        for (const [gameId, identity] of stale) {
+          const results = await api.searchIgdbGames(identity.name ?? "");
+          const same = results.find((result) => result.id === identity.igdbId);
+          updates[gameId] = same ? { ...identityFromIgdb(same, !!identity.manual), renamed: identity.renamed } : { ...identity, v: IDENTITY_VERSION };
+        }
+        const next = { ...identitiesRef.current };
+        for (const [id, identity] of Object.entries(updates)) next[id] = identity;
+        setGameIdentities(next);
+      } catch {
+        /* IGDB unreachable: tried again at the next launch */
+      } finally {
+        refreshBusyRef.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameIdentities]);
+
+  // Asks EGData and IGDB again for an Epic game, then shows its official name and new pictures everywhere.
+  const handleRefreshEpicMetadata = async (game: Game) => {
+    if (!game.appid) return;
+    try {
+      const metadata = await api.getEpicMetadata(game.appid, game.name, true);
+      // The official name replaces one guessed on IGDB, but never a match chosen by hand.
+      const identity = identitiesRef.current[game.id];
+      if (metadata.title && identity?.igdbId && !identity.manual) {
+        setGameIdentities({ ...identitiesRef.current, [game.id]: { ...identity, renamed: false } });
+      }
+      setGames(await api.getGames());
+      setEpicMetadataVersion((version) => version + 1);
+      showToast(`${metadata.title || game.name} : métadonnées actualisées`);
+    } catch (error) {
+      showToast(String(error));
+    }
+  };
+
+  // Per-game launch arguments (for Epic games: the full launch link of the launcher's desktop shortcut).
+  const handleSetGameLaunchArgs = async (gameId: string, args: string) => {
+    const updated = await api.setGameBoostConfig(gameId, settings.game_boost_profiles?.[gameId] ?? "inherit", args);
+    setSettings(updated);
   };
 
   const handleResetCustomHeroes = async () => {
@@ -990,6 +1237,32 @@ export default function App() {
             "Standard-Hintergrund wiederhergestellt"
           )
     );
+  };
+
+  const handleSetCustomArt = async (gameId: string, kind: GameArtKind, path: string) => {
+    try {
+      const updated = await api.setCustomArt(gameId, kind, path);
+      setSettings(updated);
+      await loadLibrary();
+      showToast(
+        path.trim()
+          ? pick("Image personnalisée enregistrée", "Custom image saved", "Imagen personalizada guardada", "Eigenes Bild gespeichert")
+          : pick("Image par défaut restaurée", "Default image restored", "Imagen predeterminada restaurada", "Standardbild wiederhergestellt")
+      );
+    } catch (error) {
+      showToast("Erreur d'image : " + String(error));
+    }
+  };
+
+  const handleSetPlaytimeOffset = async (gameId: string, minutes: number) => {
+    try {
+      const updated = await api.setPlaytimeOffset(gameId, Math.max(0, Math.round(minutes)));
+      setSettings(updated);
+      await loadLibrary();
+      showToast(pick("Temps de départ enregistré", "Starting playtime saved", "Tiempo inicial guardado", "Startspielzeit gespeichert"));
+    } catch (error) {
+      showToast("Erreur de temps de jeu : " + String(error));
+    }
   };
 
   const handleOpenFolder = async (game: Game) => {
@@ -1215,6 +1488,28 @@ export default function App() {
     }
   };
 
+  // The home dock fades with the page scroll. After coming back to the home page (new scroll area at the top) its
+  // fade must follow the real scroll position, otherwise it stays half hidden until the next scroll.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = heroScrollRef.current;
+      const progress = viewMode === "hero" && el ? Math.min(1, Math.max(0, el.scrollTop / 200)) : 0;
+      heroFade.progress = progress;
+      const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"] > div');
+      if (dockEl) {
+        dockEl.style.setProperty("--hero-scroll", progress.toFixed(3));
+        dockEl.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode, selectedGameId]);
+
+  // Where the top line for movable docks starts: right after the logo, or after the navigation arrows when they are shown.
+  useEffect(() => {
+    const arrowsShown = !initialLoading && navMode === "arrows";
+    document.documentElement.style.setProperty("--gl-top-left", arrowsShown ? "166px" : "76px");
+  }, [navMode, initialLoading]);
+
   const handleAddCustomGame = async (
     name: string,
     exePath: string,
@@ -1235,6 +1530,22 @@ export default function App() {
         `${created.name} zur Bibliothek hinzugefügt`
       )
     );
+  };
+
+  const handleUpdateCustomGame = async (
+    gameId: string,
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) => {
+    await api.updateCustomGame(gameId, name, exePath, heroUrl, coverUrl, igdbMetadata, logoUrl, installDir);
+    await loadLibrary();
+    setSettings(await api.getSettings());
+    showToast(pick("Modifications enregistrées", "Changes saved"));
   };
 
   const handleImportPlaynite = async (filePath: string) => {
@@ -1351,29 +1662,41 @@ export default function App() {
     setAvailableUpdate(null);
   };
 
+  const lastPlayedGame = useMemo(
+    () => visibleGames.reduce<Game | null>((best, g) => (g.last_played > 0 && (!best || g.last_played > best.last_played) ? g : best), null),
+    [visibleGames]
+  );
+
   const handleSelectGame = (game: Game) => {
     setSelectedGameId(game.id);
     setHeroSelectionNonce((n) => n + 1);
     if (viewMode !== "hero") {
       setViewMode("hero");
     }
-    heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    // Same page level when switching games on the home page (setting), top otherwise.
+    if (viewMode !== "hero" || !keepPageLevel) {
+      heroScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
+        <ConfirmHost />
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop
           game={selectedGame}
           dimmed={viewMode !== "hero"}
-          vignette={settings.hero_vignette ?? "normal"}
+          vignette={resolveVignette(vignetteStore, selectedGame?.id, settings.hero_vignette ?? "normal")}
           customHeroUrl={selectedGame ? settings.custom_heroes?.[selectedGame.id] ?? null : null}
           reducedMotion={settings.reduced_motion ?? false}
           selectionNonce={heroSelectionNonce}
           shuffleImages={selectedGame ? settings.hero_shuffle_images?.[selectedGame.id] ?? [] : []}
         />
+
+        {/* Containers for the movable docks (menu, quick dock, friends, search) */}
+        <DockZones />
 
         {/* Left Navigation Dock */}
         <LeftDock
@@ -1392,12 +1715,19 @@ export default function App() {
           }}
           onRefresh={() => void loadLibrary()}
           refreshing={refreshingLibrary}
+          onOpenSettingsTab={(tab) => openSettings(tab)}
+          canResume={lastPlayedGame !== null}
+          onResumeLast={() => { if (lastPlayedGame) void handlePlay(lastPlayedGame); }}
+          onRandomGame={() => {
+            if (visibleGames.length === 0) return;
+            handleSelectGame(visibleGames[Math.floor(Math.random() * visibleGames.length)]);
+          }}
         />
 
         {/* Frameless Title Bar + Top-Right Quick Game Dock & Profile */}
         <TopBar
           quickGames={quickDockGames}
-          allGames={sortedGames}
+          allGames={visibleGames}
           selectedGameId={selectedGame?.id ?? null}
           profile={social?.profile ?? null}
           profileCustom={settings.profile_custom}
@@ -1405,6 +1735,7 @@ export default function App() {
           showGameAndProfile={viewMode === "hero"}
           showFavorites={settings.show_favorites_bar ?? true}
           showProfile={settings.show_profile_pill ?? true}
+          onHideProfile={() => void handleUpdatePreferences({ show_profile_pill: false })}
           heroScrolled={heroScrolled}
           onSelectGame={handleSelectGame}
           onPlayGame={(g) => void handlePlay(g)}
@@ -1416,18 +1747,61 @@ export default function App() {
           onUpdateProfileCustom={handleUpdateProfileCustom}
         />
 
+        <GameContextMenu
+          scope={viewMode === "activity" || viewMode === "settings" ? "activity" : "library"}
+          hiddenIds={settings.hidden_game_ids ?? []}
+          statsExcludedIds={settings.stats_excluded_game_ids ?? []}
+          onSetGameVisibility={handleSetGameVisibility}
+          games={[...games, ...uninstalledSteamGames]}
+          favoriteIds={settings.favorites}
+          trayPinnedIds={settings.tray_pinned_favorites ?? []}
+          onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
+          onCustomizeRpc={setRpcEditorGame}
+          onRefreshEpicMetadata={(g) => void handleRefreshEpicMetadata(g)}
+          vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
+        />
+
+        {/* Quick game dock on every page except the home page (which has its own, with the previous / next arrows) */}
+        {otherDockEnabled && viewMode !== "hero" && otherDockGames.length > 0 ? (
+          <HeroQuickDock
+            games={otherDockGames}
+            listCount={otherDockCount}
+            onListCountChange={setOtherDockCount}
+            selectedGameId={selectedGame?.id ?? null}
+            onSelectGame={handleSelectGame}
+            onOpenLibrary={() => {
+              setLibraryFilter("all");
+              setViewMode("library");
+            }}
+            item="quick2"
+            hidePref="game-launcher.dock-other-pages"
+          />
+        ) : null}
+
         {/* Right Friends Dock */}
-        {hasFriendsDock && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} />}
+        {hasFriends && <FriendsDock friends={social?.friends ?? []} allFriends={social?.all_friends ?? []} onHide={() => void handleUpdatePreferences({ show_friends: false })} />}
 
         {/* Main Hero Foreground View + Scrollable Game Dossier below */}
         {viewMode === "hero" && (
           <div
             ref={heroScrollRef}
             onScroll={(e) => {
-              const scrolled = e.currentTarget.scrollTop > 60;
+              const el = e.currentTarget;
+              const scrolled = el.scrollTop > 60;
               if (scrolled !== heroScrolled) setHeroScrolled(scrolled);
+              // Scroll-linked fade for the quick dock: written straight to CSS variables so the
+              // (large) App component does not re-render on every scroll event.
+              const progress = Math.min(1, Math.max(0, el.scrollTop / 200));
+              heroFade.progress = progress;
+              // The quick dock lives in a dock zone outside this scroll area, so it is updated directly.
+              // (the fade styles sit on the first child of the dock's wrapper)
+              const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"] > div');
+              if (dockEl) {
+                dockEl.style.setProperty("--hero-scroll", progress.toFixed(3));
+                dockEl.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
+              }
             }}
-            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar"
+            className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -1442,34 +1816,35 @@ export default function App() {
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
             }}
+            onDragStart={(event) => event.preventDefault()}
+            onPointerDown={(event) => {
+              heroMouseDragStartRef.current = null;
+              if (event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element)) return;
+              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed");
+              if (!event.currentTarget.contains(event.target) || (control && event.currentTarget.contains(control))) return;
+              heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
+            }}
+            onPointerUp={(event) => {
+              const start = heroMouseDragStartRef.current;
+              heroMouseDragStartRef.current = null;
+              if (!start) return;
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+              stepQuickDockGame(dx < 0 ? 1 : -1);
+            }}
+            onPointerLeave={() => {
+              heroMouseDragStartRef.current = null;
+            }}
           >
             <main
+              data-game-id={selectedGame?.id}
+              data-game-name={selectedGame?.name}
               className={`relative h-screen w-full flex items-center justify-between pl-28 pt-16 pb-20 ${
                 hasFriendsDock ? "pr-28" : "pr-10"
               }`}
             >
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing"
-                onPointerDown={(event) => {
-                  if (event.pointerType !== "mouse" || event.button !== 0) return;
-                  heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerUp={(event) => {
-                  if (event.pointerType !== "mouse") return;
-                  const start = heroMouseDragStartRef.current;
-                  heroMouseDragStartRef.current = null;
-                  if (!start) return;
-                  const dx = event.clientX - start.x;
-                  const dy = event.clientY - start.y;
-                  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-                  stepQuickDockGame(dx < 0 ? 1 : -1);
-                }}
-                onPointerCancel={() => {
-                  heroMouseDragStartRef.current = null;
-                }}
-              />
+              <div aria-hidden="true" className="absolute inset-0 z-0 cursor-grab active:cursor-grabbing" />
               {(!initialLoading || selectedGame) && (
                 <HeroDetails
                   game={selectedGame}
@@ -1486,9 +1861,11 @@ export default function App() {
                 />
               )}
 
-              {settings.show_favorites_bar ?? true ? (
+              {homeDockEnabled ? (
                 <HeroQuickDock
                   games={quickDockGames}
+                        listCount={settings.right_list_count ?? 10}
+                  onListCountChange={(count) => void handleUpdatePreferences({ right_list_count: count })}
                   selectedGameId={selectedGame?.id ?? null}
                   onSelectGame={handleSelectGame}
                   onOpenLibrary={() => {
@@ -1521,7 +1898,17 @@ export default function App() {
               }
               hasFriendsDock={hasFriendsDock}
               onSetCustomHero={handleSetCustomHero}
+              customArt={{
+                cover: Boolean(selectedGame && settings.custom_covers?.[selectedGame.id]),
+                logo: Boolean(selectedGame && settings.custom_logos?.[selectedGame.id]),
+                icon: Boolean(selectedGame && settings.custom_icons?.[selectedGame.id]),
+              }}
+              onSetCustomArt={handleSetCustomArt}
+              playtimeOffsetMinutes={selectedGame ? settings.playtime_offsets?.[selectedGame.id] ?? 0 : 0}
+              onSetPlaytimeOffset={handleSetPlaytimeOffset}
               onOpenFolder={handleOpenFolder}
+              epicMetadataVersion={epicMetadataVersion}
+              onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
@@ -1552,8 +1939,7 @@ export default function App() {
         >
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
-            <Suspense fallback={null}><LibraryGrid
-              key="library"
+            <Suspense key="library" fallback={null}><LibraryGrid
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
               showUninstalled={showUninstalledSteam}
@@ -1567,12 +1953,8 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
-              trayPinnedFavoriteIds={settings.tray_pinned_favorites ?? []}
-              onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
-              statsExcludedGameIds={settings.stats_excluded_game_ids ?? []}
-              onSetGameVisibility={handleSetGameVisibility}
-              onCustomizeRpc={setRpcEditorGame}
+              showHiddenSection={showHiddenSection}
               onOpenSettings={() => openSettings("local")}
               onClose={() => setViewMode("hero")}
             /></Suspense>
@@ -1580,8 +1962,7 @@ export default function App() {
 
           {/* Captures & Clips Overlay */}
           {viewMode === "captures" && (
-            <Suspense fallback={null}><CapturesView
-              key="captures"
+            <Suspense key="captures" fallback={null}><CapturesView
               captures={captures}
               replayStatus={replayStatus}
               togglingReplay={togglingReplay}
@@ -1606,13 +1987,18 @@ export default function App() {
 
           {/* Dedicated Activity page and Settings overlay */}
           {(viewMode === "settings" || viewMode === "activity") && (
-            <Suspense fallback={null}><SettingsView
-              key={viewMode}
+            <Suspense key={viewMode} fallback={null}><SettingsView
               settings={settings}
               analytics={analytics}
               standalone={viewMode === "activity"}
               initialTab={viewMode === "activity" ? "activity" : settingsTab}
               onTabChange={setSettingsTab}
+              showHiddenSection={showHiddenSection}
+              onShowHiddenSectionChange={handleShowHiddenSectionChange}
+              keepPageLevel={keepPageLevel}
+              onKeepPageLevelChange={handleKeepPageLevelChange}
+              navMode={navMode}
+              onNavModeChange={handleNavModeChange}
               backButtonAutoHideSeconds={backButtonAutoHideSeconds}
               onBackButtonAutoHideSecondsChange={handleBackButtonAutoHideChange}
               settingsTabMemorySeconds={settingsTabMemorySeconds}
@@ -1631,9 +2017,11 @@ export default function App() {
               onApplyBoostPreset={handleApplyBoostPreset}
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
               onResetCustomHeroes={handleResetCustomHeroes}
+              onSetGameLaunchArgs={handleSetGameLaunchArgs}
               onRefreshBoostStatus={() => void loadRunningGames()}
               onRefreshSocial={loadSocial}
               onAddCustomGame={handleAddCustomGame}
+              onUpdateCustomGame={handleUpdateCustomGame}
               onSetCustomGameLogo={handleSetCustomGameLogo}
               onSaveGameDiscordRpcProfile={handleSaveGameDiscordRpcProfile}
               onRemoveCustomGame={handleRemoveCustomGame}
@@ -1656,7 +2044,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-6 select-none"
-              style={{ backgroundColor: "var(--gl-dock-bg, #08090d)" }}
+              style={{ backgroundColor: splashBackground?.color ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.92 }}
@@ -1668,10 +2056,10 @@ export default function App() {
               </motion.div>
 
               <div className="flex flex-col items-center gap-3 pointer-events-none">
-                <div className="w-40 h-[2px] rounded-full bg-white/10 overflow-hidden relative">
+                <div className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}>
                   <motion.div
                     className="absolute inset-y-0 w-16 rounded-full"
-                    style={{ backgroundColor: "var(--gl-chart-1, #ffffff)" }}
+                    style={{ backgroundColor: splashLight ? "#1a1b20" : "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
                     animate={{ x: 160 }}
                     transition={{
@@ -1681,7 +2069,7 @@ export default function App() {
                     }}
                   />
                 </div>
-                <span className="text-[11px] uppercase tracking-[0.2em] text-white/45 font-medium">
+                <span className={`text-[11px] uppercase tracking-[0.2em] font-medium ${splashLight ? "text-black/55" : "text-white/45"}`}>
                   {bootMessage}
                 </span>
               </div>
@@ -1785,8 +2173,19 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {!initialLoading && navMode === "arrows" && (
+          <div className="gl-nav-dock fixed left-[76px] top-4 z-40 h-11 flex items-center gap-0.5 px-1.5 rounded-full bg-black border-0 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+            <button key={canGoBack ? "back-on" : "back-off"} type="button" onClick={handleNavigateBack} disabled={!canGoBack} aria-label={pick("Page précédente", "Previous page")} title={pick("Page précédente", "Previous page")} className={`${canGoBack ? "gl-pop-in " : ""}grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25`}>
+              <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+            </button>
+            <button type="button" onClick={handleNavigateForward} disabled={!canGoForward} aria-label={pick("Page suivante", "Next page")} title={pick("Page suivante", "Next page")} className="grid h-8 w-8 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:text-white/25">
+              <ChevronRight className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
         <AnimatePresence>
-          {!initialLoading && canGoBack && backButtonVisible && (
+          {!initialLoading && navMode === "back" && canGoBack && backButtonVisible && (
             <motion.button
               type="button"
               initial={{ opacity: 0, scale: 0.82, x: -8, y: 10, filter: "blur(4px)" }}
@@ -1811,7 +2210,7 @@ export default function App() {
               onClick={handleNavigateBack}
               title={pick("Revenir à la fenêtre précédente", "Return to the previous view")}
               aria-label={pick("Retour à la fenêtre précédente", "Back to previous view")}
-              className="fixed bottom-5 left-5 z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80"
+              className={`fixed ${viewMode === "hero" ? "bottom-20" : "bottom-5"} ${viewMode === "hero" ? "left-[26px]" : "left-5"} z-[90] gl-nav-dock pointer-events-auto grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/75 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition hover:text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80`}
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2} />
             </motion.button>

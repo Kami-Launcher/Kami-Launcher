@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { CaptureItem, ReplayStatus } from "../types";
 import { dlog } from "../lib/debug";
-import { OVERLAY_FADE } from "../lib/overlayMotion";
+import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { api, formatSize, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
@@ -123,6 +123,7 @@ export function CapturesView({
   onOpenCaptureSettings,
   onClose,
 }: CapturesViewProps) {
+  const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "CapturesView mounted");
     return () => dlog("mount", "CapturesView unmounted");
@@ -285,6 +286,8 @@ export function CapturesView({
       initial="hidden"
       animate={previewItem ? "preview" : "shown"}
       exit="leave"
+      style={leavingGuard.style}
+      aria-hidden={leavingGuard["aria-hidden"]}
       className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
         previewItem ? "pointer-events-none" : ""
       } ${hasFriendsDock ? "pr-28" : "pr-10"}`}
@@ -302,7 +305,7 @@ export function CapturesView({
               )}
             </h2>
 
-            <div className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]">
+            <div className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] gl-track p-[3px]">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-[3px] left-[3px]"
@@ -688,7 +691,7 @@ export function CapturesView({
         )}
 
         {/* Media Grid */}
-        <div className="flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
+        <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
           {filtered.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
               <ClipIcon className="w-10 h-10 text-white/25" />

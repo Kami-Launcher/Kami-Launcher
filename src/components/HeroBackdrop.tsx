@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Game, HeroVignette } from "../types";
+import type { Game } from "../types";
+import { vignetteLayers, type VignetteConfig } from "../lib/vignette";
 import { api, resolveImageSrc } from "../lib/tauri";
+import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, cropStyle, type HeroCrop } from "../lib/heroCrop";
 
 interface HeroBackdropProps {
   game: Game | null;
   dimmed?: boolean;
-  vignette?: HeroVignette;
+  vignette: VignetteConfig;
   reducedMotion?: boolean;
   selectionNonce?: number;
   shuffleImages?: string[];
@@ -30,7 +33,7 @@ function pickRandomIndex(pool: string[], excludeUrl?: string): number {
 export function HeroBackdrop({
   game,
   dimmed = false,
-  vignette = "normal",
+  vignette,
   reducedMotion = false,
   selectionNonce = 0,
   shuffleImages = [],
@@ -41,6 +44,7 @@ export function HeroBackdrop({
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
   const [slideIndex, setSlideIndex] = useState<number>(0);
   const pickedForKeyRef = useRef<string>("");
+  const [crops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
 
   const primarySrc = game ? resolveImageSrc(customHeroUrl || game.hero_url) : "";
   const appid = game?.appid ?? null;
@@ -126,6 +130,7 @@ export function HeroBackdrop({
   }, [game?.id, slides, selectionKey]);
   const safeIdx = slides.length > 0 ? slideIndex % slides.length : 0;
   const activeSrc = slides[safeIdx] ?? "";
+  const crop = crops[activeSrc] ?? DEFAULT_CROP;
 
   useEffect(() => {
     if (game?.id && activeSrc) {
@@ -176,25 +181,6 @@ export function HeroBackdrop({
     }
   };
 
-  const vignetteClasses =
-    vignette === "light"
-      ? {
-          horiz: "from-black/70 via-black/25 to-black/25",
-          bottom: "from-black/75 via-black/30 to-transparent",
-          top: "from-black/35 via-transparent to-transparent",
-        }
-      : vignette === "dark"
-        ? {
-            horiz: "from-black/95 via-black/50 to-black/55",
-            bottom: "from-black/95 via-black/55 to-transparent",
-            top: "from-black/55 via-transparent to-transparent",
-          }
-        : {
-            horiz: "from-black/85 via-black/35 to-black/40",
-            bottom: "from-black/90 via-black/40 to-transparent",
-            top: "from-black/45 via-transparent to-transparent",
-          };
-
   return (
     <div className="absolute inset-0 overflow-hidden bg-zinc-950 pointer-events-none">
       <AnimatePresence initial={false}>
@@ -203,15 +189,16 @@ export function HeroBackdrop({
             key={`${game.id}-${activeSrc}`}
             src={activeSrc}
             alt={game.name}
-            initial={{ opacity: 0, scale: reducedMotion ? 1 : 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0, scale: crop.zoom * (reducedMotion ? 1 : 1.04) }}
+            animate={{ opacity: 1, scale: crop.zoom }}
             exit={{ opacity: 0 }}
             transition={{
               duration: reducedMotion ? 0.25 : 1.15,
               ease: [0.22, 1, 0.36, 1],
             }}
             onError={handleImageError}
-            className="absolute inset-0 w-full h-full object-cover object-center"
+            style={{ objectPosition: cropStyle(crop).objectPosition, originX: `${crop.x}%`, originY: `${crop.y}%` }}
+            className="absolute inset-0 w-full h-full object-cover"
           />
         ) : (
           <motion.div
@@ -226,9 +213,9 @@ export function HeroBackdrop({
       </AnimatePresence>
 
       {/* Reinforced directional gradients securing UI legibility over vivid artwork */}
-      <div className={`absolute inset-0 bg-gradient-to-r ${vignetteClasses.horiz}`} />
-      <div className={`absolute inset-0 bg-gradient-to-t ${vignetteClasses.bottom}`} />
-      <div className={`absolute inset-0 bg-gradient-to-b ${vignetteClasses.top}`} />
+      {vignetteLayers(vignette).map((layer, index) => (
+        <div key={index} className="absolute inset-0" style={{ backgroundImage: layer }} />
+      ))}
 
       {dimmed && (
         <div className="absolute inset-0 bg-black/55 backdrop-blur-md transition-opacity duration-300" />

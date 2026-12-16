@@ -62,7 +62,11 @@ body,
 }
 
 /* Advanced appearance profiles retain the frosted-glass interface. */
-.gl-custom-appearance { font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif !important; }
+/* html, body and #root each set their own font above, so the profile font must be forced on all three to be inherited by the app. */
+.gl-custom-appearance,
+.gl-custom-appearance body,
+.gl-custom-appearance #root { font-family: var(--gl-font-family, "Inter"), "Segoe UI", system-ui, sans-serif !important; letter-spacing: var(--gl-font-tracking, normal); }
+.gl-custom-appearance button, .gl-custom-appearance input, .gl-custom-appearance select { font-family: inherit; }
 .gl-custom-appearance [class*="backdrop-blur"] { background-color: var(--gl-glass-tint, rgba(255,255,255,.055)); border-color: var(--gl-border, rgba(255,255,255,.12)); }
 .gl-custom-appearance [class*="text-white"]:not(svg):not(path) { color: var(--gl-text-primary, #fff); }
 .gl-custom-appearance [class*="text-white/"][class*="text-"] { color: var(--gl-text-secondary, rgba(255,255,255,.58)); }
@@ -75,7 +79,7 @@ body,
 .gl-custom-appearance [class~="bg-white"]:not(button) {
   background-color: var(--gl-surface, rgba(255,255,255,.055));
 }
-.gl-custom-appearance input:not([type="color"]):not([type="range"]),
+.gl-custom-appearance input:not([type="color"]):not([type="range"]):not([class*="bg-transparent"]),
 .gl-custom-appearance select,
 .gl-custom-appearance textarea {
   color: var(--gl-text-primary, #fff);
@@ -89,9 +93,32 @@ body,
 
 
 
+/* Native controls (password reveal eye, autofill, caret UI) follow the theme: light icon on dark
+   backgrounds, dark icon on light ones. Dark is the default before a profile is applied. */
+input, textarea, select {
+  color-scheme: var(--gl-color-scheme, dark);
+}
+
+/* Small round separator dots keep their own colour, independent from the surfaces. */
+.gl-custom-appearance .gl-dot { background-color: var(--gl-dots, rgba(255,255,255,.35)) !important; }
+
 /* Fine-grained appearance studio tokens */
 .gl-nav-dock {
   background-color: var(--gl-dock-bg, #08090d) !important;
+}
+/* Right-click menus: glass with a light tint of the dock colour. */
+.gl-menu-glass {
+  background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 52%, transparent) !important;
+}
+/* Round buttons of the docks (unselected items): same colour as the selector tracks, falling back to the surface colour. */
+.gl-custom-appearance .gl-nav-dock [class*="bg-white/"]:not([class*="backdrop-blur"]) { background-color: var(--gl-track-bg, var(--gl-surface, rgba(255, 255, 255, 0.055))); }
+/* Selector tracks (the pill behind the unselected options): colour chosen in the profile, unchanged when none is set. */
+.gl-custom-appearance .gl-track { background-color: var(--gl-track-bg, rgba(255, 255, 255, 0.06)) !important; }
+/* Side windows (search, profile, friends list, tooltips): the dock colour, but see-through glass. */
+.gl-nav-glass {
+  background-color: color-mix(in srgb, var(--gl-dock-bg, #08090d) 76%, transparent) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  backdrop-filter: blur(24px) saturate(1.2);
 }
 .gl-custom-appearance .gl-nav-selection {
   background-color: var(--gl-selection-bg, var(--gl-accent, #fff)) !important;
@@ -119,3 +146,72 @@ body,
 /* Device marker in the device selector */
 .gl-custom-appearance .bg-emerald-400\/15 { background-color: color-mix(in srgb, var(--gl-status-device, var(--gl-accent, #a5b4fc)) 15%, transparent) !important; }
 .gl-custom-appearance .text-emerald-300 { color: var(--gl-status-device, var(--gl-accent, #a5b4fc)) !important; }
+
+/* Pages keep their content clear of whatever the movable docks occupy on each side
+   (the values are measured by the dock zones). */
+#game-launcher-app-shell .pl-28 { padding-left: var(--gl-left-pad, 7rem); }
+#game-launcher-app-shell .pr-28,
+#game-launcher-app-shell .pr-24,
+#game-launcher-app-shell .pr-10 { padding-right: var(--gl-right-pad, 2.5rem); }
+
+/* Panel readability (Appearance → "Lisibilité des panneaux"): works with every theme.
+   Darkening lays a layer of the dark theme colour OVER the panel's own colour, so at 0 % nothing changes and the panel
+   gets progressively darker (never lighter) up to the deep theme colour at 100 %. */
+.gl-panels {
+  /* The user's own colour for this theme, else the theme's panel colour, else the dock colour. */
+  --gl-panel-dark: var(--gl-panel-user, var(--gl-panel-color, var(--gl-dock-bg, color-mix(in srgb, var(--gl-logo-theme, #0b0c10) 62%, #000))));
+}
+.gl-panels [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  background-image: linear-gradient(color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent), color-mix(in srgb, var(--gl-panel-dark) var(--gl-panel-op, 0%), transparent));
+}
+/* A masked container (the bottom fade) would hide what lies behind its panels from the blur, so the fade steps aside while blur is on. */
+.gl-panel-blur .gl-scroll-fade {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* Blur only blurs what is behind a panel (its colour never changes), and it is skipped for a panel inside a panel. */
+.gl-panel-blur [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  -webkit-backdrop-filter: blur(var(--gl-panel-blur, 0px));
+  backdrop-filter: blur(var(--gl-panel-blur, 0px));
+}
+.gl-panel-blur [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* A panel inside a panel: no second layer. */
+.gl-panels [class*="bg-white/"] [class*="bg-white/"]:not(button):not(input):not(select):not(textarea):not(i):not([role="tab"]) {
+  background-image: none;
+}
+
+/* Long pages melt away at the bottom edge (the fade is switched off by scrollFade.ts once the very end is reached). */
+.gl-scroll-fade {
+  --gl-fade: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--gl-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--gl-fade)), transparent);
+}
+
+/* On/off switches: when on, the track takes the theme colour and the knob stays white (never a black knob). */
+[role="switch"][aria-checked="true"] {
+  background-color: color-mix(in srgb, var(--gl-logo-theme, #3a3d46) 82%, #fff) !important;
+}
+/* Off switches get a thin outline so they stay visible on any background (on switches have none). */
+[role="switch"][aria-checked="false"] {
+  box-shadow: 0 0 0 1.5px var(--gl-border, rgba(255, 255, 255, 0.4));
+}
+[role="switch"][aria-checked="true"] > span {
+  background-color: #fff !important;
+}
+
+/* Navigation buttons: the arrows unfold from a dot (same motion as a dock landing); the back button zooms in with a small overshoot. */
+@keyframes gl-unfold {
+  0% { opacity: 0; transform: scale(0.15); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes gl-pop-in {
+  0% { opacity: 0; transform: scale(0.1); }
+  55% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.gl-unfold { animation: gl-unfold 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.gl-pop-in { animation: gl-pop-in 0.5s cubic-bezier(0.34, 1.3, 0.64, 1) both; }
+@media (prefers-reduced-motion: reduce) { .gl-pop-in, .gl-unfold { animation: none; } }

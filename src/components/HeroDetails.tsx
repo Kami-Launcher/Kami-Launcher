@@ -93,6 +93,8 @@ export function HeroDetails({
     <AnimatePresence mode="wait">
       <motion.div
         key={game.id}
+        data-game-id={game.id}
+        data-game-name={game.name}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}
@@ -123,14 +125,14 @@ export function HeroDetails({
                 <Timer className="w-3.5 h-3.5 text-white/70" strokeWidth={1.75} />
                 {formatPlaytime(game.playtime_minutes)}
               </span>
-              <span className="w-1 h-1 rounded-full bg-white/35" />
+              <span className="gl-dot w-1 h-1 rounded-full bg-white/35" />
             </>
           )}
           <span className="inline-flex items-center gap-1.5">
             <Clock3 className="w-3.5 h-3.5 text-white/70" strokeWidth={1.75} />
             {formatLastPlayed(game.last_played)}
           </span>
-          <span className="w-1 h-1 rounded-full bg-white/35" />
+          <span className="gl-dot w-1 h-1 rounded-full bg-white/35" />
           <span className="inline-flex items-center gap-1.5">
             <HardDrive className="w-3.5 h-3.5 text-white/70" strokeWidth={1.75} />
             {formatSize(game.size_on_disk)}

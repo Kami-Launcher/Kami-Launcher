@@ -1,5 +1,6 @@
 mod auth;
 mod igdb;
+mod sgdb;
 mod capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
@@ -7,7 +8,11 @@ mod commands;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
+mod egdata;
+#[cfg(any(target_os = "windows", test))]
+mod epic_egstore;
 mod epic_local;
+mod epic_log;
 #[cfg(target_os = "linux")]
 mod heroic_local;
 mod launchers_local;
@@ -35,9 +40,9 @@ use commands::{
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
     debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
-    open_captures_folder, open_game_folder, remove_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, rename_capture,
+    open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, rename_capture,
     reset_custom_heroes, reset_local_playtime_data, restore_boost, run_manual_boost, save_replay_clip, save_settings,
-    send_capture_to_discord_webhook, set_custom_hero, set_game_boost_config, share_clip_link,
+    send_capture_to_discord_webhook, set_custom_art, set_custom_hero, set_playtime_offset, set_game_boost_config, share_clip_link,
     start_replay_buffer, stop_game, stop_replay_buffer, take_screenshot,
     test_overlay_notification, toggle_favorite, set_game_visibility, toggle_pin_capture, trim_clip, uninstall_app,
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
@@ -523,6 +528,7 @@ pub fn run() {
             add_custom_game,
             import_playnite_custom_games,
             remove_custom_game,
+            update_custom_game,
             set_custom_game_logo,
             set_game_discord_rpc_profile,
             set_game_discord_rpc_mode,
@@ -531,6 +537,8 @@ pub fn run() {
             get_game_details,
             get_prism_instance_details,
             set_custom_hero,
+            set_custom_art,
+            set_playtime_offset,
             open_game_folder,
             open_app_data_folder,
             uninstall_app,
@@ -546,6 +554,15 @@ pub fn run() {
             igdb::clear_igdb_credentials,
             igdb::test_igdb_connection,
             igdb::search_igdb_games,
+            egdata::get_egdata_status,
+            egdata::set_egdata_key,
+            egdata::clear_egdata_key,
+            egdata::get_epic_metadata,
+            sgdb::get_sgdb_status,
+            sgdb::set_sgdb_key,
+            sgdb::clear_sgdb_key,
+            sgdb::search_sgdb_games,
+            sgdb::get_sgdb_images,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,

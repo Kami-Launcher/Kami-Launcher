@@ -81,6 +81,15 @@ export interface CustomGame {
   igdb_url?: string | null;
 }
 
+export interface IgdbImageEntry {
+  kind: string;
+  label?: string | null;
+  url: string;
+  thumbUrl: string;
+  width?: number | null;
+  height?: number | null;
+}
+
 export interface IgdbGameMetadata {
   id: number;
   name: string;
@@ -95,10 +104,48 @@ export interface IgdbGameMetadata {
   developers: string[];
   publishers: string[];
   url: string | null;
+  images?: IgdbImageEntry[];
 }
 
 export interface IgdbStatus {
   configured: boolean;
+}
+
+export interface EgdataStatus {
+  configured: boolean;
+}
+
+export interface EgdataImage {
+  url: string;
+  kind: string;
+  category: "hero" | "cover" | "logo" | "icon";
+  width: number | null;
+  height: number | null;
+}
+
+/** Official name, texts and pictures of an Epic game (EGData, completed with IGDB). */
+export interface EpicMetadata {
+  title: string;
+  details: GameDetails;
+  images: EgdataImage[];
+}
+
+export interface SgdbStatus {
+  configured: boolean;
+}
+
+export interface SgdbGame {
+  id: number;
+  name: string;
+  releaseYear: number | null;
+}
+
+export interface SgdbImage {
+  url: string;
+  thumbUrl: string;
+  width: number | null;
+  height: number | null;
+  style: string | null;
 }
 
 export interface GameDetails {
@@ -231,6 +278,10 @@ export interface AppSettings {
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;
+  custom_covers: Record<string, string>;
+  custom_logos: Record<string, string>;
+  custom_icons: Record<string, string>;
+  playtime_offsets: Record<string, number>;
   hero_shuffle_images: Record<string, string[]>;
   capture: CaptureSettings;
   boost?: BoostSettings;
@@ -529,3 +580,6 @@ export interface StorageOverview {
   disks: StorageDiskSummary[];
   total_games_bytes: number;
 }
+
+/** The three independent pictures a game can have customised. */
+export type GameArtKind = "cover" | "logo" | "icon";

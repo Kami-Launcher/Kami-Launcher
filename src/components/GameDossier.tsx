@@ -1,21 +1,34 @@
 import { useEffect, useRef, useState } from "react";
+import { ImageLinkButton } from "./ImageLinkButton";
+import { SgdbPicker } from "./SgdbPicker";
+import { EgdataPicker } from "./EgdataPicker";
+import { HeroCropper } from "./HeroCropper";
+import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } from "../lib/heroCrop";
+import { AddedImages } from "./AddedImages";
+import { IgdbPicker, type PickerKind } from "./IgdbPicker";
+import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
+  Crop,
   FolderOpen,
   Image as ImageIcon,
   Lock,
+  RefreshCw,
   Sparkles,
   RotateCcw,
   Trophy,
   Upload,
+  X,
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { sumDaysInWindow } from "./StatsCharts";
 
 interface GameDossierProps {
@@ -27,11 +40,56 @@ interface GameDossierProps {
   onUpdateShuffleImages: (gameId: string, images: string[]) => Promise<void>;
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
+  customArt: Record<GameArtKind, boolean>;
+  onSetCustomArt: (gameId: string, kind: GameArtKind, path: string) => Promise<void>;
+  playtimeOffsetMinutes: number;
+  onSetPlaytimeOffset: (gameId: string, minutes: number) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  /** Changes when the stored information of Epic games was updated. */
+  epicMetadataVersion: number;
+  onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
+}
+
+const NO_WALLPAPERS: Record<string, string[]> = {};
+const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
+// Cover / logo / icon pictures the user added per game, and which one of them is applied.
+// Where each added wallpaper came from, shown when the mouse rests on it.
+const WALLPAPER_SOURCES_KEY = "game-launcher.added-wallpaper-sources";
+type WallpaperSource = "link" | "local" | "sgdb" | "igdb" | "egdata";
+const NO_SOURCES: Record<string, WallpaperSource> = {};
+// Name the galleries search for, per game (e.g. "Minecraft" for a launcher entry called "26.1"). The game's own name is untouched.
+const SEARCH_NAMES_KEY = "game-launcher.gallery-search-names";
+const NO_SEARCH_NAMES: Record<string, string> = {};
+const ADDED_ART_KEY = "game-launcher.added-art";
+type AddedArt = Record<string, { items: string[]; active: string }>;
+const NO_ART: AddedArt = {};
+
+const DETAILS_CACHE_KEY = "game-launcher.details-cache";
+
+/** Returns the fresh details and stores them; when none could be loaded (offline, launcher missing), returns the stored ones. */
+function rememberDetails(appid: string, fresh: GameDetails | null): GameDetails | null {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(DETAILS_CACHE_KEY) ?? "{}") as Record<string, GameDetails>;
+    if (fresh?.short_description) {
+      window.localStorage.setItem(DETAILS_CACHE_KEY, JSON.stringify({ ...cache, [appid]: fresh }));
+      return fresh;
+    }
+    return fresh ?? cache[appid] ?? null;
+  } catch {
+    return fresh;
+  }
+}
+
+/** Epic games: EGData / IGDB first, then what the launcher itself knows about the game. */
+async function loadGameDetails(game: Game, launchId: string): Promise<GameDetails | null> {
+  if (game.source !== "epic") return api.getGameDetails(launchId);
+  const details = await api.getEpicMetadata(launchId, game.name).then((metadata) => metadata.details).catch(() => null);
+  if (details?.short_description) return details;
+  return (launchId.includes(":") ? await api.getGameDetails(launchId) : null) ?? details;
 }
 
 export function GameDossier({
@@ -43,13 +101,38 @@ export function GameDossier({
   onUpdateShuffleImages,
   hasFriendsDock,
   onSetCustomHero,
+  customArt,
+  onSetCustomArt,
+  playtimeOffsetMinutes,
+  onSetPlaytimeOffset,
   onOpenFolder,
+  epicMetadataVersion,
+  onRefreshEpicMetadata,
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
   onRpcModeChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
+  const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
+  // Which kind of picture the IGDB gallery is open for (one at a time).
+  const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
+  const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
+  const [egdataKind, setEgdataKind] = useState<PickerKind | null>(null);
+  const [refreshingMetadata, setRefreshingMetadata] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
+  // The framing editor belongs to one game: it closes when another game is shown.
+  useEffect(() => {
+    setCropOpen(false);
+  }, [game?.id]);
+  // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
+  const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
+  const [wallpaperSources, setWallpaperSources] = useLocalPref<Record<string, WallpaperSource>>(WALLPAPER_SOURCES_KEY, NO_SOURCES);
+  const [searchNames, setSearchNames] = useLocalPref<Record<string, string>>(SEARCH_NAMES_KEY, NO_SEARCH_NAMES);
+  const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
+  const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
+  const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
@@ -87,7 +170,7 @@ export function GameDossier({
     }
 
     setLoading(true);
-    const detailsPromise = api.getGameDetails(game.appid);
+    const detailsPromise = loadGameDetails(game, game.appid);
     const prismPromise = game.source === "prism"
       ? api.getPrismInstanceDetails(game.id)
       : Promise.resolve(null);
@@ -99,7 +182,9 @@ export function GameDossier({
     void Promise.all([detailsPromise, achPromise, prismPromise])
       .then(([det, ach, prism]) => {
         if (!cancelled) {
-          setDetails(det);
+          // The description comes from the launcher / the store; keep the last one received so it stays available offline.
+          const remembered = rememberDetails(game.appid ?? "", det);
+          setDetails(remembered);
           setPrismDetails(prism);
           setAchievements(ach);
         }
@@ -111,7 +196,15 @@ export function GameDossier({
     return () => {
       cancelled = true;
     };
-  }, [game?.id, game?.appid, game?.source]);
+  }, [game?.id, game?.appid, game?.source, epicMetadataVersion]);
+
+  // Starting playtime typed by hand (hours + minutes), reset whenever the game or the saved value changes.
+  const [offsetHours, setOffsetHours] = useState("");
+  const [offsetMins, setOffsetMins] = useState("");
+  useEffect(() => {
+    setOffsetHours(playtimeOffsetMinutes > 0 ? String(Math.floor(playtimeOffsetMinutes / 60)) : "");
+    setOffsetMins(playtimeOffsetMinutes > 0 ? String(playtimeOffsetMinutes % 60) : "");
+  }, [game?.id, playtimeOffsetMinutes]);
 
   if (!game) {
     return null;
@@ -123,14 +216,116 @@ export function GameDossier({
       title: pick("Choisir un fond d'écran personnalisé", "Choose a custom wallpaper", "Elegir un fondo personalizado", "Eigenes Hintergrundbild wählen"),
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
     });
-    if (typeof selected === "string" && selected) {
-      await onSetCustomHero(game.id, selected);
-      if (shuffleEnabled && !shuffleImages.includes(selected)) await onUpdateShuffleImages(game.id, [...shuffleImages, selected]);
-    }
+    if (typeof selected === "string" && selected) await applyAddedWallpaper(selected, "local");
   };
 
+  const handleBrowseArt = async (kind: GameArtKind) => {
+    const selected = await open({
+      multiple: false,
+      title: pick("Choisir une image personnalisée", "Choose a custom image", "Elegir una imagen personalizada", "Eigenes Bild wählen"),
+      filters: [{ name: "Images", extensions: kind === "cover" ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "svg"] }],
+    });
+    if (typeof selected === "string" && selected) await applyArt(kind, selected);
+  };
+
+  // The three pictures a game can have, each with its own preview shape.
+  const artRows: { kind: GameArtKind; title: string; hint: string; src: string }[] = [
+    {
+      kind: "cover",
+      title: pick("Jaquette", "Cover art", "Carátula", "Cover"),
+      hint: pick("L'affiche du jeu dans la bibliothèque et la recherche.", "The game's poster in the library and search.", "El póster del juego en la biblioteca y la búsqueda.", "Das Poster des Spiels in Bibliothek und Suche."),
+      src: game.cover_url || game.icon_url,
+    },
+    {
+      kind: "logo",
+      title: pick("Logo du jeu", "Game logo", "Logo del juego", "Spiel-Logo"),
+      hint: pick("Le logo transparent affiché par-dessus le fond d'écran, sur l'accueil.", "The transparent logo drawn over the wallpaper on the home page.", "El logo transparente sobre el fondo de la pantalla de inicio.", "Das transparente Logo über dem Hintergrund auf der Startseite."),
+      src: game.logo_url,
+    },
+    {
+      kind: "icon",
+      title: pick("Icône du jeu", "Game icon", "Icono del juego", "Spiel-Symbol"),
+      hint: pick("La petite photo de profil du jeu : dock, statistiques, activité.", "The game's small profile picture: docks, statistics, activity.", "La pequeña foto de perfil del juego: docks, estadísticas, actividad.", "Das kleine Profilbild des Spiels: Docks, Statistiken, Aktivität."),
+      src: game.icon_url || game.cover_url,
+    },
+  ];
+
+  // EGData only knows Epic games, by their Epic id.
+  const epicLaunchId = game.source === "epic" ? game.appid : null;
   const screenshots = details?.screenshots ?? [];
-  const wallpaperOptions = Array.from(new Set([game.hero_url, ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  // When a custom wallpaper is set, the app replaces game.hero_url with it. Remember the
+  // original one so it stays available in the list of wallpapers.
+  const originalHeroKey = "game-launcher.original-heroes";
+  let originalHero = game.hero_url;
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(originalHeroKey) ?? "{}") as Record<string, string>;
+    if (!customHeroUrl && game.hero_url) {
+      if (cache[game.id] !== game.hero_url) window.localStorage.setItem(originalHeroKey, JSON.stringify({ ...cache, [game.id]: game.hero_url }));
+    } else if (customHeroUrl) {
+      originalHero = cache[game.id] ?? (game.source === "steam" && game.appid ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${game.appid}/library_hero.jpg` : "");
+    }
+  } catch {
+    // Storage unavailable: fall back to the current hero only.
+  }
+  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...(addedWallpapers[game.id] ?? []), ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  // Sets a wallpaper chosen by the user (also joins the shuffle when it is on) and remembers it for this game.
+  const applyAddedWallpaper = async (url: string, source: WallpaperSource) => {
+    setWallpaperSources({ ...wallpaperSources, [url]: source });
+    const known = addedWallpapers[game.id] ?? [];
+    if (!known.includes(url)) setAddedWallpapers({ ...addedWallpapers, [game.id]: [...known, url] });
+    await onSetCustomHero(game.id, url);
+    if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+  };
+  const customSearchName = searchNames[game.id];
+  const searchName = customSearchName || game.name;
+  const renameSearch = (name: string | null) => {
+    const rest = { ...searchNames };
+    if (name) rest[game.id] = name;
+    else delete rest[game.id];
+    setSearchNames(rest);
+  };
+  const isOriginalWallpaper = (url: string) => url === originalHero || (!customHeroUrl && url === game.hero_url);
+  const isAddedWallpaper = (url: string) => !isOriginalWallpaper(url) && ((addedWallpapers[game.id] ?? []).includes(url) || url === customHeroUrl);
+  const wallpaperLabel = (url: string) => {
+    if (isOriginalWallpaper(url)) return pick("Fond d'écran d'origine", "Original wallpaper");
+    if (screenshots.includes(url) && !isAddedWallpaper(url)) return pick("Capture d'écran du jeu", "Game screenshot");
+    switch (wallpaperSources[url]) {
+      case "link": return pick("Fond d'écran ajouté depuis un lien", "Wallpaper added from a link");
+      case "local": return pick("Fond d'écran ajouté depuis une image locale", "Wallpaper added from a local image");
+      case "sgdb": return pick("Fond d'écran ajouté depuis la galerie SteamGridDB", "Wallpaper added from the SteamGridDB gallery");
+      case "igdb": return pick("Fond d'écran ajouté depuis la galerie IGDB", "Wallpaper added from the IGDB gallery");
+      case "egdata": return pick("Fond d'écran ajouté depuis la galerie EGData", "Wallpaper added from the EGData gallery");
+      default: return pick("Fond d'écran ajouté", "Added wallpaper");
+    }
+  };
+  // The wallpaper the launcher shows right now; its framing is stored under this address.
+  const currentWallpaperSrc = resolveImageSrc(customHeroUrl ?? game.hero_url);
+  const isWallpaperSelected = (url: string) =>
+    shuffleEnabled ? shuffleImages.includes(url) : resolveImageSrc(customHeroUrl ?? game.hero_url) === resolveImageSrc(url);
+  const chooseWallpaper = (url: string) => (shuffleEnabled ? toggleShuffleImage(url) : void onSetCustomHero(game.id, url));
+  const removeAddedWallpaper = async (url: string) => {
+    setAddedWallpapers({ ...addedWallpapers, [game.id]: (addedWallpapers[game.id] ?? []).filter((known) => known !== url) });
+    if (customHeroUrl === url) await onSetCustomHero(game.id, "");
+    if (shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, shuffleImages.filter((image) => image !== url));
+  };
+  const artEntry = (kind: GameArtKind) => addedArt[`${game.id}:${kind}`] ?? { items: [], active: "" };
+  const writeArtEntry = (kind: GameArtKind, entry: { items: string[]; active: string }) => setAddedArt({ ...addedArt, [`${game.id}:${kind}`]: entry });
+  // Applies a picture chosen by the user (local file, link or gallery) and keeps it in the "Mes ajouts" list.
+  const applyArt = async (kind: GameArtKind, url: string) => {
+    const entry = artEntry(kind);
+    writeArtEntry(kind, { items: entry.items.includes(url) ? entry.items : [...entry.items, url], active: url });
+    await onSetCustomArt(game.id, kind, url);
+  };
+  const resetArt = async (kind: GameArtKind) => {
+    writeArtEntry(kind, { ...artEntry(kind), active: "" });
+    await onSetCustomArt(game.id, kind, "");
+  };
+  const removeAddedArt = async (kind: GameArtKind, url: string) => {
+    const entry = artEntry(kind);
+    const wasActive = entry.active === url;
+    writeArtEntry(kind, { items: entry.items.filter((known) => known !== url), active: wasActive ? "" : entry.active });
+    if (wasActive && customArt[kind]) await onSetCustomArt(game.id, kind, "");
+  };
   const shuffleEnabled = shuffleImages.length > 0;
   const toggleShuffleImage = (imageUrl: string) => {
     const next = shuffleImages.includes(imageUrl) ? shuffleImages.filter((url) => url !== imageUrl) : [...shuffleImages, imageUrl];
@@ -144,8 +339,8 @@ export function GameDossier({
   return (
     <section
       aria-label={`${pick("Fiche de", "Details for", "Ficha de", "Details zu")} ${game.name}`}
-      className={`relative z-10 w-full bg-black/75 backdrop-blur-2xl border-t border-white/10 pl-28 py-10 ${
-        hasFriendsDock ? "pr-28" : "pr-10"
+      className={`relative z-10 w-full min-h-screen bg-black/75 backdrop-blur-2xl border-t border-white/10 pl-28 pt-16 pb-24 ${
+        hasFriendsDock ? "pr-28" : "pr-24"
       }`}
     >
       <div className="max-w-6xl mx-auto flex flex-col gap-8">
@@ -178,13 +373,30 @@ export function GameDossier({
             )}
           </div>
 
-          <button
-            onClick={() => void onOpenFolder(game)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition shrink-0"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>{pick("Ouvrir le dossier", "Open folder", "Abrir carpeta", "Ordner öffnen")}</span>
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {epicLaunchId && (
+              <button
+                type="button"
+                disabled={refreshingMetadata}
+                onClick={() => {
+                  setRefreshingMetadata(true);
+                  void onRefreshEpicMetadata(game).finally(() => setRefreshingMetadata(false));
+                }}
+                title={pick("Redemander à EGData et IGDB le nom, la description et les images de ce jeu", "Ask EGData and IGDB again for this game's name, description and pictures")}
+                className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.15] disabled:cursor-wait disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingMetadata ? "animate-spin" : ""}`} />
+                <span>{refreshingMetadata ? pick("Actualisation…", "Refreshing…") : pick("Actualiser les métadonnées", "Refresh metadata")}</span>
+              </button>
+            )}
+            <button
+              onClick={() => void onOpenFolder(game)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition shrink-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>{pick("Ouvrir le dossier", "Open folder", "Abrir carpeta", "Ordner öffnen")}</span>
+            </button>
+          </div>
         </div>
 
         {/* Synopsis + Metadata Grid */}
@@ -368,7 +580,7 @@ export function GameDossier({
                   </span>
                 </div>
 
-                <div className="inline-flex rounded-full bg-white/[0.06] p-0.5 gap-0.5">
+                <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-0.5 gap-0.5">
                   {(
                     [
                       ["all", pick("Tous", "All", "Todos", "Alle")],
@@ -484,7 +696,7 @@ export function GameDossier({
               </h3>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => void onUpdateShuffleImages(game.id, shuffleEnabled ? [] : wallpaperOptions)}
@@ -497,26 +709,122 @@ export function GameDossier({
                 <span>shuffle</span>
               </button>
               <button
+                type="button"
+                onClick={() => setCropOpen((current) => !current)}
+                disabled={!currentWallpaperSrc}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+              >
+                <Crop className="h-3.5 w-3.5" />
+                <span>{pick("Recadrer", "Frame")}</span>
+              </button>
+              <button
                 onClick={() => void handleBrowseWallpaper()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-white transition"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
+              <ImageLinkButton onSubmit={(url) => applyAddedWallpaper(url, "link")} />
+              <button
+                type="button"
+                onClick={() => { setGalleryKind(null); setEgdataKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{pick("Galerie SteamGridDB", "SteamGridDB gallery")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSgdbKind(null); setEgdataKind(null); setGalleryKind((current) => (current === "hero" ? null : "hero")); }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
+              </button>
+              {epicLaunchId && (
+                <button
+                  type="button"
+                  onClick={() => { setSgdbKind(null); setGalleryKind(null); setEgdataKind((current) => (current === "hero" ? null : "hero")); }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  <span>{pick("Galerie EGData", "EGData gallery")}</span>
+                </button>
+              )}
               {hasCustomHero && (
                 <button
-                  onClick={async () => {
-                    await onSetCustomHero(game.id, "");
-                    if (customHeroUrl) await onUpdateShuffleImages(game.id, shuffleImages.filter((url) => url !== customHeroUrl));
-                  }}
+                  onClick={() => setConfirmResetFor(game.id)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white/75 hover:text-white transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
                 </button>
               )}
+              {hasCustomHero && confirmResetFor === game.id && (
+                <ConfirmDialog
+                  title={pick("Réinitialiser le fond ?", "Reset wallpaper?")}
+                  message={pick(`Le fond personnalisé de ${game.name} sera remplacé par celui d'origine.`, `The custom wallpaper of ${game.name} will be replaced by the original one.`)}
+                  onCancel={() => setConfirmResetFor(null)}
+                  onConfirm={async () => {
+                    setConfirmResetFor(null);
+                    await onSetCustomHero(game.id, "");
+                    if (customHeroUrl) await onUpdateShuffleImages(game.id, shuffleImages.filter((url) => url !== customHeroUrl));
+                  }}
+                />
+              )}
             </div>
           </div>
+
+          {cropOpen && currentWallpaperSrc && (
+            <HeroCropper
+              src={currentWallpaperSrc}
+              crop={crops[currentWallpaperSrc] ?? DEFAULT_CROP}
+              onChange={(next) => {
+                const rest = { ...crops };
+                if (isDefaultCrop(next)) delete rest[currentWallpaperSrc];
+                else rest[currentWallpaperSrc] = next;
+                setCrops(rest);
+              }}
+              onClose={() => setCropOpen(false)}
+            />
+          )}
+          {epicLaunchId && egdataKind === "hero" && (
+            <EgdataPicker
+              launchId={epicLaunchId}
+              gameName={game.name}
+              kind="hero"
+              version={epicMetadataVersion}
+              onClose={() => setEgdataKind(null)}
+              onPick={async (url) => {
+                await applyAddedWallpaper(url, "egdata");
+                setEgdataKind(null);
+              }}
+            />
+          )}
+          {sgdbKind === "hero" && (
+            <SgdbPicker
+              gameId={game.id}
+              gameName={searchName}
+              kind="hero"
+              customized={Boolean(customSearchName)}              onRename={renameSearch}              onClose={() => setSgdbKind(null)}
+              onPick={async (url) => {
+                await applyAddedWallpaper(url, "sgdb");
+                setSgdbKind(null);
+              }}
+            />
+          )}
+          {galleryKind === "hero" && (
+            <IgdbPicker
+              gameName={searchName}
+              knownIgdbId={customSearchName ? undefined : identities[game.id]?.igdbId}
+              kind="hero"
+              customized={Boolean(customSearchName)}              onRename={renameSearch}              onClose={() => setGalleryKind(null)}
+              onPick={async (url) => {
+                await applyAddedWallpaper(url, "igdb");
+                setGalleryKind(null);
+              }}
+            />
+          )}
 
           {wallpaperOptions.length > 0 ? (
             <>
@@ -527,38 +835,54 @@ export function GameDossier({
               )}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
                 {wallpaperOptions.map((shotUrl) => {
-                const isSelected = shuffleEnabled
-                  ? shuffleImages.includes(shotUrl)
-                  : resolveImageSrc(customHeroUrl ?? game.hero_url) === resolveImageSrc(shotUrl);
+                const isSelected = isWallpaperSelected(shotUrl);
+                const removable = isAddedWallpaper(shotUrl);
+                const label = wallpaperLabel(shotUrl);
                 return (
-                  <button
+                  <div
                     key={shotUrl}
-                    onClick={() => shuffleEnabled ? toggleShuffleImage(shotUrl) : void onSetCustomHero(game.id, shotUrl)}
-                    title={shuffleEnabled ? pick("Inclure ou exclure du shuffle", "Include or exclude from shuffle") : pick("Définir comme fond d’écran", "Set as wallpaper")}
-                    aria-pressed={isSelected}
                     className={`group relative aspect-video rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-200 hover:scale-[1.02] ${
                       isSelected ? "ring-2 ring-white" : ""
                     }`}
                   >
-                    <img
-                      src={resolveImageSrc(shotUrl)}
-                      alt={game.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                    <div
-                      className={`absolute inset-0 transition-opacity ${
-                        isSelected
-                          ? "bg-black/25 opacity-100"
-                          : "bg-black/35 opacity-0 group-hover:opacity-100"
-                      }`}
-                    />
-                    {isSelected && (
-                      <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow">
-                        <Check className="w-3.5 h-3.5" />
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => chooseWallpaper(shotUrl)}
+                      title={shuffleEnabled ? `${label} · ${pick("clic : inclure ou exclure du shuffle", "click: include or exclude from shuffle")}` : label}
+                      aria-pressed={isSelected}
+                      className="absolute inset-0 block h-full w-full"
+                    >
+                      <img
+                        src={resolveImageSrc(shotUrl)}
+                        alt={game.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      <div
+                        className={`absolute inset-0 transition-opacity ${
+                          isSelected
+                            ? "bg-black/25 opacity-100"
+                            : "bg-black/35 opacity-0 group-hover:opacity-100"
+                        }`}
+                      />
+                      {isSelected && (
+                        <span className={`absolute top-2 w-6 h-6 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow ${removable ? "left-2" : "right-2"}`}>
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </button>
+                    {removable && (
+                      <button
+                        type="button"
+                        onClick={() => void removeAddedWallpaper(shotUrl)}
+                        title={pick("Supprimer ce fond d'écran", "Remove this wallpaper")}
+                        aria-label={pick("Supprimer ce fond d'écran", "Remove this wallpaper")}
+                        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition hover:bg-rose-500 group-hover:opacity-100 focus:opacity-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
               </div>
@@ -577,6 +901,217 @@ export function GameDossier({
           )}
         </div>
 
+        {/* Advanced game customization: cover, logo and icon (always available) */}
+        {(
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-white/60" />
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Personnalisation avancée du jeu", "Advanced game customization", "Personalización avanzada del juego", "Erweiterte Spielanpassung")}
+              </h3>
+            </div>
+            <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+              {artRows.map((row) => (
+                <div key={row.kind} className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-2.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`shrink-0 overflow-hidden bg-zinc-900 ${
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full" : "h-14 w-28 rounded-lg"
+                    }`}
+                  >
+                    {row.src ? (
+                      <img
+                        src={resolveImageSrc(row.src)}
+                        alt={row.title}
+                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : row.kind === "cover" ? "object-contain" : "object-cover"}`}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-white">{row.title}</div>
+                    <div className="mt-0.5 text-[11px] text-white/45">{row.hint}</div>
+                  </div>
+                  <div className="flex max-w-[62%] flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleBrowseArt(row.kind)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
+                    </button>
+                    <ImageLinkButton onSubmit={(url) => applyArt(row.kind, url)} />
+                    <button
+                      type="button"
+                      onClick={() => { setGalleryKind(null); setEgdataKind(null); setSgdbKind((current) => (current === row.kind ? null : row.kind)); }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>{pick("Galerie SteamGridDB", "SteamGridDB gallery")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setSgdbKind(null); setEgdataKind(null); setGalleryKind((current) => (current === row.kind ? null : row.kind)); }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
+                    </button>
+                    {epicLaunchId && (
+                      <button
+                        type="button"
+                        onClick={() => { setSgdbKind(null); setGalleryKind(null); setEgdataKind((current) => (current === row.kind ? null : row.kind)); }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        <span>{pick("Galerie EGData", "EGData gallery")}</span>
+                      </button>
+                    )}
+                    {customArt[row.kind] && (
+                      <button
+                        type="button"
+                        onClick={() => void resetArt(row.kind)}
+                        title={pick("Revenir à l'image d'origine", "Back to the original image", "Volver a la imagen original", "Zurück zum Originalbild")}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <AddedImages
+                  items={artEntry(row.kind).items}
+                  shape={row.kind}
+                  isSelected={(url) => Boolean(customArt[row.kind]) && artEntry(row.kind).active === url}
+                  onSelect={(url) => void applyArt(row.kind, url)}
+                  onRemove={(url) => void removeAddedArt(row.kind, url)}
+                />
+                {epicLaunchId && egdataKind === row.kind && (
+                  <EgdataPicker
+                    launchId={epicLaunchId}
+                    gameName={game.name}
+                    kind={row.kind}
+                    version={epicMetadataVersion}
+                    onClose={() => setEgdataKind(null)}
+                    onPick={async (url) => {
+                      await applyArt(row.kind, url);
+                      setEgdataKind(null);
+                    }}
+                  />
+                )}
+                {sgdbKind === row.kind && (
+                  <SgdbPicker
+                    gameId={game.id}
+                    gameName={searchName}
+                    kind={row.kind}
+                    customized={Boolean(customSearchName)}                    onRename={renameSearch}                    onClose={() => setSgdbKind(null)}
+                    onPick={async (url) => {
+                      await applyArt(row.kind, url);
+                      setSgdbKind(null);
+                    }}
+                  />
+                )}
+                {galleryKind === row.kind && (
+                  <IgdbPicker
+                    gameName={searchName}
+                    knownIgdbId={customSearchName ? undefined : identities[game.id]?.igdbId}
+                    kind={row.kind}
+                    customized={Boolean(customSearchName)}                    onRename={renameSearch}                    onClose={() => setGalleryKind(null)}
+                    onPick={async (url) => {
+                      await applyArt(row.kind, url);
+                      setGalleryKind(null);
+                    }}
+                  />
+                )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Starting playtime for launchers that expose no counter (Epic, Riot...) */}
+        {game.source !== "steam" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-white">
+                {pick("Temps de jeu de départ", "Starting playtime", "Tiempo de juego inicial", "Startspielzeit")}
+              </h3>
+            </div>
+            <div className="gl-nav-glass flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] p-3">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={offsetHours}
+                onChange={(event) => setOffsetHours(event.target.value)}
+                placeholder="0"
+                aria-label={pick("Heures", "Hours", "Horas", "Stunden")}
+                style={{ color: "var(--gl-text-primary, #fff)", borderColor: "var(--gl-border, rgba(255,255,255,.18))", backgroundColor: "rgba(0,0,0,.25)" }}
+                className="h-9 w-20 rounded-xl border bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+              />
+              <span className="text-xs" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,.7))" }}>{pick("h", "h", "h", "Std.")}</span>
+              <input
+                type="number"
+                min={0}
+                max={59}
+                inputMode="numeric"
+                value={offsetMins}
+                onChange={(event) => setOffsetMins(event.target.value)}
+                placeholder="0"
+                aria-label={pick("Minutes", "Minutes", "Minutos", "Minuten")}
+                style={{ color: "var(--gl-text-primary, #fff)", borderColor: "var(--gl-border, rgba(255,255,255,.18))", backgroundColor: "rgba(0,0,0,.25)" }}
+                className="h-9 w-20 rounded-xl border bg-black/30 px-3 text-sm text-white outline-none focus:border-white/40"
+              />
+              <span className="text-xs" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,.7))" }}>min</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const minutes = (Math.max(0, parseInt(offsetHours, 10) || 0)) * 60 + Math.max(0, parseInt(offsetMins, 10) || 0);
+                  // Erasing a time that was typed by hand always asks first.
+                  if (minutes === 0 && playtimeOffsetMinutes > 0) setConfirmRemoveOffset(true);
+                  else void onSetPlaytimeOffset(game.id, minutes);
+                }}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
+              >
+                {pick("Enregistrer", "Save", "Guardar", "Speichern")}
+              </button>
+              {playtimeOffsetMinutes > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemoveOffset(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {pick("Retirer", "Remove", "Quitar", "Entfernen")}
+                </button>
+              )}
+            </div>
+            {confirmRemoveOffset && (
+              <ConfirmDialog
+                title={pick("Supprimer le temps de jeu saisi à la main ?", "Remove the hand-entered playtime?", "¿Quitar el tiempo de juego introducido a mano?", "Von Hand eingetragene Spielzeit entfernen?")}
+                message={pick(
+                  `Les ${Math.floor(playtimeOffsetMinutes / 60)} h ${playtimeOffsetMinutes % 60} min que tu as saisies pour ${game.name} seront retirées. Tu devras les ressaisir si tu changes d'avis.`,
+                  `The ${Math.floor(playtimeOffsetMinutes / 60)} h ${playtimeOffsetMinutes % 60} min you entered for ${game.name} will be removed. You will have to enter them again if you change your mind.`
+                )}
+                confirmLabel={pick("Supprimer", "Remove", "Quitar", "Entfernen")}
+                onConfirm={() => { setConfirmRemoveOffset(false); void onSetPlaytimeOffset(game.id, 0); }}
+                onCancel={() => setConfirmRemoveOffset(false)}
+              />
+            )}
+            <p className="text-xs text-white/45">
+              {pick(
+                "Ajouté au temps déjà mesuré par le launcher. Utile pour Epic ou Riot, qui ne fournissent aucun historique de temps de jeu.",
+                "Added on top of the time the launcher has measured. Useful for Epic or Riot, which provide no playtime history.",
+                "Se suma al tiempo medido por el launcher. Útil para Epic o Riot, que no ofrecen historial.",
+                "Wird zur vom Launcher gemessenen Zeit addiert. Nützlich für Epic oder Riot ohne Spielzeitverlauf."
+              )}
+            </p>
+          </div>
+        )}
+
         {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
@@ -586,7 +1121,7 @@ export function GameDossier({
           <div
             role="tablist"
             aria-label={pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}
-            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] p-[3px]"
+            className="relative grid w-full grid-cols-3 rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
               aria-hidden="true"

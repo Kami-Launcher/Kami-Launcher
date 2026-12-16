@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { EpicLaunchLinks } from "./EpicLaunchLinks";
+import { GameIdentityCard } from "./GameIdentityCard";
+import { SgdbKeyCard } from "./SgdbKeyCard";
+import { EgdataKeyCard } from "./EgdataKeyCard";
+import { askConfirm } from "./ConfirmHost";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -18,8 +23,10 @@ import {
   Gamepad2,
   ShieldCheck,
   Trash2,
+  Pin,
   X,
   Zap,
+  Pencil,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -33,8 +40,6 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameSource,
-  GlassIntensity,
-  HeroVignette,
   IgdbGameMetadata,
   LauncherPreferences,
   LibrarySortMode,
@@ -46,8 +51,9 @@ import type {
 } from "../types";
 import { api, formatSize, resolveImageSrc, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
-import { OVERLAY_FADE } from "../lib/overlayMotion";
+import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n } from "../lib/i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
 import { ActivityHeatmap } from "./ActivityHeatmap";
@@ -56,6 +62,14 @@ import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
+import { VignetteEditor } from "./VignetteEditor";
+import { useLocalPref } from "../lib/localPref";
+import { LogoStyleCard } from "./LogoStyleCard";
+import { DockArrowsChoice } from "./DockArrowsChoice";
+import { PanelGlassCard } from "./PanelGlassCard";
+import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
+import { resetDockLayout, setFriendsCount, useDockLayout } from "../lib/dockLayout";
+import { clearAllGameVignettes, resolveVignette, setGlobalVignette, useVignetteStore, type VignetteConfig } from "../lib/vignette";
 import {
   ActivityKpiGrid,
   ActivityPerformanceGauge,
@@ -235,6 +249,12 @@ interface SettingsViewProps {
   standalone?: boolean;
   initialTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  keepPageLevel: boolean;
+  onKeepPageLevelChange: (value: boolean) => void;
+  showHiddenSection: boolean;
+  onShowHiddenSectionChange: (value: boolean) => void;
+  navMode: "back" | "arrows";
+  onNavModeChange: (mode: "back" | "arrows") => void;
   backButtonAutoHideSeconds: number;
   onBackButtonAutoHideSecondsChange: (seconds: number) => void;
   settingsTabMemorySeconds: number;
@@ -260,9 +280,20 @@ interface SettingsViewProps {
     selectedGameIds: string[]
   ) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
+  onSetGameLaunchArgs: (gameId: string, args: string) => Promise<void>;
   onRefreshBoostStatus?: () => void;
   onRefreshSocial: () => Promise<void>;
   onAddCustomGame: (
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) => Promise<void>;
+  onUpdateCustomGame: (
+    gameId: string,
     name: string,
     exePath: string,
     heroUrl?: string,
@@ -288,6 +319,12 @@ export function SettingsView({
   standalone = false,
   initialTab = "account",
   onTabChange,
+  keepPageLevel,
+  onKeepPageLevelChange,
+  showHiddenSection,
+  onShowHiddenSectionChange,
+  navMode,
+  onNavModeChange,
   backButtonAutoHideSeconds,
   onBackButtonAutoHideSecondsChange,
   settingsTabMemorySeconds,
@@ -305,12 +342,13 @@ export function SettingsView({
   onApplyBoostPreset,
   onUpdateDiscordSettings,
   onResetCustomHeroes,
+  onSetGameLaunchArgs,
   onRefreshBoostStatus,
   onRefreshSocial,
   onAddCustomGame,
-  onSetCustomGameLogo,
   onSaveGameDiscordRpcProfile,
   onRemoveCustomGame,
+  onUpdateCustomGame,
   onImportPlaynite,
   availableUpdate,
   onCheckForUpdate,
@@ -318,6 +356,7 @@ export function SettingsView({
   onRescanSteam,
   onClose,
 }: SettingsViewProps) {
+  const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "SettingsView mounted");
     return () => dlog("mount", "SettingsView unmounted");
@@ -437,6 +476,7 @@ export function SettingsView({
     ? undefined
     : analytics.device_analytics?.find((device) => device.device_id === selectedDeviceId);
   const excludedStatIds = new Set(settings.stats_excluded_game_ids ?? []);
+  const maskedIds = Array.from(new Set([...(settings.hidden_game_ids ?? []), ...(settings.stats_excluded_game_ids ?? [])]));
   const activityAnalyticsRaw: PlaytimeAnalytics = selectedDeviceAnalytics
     ? {
         ...analytics,
@@ -717,7 +757,6 @@ export function SettingsView({
   const [heroUrl, setHeroUrl] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
-  const [customLogoNotice, setCustomLogoNotice] = useState<string | null>(null);
   const [editingRpcGameId, setEditingRpcGameId] = useState<string | null>(null);
   const [rpcDraft, setRpcDraft] = useState<GameDiscordRpcProfile>({ enabled:false, application_id:"", details:"", state:"", large_image_url:"", large_text:"", small_image_url:"", small_text:"", show_elapsed_time:true });
   const [rpcNotice, setRpcNotice] = useState<string | null>(null);
@@ -734,6 +773,9 @@ export function SettingsView({
   const [igdbCredentialsNotice, setIgdbCredentialsNotice] = useState<string | null>(null);
   const [igdbCredentialsError, setIgdbCredentialsError] = useState(false);
   const [addingGame, setAddingGame] = useState(false);
+  // Id of the local game being edited in the form (null = the form adds a new game).
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const customGameFormRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [playniteImportBusy, setPlayniteImportBusy] = useState(false);
   const [playniteImportNotice, setPlayniteImportNotice] = useState<string | null>(null);
@@ -952,29 +994,33 @@ export function SettingsView({
     catch (error) { setRpcNotice(String(error)); } finally { setRpcSaving(false); }
   };
 
-  const handleBrowseExistingGameLogo = async (gameId: string) => {
-    try {
-      const selected = await open({
-        multiple: false,
-        title: pick("Choisir le logo du jeu", "Choose game logo"),
-        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
-      });
-      if (typeof selected === "string" && selected) {
-        await onSetCustomGameLogo(gameId, selected);
-        setCustomLogoNotice(null);
-      }
-    } catch (error) {
-      setCustomLogoNotice(String(error));
-    }
+  const resetCustomGameForm = () => {
+    setEditingGameId(null);
+    setGameName("");
+    setExePath("");
+    setInstallDir("");
+    setHeroUrl("");
+    setCoverUrl("");
+    setLogoUrl("");
+    setSelectedIgdbGame(null);
+    setIgdbResults([]);
+    setIgdbSearchNotice(null);
+    setFormError(null);
   };
 
-  const handleClearExistingGameLogo = async (gameId: string) => {
-    try {
-      await onSetCustomGameLogo(gameId, null);
-      setCustomLogoNotice(null);
-    } catch (error) {
-      setCustomLogoNotice(String(error));
-    }
+  const startEditingCustomGame = (game: CustomGame) => {
+    setEditingGameId(game.id);
+    setGameName(game.name);
+    setExePath(game.exe_path);
+    setInstallDir(game.install_dir ?? "");
+    setHeroUrl(game.hero_url ?? "");
+    setCoverUrl(game.cover_url ?? "");
+    setLogoUrl(game.logo_url ?? "");
+    setSelectedIgdbGame(null);
+    setIgdbResults([]);
+    setIgdbSearchNotice(null);
+    setFormError(null);
+    customGameFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const submitCustomGame = async (e: React.FormEvent) => {
@@ -993,7 +1039,9 @@ export function SettingsView({
     }
     setAddingGame(true);
     try {
-      await onAddCustomGame(gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      if (editingGameId) await onUpdateCustomGame(editingGameId, gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      else await onAddCustomGame(gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      setEditingGameId(null);
       setGameName("");
       setExePath("");
       setInstallDir("");
@@ -1035,7 +1083,36 @@ export function SettingsView({
     return true;
   });
   const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
+  // Which way the page slides: toward the new tab's side (right when it comes after the previous one).
+  const previousTabIndex = useRef(activeTabIndex);
+  const slideDirRef = useRef(1);
+  if (previousTabIndex.current !== activeTabIndex) {
+    slideDirRef.current = activeTabIndex > previousTabIndex.current ? 1 : -1;
+    previousTabIndex.current = activeTabIndex;
+  }
+  const slideDir = slideDirRef.current;
   const customHeroCount = Object.keys(settings.custom_heroes ?? {}).length;
+  const [confirmHeroReset, setConfirmHeroReset] = useState(false);
+  const [confirmHiddenSection, setConfirmHiddenSection] = useState(false);
+  const vignetteStore = useVignetteStore();
+  const dockLayout = useDockLayout();
+  const { prefs: menuPrefs, toggleShortcut } = useMenuPrefs();
+  const pinnableTab: MenuShortcut | null = ({ appearance: "appearance", saves: "saves", system: "system", boost: "boost" } as Record<string, MenuShortcut>)[tab] ?? null;
+  const pinnedActive = pinnableTab !== null && menuPrefs.shortcuts.includes(pinnableTab);
+  const [friendsOnlineOnly, setFriendsOnlineOnly] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
+  const [otherDock, setOtherDock] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
+  const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
+  const [confirmVignetteAll, setConfirmVignetteAll] = useState(false);
+  const customVignetteCount = Object.keys(vignetteStore.games).length;
+  const applyVignette = (overwriteCustom: boolean) => {
+    setGlobalVignette(vignetteDraft);
+    if (overwriteCustom) clearAllGameVignettes();
+    if (vignetteDraft.mode === "light" || vignetteDraft.mode === "normal" || vignetteDraft.mode === "dark") {
+      void onUpdatePreferences({ hero_vignette: vignetteDraft.mode });
+    }
+    setConfirmVignetteAll(false);
+  };
   const steamGamesCount = games.filter((g) => g.source === "steam").length;
   const epicGamesCount = games.filter((g) => g.source === "epic").length;
   const otherPlatformsList = PLATFORM_ORDER.filter(
@@ -1058,6 +1135,8 @@ export function SettingsView({
       initial="hidden"
       animate="shown"
       exit="leave"
+      style={leavingGuard.style}
+      aria-hidden={leavingGuard["aria-hidden"]}
       onWheel={(event) => {
         // Keep wheel scrolling active when the pointer is over the empty side gutters.
         const scrollArea = event.currentTarget.querySelector<HTMLElement>("[data-settings-scroll]");
@@ -1071,7 +1150,7 @@ export function SettingsView({
       <div className="w-full max-w-5xl mx-auto flex flex-col flex-1 min-h-0">
       {/* Header with segmented pill */}
       <div className="flex flex-nowrap items-center justify-between gap-4 pb-5 border-b border-white/10 min-w-0">
-        <div className="flex flex-nowrap items-center gap-6 min-w-0">
+        <div className="flex flex-nowrap items-center gap-6 min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-white tracking-tight">
             {standalone
               ? pick("Activité", "Activity", "Actividad", "Aktivität")
@@ -1081,7 +1160,7 @@ export function SettingsView({
           {!standalone && <div
             role="tablist"
             aria-label="Sections des paramètres"
-            className="relative inline-grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-white/[0.06] p-[3px]"
+            className="relative inline-grid min-w-0 max-w-full auto-cols-fr grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
               aria-hidden="true"
@@ -1120,23 +1199,44 @@ export function SettingsView({
           </div>}
         </div>
 
-        <button
-          onClick={onClose}
-          title="Fermer (Échap)"
-          className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-3 pl-4 ml-3 border-l border-white/10">
+            {!standalone && pinnableTab && (
+              <button
+                type="button"
+                onClick={() => toggleShortcut(pinnableTab)}
+                aria-pressed={pinnedActive}
+                title={pinnedActive ? pick("Retirer ce raccourci du menu", "Remove this shortcut from the menu") : pick("Épingler cette rubrique dans le menu", "Pin this section to the menu")}
+                aria-label={pinnedActive ? pick("Retirer du menu", "Unpin from menu") : pick("Épingler dans le menu", "Pin to menu")}
+                className={`h-8 w-8 shrink-0 rounded-full flex items-center justify-center transition ${pinnedActive ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/60 hover:text-white"}`}
+              >
+                <Pin className="h-4 w-4" />
+              </button>
+            )}
+          <button
+            onClick={onClose}
+            title="Fermer (Échap)"
+            className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Tab body */}
-      <div data-settings-scroll className="flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
-        <AnimatePresence mode="wait" initial={false}>
+      <div data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+        <AnimatePresence mode="wait" initial={false} custom={slideDir}>
           <motion.div
             key={tab}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6, transition: { duration: 0.15 } }}
+            custom={slideDir}
+            variants={{
+              // No opacity here: a faded parent switches the panels' background blur off while it slides.
+              enter: (dir: number) => ({ x: 36 * dir }),
+              center: { x: 0 },
+              exit: (dir: number) => ({ x: -24 * dir, transition: { duration: 0.1 } }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >
@@ -1264,7 +1364,7 @@ export function SettingsView({
                   </div>
                   <div className="lg:col-span-5">
                     <StorageBreakdownDonut
-                      games={games}
+                      games={games.filter((game) => !excludedStatIds.has(game.id))}
                       palette={settings.accent_palette ?? "mono"}
                       freeSpaceBytes={storageOverview?.disks.reduce((total, disk) => total + disk.available_bytes, 0) ?? 0}
                     />
@@ -1492,8 +1592,8 @@ export function SettingsView({
                       <div className="mt-4 border-t border-white/10 pt-4 flex flex-col gap-3">
 <div><div className="text-xs font-semibold text-white">Réinitialisation des données</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.</p></div>
 <div className="flex flex-wrap gap-2">
-<button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!window.confirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées.")) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
-<button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!window.confirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible.")) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
+<button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées."))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
+<button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible."))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
 </div>{resetNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{resetNotice}</div>}</div>{authNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{authNotice}</div>}
                       <p className="text-[11px] leading-relaxed text-white/40">La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.</p>
                     </div>
@@ -1736,7 +1836,7 @@ export function SettingsView({
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                         {(
                           [
                             ["top-right", pick("Haut-Droite", "Top-Right", "Arr.-Der.", "Oben-Rechts")],
@@ -1802,7 +1902,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[15, 30, 60, 120].map((sec) => {
                         const on = settings.capture.replay_duration === sec;
                         return (
@@ -1839,7 +1939,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[30, 60, 120].map((fps) => {
                         const on = settings.capture.fps === fps;
                         return (
@@ -1879,7 +1979,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["h264", "H.264"],
@@ -1922,7 +2022,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["low", pick("Basse", "Low", "Baja", "Niedrig")],
@@ -1965,7 +2065,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["native", pick("Native", "Native", "Nativa", "Nativ")],
@@ -2327,7 +2427,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[
                         [0, pick("Illimité", "Unlimited", "Ilimitado", "Unbegrenzt")],
                         [5, "5 GB"],
@@ -2676,7 +2776,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[15, 25, 45, 60].map((sec) => {
                         const on =
                           (settings.capture.auto_clip_cooldown_secs ?? 25) === sec;
@@ -3440,6 +3540,8 @@ export function SettingsView({
             {tab === "local" && (
               <div className="flex flex-col gap-5 pb-6">
                 <PluginsPanel onPluginsChanged={onRescanSteam} />
+                <GameIdentityCard games={games} />
+                <EpicLaunchLinks games={games} links={settings.game_launch_args} onSave={onSetGameLaunchArgs} />
                 {/* IGDB credentials */}
                 <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-5 sm:p-6 flex flex-col gap-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3546,6 +3648,9 @@ export function SettingsView({
                   </p>
                 </section>
 
+                <SgdbKeyCard />
+                <EgdataKeyCard onSaved={onRescanSteam} />
+
                 {/* Playnite importer */}
                 <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-start gap-3">
@@ -3574,10 +3679,10 @@ export function SettingsView({
                 </section>
 
                 {/* Add local game */}
-                <form onSubmit={submitCustomGame} className="overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent">
+                <form ref={customGameFormRef} onSubmit={submitCustomGame} className="overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4 sm:px-6">
                     <div>
-                      <div className="text-sm font-semibold text-white">{pick("Ajouter un jeu local", "Add a local game")}</div>
+                      <div className="text-sm font-semibold text-white">{editingGameId ? pick("Modifier le jeu local", "Edit local game") : pick("Ajouter un jeu local", "Add a local game")}</div>
                       <p className="mt-1 text-[11px] text-white/40">{pick("Sélectionnez l'exécutable, puis trouvez les visuels et informations correspondants.", "Choose the executable, then find matching artwork and game information.")}</p>
                     </div>
                     <span className="rounded-full border border-white/10 bg-black/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.14em] text-white/35">LOCAL LIBRARY</span>
@@ -3780,9 +3885,14 @@ export function SettingsView({
                       <p className="text-[10px] text-white/30">
                         {selectedIgdbGame ? pick("Les métadonnées sélectionnées seront sauvegardées avec ce jeu.", "Selected metadata will be saved with this game.") : pick("Vous pouvez ajouter le jeu sans métadonnées et les compléter plus tard.", "You can add the game without metadata and enrich it later.")}
                       </p>
+                      {editingGameId && (
+                        <button type="button" onClick={resetCustomGameForm} className="inline-flex items-center rounded-full bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15">
+                          {pick("Annuler", "Cancel")}
+                        </button>
+                      )}
                       <button type="submit" disabled={addingGame} className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">
                         {addingGame ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                        {addingGame ? pick("Ajout en cours…", "Adding…") : pick("Ajouter à la bibliothèque", "Add to library")}
+                        {addingGame ? (editingGameId ? pick("Enregistrement…", "Saving…") : pick("Ajout en cours…", "Adding…")) : editingGameId ? pick("Enregistrer les modifications", "Save changes") : pick("Ajouter à la bibliothèque", "Add to library")}
                       </button>
                     </div>
                   </div>
@@ -3797,7 +3907,6 @@ export function SettingsView({
                         <div className="mt-0.5 text-[10px] text-white/35">{settings.custom_games.length} {pick("jeu(x) personnalisé(s)", "custom game(s)")}</div>
                       </div>
                     </div>
-                    {customLogoNotice && <p className="mb-3 break-words text-[11px] text-amber-200/80">{customLogoNotice}</p>}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {settings.custom_games.map((cg) => (
                         <div key={cg.id} className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/[0.06] bg-black/15 p-3">
@@ -3831,15 +3940,10 @@ export function SettingsView({
                           </div>}
                           </div>
                           <div className="flex flex-none items-center gap-1">
-                            <button type="button" onClick={() => void handleBrowseExistingGameLogo(cg.id)} title={cg.logo_url ? pick("Modifier le logo", "Change logo") : pick("Ajouter un logo", "Add logo")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
-                              <ImageIcon className="h-3.5 w-3.5" />
+                            <button type="button" onClick={() => startEditingCustomGame(cg)} title={pick("Modifier", "Edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
+                              <Pencil className="h-3.5 w-3.5" />
                             </button>
-                            {cg.logo_url && (
-                              <button type="button" onClick={() => void handleClearExistingGameLogo(cg.id)} title={pick("Retirer le logo personnalisé", "Remove custom logo")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-white/[0.08] hover:text-white">
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            <button type="button" onClick={() => void onRemoveCustomGame(cg.id)} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
+                            <button type="button" onClick={() => { void askConfirm(pick(`Supprimer « ${cg.name} » de la bibliothèque ?`, `Remove “${cg.name}” from the library?`)).then((ok) => { if (ok) void onRemoveCustomGame(cg.id); }); }} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
@@ -3853,151 +3957,308 @@ export function SettingsView({
 
             {tab === "appearance" && (
               <div className="flex flex-col gap-5 pb-6">
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick(
-                        "Masque le bouton après un délai sans navigation. Il réapparaît dès que tu changes de fenêtre.",
-                        "Hide the button after a period without navigation. It reappears when you change views."
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Thème et couleurs", "Theme and colours")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <AppearanceStudio games={games} analytics={analytics} />
+                  </div>
+                  <LogoStyleCard />
+                  <PanelGlassCard />
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Fond d'écran de l'accueil", "Home wallpaper")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Vignette d'arrière-plan (Hero)",
+                            "Background vignette (Hero)",
+                            "Viñeta de fondo (Hero)",
+                            "Hintergrund-Vignette (Hero)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Contrôle l'assombrissement du fond pour la lisibilité du logo",
+                            "Controls background darkening for logo readability",
+                            "Controla el oscurecimiento del fondo para legibilidad del logo",
+                            "Steuert die Hintergrundabdunklung für bessere Lesbarkeit"
+                          )}
+                        </div>
+                      </div>
+                      <div className="w-full max-w-sm flex flex-col gap-3">
+                        <VignetteEditor value={vignetteDraft} onChange={setVignetteDraft} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => { setGlobalVignette(vignetteDraft); }}
+                            className="rounded-full bg-white px-4 h-8 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
+                          >
+                            {pick("Enregistrer", "Save")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmVignetteAll(true)}
+                            className="rounded-full bg-white/[0.08] px-4 h-8 text-xs font-semibold text-white hover:bg-white/[0.14]"
+                          >
+                            {pick("Appliquer à tous les jeux", "Apply to all games")}
+                          </button>
+                        </div>
+                        <div className="text-[11px] text-white/45">
+                          {pick("« Enregistrer » règle la vignette générale (les jeux avec une vignette propre ne changent pas). Clic droit sur un jeu pour régler la sienne.", "“Save” sets the global vignette (games with their own vignette are unchanged). Right-click a game to set its own.")}
+                          {customVignetteCount > 0 && ` ${pick(`${customVignetteCount} jeu(x) ont une vignette personnalisée.`, `${customVignetteCount} game(s) have a custom vignette.`)}`}
+                        </div>
+                      </div>
+                      {confirmVignetteAll && (
+                        customVignetteCount > 0 ? (
+                          <ConfirmDialog
+                            title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                            message={pick(`${customVignetteCount} jeu(x) ont déjà une vignette personnalisée. Que faire ?`, `${customVignetteCount} game(s) already have a custom vignette. What should happen?`)}
+                            confirmLabel={pick("Écraser toutes", "Overwrite all")}
+                            secondaryLabel={pick("Seulement les autres", "Only the others")}
+                            onSecondary={() => applyVignette(false)}
+                            onConfirm={() => applyVignette(true)}
+                            onCancel={() => setConfirmVignetteAll(false)}
+                          />
+                        ) : (
+                          <ConfirmDialog
+                            title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                            message={pick("Tous les fonds utiliseront ce réglage.", "All backgrounds will use this setting.")}
+                            confirmLabel={pick("Appliquer", "Apply")}
+                            onConfirm={() => applyVignette(true)}
+                            onCancel={() => setConfirmVignetteAll(false)}
+                          />
+                        )
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
-                    {([0, 3, 5, 8, 15] as const).map((seconds) => {
-                      const active = backButtonAutoHideSeconds === seconds;
-                      const label = seconds === 0
-                        ? pick("Jamais", "Never")
-                        : `${seconds} s`;
-                      return (
-                        <button
-                          key={seconds}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
-                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                            active
-                              ? "bg-white text-zinc-950"
-                              : "text-white/65 hover:text-white"
-                          }`}
-                        >
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Docks et éléments", "Docks and elements")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil.", "The game dock on the home page.")}</div>
+                      </div>
+                      <CorbelSwitch
+                        on={homeDock}
+                        label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
+                        onChange={setHomeDock}
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Nombre de jeux dans le dock rapide",
+                            "Games count in quick dock",
+                            "Número de juegos en el dock rápido",
+                            "Anzahl Spiele im Schnell-Dock"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Inclut automatiquement tous vos favoris (jusqu'à 16) puis les jeux récents",
+                            "Automatically includes all favorites (up to 16) then recent games",
+                            "Incluye automáticamente todos tus favoritos (hasta 16) y luego recientes",
+                            "Enthält automatisch alle Favoriten (bis 16) und dann letzte Spiele"
+                          )}
+                        </div>
+                      </div>
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                        {[6, 8, 10, 12, 16].map((count) => {
+                          const on = (settings.right_list_count ?? 6) === count;
+                          return (
+                            <button
+                              key={count}
+                              type="button"
+                              onClick={() =>
+                                void onUpdatePreferences({ right_list_count: count })
+                              }
+                              className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                                on
+                                  ? "bg-white text-zinc-950"
+                                  : "text-white/65 hover:text-white"
+                              }`}
+                            >
+                              {count}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Flèches du dock de l'accueil", "Home dock arrows")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Collées dans le dock, ou séparées de chaque côté.", "Stuck inside the dock, or apart on each side.")}</div>
+                      </div>
+                      <DockArrowsChoice />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide des autres pages", "Quick game dock on the other pages")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
+                      </div>
+                      <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Pilule profil Steam (en haut)",
+                            "Steam profile pill (top)",
+                            "Píldora de perfil Steam (arriba)",
+                            "Steam-Profil-Pille (oben)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Affiche votre avatar et statut Steam en ligne",
+                            "Shows your Steam avatar and online status",
+                            "Muestra tu avatar y estado de Steam en línea",
+                            "Zeigt deinen Steam-Avatar und Online-Status"
+                          )}
+                        </div>
+                      </div>
+                      <CorbelSwitch
+                        on={settings.show_profile_pill ?? true}
+                        label={pick(
+                          "Afficher le profil Steam",
+                          "Show Steam profile",
+                          "Mostrar perfil Steam",
+                          "Steam-Profil anzeigen"
+                        )}
+                        onChange={(next) =>
+                          void onUpdatePreferences({ show_profile_pill: next })
+                        }
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Dock amis Steam (à droite)",
+                            "Steam friends dock (right)",
+                            "Dock de amigos Steam (derecha)",
+                            "Steam-Freunde-Dock (rechts)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Affiche la pilule verticale des amis connectés",
+                            "Shows the vertical pill of online friends",
+                            "Muestra la píldora vertical de amigos conectados",
+                            "Zeigt die vertikale Leiste der Online-Freunde"
+                          )}
+                        </div>
+                      </div>
+                      <CorbelSwitch
+                        on={settings.show_friends ?? true}
+                        label={pick(
+                          "Afficher le dock amis Steam",
+                          "Show Steam friends dock",
+                          "Mostrar dock de amigos Steam",
+                          "Steam-Freunde-Dock anzeigen"
+                        )}
+                        onChange={(next) =>
+                          void onUpdatePreferences({ show_friends: next })
+                        }
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Amis affichés", "Friends shown")} · {dockLayout.friendsCount}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
+                      </div>
+                      <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis affichés", "Friends shown")} className="w-44 accent-white" />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Afficher les amis seulement quand ils sont en ligne", "Show friends only when they are online")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Désactivé : les amis hors ligne apparaissent aussi (après les favoris et les amis en ligne).", "Off: offline friends are shown too (after favourites and online friends).")}</div>
+                      </div>
+                      <CorbelSwitch on={friendsOnlineOnly} label={pick("Amis en ligne seulement", "Online friends only")} onChange={setFriendsOnlineOnly} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4">
+                      <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Attrape un élément par sa poignée (les petits points) et glisse-le où tu veux le long du bord de l'écran. Il se cale au milieu ou aux extrémités si tu le lâches près d'eux.", "Grab an element by its handle (the small dots) and slide it anywhere along the screen edge. It snaps to the middle or the ends when you drop it close to them.")}</div>
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="text-xs text-white/50 max-w-md">{pick("Remet tout à sa place d'origine : menu, dock rapide, amis, recherche et dock secondaire du haut.", "Puts everything back in its original place: menu, quick dock, friends, search and the top secondary dock.")}</div>
+                      <button type="button" onClick={resetDockLayout} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]">
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {pick("Réinitialiser les positions", "Reset positions")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Navigation", "Navigation")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Garder la position de la page entre les jeux", "Keep page position between games")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">
+                        {pick("En changeant de jeu sur l'accueil (flèches, glissement, dock), la page reste au même niveau au lieu de remonter.", "When switching games on the home page (arrows, swipe, dock), the page stays at the same level instead of going back to the top.")}
+                      </div>
+                    </div>
+                    <button type="button" role="switch" aria-checked={keepPageLevel} onClick={() => onKeepPageLevelChange(!keepPageLevel)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${keepPageLevel ? "bg-white" : "bg-white/15"}`}>
+                      <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${keepPageLevel ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
+                    </button>
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">{pick("Navigation entre les pages", "Page navigation")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">
+                        {pick("Bouton Retour en bas à gauche, ou flèches précédent / suivant à côté du logo.", "Back button at the bottom left, or previous / next arrows next to the logo.")}
+                      </div>
+                    </div>
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {([["back", pick("Bouton retour", "Back button")], ["arrows", pick("Flèches", "Arrows")]] as const).map(([mode, label]) => (
+                        <button key={mode} type="button" aria-pressed={navMode === mode} onClick={() => onNavModeChange(mode)} className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${navMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
                           {label}
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Mémorisation du dernier sous-onglet", "Remember the last sub-tab")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick(
-                        "À la réouverture des paramètres, retrouve le dernier onglet consulté pendant cette durée. Après expiration, retour automatique à Compte.",
-                        "When reopening Settings, restore the last visited tab for this duration. After it expires, return to Account."
-                      )}
+                      ))}
                     </div>
                   </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] p-1 gap-1">
-                    {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
-                      const active = settingsTabMemorySeconds === seconds;
-                      const label = seconds === 0
-                        ? pick("Illimité", "Unlimited")
-                        : seconds < 60
-                          ? `${seconds} s`
-                          : `${seconds / 60} min`;
-                      return (
-                        <button
-                          key={seconds}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSettingsTabMemorySecondsChange(seconds)}
-                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                            active
-                              ? "bg-white text-zinc-950"
-                              : "text-white/65 hover:text-white"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Emplacement du dock secondaire", "Secondary dock position", "Posición del dock secundario", "Position des sekundären Docks")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick("Replace le dock à sa position par défaut en haut à droite.", "Move the dock back to its default position at the top right.", "Devuelve el dock a su posición predeterminada arriba a la derecha.", "Setzt das Dock auf die Standardposition oben rechts zurück.")}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new Event("game-launcher:reset-secondary-dock-position"))}
-                    className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {pick("Réinitialiser la position", "Reset position", "Restablecer posición", "Position zurücksetzen")}
-                  </button>
-                </div>
-
-                {/* Palette & Visual Atmosphere */}
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
-                    {pick(
-                      "Couleurs & Atmosphère",
-                      "Colors & Atmosphere",
-                      "Colores y Atmósfera",
-                      "Farben & Atmosphäre"
-                    )}
-                  </div>
-
-                  <AppearanceStudio games={games} analytics={analytics} />
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Intensité du verre (liste de jeux)",
-                          "Glass intensity (game list)",
-                          "Intensidad del cristal (lista de juegos)",
-                          "Glas-Intensität (Spieleliste)"
-                        )}
+                        {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Transparence et contraste des cartes à droite de l'accueil",
-                          "Transparency and contrast of home right-side cards",
-                          "Transparencia y contraste de las tarjetas a la derecha del inicio",
-                          "Transparenz und Kontrast der Karten rechts auf der Startseite"
+                          "Masque le bouton après un délai sans navigation. Il réapparaît dès que tu changes de fenêtre.",
+                          "Hide the button after a period without navigation. It reappears when you change views."
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
-                      {(
-                        [
-                          ["subtle", pick("Subtil", "Subtle", "Sutil", "Dezent")],
-                          ["normal", pick("Normal", "Normal", "Normal", "Normal")],
-                          ["strong", pick("Prononcé", "Strong", "Intenso", "Kräftig")],
-                        ] as [GlassIntensity, string][]
-                      ).map(([id, label]) => {
-                        const on = (settings.glass_intensity ?? "normal") === id;
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {([0, 3, 5, 8, 15] as const).map((seconds) => {
+                        const active = backButtonAutoHideSeconds === seconds;
+                        const label = seconds === 0
+                          ? pick("Jamais", "Never")
+                          : `${seconds} s`;
                         return (
                           <button
-                            key={id}
+                            key={seconds}
                             type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ glass_intensity: id })
-                            }
+                            aria-pressed={active}
+                            onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
                             className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
+                              active
                                 ? "bg-white text-zinc-950"
                                 : "text-white/65 hover:text-white"
                             }`}
@@ -4008,44 +4269,34 @@ export function SettingsView({
                       })}
                     </div>
                   </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Vignette d'arrière-plan (Hero)",
-                          "Background vignette (Hero)",
-                          "Viñeta de fondo (Hero)",
-                          "Hintergrund-Vignette (Hero)"
-                        )}
+                        {pick("Mémorisation du dernier sous-onglet", "Remember the last sub-tab")}
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Contrôle l'assombrissement du fond pour la lisibilité du logo",
-                          "Controls background darkening for logo readability",
-                          "Controla el oscurecimiento del fondo para legibilidad del logo",
-                          "Steuert die Hintergrundabdunklung für bessere Lesbarkeit"
+                          "À la réouverture des paramètres, retrouve le dernier onglet consulté pendant cette durée. Après expiration, retour automatique à Compte.",
+                          "When reopening Settings, restore the last visited tab for this duration. After it expires, return to Account."
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
-                      {(
-                        [
-                          ["light", pick("Légère", "Light", "Ligera", "Leicht")],
-                          ["normal", pick("Normale", "Normal", "Normal", "Normal")],
-                          ["dark", pick("Sombre", "Dark", "Oscura", "Dunkel")],
-                        ] as [HeroVignette, string][]
-                      ).map(([id, label]) => {
-                        const on = (settings.hero_vignette ?? "normal") === id;
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
+                        const active = settingsTabMemorySeconds === seconds;
+                        const label = seconds === 0
+                          ? pick("Illimité", "Unlimited")
+                          : seconds < 60
+                            ? `${seconds} s`
+                            : `${seconds / 60} min`;
                         return (
                           <button
-                            key={id}
+                            key={seconds}
                             type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ hero_vignette: id })
-                            }
+                            aria-pressed={active}
+                            onClick={() => onSettingsTabMemorySecondsChange(seconds)}
                             className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
+                              active
                                 ? "bg-white text-zinc-950"
                                 : "text-white/65 hover:text-white"
                             }`}
@@ -4056,191 +4307,45 @@ export function SettingsView({
                       })}
                     </div>
                   </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Nombre de jeux dans le dock rapide",
-                          "Games count in quick dock",
-                          "Número de juegos en el dock rápido",
-                          "Anzahl Spiele im Schnell-Dock"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Inclut automatiquement tous vos favoris (jusqu'à 16) puis les jeux récents",
-                          "Automatically includes all favorites (up to 16) then recent games",
-                          "Incluye automáticamente todos tus favoritos (hasta 16) y luego recientes",
-                          "Enthält automatisch alle Favoriten (bis 16) und dann letzte Spiele"
-                        )}
-                      </div>
-                    </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
-                      {[6, 8, 10, 12, 16].map((count) => {
-                        const on = (settings.right_list_count ?? 6) === count;
-                        return (
-                          <button
-                            key={count}
-                            type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ right_list_count: count })
-                            }
-                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
-                                ? "bg-white text-zinc-950"
-                                : "text-white/65 hover:text-white"
-                            }`}
-                          >
-                            {count}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
 
-                {/* Interface Elements */}
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
-                    {pick(
-                      "Éléments de l'interface",
-                      "Interface elements",
-                      "Elementos de la interfaz",
-                      "Oberflächenelemente"
-                    )}
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Performance", "Performance")}
                   </div>
-
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Dock de jeux rapide (en haut)",
-                          "Quick game dock (top)",
-                          "Dock rápido de juegos (arriba)",
-                          "Schnell-Spiele-Dock (oben)"
-                        )}
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Mode Low-End / Performance (sans animations)",
+                            "Low-End / Performance Mode (no animations)",
+                            "Modo Bajo Consumo / Rendimiento (sin animaciones)",
+                            "Low-End / Performance-Modus (ohne Animationen)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Coupe toutes les animations (Framer Motion, survols, flous) pour les petits PC portables",
+                            "Disables all animations (Framer Motion, hover transitions, blur) for low-end laptops",
+                            "Desactiva todas las animaciones y desenfoques para portátiles modestos",
+                            "Deaktiviert alle Animationen und Unschärfe-Effekte für schwächere Laptops"
+                          )}
+                        </div>
                       </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Accès rapide à vos jeux favoris et récents en haut à droite",
-                          "Quick access to favorite and recent games at top right",
-                          "Acceso rápido a juegos favoritos y recientes arriba a la derecha",
-                          "Schnellzugriff auf Favoriten und letzte Spiele oben rechts"
+                      <CorbelSwitch
+                        on={settings.reduced_motion ?? false}
+                        label={pick(
+                          "Mode Low-End / Performance",
+                          "Low-End / Performance Mode",
+                          "Modo Bajo Consumo",
+                          "Low-End-Modus"
                         )}
-                      </div>
+                        onChange={(next) =>
+                          void onUpdatePreferences({ reduced_motion: next })
+                        }
+                      />
                     </div>
-                    <CorbelSwitch
-                      on={settings.show_favorites_bar ?? true}
-                      label={pick(
-                        "Afficher le dock de jeux rapide",
-                        "Show quick game dock",
-                        "Mostrar dock rápido de juegos",
-                        "Schnell-Spiele-Dock anzeigen"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_favorites_bar: next })
-                      }
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Pilule profil Steam (en haut)",
-                          "Steam profile pill (top)",
-                          "Píldora de perfil Steam (arriba)",
-                          "Steam-Profil-Pille (oben)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Affiche votre avatar et statut Steam en ligne",
-                          "Shows your Steam avatar and online status",
-                          "Muestra tu avatar y estado de Steam en línea",
-                          "Zeigt deinen Steam-Avatar und Online-Status"
-                        )}
-                      </div>
-                    </div>
-                    <CorbelSwitch
-                      on={settings.show_profile_pill ?? true}
-                      label={pick(
-                        "Afficher le profil Steam",
-                        "Show Steam profile",
-                        "Mostrar perfil Steam",
-                        "Steam-Profil anzeigen"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_profile_pill: next })
-                      }
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Dock amis Steam (à droite)",
-                          "Steam friends dock (right)",
-                          "Dock de amigos Steam (derecha)",
-                          "Steam-Freunde-Dock (rechts)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Affiche la pilule verticale des amis connectés",
-                          "Shows the vertical pill of online friends",
-                          "Muestra la píldora vertical de amigos conectados",
-                          "Zeigt die vertikale Leiste der Online-Freunde"
-                        )}
-                      </div>
-                    </div>
-                    <CorbelSwitch
-                      on={settings.show_friends ?? true}
-                      label={pick(
-                        "Afficher le dock amis Steam",
-                        "Show Steam friends dock",
-                        "Mostrar dock de amigos Steam",
-                        "Steam-Freunde-Dock anzeigen"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_friends: next })
-                      }
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Mode Low-End / Performance (sans animations)",
-                          "Low-End / Performance Mode (no animations)",
-                          "Modo Bajo Consumo / Rendimiento (sin animaciones)",
-                          "Low-End / Performance-Modus (ohne Animationen)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Coupe toutes les animations (Framer Motion, survols, flous) pour les petits PC portables",
-                          "Disables all animations (Framer Motion, hover transitions, blur) for low-end laptops",
-                          "Desactiva todas las animaciones y desenfoques para portátiles modestos",
-                          "Deaktiviert alle Animationen und Unschärfe-Effekte für schwächere Laptops"
-                        )}
-                      </div>
-                    </div>
-                    <CorbelSwitch
-                      on={settings.reduced_motion ?? false}
-                      label={pick(
-                        "Mode Low-End / Performance",
-                        "Low-End / Performance Mode",
-                        "Modo Bajo Consumo",
-                        "Low-End-Modus"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ reduced_motion: next })
-                      }
-                    />
                   </div>
                 </div>
               </div>
@@ -4250,20 +4355,48 @@ export function SettingsView({
               <div className="flex flex-col gap-3">
                 <details className="group rounded-2xl bg-white/[0.05] p-5">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({(settings.hidden_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Réaffichez ici les jeux retirés de la bibliothèque.", "Restore games hidden from your library here.")}</p></div>
+                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux masqués", "Hidden games")} <span className="ml-1 text-white/40">({maskedIds.length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Retrouvez ici les jeux masqués et réaffichez-les.", "Find and restore your hidden games here.")}</p></div>
                     <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
                   </summary>
                   <div className="mt-4 flex flex-col gap-2">
-                    {(settings.hidden_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p> : (settings.hidden_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, false, (settings.stats_excluded_game_ids ?? []).includes(id))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Réafficher", "Unhide")}</button></div>; })}
-                  </div>
-                </details>
-                <details className="group rounded-2xl bg-white/[0.05] p-5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                    <div><h3 className="text-sm font-semibold text-white">{pick("Jeux exclus des statistiques", "Games excluded from statistics")} <span className="ml-1 text-white/40">({(settings.stats_excluded_game_ids ?? []).length})</span></h3><p className="mt-1 text-xs text-white/50">{pick("Ces jeux ne sont pas pris en compte dans vos statistiques d’activité.", "These games are omitted from your activity statistics.")}</p></div>
-                    <span className="text-xs text-white/45 transition group-open:rotate-180">⌄</span>
-                  </summary>
-                  <div className="mt-4 flex flex-col gap-2">
-                    {(settings.stats_excluded_game_ids ?? []).length === 0 ? <p className="text-xs text-white/40">{pick("Aucun jeu exclu des statistiques.", "No games excluded from statistics.")}</p> : (settings.stats_excluded_game_ids ?? []).map((id) => { const game = games.find((item) => item.id === id); return <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/80">{game?.name ?? id}</span><button type="button" disabled={!game} onClick={() => game && void onSetGameVisibility(game, (settings.hidden_game_ids ?? []).includes(id), false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-40">{pick("Inclure dans les stats", "Include in stats")}</button></div>; })}
+                    <div className="mb-1 flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-white/85">{pick("Rubrique « Masqués » dans la bibliothèque", "\"Hidden\" section in the library")}</div>
+                        <div className="mt-0.5 text-[11px] text-white/45">{pick("Ajoute une rubrique à côté de Steam, Epic, etc. pour retrouver les jeux masqués.", "Adds a section next to Steam, Epic, etc. to find hidden games.")}</div>
+                      </div>
+                      <button type="button" role="switch" aria-checked={showHiddenSection} onClick={() => (showHiddenSection ? onShowHiddenSectionChange(false) : setConfirmHiddenSection(true))} className={`relative h-6 w-11 shrink-0 rounded-full transition ${showHiddenSection ? "bg-white" : "bg-white/15"}`}>
+                        <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${showHiddenSection ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
+                      </button>
+                    </div>
+                    {confirmHiddenSection && (
+                      <ConfirmDialog
+                        title={pick("Afficher la rubrique « Masqués » ?", "Show the \"Hidden\" section?")}
+                        message={pick("Une rubrique « Masqués » apparaîtra dans la bibliothèque, avec les jeux que tu as masqués.", "A \"Hidden\" section will appear in the library, with the games you hid.")}
+                        confirmLabel={pick("Afficher", "Show")}
+                        onCancel={() => setConfirmHiddenSection(false)}
+                        onConfirm={() => { setConfirmHiddenSection(false); onShowHiddenSectionChange(true); }}
+                      />
+                    )}
+                    {maskedIds.length === 0 && <p className="text-xs text-white/40">{pick("Aucun jeu masqué.", "No hidden games.")}</p>}
+                    {maskedIds.map((id) => {
+                      const inLibrary = (settings.hidden_game_ids ?? []).includes(id);
+                      const name = games.find((item) => item.id === id)?.name ?? analytics.game_metadata?.[id]?.game_name ?? id;
+                      return (
+                        <div key={id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-white/85">{name}</div>
+                            <div className="mt-0.5 text-[11px] text-white/45">
+                              {inLibrary && excludedStatIds.has(id)
+                                ? pick("Masqué partout", "Hidden everywhere")
+                                : inLibrary
+                                  ? pick("Masqué de la bibliothèque", "Hidden from library")
+                                  : pick("Masqué de l'activité", "Hidden from activity")}
+                            </div>
+                          </div>
+                          <button type="button" onClick={() => void onSetGameVisibility({ id, name } as Game, false, false)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20">{pick("Réafficher", "Unhide")}</button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </details>
               </div>
@@ -4334,7 +4467,7 @@ export function SettingsView({
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                  <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                     {LANGUAGE_OPTIONS.map((opt) => {
                       const on = lang === opt.id;
                       return (
@@ -4370,7 +4503,7 @@ export function SettingsView({
                         {pick("Ordre d'affichage utilisé sur l'accueil et la grille", "Display order used on home and the grid", "Orden usado en inicio y en la cuadrícula", "Reihenfolge auf Startseite und Raster")}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {(
                         [
                           ["recent", pick("Récents", "Recent", "Recientes", "Zuletzt")],
@@ -4485,7 +4618,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="inline-flex rounded-full bg-white/[0.06] p-1 gap-1">
+                    <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
                       {[3, 5, 10].map((sec) => {
                         const on = (settings.process_poll_secs ?? 3) === sec;
                         return (
@@ -4790,12 +4923,20 @@ export function SettingsView({
                     <button
                       type="button"
                       disabled={customHeroCount === 0}
-                      onClick={() => void onResetCustomHeroes()}
+                      onClick={() => setConfirmHeroReset(true)}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition disabled:opacity-40"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>{pick("Réinitialiser", "Reset", "Restablecer", "Zurücksetzen")}</span>
                     </button>
+                    {confirmHeroReset && (
+                      <ConfirmDialog
+                        title={pick("Réinitialiser tous les fonds ?", "Reset all wallpapers?")}
+                        message={pick("Tous les fonds d'écran personnalisés seront remplacés par ceux d'origine.", "All custom wallpapers will be replaced by the original ones.")}
+                        onCancel={() => setConfirmHeroReset(false)}
+                        onConfirm={() => { setConfirmHeroReset(false); void onResetCustomHeroes(); }}
+                      />
+                    )}
                   </div>
 
                   <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">

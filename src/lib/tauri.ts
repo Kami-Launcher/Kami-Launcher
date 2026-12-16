@@ -16,6 +16,11 @@ import type {
   GameSource,
   IgdbGameMetadata,
   IgdbStatus,
+  EgdataStatus,
+  EpicMetadata,
+  SgdbGame,
+  SgdbImage,
+  SgdbStatus,
   LauncherPreferences,
   OverlayToastPayload,
   PlatformInfo,
@@ -187,6 +192,16 @@ export const api = {
   testIgdbConnection: () => invoke<string>("test_igdb_connection"),
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
+  getEgdataStatus: () => invoke<EgdataStatus>("get_egdata_status"),
+  setEgdataKey: (key: string) => invoke<EgdataStatus>("set_egdata_key", { key }),
+  clearEgdataKey: () => invoke<EgdataStatus>("clear_egdata_key"),
+  getEpicMetadata: (launchId: string, gameName: string, force = false) =>
+    invoke<EpicMetadata>("get_epic_metadata", { launchId, gameName, force }),
+  getSgdbStatus: () => invoke<SgdbStatus>("get_sgdb_status"),
+  setSgdbKey: (key: string) => invoke<SgdbStatus>("set_sgdb_key", { key }),
+  clearSgdbKey: () => invoke<SgdbStatus>("clear_sgdb_key"),
+  searchSgdbGames: (query: string) => invoke<SgdbGame[]>("search_sgdb_games", { query }),
+  getSgdbImages: (gameId: number, kind: "cover" | "hero" | "logo" | "icon") => invoke<SgdbImage[]>("get_sgdb_images", { gameId, kind }),
   addCustomGame: (
     name: string,
     exePath: string,
@@ -197,6 +212,26 @@ export const api = {
     installDir?: string
   ) =>
     invoke<CustomGame>("add_custom_game", {
+      name,
+      exePath,
+      heroUrl: heroUrl || null,
+      coverUrl: coverUrl || null,
+      igdbMetadata: igdbMetadata ?? null,
+      logoUrl: logoUrl || null,
+      installDir: installDir || null,
+    }),
+  updateCustomGame: (
+    gameId: string,
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) =>
+    invoke<CustomGame>("update_custom_game", {
+      gameId,
       name,
       exePath,
       heroUrl: heroUrl || null,
@@ -220,6 +255,10 @@ export const api = {
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
+  setPlaytimeOffset: (gameId: string, minutes: number) =>
+    invoke<AppSettings>("set_playtime_offset", { gameId, minutes }),
+  setCustomArt: (gameId: string, kind: "cover" | "logo" | "icon", path: string) =>
+    invoke<AppSettings>("set_custom_art", { gameId, kind, path }),
   openGameFolder: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("open_game_folder", { id, source, exePath }),
   installCs2Gsi: () => invoke<string>("install_cs2_gsi"),
