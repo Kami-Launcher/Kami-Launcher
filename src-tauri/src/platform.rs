@@ -112,6 +112,38 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Content of a Windows internet shortcut (.url) pointing to `link`.
+#[cfg(any(target_os = "windows", test))]
+fn internet_shortcut(link: &str) -> Result<String, String> {
+    if link.chars().any(char::is_control) {
+        return Err("Lien de lancement invalide.".to_string());
+    }
+    Ok(format!("[InternetShortcut]\r\nURL={link}\r\n"))
+}
+
+/// Opens a game launcher link. On Windows it goes through a real .url shortcut opened by Explorer, like the ones launchers
+/// put on the desktop: the newer Epic launcher ignores some links opened any other way.
+pub fn open_launcher_link(link: &str, name: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let content = internet_shortcut(link)?;
+        let dir = std::env::temp_dir().join("KamiLauncher").join("shortcuts");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Dossier des raccourcis : {e}"))?;
+        let file: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let shortcut = dir.join(format!("{file}.url"));
+        std::fs::write(&shortcut, content).map_err(|e| format!("Écriture du raccourci : {e}"))?;
+        let mut cmd = Command::new("explorer.exe");
+        cmd.arg(&shortcut);
+        no_window(&mut cmd);
+        cmd.spawn().map(|_| ()).map_err(|e| format!("Ouverture du raccourci : {e}"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = name;
+        open_uri(link)
+    }
+}
+
 /// Launches a URI or file with the OS default handler.
 pub fn open_uri(uri: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -209,6 +241,12 @@ pub fn which(bin: &str) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn internet_shortcut_uses_windows_line_endings_and_rejects_extra_lines() {
+        assert_eq!(internet_shortcut("a://b?c&d").unwrap(), "[InternetShortcut]\r\nURL=a://b?c&d\r\n");
+        assert!(internet_shortcut("a://b\r\nIconFile=x").is_err());
+    }
 
     #[test]
     fn iso8601_parsing() {

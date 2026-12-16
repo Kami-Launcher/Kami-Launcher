@@ -14,7 +14,7 @@ use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use crate::capture;
 use crate::discord_rpc;
 use crate::epic_local::{
-    detect_epic_data_path, epic_known_process_names, find_epic_direct_launch,
+    detect_epic_data_path, epic_known_process_names,
     get_epic_game_details, is_ignored_epic_helper_process, scan_epic_games,
 };
 use crate::launchers_local::{
@@ -723,55 +723,18 @@ pub fn launch_game(
     }
 
     if source == "epic" {
-        let epic_games = scan_epic_games();
-        let gname = epic_games
-            .iter()
-            .find(|g| g.id == id)
-            .map(|g| g.name.clone())
-            .unwrap_or_else(|| id.clone());
+        let found = scan_epic_games().into_iter().find(|g| g.id == id);
+        let (gname, launch_id, known_exe) = match found {
+            Some(g) => (g.name, g.appid, g.exe_path),
+            None => (id.clone(), None, None),
+        };
+        let launch_id = launch_id.unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
+        trigger_launch_boost_if_enabled(&settings, &id, gname.clone(), exe_path.clone().or(known_exe));
 
-        if let Some((exe, dir, mut args)) = find_epic_direct_launch(&id) {
-            trigger_launch_boost_if_enabled(
-                &settings,
-                &id,
-                gname,
-                Some(exe.to_string_lossy().to_string()),
-            );
-            if let Some(ref extra) = custom_args {
-                for tok in extra.split_whitespace() {
-                    args.push(tok.to_string());
-                }
-            }
-            let mut cmd = Command::new(&exe);
-            cmd.args(&args).current_dir(&dir);
-            cmd.spawn()
-                .map_err(|e| format!("Impossible de lancer {}: {e}", exe.display()))?;
-        } else {
-            trigger_launch_boost_if_enabled(&settings, &id, gname, exe_path.clone());
-            let launch_id = epic_games
-                .into_iter()
-                .find(|g| g.id == id)
-                .and_then(|g| g.appid)
-                .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
-            // Native Epic Launcher records carry namespace:item:app ids;
-            // Heroic/Legendary records keep the bare app name.
-            #[cfg(target_os = "linux")]
-            let uri = if launch_id.contains(':') {
-                crate::epic_local::epic_launch_uri(&launch_id)
-            } else {
-                crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
-            };
-            #[cfg(not(target_os = "linux"))]
-            let uri = crate::epic_local::epic_launch_uri(&launch_id);
-            // A full "com.epicgames.launcher://apps/..." link pasted by the user for this game (from the launcher's
-            // desktop shortcut) wins: newer launchers only start a game from that complete link.
-            let uri = match custom_args.as_deref() {
-                Some(link) if link.starts_with("com.epicgames.launcher://") => link.to_string(),
-                _ => uri,
-            };
-            crate::platform::open_uri(&uri)
-                .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
-        }
+        let uri = crate::epic_local::epic_start_link(&launch_id, custom_args.as_deref());
+        let opened = crate::platform::open_launcher_link(&uri, &id);
+        crate::epic_log::log(&format!("Lancement de {gname} : {uri} -> {opened:?}"));
+        opened.map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
         *entry = entry.saturating_add(1);

@@ -36,10 +36,6 @@ pub struct EpicManifest {
     pub install_location: String,
     #[serde(rename = "LaunchExecutable")]
     pub launch_executable: String,
-    #[serde(rename = "LaunchCommand")]
-    pub launch_command: String,
-    #[serde(rename = "bCanRunOffline")]
-    pub b_can_run_offline: bool,
     #[serde(rename = "InstallSize")]
     pub install_size: u64,
     #[serde(rename = "bIsIncompleteInstall")]
@@ -806,92 +802,25 @@ fn scan_native_linux_games() -> Vec<Game> {
 
 
 
-pub fn epic_launch_uri(appid: &str) -> String {
-    let encoded = appid.trim().replace(':', "%3A");
-    format!("com.epicgames.launcher://apps/{encoded}?action=launch&silent=true")
+const EPIC_SCHEME: &str = "com.epicgames.launcher://";
+
+/// Same link as the desktop shortcuts made by the Epic launcher.
+pub fn epic_launch_uri(launch_id: &str) -> String {
+    format!("{EPIC_SCHEME}apps/{}?action=launch", launch_id.trim())
 }
 
-pub fn split_launch_args(cmd: &str) -> Vec<String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-
-    for ch in cmd.chars() {
-        match quote {
-            Some(q) if ch == q => {
-                quote = None;
-            }
-            Some(_) => current.push(ch),
-            None if ch == '"' || ch == '\'' => {
-                quote = Some(ch);
-            }
-            None if ch.is_whitespace() => {
-                if !current.is_empty() {
-                    args.push(std::mem::take(&mut current));
-                }
-            }
-            None => current.push(ch),
-        }
+/// Link that starts a game. Games always go through the Epic launcher, which signs the player in.
+/// The full link pasted by the user for this game (from the launcher's desktop shortcut) wins.
+pub fn epic_start_link(launch_id: &str, pasted: Option<&str>) -> String {
+    if let Some(link) = pasted.map(str::trim).filter(|link| link.starts_with(EPIC_SCHEME)) {
+        return link.to_string();
     }
-    if !current.is_empty() {
-        args.push(current);
+    // Heroic/Legendary records keep the bare app name; native Epic launcher records carry namespace:item:app ids.
+    #[cfg(target_os = "linux")]
+    if !launch_id.contains(':') {
+        return crate::heroic_local::heroic_launch_uri("legendary", launch_id);
     }
-    args
-}
-
-pub fn requires_epic_launcher_auth(app_name: &str, namespace: &str, display_name: &str) -> bool {
-    let ns = namespace.trim().to_ascii_lowercase();
-    let app = app_name.trim().to_ascii_lowercase();
-    let disp = display_name.trim().to_ascii_lowercase();
-    ns == "fn"
-        || app == "fortnite"
-        || app == "sugar"
-        || disp.contains("fortnite")
-        || disp.contains("rocket league")
-        || disp.contains("fall guys")
-}
-
-pub fn find_epic_direct_launch(game_id: &str) -> Option<(PathBuf, PathBuf, Vec<String>)> {
-    let data_path = detect_epic_data_path()?;
-    let manifests_dir = data_path.join("Manifests");
-    let entries = fs::read_dir(&manifests_dir).ok()?;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("item") {
-            continue;
-        }
-        let Ok(raw) = fs::read(&path) else {
-            continue;
-        };
-        let Ok(m) = serde_json::from_slice::<EpicManifest>(&raw) else {
-            continue;
-        };
-        if should_exclude_manifest(&m) {
-            continue;
-        }
-        if format!("epic_{}", m.app_name.trim()) != game_id {
-            continue;
-        }
-        if requires_epic_launcher_auth(&m.app_name, &m.catalog_namespace, &m.display_name)
-            && !m.b_can_run_offline
-        {
-            return None;
-        }
-        let install_loc = m.install_location.trim().replace('/', "\\");
-        let launch_exe = m.launch_executable.trim().replace('/', "\\");
-        if install_loc.is_empty() || launch_exe.is_empty() {
-            return None;
-        }
-        let install_dir = PathBuf::from(&install_loc);
-        let exe_path = install_dir.join(&launch_exe);
-        if exe_path.exists() {
-            return Some((exe_path, install_dir, split_launch_args(&m.launch_command)));
-        }
-        return None;
-    }
-
-    None
+    epic_launch_uri(launch_id)
 }
 
 pub fn epic_known_process_names(game_name: &str) -> &'static [&'static str] {
@@ -1499,24 +1428,16 @@ mod tests {
     #[test]
     fn test_epic_launch_uri() {
         assert_eq!(
-            epic_launch_uri("fn:4fe75bbc:Fortnite"),
-            "com.epicgames.launcher://apps/fn%3A4fe75bbc%3AFortnite?action=launch&silent=true"
+            epic_launch_uri(&epic_launch_id("fn", "4fe75bbc", "Fortnite")),
+            "com.epicgames.launcher://apps/fn:4fe75bbc:Fortnite?action=launch"
         );
+        assert_eq!(epic_launch_id("", "4fe75bbc", " Fortnite "), "Fortnite");
     }
-
     #[test]
-    fn test_split_launch_args_and_direct_launch_policy() {
-        let args = split_launch_args("--launch-product=valorant --token \"abc def\" -silent");
-        assert_eq!(
-            args,
-            vec!["--launch-product=valorant", "--token", "abc def", "-silent"]
-        );
-        assert!(requires_epic_launcher_auth("Fortnite", "fn", "Fortnite"));
-        assert!(requires_epic_launcher_auth("Sugar", "9773aa1aa", "Rocket League"));
-        assert!(!requires_epic_launcher_auth(
-            "602eb4abc8",
-            "cbd5b3d3",
-            "VALORANT"
-        ));
+    fn pasted_epic_link_wins_over_the_detected_one() {
+        let link = "com.epicgames.launcher://apps/a%3Ab%3Ac?action=launch&silent=true";
+        assert_eq!(epic_start_link("ns:item:App", Some(link)), link);
+        assert_eq!(epic_start_link("ns:item:App", Some("-windowed")), epic_launch_uri("ns:item:App"));
+        assert_eq!(epic_start_link("ns:item:App", None), epic_launch_uri("ns:item:App"));
     }
 }
