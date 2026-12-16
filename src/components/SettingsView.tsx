@@ -897,7 +897,6 @@ export function SettingsView({
     // Clear a previous selection's logo when the newly selected IGDB game has none.
     setLogoUrl(game.logoUrl ?? "");
     if (game.artworkUrls[0]) setHeroUrl(game.artworkUrls[0]);
-    if (game.iconUrl) setCoverUrl(game.iconUrl);
     setIgdbSearchNotice(null);
   };
 
@@ -3721,12 +3720,12 @@ ${card}                <div className="rounded-2xl bg-white/[0.05] border border
                           className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[11px] font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
                         >
                           {igdbSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                          {igdbSearching ? pick("Recherche…", "Searching…") : pick("Rechercher sur les deux", "Search IGDB")}
+                          {igdbSearching ? pick("Recherche…", "Searching…") : pick("Rechercher sur les deux", "Search both")}
                         </button>
                       </div>
                       {!igdbConfigured && (
                         <p className="mt-3 text-[10px] leading-relaxed text-amber-200/75">
-                          {pick("Configurez vos identifiants IGDB dans le panneau ci-dessus pour activer la recherche.", "Configure your IGDB credentials in the panel above to enable search.")}
+                          {pick("La recherche interroge chaque source configurée ; sans clé SteamGridDB, seuls les résultats IGDB seront disponibles.", "Each configured source is searched; without a SteamGridDB key, only IGDB results are available.")}
                         </p>
                       )}
                       {igdbSearchNotice && <p className="mt-3 break-words text-[11px] text-amber-200/85">{igdbSearchNotice}</p>}
