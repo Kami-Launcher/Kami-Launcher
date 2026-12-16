@@ -47,6 +47,9 @@ struct TwitchTokenResponse {
 #[derive(Debug, Deserialize)]
 struct IgdbImage {
     image_id: Option<String>,
+    /// IGDB artwork type (2 = key art without logo, 3 = key art with logo, 5/6/7 = logos, 10 = old cover…).
+    #[serde(default)]
+    artwork_type: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -226,7 +229,23 @@ async fn access_token() -> Result<(String, String), String> {
 }
 
 fn image_url(image_id: &str, size: &str) -> String {
-    format!("https://images.igdb.com/igdb/image/upload/t_{size}/{image_id}.jpg")
+    image_url_ext(image_id, size, "jpg")
+}
+
+fn image_url_ext(image_id: &str, size: &str, ext: &str) -> String {
+    format!("https://images.igdb.com/igdb/image/upload/t_{size}/{image_id}.{ext}")
+}
+
+/// Order in which an artwork is used as a wallpaper (lower = better); None = not a wallpaper
+/// (logos, old covers, icons, infographics are never used as a background).
+fn artwork_rank(kind: Option<u32>) -> Option<u8> {
+    match kind {
+        Some(2) => Some(0),
+        None | Some(1) => Some(1),
+        Some(3) => Some(2),
+        Some(4) => Some(3),
+        _ => None,
+    }
 }
 
 fn unique_names(items: Option<Vec<IgdbNamedItem>>) -> Vec<String> {
@@ -244,14 +263,32 @@ fn unique_names(items: Option<Vec<IgdbNamedItem>>) -> Vec<String> {
 fn map_game(game: IgdbApiGame, logo_url: Option<String>) -> IgdbGame {
     let cover_url = game.cover
         .and_then(|cover| cover.image_id)
-        .map(|image_id| image_url(&image_id, "cover_big"));
+        .map(|image_id| image_url(&image_id, "1080p"));
 
-    let mut artwork_urls = game.artworks
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|artwork| artwork.image_id)
-        .map(|image_id| image_url(&image_id, "1080p"))
-        .collect::<Vec<_>>();
+    let mut ranked: Vec<(u8, String)> = Vec::new();
+    let mut color_logo: Option<String> = None;
+    let mut white_logo: Option<String> = None;
+    for artwork in game.artworks.unwrap_or_default() {
+        let Some(image_id) = artwork.image_id else {
+            continue;
+        };
+        match artwork.artwork_type {
+            Some(7) => {
+                color_logo.get_or_insert_with(|| image_url_ext(&image_id, "720p", "png"));
+            }
+            Some(5) => {
+                white_logo.get_or_insert_with(|| image_url_ext(&image_id, "720p", "png"));
+            }
+            other => {
+                if let Some(rank) = artwork_rank(other) {
+                    ranked.push((rank, image_url(&image_id, "1080p")));
+                }
+            }
+        }
+    }
+    ranked.sort_by_key(|(rank, _)| *rank);
+    let mut artwork_urls = ranked.into_iter().map(|(_, url)| url).collect::<Vec<_>>();
+    let logo_url = logo_url.or(color_logo).or(white_logo);
 
     if artwork_urls.is_empty() {
         artwork_urls = game.screenshots
@@ -371,7 +408,7 @@ pub async fn search_igdb_games(query: String) -> Result<Vec<IgdbGame>, String> {
 
     let (client_id, token) = access_token().await?;
     let body = format!(
-        "search \"{}\"; fields id,name,slug,summary,first_release_date,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher; limit {};",
+        "search \"{}\"; fields id,name,slug,summary,first_release_date,cover.image_id,artworks.image_id,artworks.artwork_type,screenshots.image_id,genres.name,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher; limit {};",
         query,
         MAX_RESULTS
     );
