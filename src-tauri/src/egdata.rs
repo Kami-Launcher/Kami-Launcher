@@ -45,6 +45,7 @@ struct CachedEpicIdentity {
     logo_url: String,
     cover_url: String,
     icon_url: String,
+    artwork_checked: bool,
     updated_at: u64,
 }
 
@@ -143,6 +144,7 @@ fn extract_asset_identity(raw: Value, artifact_id: &str) -> Option<CachedEpicIde
         logo_url: String::new(),
         cover_url: String::new(),
         icon_url: String::new(),
+        artwork_checked: false,
         updated_at: chrono::Utc::now().timestamp().max(0) as u64,
     })
 }
@@ -272,8 +274,9 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
             }
         };
         if let Some(mut identity) = identity {
-            if identity.hero_url.is_empty() || identity.logo_url.is_empty() || identity.cover_url.is_empty() {
+            if !identity.artwork_checked {
                 let (hero, logo, cover, icon) = fetch_item_artwork(&client, &api_key, &identity.item_id).await;
+                identity.artwork_checked = true;
                 if !hero.is_empty() { identity.hero_url = hero; }
                 if !logo.is_empty() { identity.logo_url = logo; }
                 if !cover.is_empty() { identity.cover_url = cover; }
