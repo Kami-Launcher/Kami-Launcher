@@ -7,6 +7,7 @@ import {
   Lock,
   Sparkles,
   RotateCcw,
+  RefreshCw,
   Trophy,
   Upload,
   Package,
@@ -28,6 +29,7 @@ interface GameDossierProps {
   hasFriendsDock: boolean;
   onSetCustomHero: (gameId: string, heroUrl: string) => Promise<void>;
   onOpenFolder: (game: Game) => Promise<void>;
+  onRefreshEpicGame: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
@@ -44,6 +46,7 @@ export function GameDossier({
   hasFriendsDock,
   onSetCustomHero,
   onOpenFolder,
+  onRefreshEpicGame,
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
@@ -59,6 +62,7 @@ export function GameDossier({
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const [refreshingEpicArtwork, setRefreshingEpicArtwork] = useState(false);
   const rpcModeSaveRef = useRef(false);
 
   const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
@@ -576,6 +580,28 @@ export function GameDossier({
             )
           )}
         </div>
+
+        {game.source === "epic" && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-white">{pick("Illustrations Epic", "Epic artwork")}</h3>
+              <p className="mt-1 text-xs text-white/45">{pick("Récupérer à nouveau les images et les informations depuis EGData pour ce jeu.", "Fetch this game's artwork and information again from EGData.")}</p>
+            </div>
+            <button
+              type="button"
+              disabled={refreshingEpicArtwork}
+              onClick={async () => {
+                setRefreshingEpicArtwork(true);
+                try { await onRefreshEpicGame(game); }
+                finally { setRefreshingEpicArtwork(false); }
+              }}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white/85 transition hover:bg-white/[0.15] disabled:cursor-wait disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingEpicArtwork ? "animate-spin" : ""}`} />
+              {refreshingEpicArtwork ? pick("Actualisation…", "Refreshing…") : pick("Actualiser", "Refresh")}
+            </button>
+          </div>
+        )}
 
         {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
