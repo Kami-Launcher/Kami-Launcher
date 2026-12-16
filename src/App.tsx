@@ -39,6 +39,7 @@ import { resolveVignette, useVignetteStore } from "./lib/vignette";
 import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayout } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
+import { ConfirmHost } from "./components/ConfirmHost";
 import {
   DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, identityFromIgdb, identityQueries, needsAutoIdentity, pickIgdbMatch,
   type GameIdentity,
@@ -1421,6 +1422,22 @@ export default function App() {
     }
   };
 
+  // The home dock fades with the page scroll. After coming back to the home page (new scroll area at the top) its
+  // fade must follow the real scroll position, otherwise it stays half hidden until the next scroll.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = heroScrollRef.current;
+      const progress = viewMode === "hero" && el ? Math.min(1, Math.max(0, el.scrollTop / 200)) : 0;
+      heroFade.progress = progress;
+      const dockEl = document.querySelector<HTMLElement>('[data-dock-item="quick"] > div');
+      if (dockEl) {
+        dockEl.style.setProperty("--hero-scroll", progress.toFixed(3));
+        dockEl.style.setProperty("--hero-dock-vis", progress >= 1 ? "hidden" : "visible");
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode, selectedGameId]);
+
   const handleAddCustomGame = async (
     name: string,
     exePath: string,
@@ -1593,6 +1610,7 @@ export default function App() {
   return (
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
+        <ConfirmHost />
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop

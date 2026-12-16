@@ -260,7 +260,7 @@ function placementStyle(zone: Zone, pos: number, animate: boolean): React.CSSPro
       justifySelf: zone === "left" ? "start" : "end",
       alignSelf: "start",
       maxHeight: "100%",
-      transition: animate ? "top .35s cubic-bezier(.22,1,.36,1), translate .35s cubic-bezier(.22,1,.36,1)" : "none",
+      transition: animate ? "top .12s cubic-bezier(.22,1,.36,1), translate .12s cubic-bezier(.22,1,.36,1)" : "none",
     };
   }
   return {
@@ -269,7 +269,7 @@ function placementStyle(zone: Zone, pos: number, animate: boolean): React.CSSPro
     left: pct,
     translate: `-${pct} 0`,
     maxWidth: "100%",
-    transition: animate ? "left .35s cubic-bezier(.22,1,.36,1), translate .35s cubic-bezier(.22,1,.36,1)" : "none",
+    transition: animate ? "left .12s cubic-bezier(.22,1,.36,1), translate .12s cubic-bezier(.22,1,.36,1)" : "none",
   };
 }
 

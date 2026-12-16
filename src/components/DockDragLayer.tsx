@@ -170,7 +170,8 @@ export function useDockDrag(item: DockItem) {
 
   const start = useCallback(
     (event: React.PointerEvent) => {
-      if (event.button !== 0) return;
+      // Ctrl+click is the right click on a Mac: leave it to the context menu instead of starting a drag.
+      if (event.button !== 0 || event.ctrlKey) return;
       event.preventDefault();
       event.stopPropagation();
       const el = document.querySelector<HTMLElement>(`[data-dock-item="${item}"]`);

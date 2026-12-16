@@ -122,10 +122,10 @@ export function HeroQuickDock({
 
   return (
     <>
-    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} gl-pop-in left-5`}>
+    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} gl-unfold left-5`}>
       <ChevronLeft className="w-[18px] h-[18px]" strokeWidth={2} />
     </button>}
-    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} gl-pop-in right-5`}>
+    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} gl-unfold right-5`}>
       <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2} />
     </button>}
     {!isHome && drag.layer}
