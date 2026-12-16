@@ -111,6 +111,24 @@ export interface IgdbStatus {
   configured: boolean;
 }
 
+export interface SgdbStatus {
+  configured: boolean;
+}
+
+export interface SgdbGame {
+  id: number;
+  name: string;
+  releaseYear: number | null;
+}
+
+export interface SgdbImage {
+  url: string;
+  thumbUrl: string;
+  width: number | null;
+  height: number | null;
+  style: string | null;
+}
+
 export interface GameDetails {
   appid: string;
   short_description: string;

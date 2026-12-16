@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageLinkButton } from "./ImageLinkButton";
-import { SteamGridButton } from "./SteamGridButton";
+import { SgdbPicker } from "./SgdbPicker";
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
@@ -91,6 +91,7 @@ export function GameDossier({
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
   // Which kind of picture the IGDB gallery is open for (one at a time).
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
+  const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
@@ -635,10 +636,17 @@ export function GameDossier({
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
               <ImageLinkButton onSubmit={applyAddedWallpaper} />
-              <SteamGridButton gameId={game.id} gameName={game.name} tab="heroes" />
               <button
                 type="button"
-                onClick={() => setGalleryKind((current) => (current === "hero" ? null : "hero"))}
+                onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{pick("Galerie SteamGridDB", "SteamGridDB gallery")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSgdbKind(null); setGalleryKind((current) => (current === "hero" ? null : "hero")); }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
               >
                 <ImageIcon className="h-3.5 w-3.5" />
@@ -668,6 +676,18 @@ export function GameDossier({
             </div>
           </div>
 
+          {sgdbKind === "hero" && (
+            <SgdbPicker
+              gameId={game.id}
+              gameName={game.name}
+              kind="hero"
+              onClose={() => setSgdbKind(null)}
+              onPick={async (url) => {
+                await applyAddedWallpaper(url);
+                setSgdbKind(null);
+              }}
+            />
+          )}
           {galleryKind === "hero" && (
             <IgdbPicker
               gameName={game.name}
@@ -777,7 +797,7 @@ export function GameDossier({
                     <div className="text-xs font-semibold text-white">{row.title}</div>
                     <div className="mt-0.5 text-[11px] text-white/45">{row.hint}</div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex max-w-[62%] flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => void handleBrowseArt(row.kind)}
@@ -787,10 +807,17 @@ export function GameDossier({
                       <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
                     </button>
                     <ImageLinkButton onSubmit={(url) => applyArt(row.kind, url)} />
-                    <SteamGridButton gameId={game.id} gameName={game.name} tab={row.kind === "cover" ? "grids" : row.kind === "logo" ? "logos" : "icons"} />
                     <button
                       type="button"
-                      onClick={() => setGalleryKind((current) => (current === row.kind ? null : row.kind))}
+                      onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === row.kind ? null : row.kind)); }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>{pick("Galerie SteamGridDB", "SteamGridDB gallery")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setSgdbKind(null); setGalleryKind((current) => (current === row.kind ? null : row.kind)); }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
                     >
                       <ImageIcon className="h-3.5 w-3.5" />
@@ -816,6 +843,18 @@ export function GameDossier({
                   onSelect={(url) => void applyArt(row.kind, url)}
                   onRemove={(url) => void removeAddedArt(row.kind, url)}
                 />
+                {sgdbKind === row.kind && (
+                  <SgdbPicker
+                    gameId={game.id}
+                    gameName={game.name}
+                    kind={row.kind}
+                    onClose={() => setSgdbKind(null)}
+                    onPick={async (url) => {
+                      await applyArt(row.kind, url);
+                      setSgdbKind(null);
+                    }}
+                  />
+                )}
                 {galleryKind === row.kind && (
                   <IgdbPicker
                     gameName={game.name}

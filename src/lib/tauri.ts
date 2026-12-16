@@ -16,6 +16,9 @@ import type {
   GameSource,
   IgdbGameMetadata,
   IgdbStatus,
+  SgdbGame,
+  SgdbImage,
+  SgdbStatus,
   LauncherPreferences,
   OverlayToastPayload,
   PlatformInfo,
@@ -187,6 +190,11 @@ export const api = {
   testIgdbConnection: () => invoke<string>("test_igdb_connection"),
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
+  getSgdbStatus: () => invoke<SgdbStatus>("get_sgdb_status"),
+  setSgdbKey: (key: string) => invoke<SgdbStatus>("set_sgdb_key", { key }),
+  clearSgdbKey: () => invoke<SgdbStatus>("clear_sgdb_key"),
+  searchSgdbGames: (query: string) => invoke<SgdbGame[]>("search_sgdb_games", { query }),
+  getSgdbImages: (gameId: number, kind: "cover" | "hero" | "logo" | "icon") => invoke<SgdbImage[]>("get_sgdb_images", { gameId, kind }),
   addCustomGame: (
     name: string,
     exePath: string,

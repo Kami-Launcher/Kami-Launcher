@@ -1,5 +1,6 @@
 mod auth;
 mod igdb;
+mod sgdb;
 mod capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
@@ -549,6 +550,11 @@ pub fn run() {
             igdb::clear_igdb_credentials,
             igdb::test_igdb_connection,
             igdb::search_igdb_games,
+            sgdb::get_sgdb_status,
+            sgdb::set_sgdb_key,
+            sgdb::clear_sgdb_key,
+            sgdb::search_sgdb_games,
+            sgdb::get_sgdb_images,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,

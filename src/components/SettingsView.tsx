@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
+import { SgdbKeyCard } from "./SgdbKeyCard";
 import { askConfirm } from "./ConfirmHost";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -3644,6 +3645,8 @@ export function SettingsView({
                     )}
                   </p>
                 </section>
+
+                <SgdbKeyCard />
 
                 {/* Playnite importer */}
                 <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
