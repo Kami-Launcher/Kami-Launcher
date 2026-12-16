@@ -413,14 +413,14 @@ pub fn load_epic_catalog(data_path: &Path) -> HashMap<String, EpicCatalogEntry> 
 
 /// Read an Unreal FString from an Epic binary manifest, with strict bounds checks.
 fn read_epic_fstring(data: &[u8], position: &mut usize) -> Option<String> {
-    let end = position.checked_add(4)?;
+    let end = (*position).checked_add(4)?;
     let length = i32::from_le_bytes(data.get(*position..end)?.try_into().ok()?);
     *position = end;
     if length == 0 { return Some(String::new()); }
     if length > 0 {
         let byte_len = usize::try_from(length).ok()?;
         if byte_len > 16 * 1024 * 1024 { return None; }
-        let end = position.checked_add(byte_len)?;
+        let end = (*position).checked_add(byte_len)?;
         let bytes = data.get(*position..end)?;
         *position = end;
         let content = bytes.strip_suffix(&[0]).unwrap_or(bytes);
@@ -539,6 +539,9 @@ fn parse_epic_egstore_manifest(data: &[u8], install_dir: &Path) -> Option<EpicMa
         if manifest.app_name.trim().is_empty() {
             manifest.app_name = value.get("AppNameString").and_then(serde_json::Value::as_str)
                 .unwrap_or_default().trim().to_string();
+        }
+        if manifest.app_name.trim().is_empty() {
+            manifest.app_name = epic_install_folder_name(install_dir);
         }
         if manifest.launch_executable.trim().is_empty() {
             manifest.launch_executable = value.get("LaunchExeString").and_then(serde_json::Value::as_str)
