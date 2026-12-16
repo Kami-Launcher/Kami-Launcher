@@ -422,8 +422,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // On the light background used for a dark mascot, the loading bar and text turn dark too.
-  const splashLight = splashBackground === "#ececf0";
+  // On a light loading background, the bar and text turn dark too.
+  const splashLight = splashBackground?.light ?? false;
   const [bootMessage, setBootMessage] = useState(() =>
     pickText(
       detectSystemLanguage(),
@@ -2014,7 +2014,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-6 select-none"
-              style={{ backgroundColor: splashBackground ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
+              style={{ backgroundColor: splashBackground?.color ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.92 }}
