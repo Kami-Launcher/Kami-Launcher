@@ -427,6 +427,142 @@ pub async fn get_epic_game_backgrounds(app: AppHandle, artifact_id: String) -> R
     Ok(backgrounds)
 }
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicGameMetadata {
+    pub details: crate::models::GameDetails,
+    pub logo_url: String,
+    pub metadata_source: String,
+}
+
+fn find_json_string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    if let Some(object) = value.as_object() {
+        for key in keys {
+            if let Some(found) = object.get(*key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                return Some(found);
+            }
+        }
+        for child in object.values() {
+            if let Some(found) = find_json_string(child, keys) { return Some(found); }
+        }
+    } else if let Some(array) = value.as_array() {
+        for child in array {
+            if let Some(found) = find_json_string(child, keys) { return Some(found); }
+        }
+    }
+    None
+}
+
+fn find_json_names(value: &Value, keys: &[&str]) -> Vec<String> {
+    fn walk(value: &Value, keys: &[&str], out: &mut Vec<String>) {
+        if let Some(object) = value.as_object() {
+            for key in keys {
+                if let Some(array) = object.get(*key).and_then(Value::as_array) {
+                    for item in array {
+                        let name = item.as_str().or_else(|| item.get("name").and_then(Value::as_str));
+                        if let Some(name) = name.filter(|s| !s.trim().is_empty()) { out.push(name.trim().to_string()); }
+                    }
+                }
+            }
+            for child in object.values() { walk(child, keys, out); }
+        } else if let Some(array) = value.as_array() {
+            for child in array { walk(child, keys, out); }
+        }
+    }
+    let mut out = Vec::new();
+    walk(value, keys, &mut out);
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn metadata_from_egdata(item: &Value, offer: Option<&Value>, appid: &str) -> Option<crate::models::GameDetails> {
+    let combined = offer.map(|offer| serde_json::json!({"item": item, "offer": offer})).unwrap_or_else(|| item.clone());
+    let title = find_json_string(&combined, &["title", "name", "displayName"]);
+    let description = find_json_string(&combined, &["description", "longDescription", "shortDescription"]).unwrap_or_default();
+    let developers = find_json_names(&combined, &["developers", "developer"]);
+    let publishers = find_json_names(&combined, &["publishers", "publisher"]);
+    let genres = find_json_names(&combined, &["genres", "genre"]);
+    let release_date = find_json_string(&combined, &["releaseDate", "release_date", "effectiveDate"]).unwrap_or_default();
+    let has_data = title.is_some() || !description.is_empty() || !developers.is_empty()
+        || !publishers.is_empty() || !genres.is_empty() || !release_date.is_empty();
+    has_data.then(|| crate::models::GameDetails {
+        appid: appid.to_string(),
+        short_description: description.to_string(),
+        developers, publishers, release_date: release_date.to_string(),
+        genres, metacritic_score: None, screenshots: Vec::new(),
+        header_image: String::new(),
+    })
+}
+
+#[tauri::command]
+pub async fn get_epic_game_metadata(app: AppHandle, artifact_id: String, game_name: String) -> Result<EpicGameMetadata, String> {
+    let artifact_id = artifact_id.trim().to_ascii_lowercase();
+    if artifact_id.len() != 32 || !artifact_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("ArtifactId Epic invalide.".to_string());
+    }
+    let api_key = read_api_key()?.ok_or_else(|| "Clé API EGData non configurée.".to_string())?;
+    let mut cache = load_cache(&app)?;
+    let identity = match cache.get(&artifact_id).cloned() {
+        Some(found) => found,
+        None => {
+            let client = Client::builder().timeout(Duration::from_secs(12))
+                .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+                .map_err(|error| error.to_string())?;
+            resolve_artifact(&client, &api_key, &artifact_id).await?
+                .ok_or_else(|| "Jeu introuvable dans EGData.".to_string())?
+        }
+    };
+    let client = Client::builder().timeout(Duration::from_secs(12))
+        .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build()
+        .map_err(|error| error.to_string())?;
+    let encoded = url::form_urlencoded::byte_serialize(identity.item_id.as_bytes()).collect::<String>();
+    let item_path = format!("/items/{encoded}");
+    let offer_path = format!("/items/{encoded}/offer");
+    let (item, offer) = tokio::join!(
+        egdata_get_json(&client, &api_key, &item_path),
+        egdata_get_json(&client, &api_key, &offer_path)
+    );
+    let egdata_details = item.as_ref().and_then(|value| metadata_from_egdata(value, offer.as_ref(), &identity.item_id));
+    let mut details = egdata_details.clone();
+    let mut metadata_source = if details.is_some() { "EGData".to_string() } else { String::new() };
+    if details.is_none() {
+        if let Ok(matches) = crate::igdb::search_igdb_games(game_name.clone()).await {
+            let wanted = game_name.trim().to_lowercase();
+            if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted)
+                .or_else(|| None) {
+                details = Some(crate::models::GameDetails {
+                    appid: identity.item_id.clone(),
+                    short_description: found.summary.unwrap_or_default(),
+                    developers: found.developers, publishers: found.publishers,
+                    release_date: found.first_release_date.map(|stamp| chrono::DateTime::from_timestamp(stamp as i64, 0)
+                        .map(|date| date.format("%d/%m/%Y").to_string()).unwrap_or_default()).unwrap_or_default(),
+                    genres: found.genres, metacritic_score: None,
+                    screenshots: found.artwork_urls, header_image: found.cover_url.unwrap_or_default(),
+                });
+                metadata_source = "IGDB".to_string();
+            }
+        }
+    }
+    let settings = crate::storage::load_settings(&app);
+    let mut logo_url = String::new();
+    if let Some(key) = settings.steamgriddb_api_key.as_deref().filter(|key| !key.trim().is_empty()) {
+        if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game_name.clone(), key.to_string()).await {
+            let wanted = game_name.trim().to_lowercase();
+            if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted)
+                .or_else(|| None) {
+                logo_url = found.logo_url.unwrap_or_default();
+            }
+        }
+    }
+    let details = details.ok_or_else(|| "EGData et IGDB n'ont fourni aucune métadonnée pour ce jeu.".to_string())?;
+    egdata_log(format!("metadata: game={game_name:?} source={metadata_source} steamgriddb_logo={}", !logo_url.is_empty()));
+    cache.insert(artifact_id, identity);
+    let _ = save_cache(&app, &cache);
+    Ok(EpicGameMetadata { details, logo_url, metadata_source })
+}
+
 /// Force-refresh one Epic game's EGData artwork, bypassing the normal artwork cache guard.
 #[tauri::command]
 pub async fn refresh_epic_game_artwork(app: AppHandle, artifact_id: String) -> Result<(), String> {
