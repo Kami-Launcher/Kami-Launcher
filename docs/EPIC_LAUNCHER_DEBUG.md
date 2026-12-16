@@ -1,6 +1,6 @@
 # Epic Launcher debug (Windows)
 
-This development branch adds opt-in diagnostics for Epic game discovery. It does not yet decode or import the binary `.egstore/*.manifest` files; it records enough metadata to validate their header format before implementing a parser.
+This development branch imports local Epic installations from both legacy launcher manifests and the newer `.egstore/*.manifest` files.
 
 ## Enable the log
 
@@ -28,16 +28,24 @@ To disable diagnostics for future launches, run:
 Remove-Item Env:KAMI_EPIC_DEBUG
 ```
 
-## What is recorded
+## What is scanned
 
-- Whether the legacy Epic data directory and `Manifests/*.item` files are found.
-- Which legacy manifests parse and the number of games accepted.
-- First-level folders under `%USERPROFILE%\Epic Games` containing `.egstore`.
-- For each `.egstore\*.manifest`: file size, first DWORD, candidate payload offset, two bytes at that offset, and first JSON byte offset.
-- Whether the legacy `LauncherInstalled.dat` fallback adds games.
+- Legacy Epic `Manifests/*.item` JSON manifests.
+- First-level game folders under `%USERPROFILE%\Epic Games` and their `.egstore\*.manifest` files.
+- JSON manifests (including the `AppNameString` and `LaunchExeString` fields).
+- Binary Epic manifests with the 41-byte header, zlib payload, and SHA-1 integrity check.
+- The install directory and launch executable. A missing executable does not cause the installed game entry to be discarded; it is simply not exposed as a direct executable path.
+- Legacy `LauncherInstalled.dat` fallback entries.
+
+The binary parser reads only the metadata section required for library discovery. It does not parse the chunk/file tables or decrypt encrypted manifests. Encrypted or malformed files are skipped safely.
+
+## Debug output
+
+Useful lines include:
+
+- `.egstore manifest parsed`: metadata was decoded.
+- `.egstore import accepted N game(s)`: parsed manifests passed the existing installed-game filters.
+- `.egstore games added N`: entries were merged into the Epic library after duplicate filtering.
+- `Epic Launcher scan finished: N game(s)`: final native Epic count before Legendary results are merged.
 
 The log includes local install paths and game identifiers. Review it before sharing publicly.
-
-## Current limitation
-
-The `.egstore` probe is diagnostic only. The candidate offset and compressed payload format must be validated against multiple real manifests before they are used to import games. No guessed AppID or guessed executable is used by this branch.
