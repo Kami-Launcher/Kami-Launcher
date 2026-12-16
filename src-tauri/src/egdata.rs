@@ -55,10 +55,17 @@ fn read_api_key() -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub fn get_egdata_status(app: AppHandle) -> Result<EgdataStatus, String> {
-    Ok(EgdataStatus {
-        configured: read_api_key()?.is_some(),
-        cached_games: load_cache(&app)?.len(),
-    })
+    egdata_log("settings: get_egdata_status invoked");
+    let configured = match read_api_key() {
+        Ok(value) => value.is_some(),
+        Err(error) => { egdata_log(format!("settings: keychain status error: {error}")); return Err(error); }
+    };
+    let cached_games = match load_cache(&app) {
+        Ok(cache) => cache.len(),
+        Err(error) => { egdata_log(format!("settings: cache status error: {error}")); return Err(error); }
+    };
+    egdata_log(format!("settings: configured={configured} cached_games={cached_games}"));
+    Ok(EgdataStatus { configured, cached_games })
 }
 
 #[tauri::command]
@@ -89,7 +96,8 @@ fn cache_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn load_cache(app: &AppHandle) -> Result<HashMap<String, CachedEpicIdentity>, String> {
     let path = cache_path(app)?;
-    let Ok(raw) = fs::read_to_string(path) else { return Ok(HashMap::new()); };
+    egdata_log(format!("cache read: {}", path.display()));
+    let Ok(raw) = fs::read_to_string(&path) else { egdata_log("cache read: file absent or inaccessible; treating as empty"); return Ok(HashMap::new()); };
     let parsed = serde_json::from_str(&raw).map_err(|error| format!("Cache EGData invalide : {error}"))?;
     egdata_log(format!("cache: loaded {} entries", parsed.len()));
     Ok(parsed)
@@ -97,6 +105,7 @@ fn load_cache(app: &AppHandle) -> Result<HashMap<String, CachedEpicIdentity>, St
 
 fn save_cache(app: &AppHandle, cache: &HashMap<String, CachedEpicIdentity>) -> Result<(), String> {
     let path = cache_path(app)?;
+    egdata_log(format!("cache write: {} entries -> {}", cache.len(), path.display()));
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("Création du cache EGData impossible : {error}"))?;
     }
