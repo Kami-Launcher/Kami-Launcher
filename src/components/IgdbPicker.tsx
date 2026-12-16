@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { IgdbGameMetadata, IgdbImageEntry } from "../types";
 import { api } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { SearchNameLink } from "./SearchNameLink";
 
 export type PickerKind = "hero" | "cover" | "logo" | "icon";
 
@@ -43,12 +44,17 @@ export function IgdbPicker({
   kind,
   onPick,
   onClose,
+  customized,
+  onRename,
 }: {
   gameName: string;
   knownIgdbId?: number | null;
   kind: PickerKind;
   onPick: (url: string) => void | Promise<void>;
   onClose: () => void;
+  /** True when the name searched is not the game's own name. */
+  customized: boolean;
+  onRename: (name: string | null) => void;
 }) {
   const { pick } = useI18n();
   const [state, setState] = useState<"loading" | "unconfigured" | "error" | "empty" | "ready">("loading");
@@ -146,6 +152,7 @@ export function IgdbPicker({
           })}
         </div>
       )}
+      <SearchNameLink searchName={gameName} customized={customized} onChange={onRename} />
     </div>
   );
 }

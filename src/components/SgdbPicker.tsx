@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { SgdbGame, SgdbImage } from "../types";
 import { api } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { SearchNameLink } from "./SearchNameLink";
 import type { PickerKind } from "./IgdbPicker";
 import { SGDB_KEY_PAGE } from "./SgdbKeyCard";
 import { SteamGridButton, type SteamGridTab } from "./SteamGridButton";
@@ -20,12 +21,17 @@ export function SgdbPicker({
   kind,
   onPick,
   onClose,
+  customized,
+  onRename,
 }: {
   gameId: string;
   gameName: string;
   kind: PickerKind;
   onPick: (url: string) => void | Promise<void>;
   onClose: () => void;
+  /** True when the name searched is not the game's own name. */
+  customized: boolean;
+  onRename: (name: string | null) => void;
 }) {
   const { pick } = useI18n();
   const [state, setState] = useState<"loading" | "unconfigured" | "error" | "empty" | "ready">("loading");
@@ -139,6 +145,7 @@ export function SgdbPicker({
           ))}
         </div>
       )}
+      <SearchNameLink searchName={gameName} customized={customized} onChange={onRename} />
     </div>
   );
 }

@@ -56,6 +56,9 @@ const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
 const WALLPAPER_SOURCES_KEY = "game-launcher.added-wallpaper-sources";
 type WallpaperSource = "link" | "local" | "sgdb" | "igdb";
 const NO_SOURCES: Record<string, WallpaperSource> = {};
+// Name the galleries search for, per game (e.g. "Minecraft" for a launcher entry called "26.1"). The game's own name is untouched.
+const SEARCH_NAMES_KEY = "game-launcher.gallery-search-names";
+const NO_SEARCH_NAMES: Record<string, string> = {};
 const ADDED_ART_KEY = "game-launcher.added-art";
 type AddedArt = Record<string, { items: string[]; active: string }>;
 const NO_ART: AddedArt = {};
@@ -109,6 +112,7 @@ export function GameDossier({
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [wallpaperSources, setWallpaperSources] = useLocalPref<Record<string, WallpaperSource>>(WALLPAPER_SOURCES_KEY, NO_SOURCES);
+  const [searchNames, setSearchNames] = useLocalPref<Record<string, string>>(SEARCH_NAMES_KEY, NO_SEARCH_NAMES);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
@@ -252,6 +256,14 @@ export function GameDossier({
     if (!known.includes(url)) setAddedWallpapers({ ...addedWallpapers, [game.id]: [...known, url] });
     await onSetCustomHero(game.id, url);
     if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+  };
+  const customSearchName = searchNames[game.id];
+  const searchName = customSearchName || game.name;
+  const renameSearch = (name: string | null) => {
+    const rest = { ...searchNames };
+    if (name) rest[game.id] = name;
+    else delete rest[game.id];
+    setSearchNames(rest);
   };
   const isOriginalWallpaper = (url: string) => url === originalHero || (!customHeroUrl && url === game.hero_url);
   const isAddedWallpaper = (url: string) => !isOriginalWallpaper(url) && ((addedWallpapers[game.id] ?? []).includes(url) || url === customHeroUrl);
@@ -732,9 +744,9 @@ export function GameDossier({
           {sgdbKind === "hero" && (
             <SgdbPicker
               gameId={game.id}
-              gameName={game.name}
+              gameName={searchName}
               kind="hero"
-              onClose={() => setSgdbKind(null)}
+              customized={Boolean(customSearchName)}              onRename={renameSearch}              onClose={() => setSgdbKind(null)}
               onPick={async (url) => {
                 await applyAddedWallpaper(url, "sgdb");
                 setSgdbKind(null);
@@ -743,10 +755,10 @@ export function GameDossier({
           )}
           {galleryKind === "hero" && (
             <IgdbPicker
-              gameName={game.name}
-              knownIgdbId={identities[game.id]?.igdbId}
+              gameName={searchName}
+              knownIgdbId={customSearchName ? undefined : identities[game.id]?.igdbId}
               kind="hero"
-              onClose={() => setGalleryKind(null)}
+              customized={Boolean(customSearchName)}              onRename={renameSearch}              onClose={() => setGalleryKind(null)}
               onPick={async (url) => {
                 await applyAddedWallpaper(url, "igdb");
                 setGalleryKind(null);
@@ -910,9 +922,9 @@ export function GameDossier({
                 {sgdbKind === row.kind && (
                   <SgdbPicker
                     gameId={game.id}
-                    gameName={game.name}
+                    gameName={searchName}
                     kind={row.kind}
-                    onClose={() => setSgdbKind(null)}
+                    customized={Boolean(customSearchName)}                    onRename={renameSearch}                    onClose={() => setSgdbKind(null)}
                     onPick={async (url) => {
                       await applyArt(row.kind, url);
                       setSgdbKind(null);
@@ -921,10 +933,10 @@ export function GameDossier({
                 )}
                 {galleryKind === row.kind && (
                   <IgdbPicker
-                    gameName={game.name}
-                    knownIgdbId={identities[game.id]?.igdbId}
+                    gameName={searchName}
+                    knownIgdbId={customSearchName ? undefined : identities[game.id]?.igdbId}
                     kind={row.kind}
-                    onClose={() => setGalleryKind(null)}
+                    customized={Boolean(customSearchName)}                    onRename={renameSearch}                    onClose={() => setGalleryKind(null)}
                     onPick={async (url) => {
                       await applyArt(row.kind, url);
                       setGalleryKind(null);
