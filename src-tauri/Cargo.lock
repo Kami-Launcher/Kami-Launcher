@@ -1378,6 +1378,7 @@ name = "kami-launcher"
 version = "2.0.0"
 dependencies = [
  "chrono",
+ "flate2",
  "cpal",
  "image",
  "keyring",
