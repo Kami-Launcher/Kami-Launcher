@@ -1,6 +1,9 @@
+use flate2::read::ZlibDecoder;
 use serde::Deserialize;
+use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// Opt-in Epic discovery diagnostics. Set KAMI_EPIC_DEBUG=1 to write a log
@@ -103,7 +106,7 @@ pub struct EpicCatalogEntry {
 pub struct EpicManifest {
     #[serde(rename = "DisplayName")]
     pub display_name: String,
-    #[serde(rename = "AppName")]
+    #[serde(rename = "AppName", alias = "AppNameString")]
     pub app_name: String,
     #[serde(rename = "CatalogNamespace")]
     pub catalog_namespace: String,
@@ -111,7 +114,7 @@ pub struct EpicManifest {
     pub catalog_item_id: String,
     #[serde(rename = "InstallLocation")]
     pub install_location: String,
-    #[serde(rename = "LaunchExecutable")]
+    #[serde(rename = "LaunchExecutable", alias = "LaunchExeString")]
     pub launch_executable: String,
     #[serde(rename = "LaunchCommand")]
     pub launch_command: String,
@@ -119,6 +122,8 @@ pub struct EpicManifest {
     pub b_can_run_offline: bool,
     #[serde(rename = "InstallSize")]
     pub install_size: u64,
+    #[serde(rename = "BuildVersionString")]
+    pub build_version: String,
     #[serde(rename = "bIsIncompleteInstall")]
     pub b_is_incomplete_install: bool,
     #[serde(rename = "MainGameAppName")]
@@ -403,6 +408,200 @@ pub fn load_epic_catalog(data_path: &Path) -> HashMap<String, EpicCatalogEntry> 
         return HashMap::new();
     };
     parse_epic_catalog_json(&decoded)
+}
+
+
+/// Read an Unreal FString from an Epic binary manifest, with strict bounds checks.
+fn read_epic_fstring(data: &[u8], position: &mut usize) -> Option<String> {
+    let end = position.checked_add(4)?;
+    let length = i32::from_le_bytes(data.get(*position..end)?.try_into().ok()?);
+    *position = end;
+    if length == 0 { return Some(String::new()); }
+    if length > 0 {
+        let byte_len = usize::try_from(length).ok()?;
+        if byte_len > 16 * 1024 * 1024 { return None; }
+        let end = position.checked_add(byte_len)?;
+        let bytes = data.get(*position..end)?;
+        *position = end;
+        let content = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+        return Some(String::from_utf8_lossy(content).into_owned());
+    }
+    let units = length.checked_neg()? as usize;
+    let byte_len = units.checked_mul(2)?;
+    if byte_len > 16 * 1024 * 1024 { return None; }
+    let end = position.checked_add(byte_len)?;
+    let bytes = data.get(*position..end)?;
+    *position = end;
+    let content = bytes.strip_suffix(&[0, 0]).unwrap_or(bytes);
+    let words = content.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]]));
+    Some(char::decode_utf16(words).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect())
+}
+
+fn read_epic_u32(data: &[u8], position: &mut usize) -> Option<u32> {
+    let end = position.checked_add(4)?;
+    let value = u32::from_le_bytes(data.get(*position..end)?.try_into().ok()?);
+    *position = end;
+    Some(value)
+}
+
+fn epic_install_folder_name(install_dir: &Path) -> String {
+    install_dir.file_name().map(|name| name.to_string_lossy().trim().to_string())
+        .filter(|name| !name.is_empty()).unwrap_or_else(|| "Epic Game".to_string())
+}
+
+fn is_hex_manifest_identifier(value: &str) -> bool {
+    value.len() >= 24 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Decode the documented 41-byte Epic binary manifest header and its zlib body.
+/// Encrypted manifests are deliberately skipped rather than guessed.
+fn decode_epic_binary_manifest(data: &[u8]) -> Option<Vec<u8>> {
+    const MAGIC: u32 = 0x44BEC00C;
+    const HEADER_MIN: usize = 41;
+    const MAX_BODY: usize = 256 * 1024 * 1024;
+    if data.len() < HEADER_MIN { return None; }
+    let mut position = 0;
+    if read_epic_u32(data, &mut position)? != MAGIC { return None; }
+    let header_size = read_epic_u32(data, &mut position)? as usize;
+    let uncompressed_size = read_epic_u32(data, &mut position)? as usize;
+    let compressed_size = read_epic_u32(data, &mut position)? as usize;
+    let expected_sha = data.get(position..position + 20)?;
+    position += 20;
+    let stored_as = *data.get(position)?;
+    position += 1;
+    let _manifest_version = read_epic_u32(data, &mut position)?;
+    if header_size < HEADER_MIN || header_size > data.len() || uncompressed_size == 0
+        || uncompressed_size > MAX_BODY || compressed_size > MAX_BODY || stored_as & 0x02 != 0 {
+        return None;
+    }
+    let payload_len = if stored_as & 0x01 != 0 { compressed_size } else { uncompressed_size };
+    let payload_end = header_size.checked_add(payload_len)?;
+    let payload = data.get(header_size..payload_end)?;
+    let body = if stored_as & 0x01 != 0 {
+        let mut decoder = ZlibDecoder::new(payload);
+        let mut decoded = Vec::with_capacity(uncompressed_size.min(8 * 1024 * 1024));
+        decoder.take((MAX_BODY + 1) as u64).read_to_end(&mut decoded).ok()?;
+        decoded
+    } else {
+        payload.to_vec()
+    };
+    if body.len() != uncompressed_size || Sha1::digest(&body).as_slice() != expected_sha {
+        return None;
+    }
+    Some(body)
+}
+
+/// Extract only the metadata section needed to identify and launch an installed game.
+/// Chunk and file tables are intentionally not decoded for library discovery.
+fn parse_epic_binary_meta(body: &[u8], install_dir: &Path) -> Option<EpicManifest> {
+    let mut position = 0;
+    let meta_size = read_epic_u32(body, &mut position)? as usize;
+    if meta_size < 5 || meta_size > body.len() { return None; }
+    let data_version = *body.get(position)?;
+    position += 1;
+    let _feature_level = read_epic_u32(body, &mut position)?;
+    let _is_file_data = *body.get(position)?;
+    position += 1;
+    let _app_id = read_epic_u32(body, &mut position)?;
+    let raw_app_name = read_epic_fstring(body, &mut position).unwrap_or_default();
+    let _build_version = read_epic_fstring(body, &mut position).unwrap_or_default();
+    let mut launch_executable = read_epic_fstring(body, &mut position).unwrap_or_default();
+    let launch_command = read_epic_fstring(body, &mut position).unwrap_or_default();
+    let folder_name = epic_install_folder_name(install_dir);
+    let app_name = if raw_app_name.trim().is_empty() || is_hex_manifest_identifier(raw_app_name.trim()) {
+        folder_name.clone()
+    } else { raw_app_name.trim().to_string() };
+    let display_name = if is_hex_manifest_identifier(raw_app_name.trim()) { folder_name } else { app_name.clone() };
+    if !launch_executable.trim().is_empty() {
+        let exe = install_dir.join(launch_executable.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if !exe.is_file() {
+            epic_debug(format!("manifest launch executable missing: {}", exe.display()));
+            launch_executable.clear();
+        }
+    }
+    if data_version > 2 {
+        epic_debug(format!("binary manifest has newer metadata version {}", data_version));
+    }
+    Some(EpicManifest {
+        app_name,
+        display_name,
+        install_location: install_dir.to_string_lossy().to_string(),
+        launch_executable,
+        launch_command,
+        ..EpicManifest::default()
+    })
+}
+
+fn parse_epic_egstore_manifest(data: &[u8], install_dir: &Path) -> Option<EpicManifest> {
+    if data.first().copied() == Some(b'{') {
+        let value: serde_json::Value = serde_json::from_slice(data).ok()?;
+        let mut manifest: EpicManifest = serde_json::from_value(value.clone()).ok()?;
+        if manifest.app_name.trim().is_empty() {
+            manifest.app_name = value.get("AppNameString").and_then(serde_json::Value::as_str)
+                .unwrap_or_default().trim().to_string();
+        }
+        if manifest.launch_executable.trim().is_empty() {
+            manifest.launch_executable = value.get("LaunchExeString").and_then(serde_json::Value::as_str)
+                .unwrap_or_default().trim().to_string();
+        }
+        if manifest.display_name.trim().is_empty() {
+            manifest.display_name = if manifest.app_name.trim().is_empty() {
+                epic_install_folder_name(install_dir)
+            } else { manifest.app_name.clone() };
+        }
+        if manifest.install_location.trim().is_empty() {
+            manifest.install_location = install_dir.to_string_lossy().to_string();
+        }
+        if !manifest.launch_executable.trim().is_empty() {
+            let exe = install_dir.join(manifest.launch_executable.replace('/', std::path::MAIN_SEPARATOR_STR));
+            if !exe.is_file() {
+                epic_debug(format!("JSON manifest launch executable missing: {}", exe.display()));
+                manifest.launch_executable.clear();
+            }
+        }
+        return Some(manifest);
+    }
+    let body = decode_epic_binary_manifest(data)?;
+    parse_epic_binary_meta(&body, install_dir)
+}
+
+#[cfg(target_os = "windows")]
+fn scan_windows_egstore_games(catalog: &HashMap<String, EpicCatalogEntry>) -> Vec<Game> {
+    let Some(user_profile) = std::env::var_os("USERPROFILE").map(PathBuf::from) else {
+        epic_debug("USERPROFILE unavailable; .egstore import skipped");
+        return Vec::new();
+    };
+    let root = user_profile.join("Epic Games");
+    let Ok(directories) = fs::read_dir(&root) else {
+        epic_debug(format!("Epic Games install root unavailable: {}", root.display()));
+        return Vec::new();
+    };
+    let mut manifests = Vec::new();
+    for directory in directories.flatten() {
+        let install_dir = directory.path();
+        if !install_dir.is_dir() { continue; }
+        let egstore = install_dir.join(".egstore");
+        let Ok(entries) = fs::read_dir(&egstore) else { continue; };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("manifest") { continue; }
+            let Ok(raw) = fs::read(&path) else {
+                epic_debug(format!(".egstore manifest read failed: {}", path.display()));
+                continue;
+            };
+            match parse_epic_egstore_manifest(&raw, &install_dir) {
+                Some(manifest) => {
+                    epic_debug(format!(".egstore manifest parsed: file={} app_name={} display_name={} launch_exe={} install_dir={}",
+                        path.display(), manifest.app_name, manifest.display_name, manifest.launch_executable, manifest.install_location));
+                    manifests.push(manifest);
+                }
+                None => epic_debug(format!(".egstore manifest parse failed: {}", path.display())),
+            }
+        }
+    }
+    let games = parse_epic_manifests(&manifests, catalog, true);
+    epic_debug(format!(".egstore import accepted {} game(s)", games.len()));
+    games
 }
 
 fn should_exclude_manifest(m: &EpicManifest) -> bool {
@@ -729,6 +928,15 @@ fn scan_epic_launcher_games() -> Vec<Game> {
         } else {
             epic_debug(format!("legacy manifest directory missing/unreadable: {}", manifests_dir.display()));
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let before = games.len();
+        let egstore_games = scan_windows_egstore_games(&catalog);
+        let mut known: HashSet<String> = games.iter().map(|game| game.id.to_ascii_lowercase()).collect();
+        games.extend(egstore_games.into_iter().filter(|game| known.insert(game.id.to_ascii_lowercase())));
+        epic_debug(format!(".egstore games added {}", games.len().saturating_sub(before)));
     }
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
