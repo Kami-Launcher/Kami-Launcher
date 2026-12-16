@@ -1113,6 +1113,24 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameIdentities]);
 
+  // Asks EGData and IGDB again for an Epic game, then shows its official name and new pictures everywhere.
+  const handleRefreshEpicMetadata = async (game: Game) => {
+    if (!game.appid) return;
+    try {
+      const metadata = await api.getEpicMetadata(game.appid, game.name, true);
+      // The official name replaces one guessed on IGDB, but never a match chosen by hand.
+      const identity = identitiesRef.current[game.id];
+      if (metadata.title && identity?.igdbId && !identity.manual) {
+        setGameIdentities({ ...identitiesRef.current, [game.id]: { ...identity, renamed: false } });
+      }
+      setGames(await api.getGames());
+      setEpicMetadataVersion((version) => version + 1);
+      showToast(`${metadata.title || game.name} : métadonnées actualisées`);
+    } catch (error) {
+      showToast(String(error));
+    }
+  };
+
   // Per-game launch arguments (for Epic games: the full launch link of the launcher's desktop shortcut).
   const handleSetGameLaunchArgs = async (gameId: string, args: string) => {
     const updated = await api.setGameBoostConfig(gameId, settings.game_boost_profiles?.[gameId] ?? "inherit", args);
@@ -1739,6 +1757,7 @@ export default function App() {
           trayPinnedIds={settings.tray_pinned_favorites ?? []}
           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
           onCustomizeRpc={setRpcEditorGame}
+          onRefreshEpicMetadata={(g) => void handleRefreshEpicMetadata(g)}
           vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
         />
 
@@ -1889,6 +1908,7 @@ export default function App() {
               onSetPlaytimeOffset={handleSetPlaytimeOffset}
               onOpenFolder={handleOpenFolder}
               epicMetadataVersion={epicMetadataVersion}
+              onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}

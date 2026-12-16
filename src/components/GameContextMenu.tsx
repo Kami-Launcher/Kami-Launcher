@@ -14,12 +14,13 @@ interface GameContextMenuProps {
   trayPinnedIds: string[];
   onToggleTrayPin: (game: Game) => void;
   onCustomizeRpc: (game: Game) => void;
+  onRefreshEpicMetadata: (game: Game) => void;
   /** Game whose wallpaper is on screen right now (home page); the vignette can only be changed for it. */
   vignetteGameId?: string | null;
 }
 
 /** Right-click menu for any element carrying data-game-id. */
-export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, vignetteGameId = null }: GameContextMenuProps) {
+export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, onRefreshEpicMetadata, vignetteGameId = null }: GameContextMenuProps) {
   const { pick } = useI18n();
   const vignetteStore = useVignetteStore();
   const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
@@ -122,6 +123,11 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
         {game && (
           <button type="button" role="menuitem" onClick={() => { onCustomizeRpc(game); setMenu(null); }} className={itemClass}>
             ✧ Personnaliser Discord RPC
+          </button>
+        )}
+        {game?.source === "epic" && game.appid && (
+          <button type="button" role="menuitem" onClick={() => { onRefreshEpicMetadata(game); setMenu(null); }} className={itemClass}>
+            {pick("Actualiser les métadonnées", "Refresh metadata")}
           </button>
         )}
 

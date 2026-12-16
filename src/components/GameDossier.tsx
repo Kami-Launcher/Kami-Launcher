@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Lock,
+  RefreshCw,
   Sparkles,
   RotateCcw,
   Trophy,
@@ -46,6 +47,7 @@ interface GameDossierProps {
   onOpenFolder: (game: Game) => Promise<void>;
   /** Changes when the stored information of Epic games was updated. */
   epicMetadataVersion: number;
+  onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
@@ -105,6 +107,7 @@ export function GameDossier({
   onSetPlaytimeOffset,
   onOpenFolder,
   epicMetadataVersion,
+  onRefreshEpicMetadata,
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
@@ -116,6 +119,7 @@ export function GameDossier({
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
   const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
   const [egdataKind, setEgdataKind] = useState<PickerKind | null>(null);
+  const [refreshingMetadata, setRefreshingMetadata] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
   const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
   // The framing editor belongs to one game: it closes when another game is shown.
@@ -369,13 +373,30 @@ export function GameDossier({
             )}
           </div>
 
-          <button
-            onClick={() => void onOpenFolder(game)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition shrink-0"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>{pick("Ouvrir le dossier", "Open folder", "Abrir carpeta", "Ordner öffnen")}</span>
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {epicLaunchId && (
+              <button
+                type="button"
+                disabled={refreshingMetadata}
+                onClick={() => {
+                  setRefreshingMetadata(true);
+                  void onRefreshEpicMetadata(game).finally(() => setRefreshingMetadata(false));
+                }}
+                title={pick("Redemander à EGData et IGDB le nom, la description et les images de ce jeu", "Ask EGData and IGDB again for this game's name, description and pictures")}
+                className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.15] disabled:cursor-wait disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingMetadata ? "animate-spin" : ""}`} />
+                <span>{refreshingMetadata ? pick("Actualisation…", "Refreshing…") : pick("Actualiser les métadonnées", "Refresh metadata")}</span>
+              </button>
+            )}
+            <button
+              onClick={() => void onOpenFolder(game)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white transition shrink-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>{pick("Ouvrir le dossier", "Open folder", "Abrir carpeta", "Ordner öffnen")}</span>
+            </button>
+          </div>
         </div>
 
         {/* Synopsis + Metadata Grid */}
@@ -675,7 +696,7 @@ export function GameDossier({
               </h3>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => void onUpdateShuffleImages(game.id, shuffleEnabled ? [] : wallpaperOptions)}
