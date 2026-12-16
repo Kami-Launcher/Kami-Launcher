@@ -502,6 +502,7 @@ pub fn run() {
             egdata::get_egdata_status,
             egdata::refresh_epic_game_artwork,
             egdata::get_epic_game_backgrounds,
+            egdata::get_epic_game_metadata,
             egdata::set_egdata_api_key,
             test_supabase_connection,
             auth::game_launcher_sign_up,
