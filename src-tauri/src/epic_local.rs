@@ -444,39 +444,36 @@ fn read_epic_u32(data: &[u8], position: &mut usize) -> Option<u32> {
     Some(value)
 }
 
+fn normalize_epic_display_name(raw: &str) -> String {
+    let chars: Vec<char> = raw.trim().chars().collect();
+    let mut pretty = String::with_capacity(raw.len() + 8);
+    for (index, ch) in chars.iter().copied().enumerate() {
+        if ch.is_ascii_alphanumeric() {
+            if index > 0 {
+                let previous = chars[index - 1];
+                let next = chars.get(index + 1).copied();
+                let camel_boundary = ch.is_ascii_uppercase()
+                    && (previous.is_ascii_lowercase() || previous.is_ascii_digit()
+                        || (previous.is_ascii_uppercase() && next.is_some_and(|n| n.is_ascii_lowercase())));
+                if camel_boundary && !pretty.ends_with(' ') {
+                    pretty.push(' ');
+                }
+            }
+            pretty.push(ch);
+        } else if !pretty.is_empty() && !pretty.ends_with(' ') {
+            pretty.push(' ');
+        }
+    }
+    pretty.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn epic_install_folder_name(install_dir: &Path) -> String {
     let raw = install_dir.file_name()
         .map(|name| name.to_string_lossy().trim().to_string())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Epic Game".to_string());
-
-    // Known Epic install-folder names that are not suitable display titles.
-    let known = match raw.to_ascii_lowercase().as_str() {
-        "amongus" => "Among Us",
-        "horizonchaseturbo" => "Horizon Chase Turbo",
-        "arknightsendfieldgowou" => "Arknights: Endfield",
-        _ => "",
-    };
-    if !known.is_empty() {
-        return known.to_string();
-    }
-
-    // Make common CamelCase folder names readable without changing the app ID.
-    let mut pretty = String::with_capacity(raw.len() + 4);
-    let mut previous = None;
-    for ch in raw.chars() {
-        if let Some(prev) = previous {
-            if ch.is_ascii_uppercase()
-                && (prev.is_ascii_lowercase() || prev.is_ascii_digit())
-                && !pretty.ends_with(' ')
-            {
-                pretty.push(' ');
-            }
-        }
-        pretty.push(ch);
-        previous = Some(ch);
-    }
-    pretty
+    let pretty = normalize_epic_display_name(&raw);
+    if pretty.is_empty() { "Epic Game".to_string() } else { pretty }
 }
 
 fn is_hex_manifest_identifier(value: &str) -> bool {
@@ -541,7 +538,11 @@ fn parse_epic_binary_meta(body: &[u8], install_dir: &Path) -> Option<EpicManifes
     let app_name = if raw_app_name.trim().is_empty() || is_hex_manifest_identifier(raw_app_name.trim()) {
         folder_name.clone()
     } else { raw_app_name.trim().to_string() };
-    let display_name = if is_hex_manifest_identifier(raw_app_name.trim()) { folder_name } else { app_name.clone() };
+    let display_name = if raw_app_name.trim().is_empty() || is_hex_manifest_identifier(raw_app_name.trim()) {
+        folder_name
+    } else {
+        normalize_epic_display_name(&app_name)
+    };
     if !launch_executable.trim().is_empty() {
         let exe = install_dir.join(launch_executable.replace('/', std::path::MAIN_SEPARATOR_STR));
         if !exe.is_file() {
@@ -579,6 +580,8 @@ fn parse_epic_egstore_manifest(data: &[u8], install_dir: &Path) -> Option<EpicMa
         }
         if manifest.display_name.trim().is_empty() || is_hex_manifest_identifier(manifest.display_name.trim()) {
             manifest.display_name = epic_install_folder_name(install_dir);
+        } else {
+            manifest.display_name = normalize_epic_display_name(&manifest.display_name);
         }
         if manifest.install_location.trim().is_empty() {
             manifest.install_location = install_dir.to_string_lossy().to_string();
