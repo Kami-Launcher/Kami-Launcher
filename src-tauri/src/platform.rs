@@ -112,14 +112,32 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Launches a URI or file with the OS default handler.
+/// Append diagnostics for Epic launches. The log is kept under the user's local app data.
+#[cfg(target_os = "windows")]
+pub fn epic_debug_log(message: &str) {
+    use std::io::Write;
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("KamiLauncher").join("logs");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true).append(true).open(dir.join("EpicLaunch.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+            let _ = writeln!(file, "[{stamp}] {message}");
+        }
+    }
+}
+
 /// Creates and opens a real Epic Games Launcher InternetShortcut (.url) file.
 #[cfg(target_os = "windows")]
 pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
     use std::fs;
 
     let appid = appid.trim();
+    epic_debug_log(&format!("Starting Epic shortcut launch; appid={appid:?}"));
     if appid.is_empty() || !appid.contains(':') {
+        epic_debug_log("ERROR: Epic appid is empty or does not contain namespace:catalogItem:appName");
         return Err(format!("Identifiant Epic incomplet pour créer le raccourci : {appid}"));
     }
 
@@ -136,17 +154,31 @@ pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
     let contents = format!(
         "[InternetShortcut]\r\nURL=com.epicgames.launcher://apps/{appid}?action=launch\r\n"
     );
-    fs::write(&shortcut_path, contents)
-        .map_err(|e| format!("Impossible d'écrire le raccourci Epic : {e}"))?;
+    fs::write(&shortcut_path, contents.as_bytes())
+        .map_err(|e| {
+            epic_debug_log(&format!("ERROR writing shortcut {}: {e}", shortcut_path.display()));
+            format!("Impossible d'écrire le raccourci Epic : {e}")
+        })?;
+    epic_debug_log(&format!(
+        "Shortcut written: {}; bytes={}; content={:?}",
+        shortcut_path.display(), contents.len(), contents
+    ));
 
     // Open the .url file through the Windows shell association, exactly as
     // Explorer does for a user-created Internet Shortcut.
     let mut cmd = Command::new("explorer.exe");
     cmd.arg(&shortcut_path);
     no_window(&mut cmd);
-    cmd.spawn()
-        .map_err(|e| format!("Impossible d'ouvrir le raccourci Epic : {e}"))?;
-    Ok(())
+    match cmd.spawn() {
+        Ok(child) => {
+            epic_debug_log(&format!("Explorer started successfully; pid={}", child.id()));
+            Ok(())
+        }
+        Err(e) => {
+            epic_debug_log(&format!("ERROR starting Explorer: {e}"));
+            Err(format!("Impossible d'ouvrir le raccourci Epic : {e}"))
+        }
+    }
 }
 
 pub fn open_uri(uri: &str) -> Result<(), String> {
