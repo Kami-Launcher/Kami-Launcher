@@ -354,7 +354,7 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
             if game.logo_url.trim().is_empty() {
                 let artwork_settings = crate::storage::load_settings(app);
                 if !artwork_settings.steamgriddb_api_key.trim().is_empty() {
-                    if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game.name.clone(), artwork_settings.steamgriddb_api_key.clone()).await {
+                    if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game.name.clone(), artwork_settings.steamgriddb_api_key.clone(), Some(artwork_settings.steamgriddb_wallpaper_count)).await {
                         let wanted = game.name.trim().to_lowercase();
                         if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted) {
                             if let Some(logo) = found.logo_url.filter(|url| !url.trim().is_empty()) { game.logo_url = logo; }
@@ -561,7 +561,7 @@ pub async fn get_epic_game_metadata(app: AppHandle, artifact_id: String, game_na
     }
     let settings = crate::storage::load_settings(&app); let mut logo_url = String::new();
     if !settings.steamgriddb_api_key.trim().is_empty() {
-        if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game_name.clone(), settings.steamgriddb_api_key).await {
+        if let Ok(matches) = crate::steamgriddb::search_steamgriddb_games(game_name.clone(), settings.steamgriddb_api_key, Some(settings.steamgriddb_wallpaper_count)).await {
             let wanted = game_name.trim().to_lowercase();
             if let Some(found) = matches.into_iter().find(|entry| entry.name.trim().to_lowercase() == wanted) { logo_url = found.logo_url.unwrap_or_default(); }
         }
