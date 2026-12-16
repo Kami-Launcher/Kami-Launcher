@@ -14,7 +14,7 @@ use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use crate::capture;
 use crate::discord_rpc;
 use crate::epic_local::{
-    detect_epic_data_path, epic_known_process_names, find_epic_direct_launch,
+    detect_epic_data_path, epic_known_process_names,
     get_epic_game_details, is_ignored_epic_helper_process, scan_epic_games,
 };
 use crate::launchers_local::{
