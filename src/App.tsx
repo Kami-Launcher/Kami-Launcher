@@ -1011,7 +1011,7 @@ export default function App() {
       return metadata;
     } catch (error) {
       showToast(`Erreur d’actualisation EGData : ${String(error)}`);
-      throw error;
+      return;
     }
   };
 
