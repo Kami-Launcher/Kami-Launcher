@@ -1020,6 +1020,12 @@ export default function App() {
     );
   };
 
+  // Per-game launch arguments (for Epic games: the full launch link of the launcher's desktop shortcut).
+  const handleSetGameLaunchArgs = async (gameId: string, args: string) => {
+    const updated = await api.setGameBoostConfig(gameId, settings.game_boost_profiles?.[gameId] ?? "inherit", args);
+    setSettings(updated);
+  };
+
   const handleResetCustomHeroes = async () => {
     const updated = await api.resetCustomHeroes();
     setSettings(updated);
@@ -1858,6 +1864,7 @@ export default function App() {
               onApplyBoostPreset={handleApplyBoostPreset}
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
               onResetCustomHeroes={handleResetCustomHeroes}
+              onSetGameLaunchArgs={handleSetGameLaunchArgs}
               onRefreshBoostStatus={() => void loadRunningGames()}
               onRefreshSocial={loadSocial}
               onAddCustomGame={handleAddCustomGame}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -274,6 +275,7 @@ interface SettingsViewProps {
     selectedGameIds: string[]
   ) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
+  onSetGameLaunchArgs: (gameId: string, args: string) => Promise<void>;
   onRefreshBoostStatus?: () => void;
   onRefreshSocial: () => Promise<void>;
   onAddCustomGame: (
@@ -325,6 +327,7 @@ export function SettingsView({
   onApplyBoostPreset,
   onUpdateDiscordSettings,
   onResetCustomHeroes,
+  onSetGameLaunchArgs,
   onRefreshBoostStatus,
   onRefreshSocial,
   onAddCustomGame,
@@ -3499,6 +3502,7 @@ export function SettingsView({
             {tab === "local" && (
               <div className="flex flex-col gap-5 pb-6">
                 <PluginsPanel onPluginsChanged={onRescanSteam} />
+                <EpicLaunchLinks games={games} links={settings.game_launch_args} onSave={onSetGameLaunchArgs} />
                 {/* IGDB credentials */}
                 <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-5 sm:p-6 flex flex-col gap-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">

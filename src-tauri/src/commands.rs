@@ -763,6 +763,12 @@ pub fn launch_game(
             };
             #[cfg(not(target_os = "linux"))]
             let uri = crate::epic_local::epic_launch_uri(&launch_id);
+            // A full "com.epicgames.launcher://apps/..." link pasted by the user for this game (from the launcher's
+            // desktop shortcut) wins: newer launchers only start a game from that complete link.
+            let uri = match custom_args.as_deref() {
+                Some(link) if link.starts_with("com.epicgames.launcher://") => link.to_string(),
+                _ => uri,
+            };
             crate::platform::open_uri(&uri)
                 .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
         }
