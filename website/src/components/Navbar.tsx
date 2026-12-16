@@ -81,7 +81,7 @@ export function Navbar({
               className="text-[14px] font-medium tracking-[-0.012em] hover:opacity-75 transition-opacity whitespace-nowrap"
               style={{ color: isBlogActive ? palette.accentHex : "#f5f5f5" }}
             >
-              Blog
+              Guides
             </a>
           </div>
 
@@ -102,7 +102,7 @@ export function Navbar({
                 e.currentTarget.style.backgroundColor = palette.primaryHex;
               }}
             >
-              Download
+              Télécharger
             </button>
 
             <div className="hidden xl:flex items-center gap-1.5 px-1">
@@ -180,7 +180,7 @@ export function Navbar({
                   }}
                   className="flex items-center min-h-[46px] px-4 rounded-[14px] text-left text-[15px] font-medium text-[#f5f5f5] hover:bg-[#383838] transition-colors"
                 >
-                  Blog
+                  Guides
                 </a>
                 <div className="flex items-center gap-2 pt-2 mt-1 border-t border-white/[0.08]">
                   <a
