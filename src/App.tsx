@@ -25,6 +25,7 @@ import { detectSystemLanguage, I18nProvider, normalizeLang, pickText } from "./l
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
 import { HeroBackdrop } from "./components/HeroBackdrop";
+import { useSplashBackground } from "./lib/splashBackground";
 import { HeroDetails } from "./components/HeroDetails";
 import { HeroQuickDock } from "./components/HeroQuickDock";
 import { LeftDock } from "./components/LeftDock";
@@ -420,6 +421,9 @@ export default function App() {
   const [justLaunched, setJustLaunched] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const splashBackground = useSplashBackground();
+  // On the light background used for a dark mascot, the loading bar and text turn dark too.
+  const splashLight = splashBackground === "#ececf0";
   const [bootMessage, setBootMessage] = useState(() =>
     pickText(
       detectSystemLanguage(),
@@ -2010,7 +2014,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-6 select-none"
-              style={{ backgroundColor: "var(--gl-dock-bg, #08090d)" }}
+              style={{ backgroundColor: splashBackground ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.92 }}
@@ -2022,10 +2026,10 @@ export default function App() {
               </motion.div>
 
               <div className="flex flex-col items-center gap-3 pointer-events-none">
-                <div className="w-40 h-[2px] rounded-full bg-white/10 overflow-hidden relative">
+                <div className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}>
                   <motion.div
                     className="absolute inset-y-0 w-16 rounded-full"
-                    style={{ backgroundColor: "var(--gl-chart-1, #ffffff)" }}
+                    style={{ backgroundColor: splashLight ? "#1a1b20" : "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
                     animate={{ x: 160 }}
                     transition={{
@@ -2035,7 +2039,7 @@ export default function App() {
                     }}
                   />
                 </div>
-                <span className="text-[11px] uppercase tracking-[0.2em] text-white/45 font-medium">
+                <span className={`text-[11px] uppercase tracking-[0.2em] font-medium ${splashLight ? "text-black/55" : "text-white/45"}`}>
                   {bootMessage}
                 </span>
               </div>
