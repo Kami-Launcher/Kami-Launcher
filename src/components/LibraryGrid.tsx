@@ -7,7 +7,7 @@ import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { dlog } from "../lib/debug";
 import { fallbackArt } from "../lib/fallbackArt";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 
 type FilterKind = "all" | "favorites" | "hidden" | GameSource;
 
@@ -127,7 +127,7 @@ function LibraryCard({
             e.stopPropagation();
             onToggleFavorite();
           }}
-          title={game.is_favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+          title={game.is_favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}
           className={`absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center transition-opacity duration-200 ${
             game.is_favorite
               ? "bg-black/60 text-amber-400 opacity-100"
@@ -537,7 +537,7 @@ export function LibraryGrid({
                           e.stopPropagation();
                           onToggleFavorite(game);
                         }}
-                        title={game.is_favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+                        title={game.is_favorite ? tr("Retirer des favoris") : tr("Ajouter aux favoris")}
                         className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
                           game.is_favorite
                             ? "text-amber-400"

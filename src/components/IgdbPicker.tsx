@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { IgdbGameMetadata, IgdbImageEntry } from "../types";
 import { api } from "../lib/tauri";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import { SearchNameLink } from "./SearchNameLink";
 
 export type PickerKind = "hero" | "cover" | "logo" | "icon";
@@ -140,7 +140,7 @@ export function IgdbPicker({
       {state === "ready" && game && shown.length > 0 && (
         <div className={`grid gap-2 ${kind === "cover" ? "grid-cols-3 sm:grid-cols-5" : kind === "icon" ? "grid-cols-4 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3"}`}>
           {shown.map((image) => {
-            const label = image.label ? `${KIND_LABELS[image.kind]?.[0] ?? image.kind} · ${image.label}` : KIND_LABELS[image.kind]?.[0] ?? image.kind;
+            const label = image.label ? `${tr(KIND_LABELS[image.kind]?.[0] ?? image.kind)} · ${image.label}` : tr(KIND_LABELS[image.kind]?.[0] ?? image.kind);
             return (
               <button key={image.url} type="button" onClick={() => void onPick(image.url)} title={label} className="flex flex-col gap-1 rounded-xl border border-white/10 p-1.5 text-left transition hover:border-white/40">
                 <div className={`flex w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-800 ${kind === "cover" ? "aspect-[3/4]" : kind === "icon" ? "aspect-square" : kind === "logo" ? "aspect-[2/1]" : "aspect-video"}`}>

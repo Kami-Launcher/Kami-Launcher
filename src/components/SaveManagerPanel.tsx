@@ -5,7 +5,7 @@ import {
   FolderOpen, HardDrive, RefreshCw, RotateCcw, Save, Search, ShieldCheck
 } from "lucide-react";
 import { api, type SaveManagerCommandResult, type SaveManagerStatus } from "../lib/tauri";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import { askConfirm } from "./ConfirmHost";
 
 type LudusaviGame = {
@@ -74,7 +74,7 @@ export default function SaveManagerPanel() {
       // Both inventories come from Ludusavi's own machine-readable CLI.
       const preview = await api.saveManagerRun("preview-backup");
       if (!preview.stdout.trim()) {
-        throw new Error(preview.stderr || "Ludusavi n'a renvoyé aucune donnée JSON pour la prévisualisation.");
+        throw new Error(preview.stderr || tr("Ludusavi n'a renvoyé aucune donnée JSON pour la prévisualisation."));
       }
       const previewData = parseObject(preview.stdout);
       if (!previewData.games || typeof previewData.games !== "object") {
@@ -216,8 +216,8 @@ export default function SaveManagerPanel() {
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3.5"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/40">Ludusavi</div><div className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${available ? "bg-emerald-400" : "bg-amber-400"}`} /><span className="text-xs font-semibold text-white">{status?.ludusavi_version || pick("Non configuré", "Not configured")}</span></div></div>
-          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3.5"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/40">Jeux détectés</div><div className="text-xs font-semibold text-white">{loadingGames ? pick("Analyse en cours…", "Scanning…") : games.length}</div></div>
-          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3.5"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/40">Sauvegardes présentes</div><div className="text-xs font-semibold text-white">{games.filter(game => game.hasBackup).length}</div></div>
+          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3.5"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/40">{tr("Jeux détectés")}</div><div className="text-xs font-semibold text-white">{loadingGames ? pick("Analyse en cours…", "Scanning…") : games.length}</div></div>
+          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3.5"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-white/40">{tr("Sauvegardes présentes")}</div><div className="text-xs font-semibold text-white">{games.filter(game => game.hasBackup).length}</div></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="min-w-0"><div className="break-all text-xs font-semibold text-white">{status?.ludusavi_path || pick("Aucun exécutable sélectionné", "No executable selected")}</div><div className="mt-1 text-[10px] text-white/35">{pick("Exécutable Ludusavi", "Ludusavi executable")}</div></div>

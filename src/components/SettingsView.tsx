@@ -52,7 +52,7 @@ import type {
 import { api, formatSize, resolveImageSrc, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
-import { LANGUAGE_OPTIONS, useI18n } from "../lib/i18n";
+import { LANGUAGE_OPTIONS, useI18n, tr } from "../lib/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { usePlatformInfo } from "../lib/platformInfo";
@@ -745,7 +745,7 @@ export function SettingsView({
     const selected = await open({
       directory: true,
       multiple: false,
-      title: "Choisir le dossier d'enregistrement des captures",
+      title: tr("Choisir le dossier d'enregistrement des captures"),
     });
     if (typeof selected === "string" && selected) {
       await applyCapturePatch({ custom_captures_dir: selected });
@@ -902,7 +902,7 @@ export function SettingsView({
   const handleBrowseExe = async () => {
     const selected = await open({
       multiple: false,
-      title: "Sélectionner l'exécutable (.exe)",
+      title: tr("Sélectionner l'exécutable (.exe)"),
     });
     if (typeof selected === "string" && selected) {
       setExePath(selected);
@@ -930,7 +930,7 @@ export function SettingsView({
     setPlayniteImportNotice(null);
     const selected = await open({
       multiple: false,
-      title: "Sélectionner l'export Playnite",
+      title: tr("Sélectionner l'export Playnite"),
       filters: [{ name: "Export Playnite", extensions: ["json"] }],
     });
     if (typeof selected !== "string" || !selected) return;
@@ -939,7 +939,7 @@ export function SettingsView({
       const result = await onImportPlaynite(selected);
       setPlayniteImportNotice(
         result.already_completed
-          ? "L'import Playnite a déjà été effectué sur cette installation."
+          ? tr("L'import Playnite a déjà été effectué sur cette installation.")
           : `Import terminé : ${result.imported} ajouté(s), ${result.enriched} complété(s), ${result.skipped_duplicates} doublon(s) ignoré(s), ${result.skipped_invalid} entrée(s) invalide(s).`
       );
     } catch (error) {
@@ -952,7 +952,7 @@ export function SettingsView({
   const handleBrowseImage = async (target: "hero" | "cover" | "logo") => {
     const selected = await open({
       multiple: false,
-      title: "Sélectionner une image",
+      title: tr("Sélectionner une image"),
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
     });
     if (typeof selected === "string" && selected) {
@@ -1159,7 +1159,7 @@ export function SettingsView({
 
           {!standalone && <div
             role="tablist"
-            aria-label="Sections des paramètres"
+            aria-label={tr("Sections des paramètres")}
             className="relative inline-grid min-w-0 max-w-full auto-cols-fr grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             <span
@@ -1214,7 +1214,7 @@ export function SettingsView({
             )}
           <button
             onClick={onClose}
-            title="Fermer (Échap)"
+            title={tr("Fermer (Échap)")}
             className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/10 transition"
           >
             <X className="w-4 h-4" />
@@ -1296,7 +1296,7 @@ export function SettingsView({
                     );
                   })}
                   {(!analytics.device_analytics || analytics.device_analytics.length === 0) && (
-                    <span className="text-xs text-white/35">Les appareils apparaîtront après l'enregistrement de nouvelles sessions.</span>
+                    <span className="text-xs text-white/35">{tr("Les appareils apparaîtront après l'enregistrement de nouvelles sessions.")}</span>
                   )}
                 </div>
                 <p className="px-1 text-[11px] leading-relaxed text-white/35">
@@ -1517,16 +1517,16 @@ export function SettingsView({
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
-                      <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
+                      <div className="text-xs text-white/50 mt-1">{tr("Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.")}</div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button type="button" onClick={() => setSyncMode("local")} className={`rounded-xl border p-3 text-left transition ${syncMode === "local" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
                         <div className="text-sm font-semibold text-white">Local uniquement</div>
-                        <div className="text-xs text-white/45 mt-1">Aucun compte distant ni synchronisation.</div>
+                        <div className="text-xs text-white/45 mt-1">{tr("Aucun compte distant ni synchronisation.")}</div>
                       </button>
                       <button type="button" onClick={() => setSyncMode("custom")} className={`rounded-xl border p-3 text-left transition ${syncMode === "custom" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
                         <div className="text-sm font-semibold text-white">Mon serveur Supabase</div>
-                        <div className="text-xs text-white/45 mt-1">Votre projet hébergé ou auto-hébergé.</div>
+                        <div className="text-xs text-white/45 mt-1">{tr("Votre projet hébergé ou auto-hébergé.")}</div>
                       </button>
                     </div>
                     {syncMode === "custom" && (
@@ -1546,12 +1546,12 @@ export function SettingsView({
                       <div className="rounded-xl border border-white/10 bg-black/20 p-4 flex flex-col gap-3">
                         <div>
                           <div className="text-sm font-semibold text-white">Compte Kami Launcher</div>
-                          <div className="text-xs text-white/45 mt-1">Utilisez le même compte sur chacun de vos PC. L'inscription peut nécessiter une confirmation par e-mail selon les réglages Supabase.</div>
+                          <div className="text-xs text-white/45 mt-1">{tr("Utilisez le même compte sur chacun de vos PC. L'inscription peut nécessiter une confirmation par e-mail selon les réglages Supabase.")}</div>
                         </div>
                         {authStatus.authenticated ? (
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="text-xs text-emerald-300">Connecté : {authStatus.email ?? "Compte Kami Launcher"}</div>
-                            <button type="button" disabled={authBusy} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { await api.gameLauncherSignOut(); setAuthStatus({ authenticated: false, email: null, user_id: null }); setAuthNotice("Déconnexion effectuée."); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se déconnecter</button>
+                            <button type="button" disabled={authBusy} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { await api.gameLauncherSignOut(); setAuthStatus({ authenticated: false, email: null, user_id: null }); setAuthNotice(tr("Déconnexion effectuée.")); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{tr("Se déconnecter")}</button>
                           </div>
                         ) : (
                           <>
@@ -1563,7 +1563,7 @@ export function SettingsView({
                             </label>
                             <div className="flex flex-wrap gap-2">
                               <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherSignUp(authEmail, authPassword); const status = await api.gameLauncherAuthStatus(); setAuthStatus(status); setAuthNotice(msg); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{authBusy ? "Patientez…" : "Créer un compte"}</button>
-                              <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const status = await api.gameLauncherSignIn(authEmail, authPassword); setAuthStatus(status); setAuthNotice("Connexion au compte réussie."); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se connecter</button>
+                              <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const status = await api.gameLauncherSignIn(authEmail, authPassword); setAuthStatus(status); setAuthNotice(tr("Connexion au compte réussie.")); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se connecter</button>
                               <button type="button" disabled={authBusy || !authEmail.trim()} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherResendConfirmation(authEmail); setAuthNotice(msg); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-semibold text-white/75 disabled:opacity-50">Renvoyer l'e-mail</button>
                             </div>
                           </>
@@ -1575,20 +1575,20 @@ export function SettingsView({
                           </div>
                         )}
                         <div className="mt-4 border-t border-white/10 pt-4 flex flex-col gap-3">
-  <div><div className="text-xs font-semibold text-white">Réinitialisation des données</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.</p></div>
+  <div><div className="text-xs font-semibold text-white">{tr("Réinitialisation des données")}</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">{tr("Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.")}</p></div>
   <div className="flex flex-wrap gap-2">
-  <button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées."))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
-  <button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible."))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
+  <button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm(tr("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées.")))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? tr("Réinitialisation…") : tr("Réinitialiser les données locales")}</button>
+  <button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm(tr("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible.")))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? tr("Suppression…") : tr("Réinitialiser les données cloud")}</button>
   </div>{resetNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{resetNotice}</div>}</div>{authNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{authNotice}</div>}
-                        <p className="text-[11px] leading-relaxed text-white/40">La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.</p>
+                        <p className="text-[11px] leading-relaxed text-white/40">{tr("La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.")}</p>
                       </div>
                     )}
                     {syncNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{syncNotice}</div>}
                     <div className="flex flex-wrap gap-2">
                       {syncMode === "custom" && <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { const msg = await api.testSupabaseConnection(supabaseUrl, supabaseKey); setSyncNotice(msg); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{syncBusy ? "Test en cours…" : "Tester la connexion"}</button>}
-                      <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { await api.updateCloudSyncSettings({ sync_mode: syncMode, supabase_url: supabaseUrl, supabase_anon_key: supabaseKey, device_name: deviceName }); setSyncNotice("Configuration enregistrée."); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">Enregistrer la configuration</button>
+                      <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { await api.updateCloudSyncSettings({ sync_mode: syncMode, supabase_url: supabaseUrl, supabase_anon_key: supabaseKey, device_name: deviceName }); setSyncNotice(tr("Configuration enregistrée.")); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{tr("Enregistrer la configuration")}</button>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-white/40">La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.</p>
+                    <p className="text-[11px] leading-relaxed text-white/40">{tr("La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.")}</p>
                   </div>
                 </div>
                 <div className="flex flex-col gap-4">
@@ -1598,21 +1598,21 @@ export function SettingsView({
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">Steam Web API</div>
-                      <div className="text-xs text-white/50 mt-1">Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.</div>
-                      <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API Steam <span aria-hidden="true">↗</span></a>
+                      <div className="text-xs text-white/50 mt-1">{tr("Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.")}</div>
+                      <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">{tr("Obtenir une clé API Steam")} <span aria-hidden="true">↗</span></a>
                     </div>
-                    <label className="text-xs text-white/65 flex flex-col gap-1">Clé API Steam
+                    <label className="text-xs text-white/65 flex flex-col gap-1">{tr("Clé API Steam")}
                       <div className="flex gap-2">
-                        <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder="Votre clé Steam Web API" autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder={tr("Votre clé Steam Web API")} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                         <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
                       </div>
                     </label>
                     <div className="flex flex-wrap items-center gap-3">
-                      <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice("Clé API Steam enregistrée. La liste d’amis a été actualisée."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                      <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice(tr("Clé API Steam enregistrée. La liste d’amis a été actualisée.")); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : tr("Enregistrer la clé")}</button>
                       {steamApiKey && <button type="button" disabled={steamApiKeyBusy} onClick={() => setSteamApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
                       {steamApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamApiKeyNotice}</span>}
                     </div>
-                    <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
+                    <p className="text-[11px] leading-relaxed text-white/40">{tr("La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.")}</p>
                   </div>
                   {/* IGDB credentials */}
                   <section className="rounded-2xl bg-white/[0.05] p-5 sm:p-6 flex flex-col gap-4">
@@ -1622,7 +1622,7 @@ export function SettingsView({
                           <Sparkles className="h-5 w-5 text-white/85" />
                         </div>
                         <div>
-                          <div className="text-sm font-semibold text-white">IGDB · Métadonnées de jeux</div>
+                          <div className="text-sm font-semibold text-white">{tr("IGDB · Métadonnées de jeux")}</div>
                           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-white/50">
                             {pick(
                               "Connectez votre application Twitch pour rechercher automatiquement jaquettes, fonds, résumés, genres, plateformes et studios.",
@@ -2995,7 +2995,7 @@ export function SettingsView({
                         <p className="text-xs text-white/45 mt-1">
                           {boostStatus
                             ? `${boostStatus.cpu_topology.label} · ${boostStatus.power_plan_name}`
-                            : "Optimisation système Win32 · 100% compatible anti-cheats"}
+                            : tr("Optimisation système Win32 · 100% compatible anti-cheats")}
                         </p>
                       </div>
                     </div>
@@ -3039,7 +3039,7 @@ export function SettingsView({
                         </div>
                         <span className="text-[11px] text-white/40">
                           {boostStatus.timer_resolution_ms <= 1.2
-                            ? "Haute précision"
+                            ? tr("Haute précision")
                             : "Standard Windows"}
                         </span>
                       </div>
@@ -3087,7 +3087,7 @@ export function SettingsView({
                         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                           {(
                             [
-                              platform?.windows_game_mode ? ["Mode Jeu", boostStatus.game_mode_enabled] : null,
+                              platform?.windows_game_mode ? [tr("Mode Jeu"), boostStatus.game_mode_enabled] : null,
                               platform?.directx ? ["HAGS", boostStatus.hags_enabled] : null,
                               platform?.directx ? ["DirectFlip", boostStatus.direct_flip_enabled] : null,
                               platform?.power_profile && platform.os !== "windows"
@@ -3120,7 +3120,7 @@ export function SettingsView({
                     <div className="flex items-center gap-3.5">
                       <CorbelSwitch
                         on={boostCfg.realtime_boost ?? true}
-                        label="Mode Boost Temps Réel"
+                        label={tr("Mode Boost Temps Réel")}
                         onChange={(next) =>
                           void applyBoostPatch({ realtime_boost: next })
                         }
@@ -3643,7 +3643,7 @@ export function SettingsView({
                     </div>
                     <CorbelSwitch
                       on={boostCfg.disable_mouse_accel ?? false}
-                      label="Désactiver accélération souris"
+                      label={tr("Désactiver accélération souris")}
                       onChange={(next) =>
                         void applyBoostPatch({ disable_mouse_accel: next })
                       }

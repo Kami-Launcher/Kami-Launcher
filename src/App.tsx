@@ -21,7 +21,7 @@ import type {
   ViewMode,
 } from "./types";
 import { api, playCaptureChime, type UpdateCheckResult } from "./lib/tauri";
-import { detectSystemLanguage, I18nProvider, normalizeLang, pickText } from "./lib/i18n";
+import { detectSystemLanguage, I18nProvider, normalizeLang, pickText, tr } from "./lib/i18n";
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
 import { HeroBackdrop } from "./components/HeroBackdrop";
@@ -975,8 +975,8 @@ export default function App() {
   };
 
   const handleSetGameVisibility = async (game: { id: string; name: string }, hideLibrary: boolean, hideStats: boolean) => {
-    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
-    catch (error) { showToast("Erreur de visibilité : " + String(error)); }
+    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + tr(" : préférences enregistrées")); }
+    catch (error) { showToast(tr("Erreur de visibilité : ") + String(error)); }
   };
 
   const handleUpdatePreferences = async (patch: Partial<LauncherPreferences>) => {
@@ -1253,7 +1253,7 @@ export default function App() {
           : pick("Image par défaut restaurée", "Default image restored", "Imagen predeterminada restaurada", "Standardbild wiederhergestellt")
       );
     } catch (error) {
-      showToast("Erreur d'image : " + String(error));
+      showToast(tr("Erreur d'image : ") + String(error));
     }
   };
 
@@ -1264,7 +1264,7 @@ export default function App() {
       await loadLibrary();
       showToast(pick("Temps de départ enregistré", "Starting playtime saved", "Tiempo inicial guardado", "Startspielzeit gespeichert"));
     } catch (error) {
-      showToast("Erreur de temps de jeu : " + String(error));
+      showToast(tr("Erreur de temps de jeu : ") + String(error));
     }
   };
 
@@ -1931,7 +1931,7 @@ export default function App() {
                     },
                   }));
                 } catch (error) {
-                  showToast("Erreur de configuration RPC : " + String(error));
+                  showToast(tr("Erreur de configuration RPC : ") + String(error));
                 }
               }}
             /></Suspense>

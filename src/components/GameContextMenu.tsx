@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import type { Game } from "../types";
 import { VignetteEditor } from "./VignetteEditor";
 import { resolveVignette, setGameVignette, useVignetteStore } from "../lib/vignette";
@@ -117,7 +117,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
         <div className="truncate px-3 py-2 text-xs font-semibold text-white/55">{menu.name}</div>
         {game && favoriteIds.includes(game.id) && (
           <button type="button" role="menuitem" onClick={() => { onToggleTrayPin(game); setMenu(null); }} className={itemClass}>
-            {trayPinnedIds.includes(game.id) ? "Désépingler du menu tray" : "Épingler au menu tray"}
+            {trayPinnedIds.includes(game.id) ? tr("Désépingler du menu tray") : tr("Épingler au menu tray")}
           </button>
         )}
         {game && (
