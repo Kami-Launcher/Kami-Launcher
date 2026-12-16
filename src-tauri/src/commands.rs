@@ -1543,6 +1543,18 @@ pub fn update_steamgriddb_api_key(app: AppHandle, api_key: String) -> Result<App
 }
 
 #[tauri::command]
+pub fn update_artwork_provider(app: AppHandle, provider: String) -> Result<AppSettings, String> {
+    let provider = provider.trim();
+    if !matches!(provider, "igdb" | "steamgriddb" | "auto") {
+        return Err("Source d’illustrations invalide".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.artwork_provider = provider.to_string();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub async fn test_supabase_connection(url: String, anon_key: String) -> Result<String, String> {
     let base = url.trim().trim_end_matches('/');
     let parsed = reqwest::Url::parse(base).map_err(|_| "URL Supabase invalide".to_string())?;
