@@ -994,14 +994,14 @@ export default function App() {
 
   const handleRefreshEpicGame = async (game: Game) => {
     if (game.source !== "epic" || !game.appid) return;
-    const artifactId = game.appid.split(":").filter(Boolean).at(-1) ?? "";
+    const appIdParts = game.appid.split(":").filter(Boolean);
+    const artifactId = appIdParts[appIdParts.length - 1] ?? "";
     try {
       await api.refreshEpicGameArtwork(artifactId);
       await loadLibrary();
       showToast(`${game.name} : illustrations EGData actualisées`);
     } catch (error) {
       showToast(`Erreur d’actualisation EGData : ${String(error)}`);
-      throw error;
     }
   };
 
