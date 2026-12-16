@@ -1492,7 +1492,26 @@ export function SettingsView({
                   <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux de Kami Launcher. Ne la partagez pas publiquement.</p>
                 </div>
 
-${card}                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-white">Source des illustrations</div>
+                    <div className="text-xs text-white/50 mt-1">Les deux services sont interrogés. Choisissez simplement la priorité des images ; si une source ne trouve rien, l’autre prend le relais.</div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {([{value:"auto",label:"Automatique",hint:"SteamGridDB prioritaire"},{value:"igdb",label:"IGDB",hint:"IGDB prioritaire"},{value:"steamgriddb",label:"SteamGridDB",hint:"SteamGridDB prioritaire"}] as const).map((option) => (
+                      <button key={option.value} type="button" disabled={artworkProviderBusy} onClick={async () => {
+                        setArtworkProviderBusy(true); setArtworkProviderNotice(null);
+                        try { await api.updateArtworkProvider(option.value); setArtworkProvider(option.value); setArtworkProviderNotice("Préférence enregistrée."); }
+                        catch (error) { setArtworkProviderNotice(String(error)); }
+                        finally { setArtworkProviderBusy(false); }
+                      }} className={`rounded-xl border p-3 text-left transition ${artworkProvider === option.value ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"} disabled:opacity-50`}>
+                        <div className="text-sm font-semibold text-white">{option.label}</div>
+                        <div className="text-xs text-white/45 mt-1">{option.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                  {artworkProviderNotice && <span role="status" className="text-xs text-white/65">{artworkProviderNotice}</span>}
+                </div>                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                   <div>
                     <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
                     <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
