@@ -35,18 +35,25 @@ export const isIdentitySource = (game: Game) => IDENTITY_SOURCES.includes(game.s
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-export function applyGameIdentities(games: Game[], identities: Record<string, GameIdentity>): Game[] {
+/** The user's own pictures (set on the game page): they always win over what IGDB gave for a game. */
+export type CustomArt = { cover: Record<string, string>; logo: Record<string, string>; hero: Record<string, string> };
+
+export function applyGameIdentities(games: Game[], identities: Record<string, GameIdentity>, custom: CustomArt): Game[] {
   if (!identities || Object.keys(identities).length === 0) return games;
   return games.map((game) => {
     const identity = identities[game.id];
     if (!identity || !identity.igdbId) return game;
+    // Matched by hand: IGDB artwork wins over the launcher's. Matched automatically: only fills what is missing.
+    const merge = (own: string, igdb: string | undefined, custom: string | undefined) => {
+      if (custom?.trim()) return own;
+      return identity.manual ? igdb || own : own || igdb || "";
+    };
     return {
       ...game,
       name: identity.name || game.name,
-      // Picked by hand: IGDB artwork wins over the launcher's. Automatic match: only fills what is missing.
-      cover_url: identity.manual ? identity.cover || game.cover_url : game.cover_url || identity.cover || "",
-      hero_url: identity.manual ? identity.hero || game.hero_url : game.hero_url || identity.hero || "",
-      logo_url: identity.manual ? identity.logo || game.logo_url : game.logo_url || identity.logo || "",
+      cover_url: merge(game.cover_url, identity.cover, custom.cover[game.id]),
+      hero_url: merge(game.hero_url, identity.hero, custom.hero[game.id]),
+      logo_url: merge(game.logo_url, identity.logo, custom.logo[game.id]),
     };
   });
 }

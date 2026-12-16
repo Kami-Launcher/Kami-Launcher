@@ -43,6 +43,9 @@ interface GameDossierProps {
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
 }
 
+const NO_WALLPAPERS: Record<string, string[]> = {};
+const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
+
 export function GameDossier({
   game,
   gameDailyMinutes,
@@ -66,6 +69,8 @@ export function GameDossier({
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
   // Which kind of picture the IGDB gallery is open for (one at a time).
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
+  // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
+  const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
@@ -149,10 +154,7 @@ export function GameDossier({
       title: pick("Choisir un fond d'écran personnalisé", "Choose a custom wallpaper", "Elegir un fondo personalizado", "Eigenes Hintergrundbild wählen"),
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
     });
-    if (typeof selected === "string" && selected) {
-      await onSetCustomHero(game.id, selected);
-      if (shuffleEnabled && !shuffleImages.includes(selected)) await onUpdateShuffleImages(game.id, [...shuffleImages, selected]);
-    }
+    if (typeof selected === "string" && selected) await applyAddedWallpaper(selected);
   };
 
   const handleBrowseArt = async (kind: GameArtKind) => {
@@ -201,7 +203,14 @@ export function GameDossier({
   } catch {
     // Storage unavailable: fall back to the current hero only.
   }
-  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...(addedWallpapers[game.id] ?? []), ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
+  // Sets a wallpaper chosen by the user (also joins the shuffle when it is on) and remembers it for this game.
+  const applyAddedWallpaper = async (url: string) => {
+    const known = addedWallpapers[game.id] ?? [];
+    if (!known.includes(url)) setAddedWallpapers({ ...addedWallpapers, [game.id]: [...known, url] });
+    await onSetCustomHero(game.id, url);
+    if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+  };
   const shuffleEnabled = shuffleImages.length > 0;
   const toggleShuffleImage = (imageUrl: string) => {
     const next = shuffleImages.includes(imageUrl) ? shuffleImages.filter((url) => url !== imageUrl) : [...shuffleImages, imageUrl];
@@ -574,12 +583,7 @@ export function GameDossier({
                 <Upload className="w-3.5 h-3.5" />
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
-              <ImageLinkButton
-                onSubmit={async (url) => {
-                  await onSetCustomHero(game.id, url);
-                  if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
-                }}
-              />
+              <ImageLinkButton onSubmit={applyAddedWallpaper} />
               <button
                 type="button"
                 onClick={() => setGalleryKind((current) => (current === "hero" ? null : "hero"))}
@@ -619,8 +623,7 @@ export function GameDossier({
               kind="hero"
               onClose={() => setGalleryKind(null)}
               onPick={async (url) => {
-                await onSetCustomHero(game.id, url);
-                if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+                await applyAddedWallpaper(url);
                 setGalleryKind(null);
               }}
             />

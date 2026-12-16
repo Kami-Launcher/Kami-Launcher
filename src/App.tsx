@@ -76,7 +76,6 @@ export default function App() {
   const [gameIdentities, setGameIdentities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const identitiesRef = useRef(gameIdentities);
   identitiesRef.current = gameIdentities;
-  const games = useMemo(() => applyGameIdentities(rawGames, gameIdentities), [rawGames, gameIdentities]);
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
@@ -148,6 +147,10 @@ export default function App() {
       overlay_position: "top-right",
     },
   });
+  const games = useMemo(
+    () => applyGameIdentities(rawGames, gameIdentities, { cover: settings.custom_covers ?? {}, logo: settings.custom_logos ?? {}, hero: settings.custom_heroes ?? {} }),
+    [rawGames, gameIdentities, settings.custom_covers, settings.custom_logos, settings.custom_heroes]
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
