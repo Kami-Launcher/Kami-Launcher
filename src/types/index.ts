@@ -200,6 +200,7 @@ export interface AppSettings {
   device_name?: string;
   steam_api_key: string;
   steamgriddb_api_key?: string;
+  artwork_provider?: "igdb" | "steamgriddb" | "auto";
   steam_id: string;
   favorites: string[];
   tray_pinned_favorites?: string[];
