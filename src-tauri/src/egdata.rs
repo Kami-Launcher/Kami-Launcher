@@ -42,7 +42,7 @@ pub struct EgdataImage {
 }
 
 /// Raised when the way answers are read changes: what was stored before is asked again.
-const RECORD_VERSION: u32 = 2;
+const RECORD_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -50,6 +50,8 @@ struct Record {
     version: u32,
     namespace: String,
     item_id: String,
+    /// Complete launch id of the game sold in the store, when the installed files carry the id of an internal build.
+    published: String,
     title: String,
     description: String,
     developer: String,
@@ -166,6 +168,7 @@ pub fn cached_launch_id(app: &AppHandle, launch_id: &str) -> String {
         return launch_id.to_string();
     }
     match read_cache(app).get(&launch_id.to_ascii_lowercase()) {
+        Some(known) if !known.published.is_empty() => known.published.clone(),
         Some(known) => epic_launch_id(&known.namespace, &known.item_id, launch_id),
         None => launch_id.to_string(),
     }
@@ -311,9 +314,65 @@ fn build_record(namespace: String, item_id: String, folder_name: &str, sources: 
     }
 }
 
+fn encode(part: &str) -> String {
+    url::form_urlencoded::byte_serialize(part.as_bytes()).collect()
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().or_else(|| value.get("elements").and_then(Value::as_array)).map(Vec::as_slice).unwrap_or_default()
+}
+
+/// (app id, item id) of the only Windows build that can be the game: the one with its exact name or, when `sold` (builds of the
+/// store's base game), the only one there is. Nothing when several could be it.
+fn choose_build(assets: &[Value], installed_app: &str, folder_name: &str, sold: bool) -> Option<(String, String)> {
+    let builds: Vec<(&Value, (String, String))> = assets
+        .iter()
+        .filter(|asset| text(asset, &["platform"]).to_ascii_lowercase().starts_with("win"))
+        .map(|asset| (asset, (text(asset, &["artifactId"]), text(asset, &["itemId"]))))
+        .filter(|(_, (app, item))| !app.is_empty() && !item.is_empty() && !app.eq_ignore_ascii_case(installed_app))
+        .collect();
+    let only = |found: HashSet<(String, String)>| if found.len() == 1 { found.into_iter().next() } else { None };
+    let named = only(builds.iter().filter(|(asset, _)| squash(&text(asset, &["title"])) == squash(folder_name)).map(|(_, ids)| ids.clone()).collect());
+    named.or_else(|| only(builds.into_iter().map(|(_, ids)| ids).collect()).filter(|_| sold))
+}
+
+/// Looks for the build sold in the store: first among the items of the base game, then among all builds of its namespace.
+async fn find_published(client: &Client, key: &str, namespace: &str, installed_app: &str, folder_name: &str, base_game: &Value) -> Option<(String, String)> {
+    let base_id = text(base_game, &["id"]);
+    let mut sold = Vec::new();
+    if !base_id.is_empty() {
+        let items = if is_offer(base_game) {
+            let answer = get_json(client, key, &format!("/offers/{}/items", encode(&base_id))).await;
+            log(&format!("EGData, contenu de l'offre {base_id} : {}", brief(&answer)));
+            answer.ok().flatten().map(|answer| list(&answer).iter().map(|item| text(item, &["id"])).collect()).unwrap_or_default()
+        } else {
+            vec![base_id]
+        };
+        for item in items.iter().filter(|item| !item.is_empty()).take(8) {
+            let answer = get_json(client, key, &format!("/items/{}/assets", encode(item))).await;
+            log(&format!("EGData, builds de {item} : {}", brief(&answer)));
+            sold.extend(answer.ok().flatten().iter().flat_map(|answer| list(answer).to_vec()));
+        }
+    }
+    if let Some(found) = choose_build(&sold, installed_app, folder_name, true) {
+        return Some(found);
+    }
+    let answer = get_json(client, key, &format!("/sandboxes/{}/assets", encode(namespace))).await;
+    log(&format!("EGData, builds de {namespace} : {}", brief(&answer)));
+    choose_build(list(&answer.ok().flatten()?), installed_app, folder_name, false)
+}
+
+/// Start of an answer, for the journal.
+fn brief(answer: &Result<Option<Value>, String>) -> String {
+    match answer {
+        Ok(Some(value)) => value.to_string().chars().take(1500).collect(),
+        Ok(None) => "rien".to_string(),
+        Err(error) => error.clone(),
+    }
+}
+
 async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: &str) -> Result<Option<Record>, String> {
     let (namespace, item_id, app_name) = split_launch_id(launch_id);
-    let encode = |part: &str| url::form_urlencoded::byte_serialize(part.as_bytes()).collect::<String>();
     let (mut namespace, mut item_id, mut size) = (namespace.to_string(), item_id.to_string(), 0);
     if item_id.is_empty() {
         let Some(asset) = get_json(client, key, &format!("/assets/{}", encode(app_name))).await? else {
@@ -343,6 +402,7 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
     }
     // Some games are installed from an internal build: the base game of their namespace leads to the real store page.
     let mut store_page = Value::Null;
+    let mut published = String::new();
     if ![&item, &offer].iter().any(|value| same_game(&text(value, TITLE_FIELDS), folder_name)) {
         store_page = match get_json(client, key, &format!("/sandboxes/{}/base-game", encode(&namespace))).await {
             Ok(found) => found.unwrap_or(Value::Null),
@@ -351,6 +411,11 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
                 Value::Null
             }
         };
+        // The id of an internal build starts nothing: the launcher needs the one of the game sold in the store.
+        if let Some((app, item)) = find_published(client, key, &namespace, app_name, folder_name, &store_page).await {
+            published = epic_launch_id(&namespace, &item, &app);
+        }
+        log(&format!("EGData, {folder_name} : build interne, identifiant publié = {published:?}"));
     }
     log(&format!(
         "EGData, {folder_name} : fiche = {:?}, offre = {:?}, jeu de base = {:?}",
@@ -360,6 +425,7 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
     ));
     let mut record = build_record(namespace, item_id, folder_name, [&item, &offer, &store_page]);
     record.installed_size_bytes = size;
+    record.published = published;
     Ok(Some(record))
 }
 
@@ -609,6 +675,22 @@ mod tests {
         assert_eq!(found.title, "Fall Guys");
         assert!(same_game("Arknights: Endfield", "Arknights Endfieldgowo U"));
         assert!(!same_game("", "Fall Guys"));
+    }
+
+    #[test]
+    fn published_build_is_only_used_when_it_is_surely_the_game() {
+        let build = |app: &str, platform: &str, title: &str| json!({"artifactId":app,"itemId":"item","platform":platform,"title":title});
+        let real = Some(("real".to_string(), "item".to_string()));
+        let mut all = vec![build("staging", "Windows", "pici Staging A"), build("phone", "Android", "Fall Guys"), build("real", "Windows", "Fall Guys")];
+        assert_eq!(choose_build(&all, "staging", "Fall Guys", false), real);
+        // In the store's base game, a single Windows build is enough even without a title.
+        let sold = [build("real", "Windows", ""), build("phone", "iOS", ""), build("STAGING", "Windows", "")];
+        assert_eq!(choose_build(&sold, "staging", "Fall Guys", true), real);
+        assert_eq!(choose_build(&sold, "staging", "Fall Guys", false), None);
+        all.push(build("other", "Windows", "Fall Guys"));
+        assert_eq!(choose_build(&all, "staging", "Fall Guys", true), None);
+        assert_eq!(choose_build(&[], "staging", "Fall Guys", true), None);
+        assert_eq!(list(&json!({"elements":[1, 2]})).len(), 2);
     }
 
     #[test]
