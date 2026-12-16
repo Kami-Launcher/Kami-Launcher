@@ -23,6 +23,7 @@ import {
   Pin,
   X,
   Zap,
+  Pencil,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -288,6 +289,16 @@ interface SettingsViewProps {
     logoUrl?: string,
     installDir?: string
   ) => Promise<void>;
+  onUpdateCustomGame: (
+    gameId: string,
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) => Promise<void>;
   onSetCustomGameLogo: (gameId: string, logoUrl: string | null) => Promise<void>;
   onSaveGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => Promise<void>;
   onRemoveCustomGame: (gameId: string) => Promise<void>;
@@ -332,9 +343,9 @@ export function SettingsView({
   onRefreshBoostStatus,
   onRefreshSocial,
   onAddCustomGame,
-  onSetCustomGameLogo,
   onSaveGameDiscordRpcProfile,
   onRemoveCustomGame,
+  onUpdateCustomGame,
   onImportPlaynite,
   availableUpdate,
   onCheckForUpdate,
@@ -743,7 +754,6 @@ export function SettingsView({
   const [heroUrl, setHeroUrl] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
-  const [customLogoNotice, setCustomLogoNotice] = useState<string | null>(null);
   const [editingRpcGameId, setEditingRpcGameId] = useState<string | null>(null);
   const [rpcDraft, setRpcDraft] = useState<GameDiscordRpcProfile>({ enabled:false, application_id:"", details:"", state:"", large_image_url:"", large_text:"", small_image_url:"", small_text:"", show_elapsed_time:true });
   const [rpcNotice, setRpcNotice] = useState<string | null>(null);
@@ -760,6 +770,9 @@ export function SettingsView({
   const [igdbCredentialsNotice, setIgdbCredentialsNotice] = useState<string | null>(null);
   const [igdbCredentialsError, setIgdbCredentialsError] = useState(false);
   const [addingGame, setAddingGame] = useState(false);
+  // Id of the local game being edited in the form (null = the form adds a new game).
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const customGameFormRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [playniteImportBusy, setPlayniteImportBusy] = useState(false);
   const [playniteImportNotice, setPlayniteImportNotice] = useState<string | null>(null);
@@ -978,29 +991,33 @@ export function SettingsView({
     catch (error) { setRpcNotice(String(error)); } finally { setRpcSaving(false); }
   };
 
-  const handleBrowseExistingGameLogo = async (gameId: string) => {
-    try {
-      const selected = await open({
-        multiple: false,
-        title: pick("Choisir le logo du jeu", "Choose game logo"),
-        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
-      });
-      if (typeof selected === "string" && selected) {
-        await onSetCustomGameLogo(gameId, selected);
-        setCustomLogoNotice(null);
-      }
-    } catch (error) {
-      setCustomLogoNotice(String(error));
-    }
+  const resetCustomGameForm = () => {
+    setEditingGameId(null);
+    setGameName("");
+    setExePath("");
+    setInstallDir("");
+    setHeroUrl("");
+    setCoverUrl("");
+    setLogoUrl("");
+    setSelectedIgdbGame(null);
+    setIgdbResults([]);
+    setIgdbSearchNotice(null);
+    setFormError(null);
   };
 
-  const handleClearExistingGameLogo = async (gameId: string) => {
-    try {
-      await onSetCustomGameLogo(gameId, null);
-      setCustomLogoNotice(null);
-    } catch (error) {
-      setCustomLogoNotice(String(error));
-    }
+  const startEditingCustomGame = (game: CustomGame) => {
+    setEditingGameId(game.id);
+    setGameName(game.name);
+    setExePath(game.exe_path);
+    setInstallDir(game.install_dir ?? "");
+    setHeroUrl(game.hero_url ?? "");
+    setCoverUrl(game.cover_url ?? "");
+    setLogoUrl(game.logo_url ?? "");
+    setSelectedIgdbGame(null);
+    setIgdbResults([]);
+    setIgdbSearchNotice(null);
+    setFormError(null);
+    customGameFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const submitCustomGame = async (e: React.FormEvent) => {
@@ -1019,7 +1036,9 @@ export function SettingsView({
     }
     setAddingGame(true);
     try {
-      await onAddCustomGame(gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      if (editingGameId) await onUpdateCustomGame(editingGameId, gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      else await onAddCustomGame(gameName, exePath, heroUrl, coverUrl, selectedIgdbGame, logoUrl, installDir);
+      setEditingGameId(null);
       setGameName("");
       setExePath("");
       setInstallDir("");
@@ -3653,10 +3672,10 @@ export function SettingsView({
                 </section>
 
                 {/* Add local game */}
-                <form onSubmit={submitCustomGame} className="overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent">
+                <form ref={customGameFormRef} onSubmit={submitCustomGame} className="overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4 sm:px-6">
                     <div>
-                      <div className="text-sm font-semibold text-white">{pick("Ajouter un jeu local", "Add a local game")}</div>
+                      <div className="text-sm font-semibold text-white">{editingGameId ? pick("Modifier le jeu local", "Edit local game") : pick("Ajouter un jeu local", "Add a local game")}</div>
                       <p className="mt-1 text-[11px] text-white/40">{pick("Sélectionnez l'exécutable, puis trouvez les visuels et informations correspondants.", "Choose the executable, then find matching artwork and game information.")}</p>
                     </div>
                     <span className="rounded-full border border-white/10 bg-black/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.14em] text-white/35">LOCAL LIBRARY</span>
@@ -3859,9 +3878,14 @@ export function SettingsView({
                       <p className="text-[10px] text-white/30">
                         {selectedIgdbGame ? pick("Les métadonnées sélectionnées seront sauvegardées avec ce jeu.", "Selected metadata will be saved with this game.") : pick("Vous pouvez ajouter le jeu sans métadonnées et les compléter plus tard.", "You can add the game without metadata and enrich it later.")}
                       </p>
+                      {editingGameId && (
+                        <button type="button" onClick={resetCustomGameForm} className="inline-flex items-center rounded-full bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15">
+                          {pick("Annuler", "Cancel")}
+                        </button>
+                      )}
                       <button type="submit" disabled={addingGame} className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">
                         {addingGame ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                        {addingGame ? pick("Ajout en cours…", "Adding…") : pick("Ajouter à la bibliothèque", "Add to library")}
+                        {addingGame ? (editingGameId ? pick("Enregistrement…", "Saving…") : pick("Ajout en cours…", "Adding…")) : editingGameId ? pick("Enregistrer les modifications", "Save changes") : pick("Ajouter à la bibliothèque", "Add to library")}
                       </button>
                     </div>
                   </div>
@@ -3876,7 +3900,6 @@ export function SettingsView({
                         <div className="mt-0.5 text-[10px] text-white/35">{settings.custom_games.length} {pick("jeu(x) personnalisé(s)", "custom game(s)")}</div>
                       </div>
                     </div>
-                    {customLogoNotice && <p className="mb-3 break-words text-[11px] text-amber-200/80">{customLogoNotice}</p>}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {settings.custom_games.map((cg) => (
                         <div key={cg.id} className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/[0.06] bg-black/15 p-3">
@@ -3910,15 +3933,10 @@ export function SettingsView({
                           </div>}
                           </div>
                           <div className="flex flex-none items-center gap-1">
-                            <button type="button" onClick={() => void handleBrowseExistingGameLogo(cg.id)} title={cg.logo_url ? pick("Modifier le logo", "Change logo") : pick("Ajouter un logo", "Add logo")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
-                              <ImageIcon className="h-3.5 w-3.5" />
+                            <button type="button" onClick={() => startEditingCustomGame(cg)} title={pick("Modifier", "Edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
+                              <Pencil className="h-3.5 w-3.5" />
                             </button>
-                            {cg.logo_url && (
-                              <button type="button" onClick={() => void handleClearExistingGameLogo(cg.id)} title={pick("Retirer le logo personnalisé", "Remove custom logo")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-white/[0.08] hover:text-white">
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            <button type="button" onClick={() => void onRemoveCustomGame(cg.id)} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
+                            <button type="button" onClick={() => { if (window.confirm(pick(`Supprimer « ${cg.name} » de la bibliothèque ?`, `Remove “${cg.name}” from the library?`))) void onRemoveCustomGame(cg.id); }} title={pick("Supprimer", "Remove")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/35 transition hover:bg-rose-400/10 hover:text-rose-200">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>

@@ -1443,6 +1443,22 @@ export default function App() {
     );
   };
 
+  const handleUpdateCustomGame = async (
+    gameId: string,
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) => {
+    await api.updateCustomGame(gameId, name, exePath, heroUrl, coverUrl, igdbMetadata, logoUrl, installDir);
+    await loadLibrary();
+    setSettings(await api.getSettings());
+    showToast(pick("Modifications enregistrées", "Changes saved"));
+  };
+
   const handleImportPlaynite = async (filePath: string) => {
     const result = await api.importPlayniteCustomGames(filePath);
     await loadLibrary();
@@ -1912,6 +1928,7 @@ export default function App() {
               onRefreshBoostStatus={() => void loadRunningGames()}
               onRefreshSocial={loadSocial}
               onAddCustomGame={handleAddCustomGame}
+              onUpdateCustomGame={handleUpdateCustomGame}
               onSetCustomGameLogo={handleSetCustomGameLogo}
               onSaveGameDiscordRpcProfile={handleSaveGameDiscordRpcProfile}
               onRemoveCustomGame={handleRemoveCustomGame}

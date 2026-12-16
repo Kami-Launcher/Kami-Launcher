@@ -205,6 +205,26 @@ export const api = {
       logoUrl: logoUrl || null,
       installDir: installDir || null,
     }),
+  updateCustomGame: (
+    gameId: string,
+    name: string,
+    exePath: string,
+    heroUrl?: string,
+    coverUrl?: string,
+    igdbMetadata?: IgdbGameMetadata | null,
+    logoUrl?: string,
+    installDir?: string
+  ) =>
+    invoke<CustomGame>("update_custom_game", {
+      gameId,
+      name,
+      exePath,
+      heroUrl: heroUrl || null,
+      coverUrl: coverUrl || null,
+      igdbMetadata: igdbMetadata ?? null,
+      logoUrl: logoUrl || null,
+      installDir: installDir || null,
+    }),
   setCustomGameLogo: (gameId: string, logoUrl: string | null) =>
     invoke<void>("set_custom_game_logo", { gameId, logoUrl }),
   removeCustomGame: (gameId: string) =>

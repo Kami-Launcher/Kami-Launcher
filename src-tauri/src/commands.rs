@@ -1810,6 +1810,63 @@ pub fn add_custom_game(
     Ok(custom)
 }
 
+/// Edits a custom game in place (same id, so playtime, favourites and settings keyed on it are kept).
+#[tauri::command]
+pub fn update_custom_game(
+    app: AppHandle,
+    game_id: String,
+    name: String,
+    exe_path: String,
+    hero_url: Option<String>,
+    cover_url: Option<String>,
+    igdb_metadata: Option<crate::igdb::IgdbGame>,
+    logo_url: Option<String>,
+    install_dir: Option<String>,
+) -> Result<CustomGame, String> {
+    let clean_name = name.trim().to_string();
+    let clean_exe = exe_path.trim().to_string();
+    if clean_name.is_empty() || clean_exe.is_empty() {
+        return Err("Le nom et le chemin du jeu sont requis".to_string());
+    }
+    if !Path::new(&clean_exe).exists() {
+        return Err("Le fichier ou dossier du jeu sélectionné n'existe pas".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    let (clean_exe, process_path) = resolve_custom_game_import_path(&clean_exe)?;
+    #[cfg(not(target_os = "macos"))]
+    let process_path: Option<String> = None;
+
+    let clean = |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+
+    let mut settings = load_settings(&app);
+    let game = settings
+        .custom_games
+        .iter_mut()
+        .find(|g| g.id == game_id)
+        .ok_or_else(|| "Jeu introuvable".to_string())?;
+
+    game.name = clean_name;
+    game.exe_path = clean_exe;
+    game.install_dir = clean(install_dir);
+    game.process_path = process_path;
+    game.logo_url = clean(logo_url);
+    game.hero_url = clean(hero_url);
+    game.cover_url = clean(cover_url);
+    if let Some(metadata) = igdb_metadata.as_ref() {
+        game.igdb_id = Some(metadata.id);
+        game.igdb_summary = metadata.summary.clone();
+        game.igdb_first_release_date = metadata.first_release_date;
+        game.igdb_genres = metadata.genres.clone();
+        game.igdb_platforms = metadata.platforms.clone();
+        game.igdb_developers = metadata.developers.clone();
+        game.igdb_publishers = metadata.publishers.clone();
+        game.igdb_url = metadata.url.clone();
+    }
+    let updated = game.clone();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(updated)
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
