@@ -319,7 +319,18 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
             }
         };
         if let Some(mut identity) = identity {
-            if !identity.artwork_checked {
+            // A previous lookup may have completed without finding artwork. Do not
+            // permanently cache an empty result: retry on each library refresh so
+            // newly supported EGData endpoints / catalog data can populate it.
+            let has_any_artwork = !identity.hero_url.is_empty()
+                || !identity.logo_url.is_empty()
+                || !identity.cover_url.is_empty()
+                || !identity.icon_url.is_empty();
+            if !identity.artwork_checked || !has_any_artwork {
+                egdata_log(format!(
+                    "artwork refresh: game={} item={} checked={} has_any_artwork={}",
+                    game.name, identity.item_id, identity.artwork_checked, has_any_artwork
+                ));
                 let (hero, logo, cover, icon, assets_installed_size) = fetch_item_artwork(&client, &api_key, &identity.item_id).await;
                 if identity.installed_size_bytes == 0 && assets_installed_size > 0 {
                     identity.installed_size_bytes = assets_installed_size;
