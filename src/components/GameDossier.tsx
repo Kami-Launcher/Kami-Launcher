@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ImageLinkButton } from "./ImageLinkButton";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
@@ -567,6 +568,12 @@ export function GameDossier({
                 <Upload className="w-3.5 h-3.5" />
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
+              <ImageLinkButton
+                onSubmit={async (url) => {
+                  await onSetCustomHero(game.id, url);
+                  if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+                }}
+              />
               {hasCustomHero && (
                 <button
                   onClick={() => setConfirmResetFor(game.id)}
@@ -690,6 +697,7 @@ export function GameDossier({
                       <Upload className="h-3.5 w-3.5" />
                       <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
                     </button>
+                    <ImageLinkButton onSubmit={(url) => onSetCustomArt(game.id, row.kind, url)} />
                     {customArt[row.kind] && (
                       <button
                         type="button"
