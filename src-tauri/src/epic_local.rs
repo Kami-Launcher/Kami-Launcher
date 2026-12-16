@@ -817,12 +817,23 @@ fn load_launcher_installed_fallback(
         .unwrap_or_default();
 
     for dat_path in dat_paths {
-        let Ok(raw) = fs::read(&dat_path) else {
-            continue;
+        epic_debug(format!("checking LauncherInstalled.dat: {}", dat_path.display()));
+        let raw = match fs::read(&dat_path) {
+            Ok(raw) => raw,
+            Err(error) => {
+                epic_debug(format!("LauncherInstalled.dat read failed: path={} error={}", dat_path.display(), error));
+                continue;
+            }
         };
-        let Ok(parsed) = serde_json::from_slice::<LauncherInstalledFile>(&raw) else {
-            continue;
+        epic_debug(format!("LauncherInstalled.dat read: path={} bytes={}", dat_path.display(), raw.len()));
+        let parsed = match serde_json::from_slice::<LauncherInstalledFile>(&raw) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                epic_debug(format!("LauncherInstalled.dat JSON parse failed: path={} error={}", dat_path.display(), error));
+                continue;
+            }
         };
+        epic_debug(format!("LauncherInstalled.dat entries={}", parsed.installation_list.len()));
         for entry in parsed.installation_list {
             let app_name = entry.app_name.trim().to_string();
             let ns = entry.namespace_id.trim();
@@ -832,38 +843,53 @@ fn load_launcher_installed_fallback(
             let install_loc = entry.install_location.trim().to_string();
             #[cfg(not(target_os = "windows"))]
             let install_loc = entry.install_location.trim().to_string();
-            if app_name.is_empty()
-                || ns.eq_ignore_ascii_case("ue")
-                || install_loc.is_empty()
-                || !Path::new(&install_loc).exists()
-            {
+            if app_name.is_empty() || ns.eq_ignore_ascii_case("ue") || install_loc.is_empty() {
+                epic_debug(format!(
+                    "LauncherInstalled.dat entry skipped: app_name={:?} namespace={:?} item_id={:?} install_location={:?}",
+                    app_name, ns, entry.item_id, install_loc
+                ));
+                continue;
+            }
+            if !Path::new(&install_loc).exists() {
+                epic_debug(format!("LauncherInstalled.dat install path does not exist: app={} path={}", app_name, install_loc));
                 continue;
             }
             let id = format!("epic_{app_name}");
             let namespace = entry.namespace_id.trim();
             let item_id = entry.item_id.trim();
+            let normalized_install = install_loc.trim_end_matches(['\\\\', '/']).to_ascii_lowercase();
 
-            // Binary .egstore manifests do not contain the Epic catalog namespace
-            // and catalog item ID. LauncherInstalled.dat does; enrich an already
-            // discovered game instead of skipping it as a duplicate.
-            if !seen.insert(id.to_ascii_lowercase()) {
+            // Match by install directory as well as AppName: Epic's AppName can
+            // differ from the binary manifest's internal app name.
+            let existing_index = games.iter().position(|game| {
+                let same_id = game.id.eq_ignore_ascii_case(&id);
+                let same_path = game.install_dir.as_deref().is_some_and(|path| {
+                    path.trim_end_matches(['\\\\', '/']).eq_ignore_ascii_case(&normalized_install)
+                });
+                same_id || same_path
+            });
+            if let Some(index) = existing_index {
                 if !namespace.is_empty() && !item_id.is_empty() {
-                    if let Some(existing) = games.iter_mut().find(|game| {
-                        game.id.eq_ignore_ascii_case(&id)
-                    }) {
-                        existing.appid = Some(format!("{namespace}:{item_id}:{app_name}"));
-                        epic_debug(format!(
-                            "enriched Epic launch ID from LauncherInstalled.dat: app={} namespace={} item_id={} appid={}",
-                            app_name, namespace, item_id,
-                            existing.appid.as_deref().unwrap_or_default()
-                        ));
+                    let existing = &mut games[index];
+                    existing.appid = Some(format!("{namespace}:{item_id}:{app_name}"));
+                    if existing.install_dir.is_none() {
+                        existing.install_dir = Some(install_loc.clone());
                     }
+                    epic_debug(format!(
+                        "enriched Epic launch ID: launcher_app={} game_id={} namespace={} item_id={} install_dir={} appid={}",
+                        app_name, existing.id, namespace, item_id, install_loc,
+                        existing.appid.as_deref().unwrap_or_default()
+                    ));
                 } else {
                     epic_debug(format!(
-                        "LauncherInstalled.dat has incomplete catalog identity for {}; namespace={:?} item_id={:?}",
-                        app_name, namespace, item_id
+                        "LauncherInstalled.dat identity incomplete: app={} namespace={:?} item_id={:?} install_dir={}",
+                        app_name, namespace, item_id, install_loc
                     ));
                 }
+                seen.insert(id.to_ascii_lowercase());
+                continue;
+            }
+            if !seen.insert(id.to_ascii_lowercase()) {
                 continue;
             }
             let app_key = app_name.to_ascii_lowercase();
