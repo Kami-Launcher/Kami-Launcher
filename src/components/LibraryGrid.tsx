@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { motion } from "framer-motion";
 import { Download, Gamepad2, LayoutGrid, List, Pin, Play, Plus, RefreshCw, Search, Square, Star, X } from "lucide-react";
-import type { Game, GameSource, LibrarySortMode } from "../types";
+import type { Game, GameDetails, GameSource, LibrarySortMode } from "../types";
 import { formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { dlog } from "../lib/debug";
