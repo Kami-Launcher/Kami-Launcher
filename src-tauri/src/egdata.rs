@@ -248,10 +248,14 @@ async fn fetch_item_artwork(
     item_id: &str,
 ) -> (String, String, String, String, u64) {
     let encoded = url::form_urlencoded::byte_serialize(item_id.as_bytes()).collect::<String>();
+    // Keep endpoint paths alive for the futures borrowed by tokio::join!.
+    let item_path = format!("/items/{encoded}");
+    let offer_path = format!("/items/{encoded}/offer");
+    let assets_path = format!("/items/{encoded}/assets");
     let (item, offer, assets) = tokio::join!(
-        egdata_get_json(client, api_key, &format!("/items/{encoded}")),
-        egdata_get_json(client, api_key, &format!("/items/{encoded}/offer")),
-        egdata_get_json(client, api_key, &format!("/items/{encoded}/assets"))
+        egdata_get_json(client, api_key, &item_path),
+        egdata_get_json(client, api_key, &offer_path),
+        egdata_get_json(client, api_key, &assets_path)
     );
 
     let mut images = item.as_ref().map(collect_key_images).unwrap_or_default();
