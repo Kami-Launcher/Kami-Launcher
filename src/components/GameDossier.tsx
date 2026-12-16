@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageLinkButton } from "./ImageLinkButton";
 import { SgdbPicker } from "./SgdbPicker";
+import { HeroCropper } from "./HeroCropper";
+import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } from "../lib/heroCrop";
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
@@ -8,6 +10,7 @@ import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
+  Crop,
   FolderOpen,
   Image as ImageIcon,
   Lock,
@@ -92,6 +95,8 @@ export function GameDossier({
   // Which kind of picture the IGDB gallery is open for (one at a time).
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
   const [sgdbKind, setSgdbKind] = useState<PickerKind | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
@@ -237,6 +242,8 @@ export function GameDossier({
     await onSetCustomHero(game.id, url);
     if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
   };
+  // The wallpaper the launcher shows right now; its framing is stored under this address.
+  const currentWallpaperSrc = resolveImageSrc(customHeroUrl ?? game.hero_url);
   const isWallpaperSelected = (url: string) =>
     shuffleEnabled ? shuffleImages.includes(url) : resolveImageSrc(customHeroUrl ?? game.hero_url) === resolveImageSrc(url);
   const chooseWallpaper = (url: string) => (shuffleEnabled ? toggleShuffleImage(url) : void onSetCustomHero(game.id, url));
@@ -629,6 +636,15 @@ export function GameDossier({
                 <span>shuffle</span>
               </button>
               <button
+                type="button"
+                onClick={() => setCropOpen((current) => !current)}
+                disabled={!currentWallpaperSrc}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+              >
+                <Crop className="h-3.5 w-3.5" />
+                <span>{pick("Recadrer", "Frame")}</span>
+              </button>
+              <button
                 onClick={() => void handleBrowseWallpaper()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-white transition"
               >
@@ -676,6 +692,19 @@ export function GameDossier({
             </div>
           </div>
 
+          {cropOpen && currentWallpaperSrc && (
+            <HeroCropper
+              src={currentWallpaperSrc}
+              crop={crops[currentWallpaperSrc] ?? DEFAULT_CROP}
+              onChange={(next) => {
+                const rest = { ...crops };
+                if (isDefaultCrop(next)) delete rest[currentWallpaperSrc];
+                else rest[currentWallpaperSrc] = next;
+                setCrops(rest);
+              }}
+              onClose={() => setCropOpen(false)}
+            />
+          )}
           {sgdbKind === "hero" && (
             <SgdbPicker
               gameId={game.id}

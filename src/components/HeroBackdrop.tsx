@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { Game } from "../types";
 import { vignetteLayers, type VignetteConfig } from "../lib/vignette";
 import { api, resolveImageSrc } from "../lib/tauri";
+import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, cropStyle, type HeroCrop } from "../lib/heroCrop";
 
 interface HeroBackdropProps {
   game: Game | null;
@@ -42,6 +44,7 @@ export function HeroBackdrop({
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
   const [slideIndex, setSlideIndex] = useState<number>(0);
   const pickedForKeyRef = useRef<string>("");
+  const [crops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
 
   const primarySrc = game ? resolveImageSrc(customHeroUrl || game.hero_url) : "";
   const appid = game?.appid ?? null;
@@ -127,6 +130,7 @@ export function HeroBackdrop({
   }, [game?.id, slides, selectionKey]);
   const safeIdx = slides.length > 0 ? slideIndex % slides.length : 0;
   const activeSrc = slides[safeIdx] ?? "";
+  const crop = crops[activeSrc] ?? DEFAULT_CROP;
 
   useEffect(() => {
     if (game?.id && activeSrc) {
@@ -185,15 +189,16 @@ export function HeroBackdrop({
             key={`${game.id}-${activeSrc}`}
             src={activeSrc}
             alt={game.name}
-            initial={{ opacity: 0, scale: reducedMotion ? 1 : 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0, scale: crop.zoom * (reducedMotion ? 1 : 1.04) }}
+            animate={{ opacity: 1, scale: crop.zoom }}
             exit={{ opacity: 0 }}
             transition={{
               duration: reducedMotion ? 0.25 : 1.15,
               ease: [0.22, 1, 0.36, 1],
             }}
             onError={handleImageError}
-            className="absolute inset-0 w-full h-full object-cover object-center"
+            style={{ objectPosition: cropStyle(crop).objectPosition, originX: `${crop.x}%`, originY: `${crop.y}%` }}
+            className="absolute inset-0 w-full h-full object-cover"
           />
         ) : (
           <motion.div

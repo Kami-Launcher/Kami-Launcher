@@ -1228,9 +1228,10 @@ export function SettingsView({
             key={tab}
             custom={slideDir}
             variants={{
-              enter: (dir: number) => ({ opacity: 0, x: 36 * dir }),
-              center: { opacity: 1, x: 0 },
-              exit: (dir: number) => ({ opacity: 0, x: -36 * dir, transition: { duration: 0.15 } }),
+              // No opacity here: a faded parent switches the panels' background blur off while it slides.
+              enter: (dir: number) => ({ x: 36 * dir }),
+              center: { x: 0 },
+              exit: (dir: number) => ({ x: -24 * dir, transition: { duration: 0.1 } }),
             }}
             initial="enter"
             animate="center"
