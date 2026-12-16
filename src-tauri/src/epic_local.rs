@@ -574,9 +574,23 @@ fn parse_epic_egstore_manifest(data: &[u8], install_dir: &Path) -> Option<EpicMa
     if data.first().copied() == Some(b'{') {
         let value: serde_json::Value = serde_json::from_slice(data).ok()?;
         let mut manifest: EpicManifest = serde_json::from_value(value.clone()).ok()?;
+
+        // Some .egstore manifests are plain JSON (for example Horizon Chase
+        // Turbo). Their AppNameString can contain the 32-character ArtifactId,
+        // while AppID is only a zero-filled placeholder. Preserve that ID so
+        // the EGData resolver can look up the catalog namespace and item ID.
+        let raw_app_name = value.get("AppNameString")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if manifest.artifact_id.trim().is_empty()
+            && is_hex_manifest_identifier(raw_app_name)
+        {
+            manifest.artifact_id = raw_app_name.to_ascii_lowercase();
+        }
+
         if manifest.app_name.trim().is_empty() {
-            manifest.app_name = value.get("AppNameString").and_then(serde_json::Value::as_str)
-                .unwrap_or_default().trim().to_string();
+            manifest.app_name = raw_app_name.to_string();
         }
         if manifest.app_name.trim().is_empty() || is_hex_manifest_identifier(manifest.app_name.trim()) {
             manifest.app_name = epic_install_folder_name(install_dir);
@@ -1759,6 +1773,17 @@ mod tests {
         let b64 = "eyJoZWxsbyI6\r\nIndvcmxkIn0=";
         let decoded = decode_base64(b64).expect("base64 decode");
         assert_eq!(String::from_utf8(decoded).unwrap(), r#"{"hello":"world"}"#);
+    }
+
+    #[test]
+    fn test_parse_json_egstore_manifest_extracts_artifact_id() {
+        let raw = br#"{"ManifestFileVersion":"013000000000","bIsFileData":false,"AppID":"000000000000","AppNameString":"d25bbf6a6d60464a8bafc1f1bf4ef0fd","BuildVersionString":"2.0.202311091807","LaunchExeString":"HorizonChase.exe","LaunchCommand":"","PrereqIds":[],"PrereqName":"","PrereqPath":"","PrereqArgs":"","FileManifestList":[],"ChunkHashList":{},"ChunkShaList":{},"DataGroupList":{},"ChunkFilesizeList":{},"CustomFields":{}}"#;
+        let dir = Path::new("C:/Games/HorizonChaseTurbo");
+        let manifest = parse_epic_egstore_manifest(raw, dir).expect("JSON .egstore manifest");
+        assert_eq!(manifest.artifact_id, "d25bbf6a6d60464a8bafc1f1bf4ef0fd");
+        assert_eq!(manifest.app_name, "Horizon Chase Turbo");
+        assert_eq!(manifest.display_name, "Horizon Chase Turbo");
+        assert_eq!(manifest.launch_executable, "");
     }
 
     #[test]
