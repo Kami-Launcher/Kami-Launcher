@@ -113,6 +113,33 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
 }
 
 /// Launches a URI or file with the OS default handler.
+/// Creates and opens a real Epic Games Launcher InternetShortcut (.url) file.
+#[cfg(target_os = "windows")]
+pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
+    use std::fs;
+
+    let appid = appid.trim();
+    if appid.is_empty() || !appid.contains(':') {
+        return Err(format!("Identifiant Epic incomplet pour créer le raccourci : {appid}"));
+    }
+
+    let shortcut_dir = std::env::temp_dir().join("KamiLauncher").join("EpicShortcuts");
+    fs::create_dir_all(&shortcut_dir)
+        .map_err(|e| format!("Impossible de créer le dossier des raccourcis Epic : {e}"))?;
+
+    let filename = appid.chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect::<String>();
+    let shortcut_path = shortcut_dir.join(format!("{filename}.url"));
+    let contents = format!(
+        "[InternetShortcut]\\r\\nURL=com.epicgames.launcher://apps/{appid}?action=launch\\r\\n"
+    );
+    fs::write(&shortcut_path, contents)
+        .map_err(|e| format!("Impossible d'écrire le raccourci Epic : {e}"))?;
+
+    open_uri(&shortcut_path.to_string_lossy())
+}
+
 pub fn open_uri(uri: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
