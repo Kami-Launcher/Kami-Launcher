@@ -66,7 +66,7 @@ type Profile = {
   charts: [string, string, string, string, string];
   selectionBg: string; selectionText: string; dock: string;
   selectorA: string; selectorB: string; selectorC: string;
-  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string; trackBg?: string; panelColor?: string;
+  statusOnline: string; statusInGame: string; statusOffline: string; statusDevice: string; dots?: string; trackBg?: string; panelColor?: string; loadingBg?: string;
 };
 const KEY = "game-launcher.appearance-profiles.v1";
 const ACTIVE = "game-launcher.appearance-active.v1";
@@ -116,6 +116,9 @@ function apply(p: Profile) {
   else root.style.removeProperty("--gl-track-bg");
   if (p.panelColor) root.style.setProperty("--gl-panel-color", p.panelColor);
   else root.style.removeProperty("--gl-panel-color");
+  // Background of the startup screen; without one the launcher picks it by itself (see splashBackground.ts).
+  if (p.loadingBg) root.style.setProperty("--gl-loading-bg", p.loadingBg);
+  else root.style.removeProperty("--gl-loading-bg");
   p.charts.forEach((color, i) => {
     root.style.setProperty("--gl-chart-" + (i + 1), color);
     root.style.setProperty("--gl-heat-" + (i + 1), color);
@@ -373,6 +376,16 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             {field("Fond de sélection", "selectionBg")}{field("Texte de sélection", "selectionText")}{field("Fond du dock", "dock")}
             {field("Sélecteur · couleur 1", "selectorA")}{field("Sélecteur · couleur 2", "selectorB")}{field("Sélecteur · couleur 3", "selectorC")}
             {field("Statut · en ligne", "statusOnline")}{field("Statut · en jeu", "statusInGame")}{field("Statut · hors ligne", "statusOffline")}{field("Statut · cet appareil", "statusDevice")}{field("Pastilles rondes (séparateurs)", "dots")}{field("Fond des pastilles non sélectionnées (docks, sélecteurs)", "trackBg")}
+            <label className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-white/75">
+              <span>Fond de l'écran de chargement<span className="ml-1.5 text-[10px] text-white/40">{draft.loadingBg ? "" : "automatique"}</span></span>
+              <span className="flex items-center gap-2">
+                {draft.loadingBg && <button type="button" onClick={() => patch("loadingBg", "")} className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] text-white/70 hover:bg-white/15 hover:text-white">Automatique</button>}
+                <span onClickCapture={() => setActiveColorKey("loadingBg")} className="contents">
+                  <ColorDot value={draft.loadingBg && draft.loadingBg.startsWith("#") ? draft.loadingBg : "#08090d"} label="Fond de l'écran de chargement"
+                    onChange={c => { patch("loadingBg", c); rememberColor(c); }} />
+                </span>
+              </span>
+            </label>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-xs text-white/55">Opacité des surfaces · {Math.round(draft.surfaceOpacity * 100)}%<input type="range" min="0.02" max="0.24" step="0.01" value={draft.surfaceOpacity} onChange={e => patch("surfaceOpacity", Number(e.target.value))} className="mt-2 w-full accent-white" /></label>

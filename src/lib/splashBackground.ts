@@ -28,7 +28,7 @@ export interface SplashBackground {
 }
 
 /**
- * Background of the startup screen. It is the theme's own colour, unless the mascot's body has (almost) the same lightness:
+ * Background of the startup screen: the colour chosen in a custom theme if there is one. Otherwise it is the theme's own colour, unless the mascot's body has (almost) the same lightness:
  * then the background takes the colour of the mascot's eyes, so the whole mascot shows. If the eyes are no different
  * either (an all-black mascot on purpose), nothing changes. Returns null when nothing has to change.
  */
@@ -38,6 +38,12 @@ export function useSplashBackground(): SplashBackground | null {
     const root = document.documentElement;
     const evaluate = () => {
       const styles = getComputedStyle(root);
+      // A custom theme can choose this colour itself: it wins over the automatic rule.
+      const chosen = toRgb(styles.getPropertyValue("--gl-loading-bg").trim());
+      if (chosen) {
+        const color = `rgb(${Math.round(chosen[0])}, ${Math.round(chosen[1])}, ${Math.round(chosen[2])})`;
+        return setBackground((current) => (current?.color === color ? current : { color, light: luma(chosen) > 0.6 }));
+      }
       const themeBg = toRgb(styles.getPropertyValue("--gl-dock-bg").trim() || "#08090d");
       const body = toRgb(styles.getPropertyValue("--gl-logo-body").trim() || "#ffffff");
       const eyes = toRgb(styles.getPropertyValue("--gl-logo-eyes").trim() || "#0b0c10");
