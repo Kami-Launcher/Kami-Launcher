@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import { THEME_EVENT, themedKey } from "./themeScope";
 
 export type VignetteMode = "none" | "light" | "normal" | "dark" | "color";
-export type VignetteConfig = { mode: VignetteMode; color: string; intensity: number };
+/** `spread` 100 = the whole picture (classic), lower = darkening kept near the edges, centre left clear. */
+export type VignetteConfig = { mode: VignetteMode; color: string; intensity: number; spread: number };
 
 const GLOBAL_BASE = "game-launcher.vignette-global";
 const GAMES_BASE = "game-launcher.vignette-games";
@@ -11,7 +12,7 @@ const globalKey = () => themedKey(GLOBAL_BASE);
 const gamesKey = () => themedKey(GAMES_BASE);
 const EVENT = "game-launcher:vignette-changed";
 
-export const DEFAULT_VIGNETTE: VignetteConfig = { mode: "normal", color: "#1e3a8a", intensity: 100 };
+export const DEFAULT_VIGNETTE: VignetteConfig = { mode: "normal", color: "#1e3a8a", intensity: 100, spread: 100 };
 
 function clean(raw: unknown, fallback: VignetteConfig): VignetteConfig {
   const v = (raw ?? {}) as Partial<VignetteConfig>;
@@ -20,6 +21,7 @@ function clean(raw: unknown, fallback: VignetteConfig): VignetteConfig {
     mode: modes.includes(v.mode as VignetteMode) ? (v.mode as VignetteMode) : fallback.mode,
     color: typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : fallback.color,
     intensity: typeof v.intensity === "number" ? Math.max(0, Math.min(100, v.intensity)) : fallback.intensity,
+    spread: typeof v.spread === "number" ? Math.max(0, Math.min(100, v.spread)) : fallback.spread,
   };
 }
 
@@ -121,9 +123,13 @@ export function vignetteLayers(config: VignetteConfig): string[] {
   const k = config.intensity / 100;
   const c = config.mode === "color" ? rgb(config.color) : "0,0,0";
   const f = (x: number) => (x * k).toFixed(3);
+  // t = 1 gives exactly the classic gradients; lower pulls the shade towards the edges.
+  const t = Math.max(0, Math.min(1, config.spread / 100));
+  const side = 12 + 38 * t;
+  const mid = (x: number) => (x * t * k).toFixed(3);
   return [
-    `linear-gradient(to right, rgba(${c},${f(a.h[0])}), rgba(${c},${f(a.h[1])}) 50%, rgba(${c},${f(a.h[2])}))`,
-    `linear-gradient(to top, rgba(${c},${f(a.b[0])}), rgba(${c},${f(a.b[1])}) 50%, rgba(${c},0))`,
-    `linear-gradient(to bottom, rgba(${c},${f(a.t)}), rgba(${c},0))`,
+    `linear-gradient(to right, rgba(${c},${f(a.h[0])}), rgba(${c},${mid(a.h[1])}) ${side}%, rgba(${c},${mid(a.h[1])}) ${100 - side}%, rgba(${c},${f(a.h[2])}))`,
+    `linear-gradient(to top, rgba(${c},${f(a.b[0])}), rgba(${c},${mid(a.b[1])}) ${6 + 44 * t}%, rgba(${c},0) ${18 + 82 * t}%)`,
+    `linear-gradient(to bottom, rgba(${c},${f(a.t)}), rgba(${c},0) ${15 + 85 * t}%)`,
   ];
 }

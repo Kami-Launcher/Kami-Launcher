@@ -37,6 +37,12 @@ export function VignetteEditor({ value, onChange }: { value: VignetteConfig; onC
           <input type="range" min={0} max={100} step={5} value={value.intensity} onChange={(e) => onChange({ ...value, intensity: Number(e.target.value) })} aria-label={pick("Intensité", "Intensity")} title={`${pick("Intensité", "Intensity")} · ${value.intensity}%`} className="min-w-0 flex-1 accent-white" />
         </div>
       )}
+      {value.mode !== "none" && (
+        <div className="flex items-center gap-4 text-xs text-white/70">
+          <span className="w-16 shrink-0">{pick("Étendue", "Spread")}</span>
+          <input type="range" min={0} max={100} step={5} value={value.spread} onChange={(e) => onChange({ ...value, spread: Number(e.target.value) })} aria-label={pick("Étendue", "Spread")} title={`${pick("Étendue", "Spread")} · ${value.spread}%`} className="min-w-0 flex-1 accent-white" />
+        </div>
+      )}
     </div>
   );
 }

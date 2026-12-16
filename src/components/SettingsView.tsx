@@ -3955,401 +3955,395 @@ export function SettingsView({
 
             {tab === "appearance" && (
               <div className="flex flex-col gap-5 pb-6">
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">{pick("Garder la position de la page entre les jeux", "Keep page position between games")}</div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick("En changeant de jeu sur l'accueil (flèches, glissement, dock), la page reste au même niveau au lieu de remonter.", "When switching games on the home page (arrows, swipe, dock), the page stays at the same level instead of going back to the top.")}
-                    </div>
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Thème et couleurs", "Theme and colours")}
                   </div>
-                  <button type="button" role="switch" aria-checked={keepPageLevel} onClick={() => onKeepPageLevelChange(!keepPageLevel)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${keepPageLevel ? "bg-white" : "bg-white/15"}`}>
-                    <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${keepPageLevel ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
-                  </button>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <AppearanceStudio games={games} analytics={analytics} />
+                  </div>
+                  <LogoStyleCard />
+                  <PanelGlassCard />
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">{pick("Navigation entre les pages", "Page navigation")}</div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick("Bouton Retour en bas à gauche, ou flèches précédent / suivant à côté du logo.", "Back button at the bottom left, or previous / next arrows next to the logo.")}
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Fond d'écran de l'accueil", "Home wallpaper")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Vignette d'arrière-plan (Hero)",
+                            "Background vignette (Hero)",
+                            "Viñeta de fondo (Hero)",
+                            "Hintergrund-Vignette (Hero)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Contrôle l'assombrissement du fond pour la lisibilité du logo",
+                            "Controls background darkening for logo readability",
+                            "Controla el oscurecimiento del fondo para legibilidad del logo",
+                            "Steuert die Hintergrundabdunklung für bessere Lesbarkeit"
+                          )}
+                        </div>
+                      </div>
+                      <div className="w-full max-w-sm flex flex-col gap-3">
+                        <VignetteEditor value={vignetteDraft} onChange={setVignetteDraft} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => { setGlobalVignette(vignetteDraft); }}
+                            className="rounded-full bg-white px-4 h-8 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
+                          >
+                            {pick("Enregistrer", "Save")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmVignetteAll(true)}
+                            className="rounded-full bg-white/[0.08] px-4 h-8 text-xs font-semibold text-white hover:bg-white/[0.14]"
+                          >
+                            {pick("Appliquer à tous les jeux", "Apply to all games")}
+                          </button>
+                        </div>
+                        <div className="text-[11px] text-white/45">
+                          {pick("« Enregistrer » règle la vignette générale (les jeux avec une vignette propre ne changent pas). Clic droit sur un jeu pour régler la sienne.", "“Save” sets the global vignette (games with their own vignette are unchanged). Right-click a game to set its own.")}
+                          {customVignetteCount > 0 && ` ${pick(`${customVignetteCount} jeu(x) ont une vignette personnalisée.`, `${customVignetteCount} game(s) have a custom vignette.`)}`}
+                        </div>
+                      </div>
+                      {confirmVignetteAll && (
+                        customVignetteCount > 0 ? (
+                          <ConfirmDialog
+                            title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                            message={pick(`${customVignetteCount} jeu(x) ont déjà une vignette personnalisée. Que faire ?`, `${customVignetteCount} game(s) already have a custom vignette. What should happen?`)}
+                            confirmLabel={pick("Écraser toutes", "Overwrite all")}
+                            secondaryLabel={pick("Seulement les autres", "Only the others")}
+                            onSecondary={() => applyVignette(false)}
+                            onConfirm={() => applyVignette(true)}
+                            onCancel={() => setConfirmVignetteAll(false)}
+                          />
+                        ) : (
+                          <ConfirmDialog
+                            title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
+                            message={pick("Tous les fonds utiliseront ce réglage.", "All backgrounds will use this setting.")}
+                            confirmLabel={pick("Appliquer", "Apply")}
+                            onConfirm={() => applyVignette(true)}
+                            onCancel={() => setConfirmVignetteAll(false)}
+                          />
+                        )
+                      )}
                     </div>
                   </div>
-                  <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
-                    {([["back", pick("Bouton retour", "Back button")], ["arrows", pick("Flèches", "Arrows")]] as const).map(([mode, label]) => (
-                      <button key={mode} type="button" aria-pressed={navMode === mode} onClick={() => onNavModeChange(mode)} className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${navMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
-                        {label}
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Docks et éléments", "Docks and elements")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil.", "The game dock on the home page.")}</div>
+                      </div>
+                      <CorbelSwitch
+                        on={homeDock}
+                        label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
+                        onChange={setHomeDock}
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Nombre de jeux dans le dock rapide",
+                            "Games count in quick dock",
+                            "Número de juegos en el dock rápido",
+                            "Anzahl Spiele im Schnell-Dock"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Inclut automatiquement tous vos favoris (jusqu'à 16) puis les jeux récents",
+                            "Automatically includes all favorites (up to 16) then recent games",
+                            "Incluye automáticamente todos tus favoritos (hasta 16) y luego recientes",
+                            "Enthält automatisch alle Favoriten (bis 16) und dann letzte Spiele"
+                          )}
+                        </div>
+                      </div>
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                        {[6, 8, 10, 12, 16].map((count) => {
+                          const on = (settings.right_list_count ?? 6) === count;
+                          return (
+                            <button
+                              key={count}
+                              type="button"
+                              onClick={() =>
+                                void onUpdatePreferences({ right_list_count: count })
+                              }
+                              className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                                on
+                                  ? "bg-white text-zinc-950"
+                                  : "text-white/65 hover:text-white"
+                              }`}
+                            >
+                              {count}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Flèches du dock de l'accueil", "Home dock arrows")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Collées dans le dock, ou séparées de chaque côté.", "Stuck inside the dock, or apart on each side.")}</div>
+                      </div>
+                      <DockArrowsChoice />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide des autres pages", "Quick game dock on the other pages")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
+                      </div>
+                      <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Pilule profil Steam (en haut)",
+                            "Steam profile pill (top)",
+                            "Píldora de perfil Steam (arriba)",
+                            "Steam-Profil-Pille (oben)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Affiche votre avatar et statut Steam en ligne",
+                            "Shows your Steam avatar and online status",
+                            "Muestra tu avatar y estado de Steam en línea",
+                            "Zeigt deinen Steam-Avatar und Online-Status"
+                          )}
+                        </div>
+                      </div>
+                      <CorbelSwitch
+                        on={settings.show_profile_pill ?? true}
+                        label={pick(
+                          "Afficher le profil Steam",
+                          "Show Steam profile",
+                          "Mostrar perfil Steam",
+                          "Steam-Profil anzeigen"
+                        )}
+                        onChange={(next) =>
+                          void onUpdatePreferences({ show_profile_pill: next })
+                        }
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Dock amis Steam (à droite)",
+                            "Steam friends dock (right)",
+                            "Dock de amigos Steam (derecha)",
+                            "Steam-Freunde-Dock (rechts)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Affiche la pilule verticale des amis connectés",
+                            "Shows the vertical pill of online friends",
+                            "Muestra la píldora vertical de amigos conectados",
+                            "Zeigt die vertikale Leiste der Online-Freunde"
+                          )}
+                        </div>
+                      </div>
+                      <CorbelSwitch
+                        on={settings.show_friends ?? true}
+                        label={pick(
+                          "Afficher le dock amis Steam",
+                          "Show Steam friends dock",
+                          "Mostrar dock de amigos Steam",
+                          "Steam-Freunde-Dock anzeigen"
+                        )}
+                        onChange={(next) =>
+                          void onUpdatePreferences({ show_friends: next })
+                        }
+                      />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Amis affichés", "Friends shown")} · {dockLayout.friendsCount}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
+                      </div>
+                      <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis affichés", "Friends shown")} className="w-44 accent-white" />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Afficher les amis seulement quand ils sont en ligne", "Show friends only when they are online")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Désactivé : les amis hors ligne apparaissent aussi (après les favoris et les amis en ligne).", "Off: offline friends are shown too (after favourites and online friends).")}</div>
+                      </div>
+                      <CorbelSwitch on={friendsOnlineOnly} label={pick("Amis en ligne seulement", "Online friends only")} onChange={setFriendsOnlineOnly} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4">
+                      <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
+                      <div className="text-xs text-white/50 mt-0.5">{pick("Attrape un élément par sa poignée (les petits points) et glisse-le où tu veux le long du bord de l'écran. Il se cale au milieu ou aux extrémités si tu le lâches près d'eux.", "Grab an element by its handle (the small dots) and slide it anywhere along the screen edge. It snaps to the middle or the ends when you drop it close to them.")}</div>
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="text-xs text-white/50 max-w-md">{pick("Remet tout à sa place d'origine : menu, dock rapide, amis, recherche et dock secondaire du haut.", "Puts everything back in its original place: menu, quick dock, friends, search and the top secondary dock.")}</div>
+                      <button type="button" onClick={resetDockLayout} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]">
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {pick("Réinitialiser les positions", "Reset positions")}
                       </button>
-                    ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick(
-                        "Masque le bouton après un délai sans navigation. Il réapparaît dès que tu changes de fenêtre.",
-                        "Hide the button after a period without navigation. It reappears when you change views."
-                      )}
-                    </div>
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Navigation", "Navigation")}
                   </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
-                    {([0, 3, 5, 8, 15] as const).map((seconds) => {
-                      const active = backButtonAutoHideSeconds === seconds;
-                      const label = seconds === 0
-                        ? pick("Jamais", "Never")
-                        : `${seconds} s`;
-                      return (
-                        <button
-                          key={seconds}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
-                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                            active
-                              ? "bg-white text-zinc-950"
-                              : "text-white/65 hover:text-white"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {pick("Mémorisation du dernier sous-onglet", "Remember the last sub-tab")}
-                    </div>
-                    <div className="text-xs text-white/50 mt-0.5">
-                      {pick(
-                        "À la réouverture des paramètres, retrouve le dernier onglet consulté pendant cette durée. Après expiration, retour automatique à Compte.",
-                        "When reopening Settings, restore the last visited tab for this duration. After it expires, return to Account."
-                      )}
-                    </div>
-                  </div>
-                  <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
-                    {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
-                      const active = settingsTabMemorySeconds === seconds;
-                      const label = seconds === 0
-                        ? pick("Illimité", "Unlimited")
-                        : seconds < 60
-                          ? `${seconds} s`
-                          : `${seconds / 60} min`;
-                      return (
-                        <button
-                          key={seconds}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSettingsTabMemorySecondsChange(seconds)}
-                          className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                            active
-                              ? "bg-white text-zinc-950"
-                              : "text-white/65 hover:text-white"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Games: advanced per-game artwork customization */}
-                {/* Palette & Visual Atmosphere */}
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
-                    {pick(
-                      "Couleurs & Atmosphère",
-                      "Colors & Atmosphere",
-                      "Colores y Atmósfera",
-                      "Farben & Atmosphäre"
-                    )}
-                  </div>
-
-                  <AppearanceStudio games={games} analytics={analytics} />
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-start justify-between gap-4">
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Vignette d'arrière-plan (Hero)",
-                          "Background vignette (Hero)",
-                          "Viñeta de fondo (Hero)",
-                          "Hintergrund-Vignette (Hero)"
-                        )}
-                      </div>
+                      <div className="text-sm font-semibold text-white">{pick("Garder la position de la page entre les jeux", "Keep page position between games")}</div>
                       <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Contrôle l'assombrissement du fond pour la lisibilité du logo",
-                          "Controls background darkening for logo readability",
-                          "Controla el oscurecimiento del fondo para legibilidad del logo",
-                          "Steuert die Hintergrundabdunklung für bessere Lesbarkeit"
-                        )}
+                        {pick("En changeant de jeu sur l'accueil (flèches, glissement, dock), la page reste au même niveau au lieu de remonter.", "When switching games on the home page (arrows, swipe, dock), the page stays at the same level instead of going back to the top.")}
                       </div>
                     </div>
-                    <div className="w-full max-w-sm flex flex-col gap-3">
-                      <VignetteEditor value={vignetteDraft} onChange={setVignetteDraft} />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => { setGlobalVignette(vignetteDraft); }}
-                          className="rounded-full bg-white px-4 h-8 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
-                        >
-                          {pick("Enregistrer", "Save")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmVignetteAll(true)}
-                          className="rounded-full bg-white/[0.08] px-4 h-8 text-xs font-semibold text-white hover:bg-white/[0.14]"
-                        >
-                          {pick("Appliquer à tous les jeux", "Apply to all games")}
-                        </button>
-                      </div>
-                      <div className="text-[11px] text-white/45">
-                        {pick("« Enregistrer » règle la vignette générale (les jeux avec une vignette propre ne changent pas). Clic droit sur un jeu pour régler la sienne.", "“Save” sets the global vignette (games with their own vignette are unchanged). Right-click a game to set its own.")}
-                        {customVignetteCount > 0 && ` ${pick(`${customVignetteCount} jeu(x) ont une vignette personnalisée.`, `${customVignetteCount} game(s) have a custom vignette.`)}`}
-                      </div>
-                    </div>
-                    {confirmVignetteAll && (
-                      customVignetteCount > 0 ? (
-                        <ConfirmDialog
-                          title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
-                          message={pick(`${customVignetteCount} jeu(x) ont déjà une vignette personnalisée. Que faire ?`, `${customVignetteCount} game(s) already have a custom vignette. What should happen?`)}
-                          confirmLabel={pick("Écraser toutes", "Overwrite all")}
-                          secondaryLabel={pick("Seulement les autres", "Only the others")}
-                          onSecondary={() => applyVignette(false)}
-                          onConfirm={() => applyVignette(true)}
-                          onCancel={() => setConfirmVignetteAll(false)}
-                        />
-                      ) : (
-                        <ConfirmDialog
-                          title={pick("Appliquer cette vignette à tous les jeux ?", "Apply this vignette to all games?")}
-                          message={pick("Tous les fonds utiliseront ce réglage.", "All backgrounds will use this setting.")}
-                          confirmLabel={pick("Appliquer", "Apply")}
-                          onConfirm={() => applyVignette(true)}
-                          onCancel={() => setConfirmVignetteAll(false)}
-                        />
-                      )
-                    )}
+                    <button type="button" role="switch" aria-checked={keepPageLevel} onClick={() => onKeepPageLevelChange(!keepPageLevel)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${keepPageLevel ? "bg-white" : "bg-white/15"}`}>
+                      <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${keepPageLevel ? "left-[22px] bg-zinc-950" : "left-0.5 bg-white"}`} />
+                    </button>
                   </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Nombre de jeux dans le dock rapide",
-                          "Games count in quick dock",
-                          "Número de juegos en el dock rápido",
-                          "Anzahl Spiele im Schnell-Dock"
-                        )}
-                      </div>
+                      <div className="text-sm font-semibold text-white">{pick("Navigation entre les pages", "Page navigation")}</div>
                       <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Inclut automatiquement tous vos favoris (jusqu'à 16) puis les jeux récents",
-                          "Automatically includes all favorites (up to 16) then recent games",
-                          "Incluye automáticamente todos tus favoritos (hasta 16) y luego recientes",
-                          "Enthält automatisch alle Favoriten (bis 16) und dann letzte Spiele"
-                        )}
+                        {pick("Bouton Retour en bas à gauche, ou flèches précédent / suivant à côté du logo.", "Back button at the bottom left, or previous / next arrows next to the logo.")}
                       </div>
                     </div>
                     <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
-                      {[6, 8, 10, 12, 16].map((count) => {
-                        const on = (settings.right_list_count ?? 6) === count;
+                      {([["back", pick("Bouton retour", "Back button")], ["arrows", pick("Flèches", "Arrows")]] as const).map(([mode, label]) => (
+                        <button key={mode} type="button" aria-pressed={navMode === mode} onClick={() => onNavModeChange(mode)} className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${navMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">
+                        {pick("Affichage automatique du bouton Retour", "Automatic Back button visibility")}
+                      </div>
+                      <div className="text-xs text-white/50 mt-0.5">
+                        {pick(
+                          "Masque le bouton après un délai sans navigation. Il réapparaît dès que tu changes de fenêtre.",
+                          "Hide the button after a period without navigation. It reappears when you change views."
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {([0, 3, 5, 8, 15] as const).map((seconds) => {
+                        const active = backButtonAutoHideSeconds === seconds;
+                        const label = seconds === 0
+                          ? pick("Jamais", "Never")
+                          : `${seconds} s`;
                         return (
                           <button
-                            key={count}
+                            key={seconds}
                             type="button"
-                            onClick={() =>
-                              void onUpdatePreferences({ right_list_count: count })
-                            }
+                            aria-pressed={active}
+                            onClick={() => onBackButtonAutoHideSecondsChange(seconds)}
                             className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
-                              on
+                              active
                                 ? "bg-white text-zinc-950"
                                 : "text-white/65 hover:text-white"
                             }`}
                           >
-                            {count}
+                            {label}
                           </button>
                         );
                       })}
                     </div>
                   </div>
-
-                  <div className="border-t border-white/10 pt-4">
-                    <div className="text-sm font-semibold text-white">{pick("Emplacement des éléments", "Element placement")}</div>
-                    <div className="text-xs text-white/50 mt-0.5">{pick("Attrape un élément par sa poignée (les petits points) et glisse-le où tu veux le long du bord de l'écran. Il se cale au milieu ou aux extrémités si tu le lâches près d'eux.", "Grab an element by its handle (the small dots) and slide it anywhere along the screen edge. It snaps to the middle or the ends when you drop it close to them.")}</div>
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-semibold text-white">{pick("Amis affichés", "Friends shown")} · {dockLayout.friendsCount}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Au-delà, la liste défile avec un fondu.", "Beyond that, the list scrolls with a fade.")}</div>
+                      <div className="text-sm font-semibold text-white">
+                        {pick("Mémorisation du dernier sous-onglet", "Remember the last sub-tab")}
+                      </div>
+                      <div className="text-xs text-white/50 mt-0.5">
+                        {pick(
+                          "À la réouverture des paramètres, retrouve le dernier onglet consulté pendant cette durée. Après expiration, retour automatique à Compte.",
+                          "When reopening Settings, restore the last visited tab for this duration. After it expires, return to Account."
+                        )}
+                      </div>
                     </div>
-                    <input type="range" min={3} max={10} step={1} value={dockLayout.friendsCount} onChange={(e) => setFriendsCount(Number(e.target.value))} aria-label={pick("Amis affichés", "Friends shown")} className="w-44 accent-white" />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{pick("Afficher les amis seulement quand ils sont en ligne", "Show friends only when they are online")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Désactivé : les amis hors ligne apparaissent aussi (après les favoris et les amis en ligne).", "Off: offline friends are shown too (after favourites and online friends).")}</div>
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {([30, 60, 300, 900, 1800, 0] as const).map((seconds) => {
+                        const active = settingsTabMemorySeconds === seconds;
+                        const label = seconds === 0
+                          ? pick("Illimité", "Unlimited")
+                          : seconds < 60
+                            ? `${seconds} s`
+                            : `${seconds / 60} min`;
+                        return (
+                          <button
+                            key={seconds}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onSettingsTabMemorySecondsChange(seconds)}
+                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                              active
+                                ? "bg-white text-zinc-950"
+                                : "text-white/65 hover:text-white"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <CorbelSwitch on={friendsOnlineOnly} label={pick("Amis en ligne seulement", "Online friends only")} onChange={setFriendsOnlineOnly} />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="text-xs text-white/50 max-w-md">{pick("Remet tout à sa place d'origine : menu, dock rapide, amis, recherche et dock secondaire du haut.", "Puts everything back in its original place: menu, quick dock, friends, search and the top secondary dock.")}</div>
-                    <button type="button" onClick={resetDockLayout} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.15]">
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      {pick("Réinitialiser les positions", "Reset positions")}
-                    </button>
                   </div>
                 </div>
 
-                <LogoStyleCard />
-
-                <PanelGlassCard />
-
-                {/* Interface Elements */}
-                <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider">
-                    {pick(
-                      "Éléments de l'interface",
-                      "Interface elements",
-                      "Elementos de la interfaz",
-                      "Oberflächenelemente"
-                    )}
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Performance", "Performance")}
                   </div>
-
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide de l'accueil", "Home page quick game dock")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Le dock des jeux sur la page d'accueil.", "The game dock on the home page.")}</div>
-                    </div>
-                    <CorbelSwitch
-                      on={homeDock}
-                      label={pick("Afficher le dock de l'accueil", "Show the home page dock")}
-                      onChange={setHomeDock}
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{pick("Flèches du dock de l'accueil", "Home dock arrows")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Collées dans le dock, ou séparées de chaque côté.", "Stuck inside the dock, or apart on each side.")}</div>
-                    </div>
-                    <DockArrowsChoice />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{pick("Dock de jeux rapide des autres pages", "Quick game dock on the other pages")}</div>
-                      <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
-                    </div>
-                    <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Pilule profil Steam (en haut)",
-                          "Steam profile pill (top)",
-                          "Píldora de perfil Steam (arriba)",
-                          "Steam-Profil-Pille (oben)"
-                        )}
+                  <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">
+                          {pick(
+                            "Mode Low-End / Performance (sans animations)",
+                            "Low-End / Performance Mode (no animations)",
+                            "Modo Bajo Consumo / Rendimiento (sin animaciones)",
+                            "Low-End / Performance-Modus (ohne Animationen)"
+                          )}
+                        </div>
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {pick(
+                            "Coupe toutes les animations (Framer Motion, survols, flous) pour les petits PC portables",
+                            "Disables all animations (Framer Motion, hover transitions, blur) for low-end laptops",
+                            "Desactiva todas las animaciones y desenfoques para portátiles modestos",
+                            "Deaktiviert alle Animationen und Unschärfe-Effekte für schwächere Laptops"
+                          )}
+                        </div>
                       </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Affiche votre avatar et statut Steam en ligne",
-                          "Shows your Steam avatar and online status",
-                          "Muestra tu avatar y estado de Steam en línea",
-                          "Zeigt deinen Steam-Avatar und Online-Status"
+                      <CorbelSwitch
+                        on={settings.reduced_motion ?? false}
+                        label={pick(
+                          "Mode Low-End / Performance",
+                          "Low-End / Performance Mode",
+                          "Modo Bajo Consumo",
+                          "Low-End-Modus"
                         )}
-                      </div>
+                        onChange={(next) =>
+                          void onUpdatePreferences({ reduced_motion: next })
+                        }
+                      />
                     </div>
-                    <CorbelSwitch
-                      on={settings.show_profile_pill ?? true}
-                      label={pick(
-                        "Afficher le profil Steam",
-                        "Show Steam profile",
-                        "Mostrar perfil Steam",
-                        "Steam-Profil anzeigen"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_profile_pill: next })
-                      }
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Dock amis Steam (à droite)",
-                          "Steam friends dock (right)",
-                          "Dock de amigos Steam (derecha)",
-                          "Steam-Freunde-Dock (rechts)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Affiche la pilule verticale des amis connectés",
-                          "Shows the vertical pill of online friends",
-                          "Muestra la píldora vertical de amigos conectados",
-                          "Zeigt die vertikale Leiste der Online-Freunde"
-                        )}
-                      </div>
-                    </div>
-                    <CorbelSwitch
-                      on={settings.show_friends ?? true}
-                      label={pick(
-                        "Afficher le dock amis Steam",
-                        "Show Steam friends dock",
-                        "Mostrar dock de amigos Steam",
-                        "Steam-Freunde-Dock anzeigen"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ show_friends: next })
-                      }
-                    />
-                  </div>
-
-                  <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {pick(
-                          "Mode Low-End / Performance (sans animations)",
-                          "Low-End / Performance Mode (no animations)",
-                          "Modo Bajo Consumo / Rendimiento (sin animaciones)",
-                          "Low-End / Performance-Modus (ohne Animationen)"
-                        )}
-                      </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {pick(
-                          "Coupe toutes les animations (Framer Motion, survols, flous) pour les petits PC portables",
-                          "Disables all animations (Framer Motion, hover transitions, blur) for low-end laptops",
-                          "Desactiva todas las animaciones y desenfoques para portátiles modestos",
-                          "Deaktiviert alle Animationen und Unschärfe-Effekte für schwächere Laptops"
-                        )}
-                      </div>
-                    </div>
-                    <CorbelSwitch
-                      on={settings.reduced_motion ?? false}
-                      label={pick(
-                        "Mode Low-End / Performance",
-                        "Low-End / Performance Mode",
-                        "Modo Bajo Consumo",
-                        "Low-End-Modus"
-                      )}
-                      onChange={(next) =>
-                        void onUpdatePreferences({ reduced_motion: next })
-                      }
-                    />
                   </div>
                 </div>
               </div>
