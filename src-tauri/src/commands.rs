@@ -706,6 +706,12 @@ pub fn launch_game(
             .and_then(|g| g.appid.clone())
             .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
 
+        #[cfg(target_os = "windows")]
+        crate::platform::epic_debug_log(&format!(
+            "launch_game called; game_id={id:?}; name={gname:?}; launch_id={launch_id:?}; exe_path={exe_path:?}; found_in_scan={}",
+            found_game.is_some()
+        ));
+
         // Epic titles may reject a direct executable launch because their
         // authentication/session context is provided by Epic Games Launcher.
         // Always delegate native Epic installs to the launcher's URI protocol.
