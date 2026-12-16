@@ -4,7 +4,6 @@ import type { Game, IgdbGameMetadata } from "../types";
 import { api } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
-import { IgdbGallery } from "./IgdbGallery";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, identityFromIgdb, isIdentitySource, type GameIdentity } from "../lib/gameIdentity";
 
 /** Lets the user pick the right IGDB entry (name + artwork) for Epic games the launcher could not describe. */
@@ -16,7 +15,6 @@ export function GameIdentityCard({ games }: { games: Game[] }) {
   const [results, setResults] = useState<IgdbGameMetadata[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [galleryId, setGalleryId] = useState<string | null>(null);
   const epic = games.filter(isIdentitySource);
   if (epic.length === 0) return null;
 
@@ -90,19 +88,11 @@ export function GameIdentityCard({ games }: { games: Game[] }) {
                   {pick("Associer à IGDB", "Match on IGDB")}
                 </button>
                 {linked && (
-                  <button type="button" onClick={() => setGalleryId(galleryId === game.id ? null : game.id)} className="h-9 rounded-full bg-white/10 px-4 text-xs text-white">
-                    {pick("Choisir les images", "Choose images")}
-                  </button>
-                )}
-                {linked && (
                   <button type="button" onClick={() => remove(game)} className="h-9 rounded-full bg-white/[0.06] px-4 text-xs text-white/70">
                     {pick("Retirer", "Remove")}
                   </button>
                 )}
               </div>
-              {galleryId === game.id && identity?.igdbId && (
-                <IgdbGallery igdbId={identity.igdbId} name={identity.name || game.name} identity={identity} onChange={(next) => setIdentities({ ...identities, [game.id]: next })} />
-              )}
               {openId === game.id && (
                 <div className="flex flex-col gap-2 rounded-2xl bg-black/20 p-3">
                   <div className="flex items-center gap-2">

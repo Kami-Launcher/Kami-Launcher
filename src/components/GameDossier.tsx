@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageLinkButton } from "./ImageLinkButton";
+import { IgdbPicker, type PickerKind } from "./IgdbPicker";
+import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Check,
@@ -61,6 +64,9 @@ export function GameDossier({
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
+  // Which kind of picture the IGDB gallery is open for (one at a time).
+  const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
+  const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -574,6 +580,14 @@ export function GameDossier({
                   if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
                 }}
               />
+              <button
+                type="button"
+                onClick={() => setGalleryKind((current) => (current === "hero" ? null : "hero"))}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
+              </button>
               {hasCustomHero && (
                 <button
                   onClick={() => setConfirmResetFor(game.id)}
@@ -597,6 +611,20 @@ export function GameDossier({
               )}
             </div>
           </div>
+
+          {galleryKind === "hero" && (
+            <IgdbPicker
+              gameName={game.name}
+              knownIgdbId={identities[game.id]?.igdbId}
+              kind="hero"
+              onClose={() => setGalleryKind(null)}
+              onPick={async (url) => {
+                await onSetCustomHero(game.id, url);
+                if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+                setGalleryKind(null);
+              }}
+            />
+          )}
 
           {wallpaperOptions.length > 0 ? (
             <>
@@ -668,7 +696,8 @@ export function GameDossier({
             </div>
             <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.08] bg-black/20 p-3">
               {artRows.map((row) => (
-                <div key={row.kind} className="flex items-center gap-3 rounded-xl bg-white/[0.03] p-2.5">
+                <div key={row.kind} className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-2.5">
+                <div className="flex items-center gap-3">
                   <div
                     className={`shrink-0 overflow-hidden bg-zinc-900 ${
                       row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full" : "h-14 w-28 rounded-lg"
@@ -698,6 +727,14 @@ export function GameDossier({
                       <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
                     </button>
                     <ImageLinkButton onSubmit={(url) => onSetCustomArt(game.id, row.kind, url)} />
+                    <button
+                      type="button"
+                      onClick={() => setGalleryKind((current) => (current === row.kind ? null : row.kind))}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>{pick("Galerie IGDB", "IGDB gallery")}</span>
+                    </button>
                     {customArt[row.kind] && (
                       <button
                         type="button"
@@ -710,6 +747,19 @@ export function GameDossier({
                       </button>
                     )}
                   </div>
+                </div>
+                {galleryKind === row.kind && (
+                  <IgdbPicker
+                    gameName={game.name}
+                    knownIgdbId={identities[game.id]?.igdbId}
+                    kind={row.kind}
+                    onClose={() => setGalleryKind(null)}
+                    onPick={async (url) => {
+                      await onSetCustomArt(game.id, row.kind, url);
+                      setGalleryKind(null);
+                    }}
+                  />
+                )}
                 </div>
               ))}
             </div>
