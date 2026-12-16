@@ -414,6 +414,10 @@ export function SettingsView({
   const [showSteamApiKey, setShowSteamApiKey] = useState(false);
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
+  const [steamGridDbApiKey, setSteamGridDbApiKey] = useState(settings.steamgriddb_api_key ?? "");
+  const [showSteamGridDbApiKey, setShowSteamGridDbApiKey] = useState(false);
+  const [steamGridDbApiKeyBusy, setSteamGridDbApiKeyBusy] = useState(false);
+  const [steamGridDbApiKeyNotice, setSteamGridDbApiKeyNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
   const [supabaseKey, setSupabaseKey] = useState(settings.supabase_anon_key ?? "");
   const [deviceName, setDeviceName] = useState(settings.device_name ?? "Mon PC");
@@ -1429,6 +1433,26 @@ export function SettingsView({
                   </div>
                   <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
                 </div>
+                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+                  <div>
+                    <div className="text-sm font-semibold text-white">SteamGridDB — jaquettes et illustrations</div>
+                    <div className="text-xs text-white/50 mt-1">Ajoutez votre clé API SteamGridDB pour permettre à Kami Launcher de rechercher automatiquement les jaquettes, bannières, logos et fonds des jeux de votre bibliothèque, quelle que soit leur plateforme.</div>
+                    <a href="https://www.steamgriddb.com/profile/preferences/api" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API SteamGridDB <span aria-hidden="true">↗</span></a>
+                  </div>
+                  <label className="text-xs text-white/65 flex flex-col gap-1">Clé API SteamGridDB
+                    <div className="flex gap-2">
+                      <input type={showSteamGridDbApiKey ? "text" : "password"} value={steamGridDbApiKey} onChange={(e) => setSteamGridDbApiKey(e.target.value)} placeholder="Votre clé API SteamGridDB" autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                      <button type="button" onClick={() => setShowSteamGridDbApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamGridDbApiKey ? "Masquer" : "Afficher"}</button>
+                    </div>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" disabled={steamGridDbApiKeyBusy} onClick={async () => { setSteamGridDbApiKeyBusy(true); setSteamGridDbApiKeyNotice(null); try { await api.updateSteamGridDbApiKey(steamGridDbApiKey); setSteamGridDbApiKeyNotice("Clé SteamGridDB enregistrée."); } catch (error) { setSteamGridDbApiKeyNotice(String(error)); } finally { setSteamGridDbApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamGridDbApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                    {steamGridDbApiKey && <button type="button" disabled={steamGridDbApiKeyBusy} onClick={() => setSteamGridDbApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
+                    {steamGridDbApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamGridDbApiKeyNotice}</span>}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux de Kami Launcher. Ne la partagez pas publiquement.</p>
+                </div>
+
                 <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                   <div>
                     <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
