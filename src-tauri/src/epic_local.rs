@@ -1855,7 +1855,7 @@ mod tests {
     fn test_epic_launch_uri() {
         assert_eq!(
             epic_launch_uri("fn:4fe75bbc:Fortnite"),
-            "com.epicgames.launcher://apps/fn%3A4fe75bbc%3AFortnite?action=launch&silent=true"
+            "com.epicgames.launcher://apps/fn:4fe75bbc:Fortnite?action=launch"
         );
     }
 
