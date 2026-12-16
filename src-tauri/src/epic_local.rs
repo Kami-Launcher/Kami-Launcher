@@ -2,6 +2,83 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Opt-in Epic discovery diagnostics. Set KAMI_EPIC_DEBUG=1 to write a log
+/// into the operating system temp directory; normal launches stay quiet.
+fn epic_debug(message: impl AsRef<str>) {
+    if std::env::var_os("KAMI_EPIC_DEBUG").is_none() {
+        return;
+    }
+    use std::io::Write;
+    let path = std::env::temp_dir().join("kami-epic-scan-debug.log");
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "[kami-epic] {}", message.as_ref());
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn log_windows_egstore_candidates() {
+    let Some(user_profile) = std::env::var_os("USERPROFILE").map(PathBuf::from) else {
+        epic_debug("USERPROFILE unavailable; cannot inspect Epic Games install folders");
+        return;
+    };
+    let root = user_profile.join("Epic Games");
+    epic_debug(format!("checking .egstore manifests under {}", root.display()));
+    let Ok(directories) = fs::read_dir(&root) else {
+        epic_debug(format!("Epic Games install root unavailable: {}", root.display()));
+        return;
+    };
+
+    let mut game_dirs = 0usize;
+    let mut manifest_files = 0usize;
+    for directory in directories.flatten() {
+        let egstore = directory.path().join(".egstore");
+        if !egstore.is_dir() {
+            continue;
+        }
+        game_dirs += 1;
+        epic_debug(format!("found .egstore directory: {}", egstore.display()));
+        let Ok(entries) = fs::read_dir(&egstore) else {
+            epic_debug(format!("cannot read .egstore directory: {}", egstore.display()));
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("manifest") {
+                continue;
+            }
+            manifest_files += 1;
+            let metadata_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            let header = fs::read(&path).ok();
+            match header {
+                Some(bytes) if bytes.len() >= 8 => {
+                    let magic = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                    let payload_offset =
+                        u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+                    let signature = bytes.get(payload_offset as usize..payload_offset as usize + 2)
+                        .map(|pair| format!("{:02X}{:02X}", pair[0], pair[1]))
+                        .unwrap_or_else(|| "out-of-range".to_string());
+                    let json_offset = bytes.windows(2).position(|pair| pair == b"{\\"")
+                        .map(|offset| offset.to_string())
+                        .unwrap_or_else(|| "none".to_string());
+                    epic_debug(format!(
+                        "manifest={} bytes={} magic=0x{:08X} payload_offset={} payload_signature={} first_json_offset={}",
+                        path.display(), metadata_len, magic, payload_offset, signature, json_offset
+                    ));
+                }
+                Some(bytes) => epic_debug(format!(
+                    "manifest={} bytes={} header_too_short",
+                    path.display(), bytes.len()
+                )),
+                None => epic_debug(format!("manifest={} read_failed", path.display())),
+            }
+        }
+    }
+    epic_debug(format!(
+        ".egstore scan complete: game_directories={} manifest_files={}",
+        game_dirs, manifest_files
+    ));
+}
 #[cfg(target_os = "windows")]
 use winreg::enums::HKEY_LOCAL_MACHINE;
 #[cfg(target_os = "windows")]
@@ -586,6 +663,9 @@ pub fn scan_epic_games() -> Vec<Game> {
 }
 
 fn scan_epic_launcher_games() -> Vec<Game> {
+    epic_debug("========== Epic Launcher scan started ==========");
+    #[cfg(target_os = "windows")]
+    log_windows_egstore_candidates();
     #[cfg(target_os = "linux")]
     if detect_epic_data_path().is_none() {
         let mut games = scan_native_linux_games();
@@ -599,6 +679,10 @@ fn scan_epic_launcher_games() -> Vec<Game> {
     }
     let mut games = Vec::new();
     let data_path = detect_epic_data_path();
+    epic_debug(format!(
+        "detected Epic data path: {}",
+        data_path.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "<not found>".to_string())
+    ));
     let catalog = data_path
         .as_deref()
         .map(load_epic_catalog)
@@ -606,27 +690,55 @@ fn scan_epic_launcher_games() -> Vec<Game> {
 
     if let Some(data_path) = data_path {
         let manifests_dir = data_path.join("Manifests");
+        epic_debug(format!("checking legacy manifest directory: {}", manifests_dir.display()));
         if let Ok(entries) = fs::read_dir(&manifests_dir) {
             let mut manifests = Vec::new();
+            let mut item_files = 0usize;
+            let mut parsed_files = 0usize;
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.extension().and_then(|e| e.to_str()) != Some("item") {
                     continue;
                 }
+                item_files += 1;
                 let Ok(raw) = fs::read(&path) else {
+                    epic_debug(format!("legacy .item read failed: {}", path.display()));
                     continue;
                 };
-                if let Ok(manifest) = serde_json::from_slice::<EpicManifest>(&raw) {
-                    manifests.push(manifest);
+                match serde_json::from_slice::<EpicManifest>(&raw) {
+                    Ok(manifest) => {
+                        parsed_files += 1;
+                        epic_debug(format!(
+                            "legacy .item parsed: file={} app_name={} display_name={} install_location={}",
+                            path.display(), manifest.app_name, manifest.display_name, manifest.install_location
+                        ));
+                        manifests.push(manifest);
+                    }
+                    Err(error) => epic_debug(format!(
+                        "legacy .item JSON parse failed: file={} error={}",
+                        path.display(), error
+                    )),
                 }
             }
+            epic_debug(format!(
+                "legacy manifest scan: item_files={} parsed_files={}",
+                item_files, parsed_files
+            ));
             games = parse_epic_manifests(&manifests, &catalog, true);
+            epic_debug(format!("legacy manifest games accepted={}", games.len()));
+        } else {
+            epic_debug(format!("legacy manifest directory missing/unreadable: {}", manifests_dir.display()));
         }
     }
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
-    load_launcher_installed_fallback(&mut games, &catalog);
+    {
+        let before = games.len();
+        load_launcher_installed_fallback(&mut games, &catalog);
+        epic_debug(format!("LauncherInstalled.dat fallback added {} game(s)", games.len().saturating_sub(before)));
+    }
 
+    epic_debug(format!("Epic Launcher scan finished: {} game(s)", games.len()));
     games
 }
 
