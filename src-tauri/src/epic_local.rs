@@ -857,7 +857,7 @@ fn load_launcher_installed_fallback(
             let id = format!("epic_{app_name}");
             let namespace = entry.namespace_id.trim();
             let item_id = entry.item_id.trim();
-            let normalized_install = install_loc.trim_end_matches(['\\\\', '/']).to_ascii_lowercase();
+            let normalized_install = install_loc.trim_end_matches(|c| c == '\\' || c == '/').to_ascii_lowercase();
 
             // Match by install directory as well as AppName: Epic's AppName can
             // differ from the binary manifest's internal app name.
