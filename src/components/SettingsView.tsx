@@ -1510,100 +1510,217 @@ export function SettingsView({
 
             {tab === "account" && (
               <div className="flex flex-col gap-5 pb-6">
-                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">Steam Web API</div>
-                    <div className="text-xs text-white/50 mt-1">Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.</div>
-                    <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API Steam <span aria-hidden="true">↗</span></a>
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Compte et synchronisation", "Account and sync")}
                   </div>
-                  <label className="text-xs text-white/65 flex flex-col gap-1">Clé API Steam
-                    <div className="flex gap-2">
-                      <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder="Votre clé Steam Web API" autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                      <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
+                  <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
+                      <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
                     </div>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice("Clé API Steam enregistrée. La liste d’amis a été actualisée."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
-                    {steamApiKey && <button type="button" disabled={steamApiKeyBusy} onClick={() => setSteamApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
-                    {steamApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamApiKeyNotice}</span>}
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
-                </div>
-                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
-                    <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button type="button" onClick={() => setSyncMode("local")} className={`rounded-xl border p-3 text-left transition ${syncMode === "local" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
-                      <div className="text-sm font-semibold text-white">Local uniquement</div>
-                      <div className="text-xs text-white/45 mt-1">Aucun compte distant ni synchronisation.</div>
-                    </button>
-                    <button type="button" onClick={() => setSyncMode("custom")} className={`rounded-xl border p-3 text-left transition ${syncMode === "custom" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
-                      <div className="text-sm font-semibold text-white">Mon serveur Supabase</div>
-                      <div className="text-xs text-white/45 mt-1">Votre projet hébergé ou auto-hébergé.</div>
-                    </button>
-                  </div>
-                  {syncMode === "custom" && (
-                    <div className="flex flex-col gap-3">
-                      <label className="text-xs text-white/65 flex flex-col gap-1">URL du projet Supabase
-                        <input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://xxxx.supabase.co" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                      </label>
-                      <label className="text-xs text-white/65 flex flex-col gap-1">Clé publique (publishable / anon)
-                        <input value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                      </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setSyncMode("local")} className={`rounded-xl border p-3 text-left transition ${syncMode === "local" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
+                        <div className="text-sm font-semibold text-white">Local uniquement</div>
+                        <div className="text-xs text-white/45 mt-1">Aucun compte distant ni synchronisation.</div>
+                      </button>
+                      <button type="button" onClick={() => setSyncMode("custom")} className={`rounded-xl border p-3 text-left transition ${syncMode === "custom" ? "border-white/60 bg-white/10" : "border-white/10 bg-black/10"}`}>
+                        <div className="text-sm font-semibold text-white">Mon serveur Supabase</div>
+                        <div className="text-xs text-white/45 mt-1">Votre projet hébergé ou auto-hébergé.</div>
+                      </button>
                     </div>
-                  )}
-                  <label className="text-xs text-white/65 flex flex-col gap-1">Nom de cet appareil
-                    <input value={deviceName} onChange={(e) => setDeviceName(e.target.value)} maxLength={80} placeholder="PC principal" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                  </label>
-                  {syncMode === "custom" && (
-                    <div className="rounded-xl border border-white/10 bg-black/20 p-4 flex flex-col gap-3">
-                      <div>
-                        <div className="text-sm font-semibold text-white">Compte Kami Launcher</div>
-                        <div className="text-xs text-white/45 mt-1">Utilisez le même compte sur chacun de vos PC. L'inscription peut nécessiter une confirmation par e-mail selon les réglages Supabase.</div>
+                    {syncMode === "custom" && (
+                      <div className="flex flex-col gap-3">
+                        <label className="text-xs text-white/65 flex flex-col gap-1">URL du projet Supabase
+                          <input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://xxxx.supabase.co" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        </label>
+                        <label className="text-xs text-white/65 flex flex-col gap-1">Clé publique (publishable / anon)
+                          <input value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        </label>
                       </div>
-                      {authStatus.authenticated ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="text-xs text-emerald-300">Connecté : {authStatus.email ?? "Compte Kami Launcher"}</div>
-                          <button type="button" disabled={authBusy} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { await api.gameLauncherSignOut(); setAuthStatus({ authenticated: false, email: null, user_id: null }); setAuthNotice("Déconnexion effectuée."); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se déconnecter</button>
+                    )}
+                    <label className="text-xs text-white/65 flex flex-col gap-1">Nom de cet appareil
+                      <input value={deviceName} onChange={(e) => setDeviceName(e.target.value)} maxLength={80} placeholder="PC principal" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                    </label>
+                    {syncMode === "custom" && (
+                      <div className="rounded-xl border border-white/10 bg-black/20 p-4 flex flex-col gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-white">Compte Kami Launcher</div>
+                          <div className="text-xs text-white/45 mt-1">Utilisez le même compte sur chacun de vos PC. L'inscription peut nécessiter une confirmation par e-mail selon les réglages Supabase.</div>
                         </div>
-                      ) : (
-                        <>
-                          <label className="text-xs text-white/65 flex flex-col gap-1">Adresse e-mail
-                            <input type="email" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                          </label>
-                          <label className="text-xs text-white/65 flex flex-col gap-1">Mot de passe (8 caractères minimum)
-                            <input type="password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} autoComplete="current-password" minLength={8} maxLength={128} className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                          </label>
-                          <div className="flex flex-wrap gap-2">
-                            <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherSignUp(authEmail, authPassword); const status = await api.gameLauncherAuthStatus(); setAuthStatus(status); setAuthNotice(msg); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{authBusy ? "Patientez…" : "Créer un compte"}</button>
-                            <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const status = await api.gameLauncherSignIn(authEmail, authPassword); setAuthStatus(status); setAuthNotice("Connexion au compte réussie."); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se connecter</button>
-                            <button type="button" disabled={authBusy || !authEmail.trim()} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherResendConfirmation(authEmail); setAuthNotice(msg); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-semibold text-white/75 disabled:opacity-50">Renvoyer l'e-mail</button>
+                        {authStatus.authenticated ? (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs text-emerald-300">Connecté : {authStatus.email ?? "Compte Kami Launcher"}</div>
+                            <button type="button" disabled={authBusy} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { await api.gameLauncherSignOut(); setAuthStatus({ authenticated: false, email: null, user_id: null }); setAuthNotice("Déconnexion effectuée."); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se déconnecter</button>
                           </div>
-                        </>
-                      )}
-                      {authStatus.authenticated && (
-                        <div className="flex flex-col gap-2">
-                          <button type="button" disabled={cloudSyncBusy} onClick={async () => { setCloudSyncBusy(true); setCloudSyncNotice(null); try { const msg = await api.gameLauncherSyncNow(); setCloudSyncNotice(msg); } catch (e) { setCloudSyncNotice(String(e)); } finally { setCloudSyncBusy(false); } }} className="self-start rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{cloudSyncBusy ? "Synchronisation…" : "Synchroniser maintenant"}</button>
-                          {cloudSyncNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{cloudSyncNotice}</div>}
-                        </div>
-                      )}
-                      <div className="mt-4 border-t border-white/10 pt-4 flex flex-col gap-3">
-<div><div className="text-xs font-semibold text-white">Réinitialisation des données</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.</p></div>
-<div className="flex flex-wrap gap-2">
-<button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées."))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
-<button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible."))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
-</div>{resetNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{resetNotice}</div>}</div>{authNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{authNotice}</div>}
-                      <p className="text-[11px] leading-relaxed text-white/40">La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.</p>
+                        ) : (
+                          <>
+                            <label className="text-xs text-white/65 flex flex-col gap-1">Adresse e-mail
+                              <input type="email" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                            </label>
+                            <label className="text-xs text-white/65 flex flex-col gap-1">Mot de passe (8 caractères minimum)
+                              <input type="password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} autoComplete="current-password" minLength={8} maxLength={128} className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                            </label>
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherSignUp(authEmail, authPassword); const status = await api.gameLauncherAuthStatus(); setAuthStatus(status); setAuthNotice(msg); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{authBusy ? "Patientez…" : "Créer un compte"}</button>
+                              <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const status = await api.gameLauncherSignIn(authEmail, authPassword); setAuthStatus(status); setAuthNotice("Connexion au compte réussie."); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Se connecter</button>
+                              <button type="button" disabled={authBusy || !authEmail.trim()} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherResendConfirmation(authEmail); setAuthNotice(msg); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-semibold text-white/75 disabled:opacity-50">Renvoyer l'e-mail</button>
+                            </div>
+                          </>
+                        )}
+                        {authStatus.authenticated && (
+                          <div className="flex flex-col gap-2">
+                            <button type="button" disabled={cloudSyncBusy} onClick={async () => { setCloudSyncBusy(true); setCloudSyncNotice(null); try { const msg = await api.gameLauncherSyncNow(); setCloudSyncNotice(msg); } catch (e) { setCloudSyncNotice(String(e)); } finally { setCloudSyncBusy(false); } }} className="self-start rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{cloudSyncBusy ? "Synchronisation…" : "Synchroniser maintenant"}</button>
+                            {cloudSyncNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{cloudSyncNotice}</div>}
+                          </div>
+                        )}
+                        <div className="mt-4 border-t border-white/10 pt-4 flex flex-col gap-3">
+  <div><div className="text-xs font-semibold text-white">Réinitialisation des données</div><p className="mt-1 text-[11px] leading-relaxed text-white/45">Les actions sont indépendantes. Le reset cloud concerne tous les appareils de ce compte.</p></div>
+  <div className="flex flex-wrap gap-2">
+  <button type="button" disabled={resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("Effacer les sessions et statistiques locales de cet appareil ? Les données cloud ne seront pas touchées."))) return; setResetLocalBusy(true); setResetNotice(null); try { setResetNotice(await api.resetLocalPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetLocalBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetLocalBusy ? "Réinitialisation…" : "Réinitialiser les données locales"}</button>
+  <button type="button" disabled={!authStatus.authenticated || resetLocalBusy || resetCloudBusy} onClick={async () => { if (!(await askConfirm("ATTENTION : supprimer définitivement toutes les sessions et tous les appareils synchronisés de ce compte, sur Windows, macOS et les autres appareils ? Action irréversible."))) return; setResetCloudBusy(true); setResetNotice(null); try { setResetNotice(await api.resetCloudPlaytimeData()); } catch(e) { setResetNotice(String(e)); } finally { setResetCloudBusy(false); } }} className="rounded-full border border-red-400/30 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">{resetCloudBusy ? "Suppression…" : "Réinitialiser les données cloud"}</button>
+  </div>{resetNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{resetNotice}</div>}</div>{authNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{authNotice}</div>}
+                        <p className="text-[11px] leading-relaxed text-white/40">La session est conservée dans le coffre sécurisé du système et renouvelée automatiquement. Les appareils et l’historique de jeu se synchronisent toutes les 30 secondes.</p>
+                      </div>
+                    )}
+                    {syncNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{syncNotice}</div>}
+                    <div className="flex flex-wrap gap-2">
+                      {syncMode === "custom" && <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { const msg = await api.testSupabaseConnection(supabaseUrl, supabaseKey); setSyncNotice(msg); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{syncBusy ? "Test en cours…" : "Tester la connexion"}</button>}
+                      <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { await api.updateCloudSyncSettings({ sync_mode: syncMode, supabase_url: supabaseUrl, supabase_anon_key: supabaseKey, device_name: deviceName }); setSyncNotice("Configuration enregistrée."); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">Enregistrer la configuration</button>
                     </div>
-                  )}
-                  {syncNotice && <div role="status" className="rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/75">{syncNotice}</div>}
-                  <div className="flex flex-wrap gap-2">
-                    {syncMode === "custom" && <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { const msg = await api.testSupabaseConnection(supabaseUrl, supabaseKey); setSyncNotice(msg); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{syncBusy ? "Test en cours…" : "Tester la connexion"}</button>}
-                    <button type="button" disabled={syncBusy} onClick={async () => { setSyncBusy(true); setSyncNotice(null); try { await api.updateCloudSyncSettings({ sync_mode: syncMode, supabase_url: supabaseUrl, supabase_anon_key: supabaseKey, device_name: deviceName }); setSyncNotice("Configuration enregistrée."); } catch (e) { setSyncNotice(String(e)); } finally { setSyncBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">Enregistrer la configuration</button>
+                    <p className="text-[11px] leading-relaxed text-white/40">La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.</p>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-white/40">La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.</p>
+                </div>
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                    {pick("Clés API", "API keys")}
+                  </div>
+                  <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-white">Steam Web API</div>
+                      <div className="text-xs text-white/50 mt-1">Facultatif : ajoutez votre clé Steam pour récupérer plus fiablement les statuts en jeu de vos amis. Sans clé, le launcher conserve sa méthode actuelle.</div>
+                      <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Obtenir une clé API Steam <span aria-hidden="true">↗</span></a>
+                    </div>
+                    <label className="text-xs text-white/65 flex flex-col gap-1">Clé API Steam
+                      <div className="flex gap-2">
+                        <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder="Votre clé Steam Web API" autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
+                      </div>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" disabled={steamApiKeyBusy} onClick={async () => { setSteamApiKeyBusy(true); setSteamApiKeyNotice(null); try { await api.updateSteamApiKey(steamApiKey); await onRefreshSocial(); setSteamApiKeyNotice("Clé API Steam enregistrée. La liste d’amis a été actualisée."); } catch (error) { setSteamApiKeyNotice(String(error)); } finally { setSteamApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                      {steamApiKey && <button type="button" disabled={steamApiKeyBusy} onClick={() => setSteamApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
+                      {steamApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamApiKeyNotice}</span>}
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
+                  </div>
+                  {/* IGDB credentials */}
+                  <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-5 sm:p-6 flex flex-col gap-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
+                          <Sparkles className="h-5 w-5 text-white/85" />
+                        </div>
+                        <div>
+                          <div className="text-sm font-semibold text-white">IGDB · Métadonnées de jeux</div>
+                          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-white/50">
+                            {pick(
+                              "Connectez votre application Twitch pour rechercher automatiquement jaquettes, fonds, résumés, genres, plateformes et studios.",
+                              "Connect your Twitch application to find covers, backgrounds, summaries, genres, platforms and studios."
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${igdbConfigured ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/[0.04] text-white/50"}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${igdbConfigured ? "bg-emerald-300" : "bg-white/35"}`} />
+                        {igdbConfigured === null
+                          ? pick("Vérification…", "Checking…")
+                          : igdbConfigured
+                            ? pick("Configuré", "Configured")
+                            : pick("Non configuré", "Not configured")}
+                      </span>
+                    </div>
+  
+                    {igdbConfigured && !igdbCredentialsEditing ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.045] p-4">
+                        <div className="flex items-center gap-2.5">
+                          <ShieldCheck className="h-4 w-4 text-emerald-300" />
+                          <div>
+                            <div className="text-xs font-semibold text-white">{pick("Identifiants enregistrés de manière sécurisée", "Credentials securely stored")}</div>
+                            <div className="mt-0.5 text-[10px] text-white/45">{pick("Le Client Secret n'est jamais affiché ni stocké dans le fichier de configuration.", "The Client Secret is never displayed or stored in the settings file.")}</div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => setIgdbCredentialsEditing(true)} className="rounded-full bg-white/[0.08] px-3.5 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14]">
+                            {pick("Modifier", "Edit credentials")}
+                          </button>
+                          <button type="button" disabled={igdbCredentialsBusy} onClick={() => void handleClearIgdbCredentials()} className="rounded-full border border-rose-400/20 bg-rose-400/[0.07] px-3.5 py-2 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-400/[0.13] disabled:opacity-50">
+                            {pick("Déconnecter", "Disconnect")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <label className="flex flex-col gap-1.5">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client ID</span>
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              value={igdbClientId}
+                              onChange={(event) => setIgdbClientId(event.target.value)}
+                              placeholder="Client ID"
+                              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1.5">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client Secret</span>
+                            <input
+                              type="password"
+                              autoComplete="new-password"
+                              value={igdbClientSecret}
+                              onChange={(event) => setIgdbClientSecret(event.target.value)}
+                              placeholder="Client Secret"
+                              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+                            />
+                          </label>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <button type="button" onClick={() => void openUrl("https://dev.twitch.tv/console/apps").catch((error: unknown) => { setIgdbCredentialsError(true); setIgdbCredentialsNotice(`Impossible d’ouvrir le navigateur : ${String(error)}`); })} className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 transition hover:text-white">
+                            {pick("Créer une application Twitch", "Create a Twitch application")}
+                            <ExternalLink className="h-3 w-3" />
+                          </button>
+                          <div className="flex flex-wrap gap-2">
+                            {igdbConfigured && (
+                              <button type="button" onClick={() => { setIgdbCredentialsEditing(false); setIgdbClientId(""); setIgdbClientSecret(""); }} className="rounded-full bg-white/[0.06] px-3.5 py-2 text-[11px] font-semibold text-white/65 hover:bg-white/[0.1]">
+                                {pick("Annuler", "Cancel")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={igdbCredentialsBusy || !igdbClientId.trim() || !igdbClientSecret.trim()}
+                              onClick={() => void handleSaveIgdbCredentials()}
+                              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-40"
+                            >
+                              {igdbCredentialsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                              {igdbCredentialsBusy ? pick("Vérification…", "Verifying…") : pick("Enregistrer et tester", "Save and test")}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {igdbCredentialsNotice && (
+                      <p className={`break-words text-[11px] ${igdbCredentialsError ? "text-amber-300" : "text-emerald-300/85"}`}>{igdbCredentialsNotice}</p>
+                    )}
+                    <p className="text-[10px] leading-relaxed text-white/30">
+                      {pick(
+                        "IGDB est un service externe soumis à ses limites d'API. Les identifiants sont propres à votre application Twitch et restent sur cet appareil.",
+                        "IGDB is an external service subject to API limits. Your Twitch application credentials remain on this device."
+                      )}
+                    </p>
+                  </section>
+                  <SgdbKeyCard />
+                  <EgdataKeyCard onSaved={onRescanSteam} />
                 </div>
               </div>
             )}
@@ -3542,115 +3659,6 @@ export function SettingsView({
                 <PluginsPanel onPluginsChanged={onRescanSteam} />
                 <GameIdentityCard games={games} />
                 <EpicLaunchLinks games={games} links={settings.game_launch_args} onSave={onSetGameLaunchArgs} />
-                {/* IGDB credentials */}
-                <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-5 sm:p-6 flex flex-col gap-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
-                        <Sparkles className="h-5 w-5 text-white/85" />
-                      </div>
-                      <div>
-                        <div className="text-sm font-semibold text-white">IGDB · Métadonnées de jeux</div>
-                        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-white/50">
-                          {pick(
-                            "Connectez votre application Twitch pour rechercher automatiquement jaquettes, fonds, résumés, genres, plateformes et studios.",
-                            "Connect your Twitch application to find covers, backgrounds, summaries, genres, platforms and studios."
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${igdbConfigured ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/[0.04] text-white/50"}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${igdbConfigured ? "bg-emerald-300" : "bg-white/35"}`} />
-                      {igdbConfigured === null
-                        ? pick("Vérification…", "Checking…")
-                        : igdbConfigured
-                          ? pick("Configuré", "Configured")
-                          : pick("Non configuré", "Not configured")}
-                    </span>
-                  </div>
-
-                  {igdbConfigured && !igdbCredentialsEditing ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.045] p-4">
-                      <div className="flex items-center gap-2.5">
-                        <ShieldCheck className="h-4 w-4 text-emerald-300" />
-                        <div>
-                          <div className="text-xs font-semibold text-white">{pick("Identifiants enregistrés de manière sécurisée", "Credentials securely stored")}</div>
-                          <div className="mt-0.5 text-[10px] text-white/45">{pick("Le Client Secret n'est jamais affiché ni stocké dans le fichier de configuration.", "The Client Secret is never displayed or stored in the settings file.")}</div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={() => setIgdbCredentialsEditing(true)} className="rounded-full bg-white/[0.08] px-3.5 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14]">
-                          {pick("Modifier", "Edit credentials")}
-                        </button>
-                        <button type="button" disabled={igdbCredentialsBusy} onClick={() => void handleClearIgdbCredentials()} className="rounded-full border border-rose-400/20 bg-rose-400/[0.07] px-3.5 py-2 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-400/[0.13] disabled:opacity-50">
-                          {pick("Déconnecter", "Disconnect")}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label className="flex flex-col gap-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client ID</span>
-                          <input
-                            type="text"
-                            autoComplete="off"
-                            value={igdbClientId}
-                            onChange={(event) => setIgdbClientId(event.target.value)}
-                            placeholder="Client ID"
-                            className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-                          />
-                        </label>
-                        <label className="flex flex-col gap-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client Secret</span>
-                          <input
-                            type="password"
-                            autoComplete="new-password"
-                            value={igdbClientSecret}
-                            onChange={(event) => setIgdbClientSecret(event.target.value)}
-                            placeholder="Client Secret"
-                            className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-                          />
-                        </label>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <button type="button" onClick={() => void openUrl("https://dev.twitch.tv/console/apps").catch((error: unknown) => { setIgdbCredentialsError(true); setIgdbCredentialsNotice(`Impossible d’ouvrir le navigateur : ${String(error)}`); })} className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 transition hover:text-white">
-                          {pick("Créer une application Twitch", "Create a Twitch application")}
-                          <ExternalLink className="h-3 w-3" />
-                        </button>
-                        <div className="flex flex-wrap gap-2">
-                          {igdbConfigured && (
-                            <button type="button" onClick={() => { setIgdbCredentialsEditing(false); setIgdbClientId(""); setIgdbClientSecret(""); }} className="rounded-full bg-white/[0.06] px-3.5 py-2 text-[11px] font-semibold text-white/65 hover:bg-white/[0.1]">
-                              {pick("Annuler", "Cancel")}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={igdbCredentialsBusy || !igdbClientId.trim() || !igdbClientSecret.trim()}
-                            onClick={() => void handleSaveIgdbCredentials()}
-                            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-40"
-                          >
-                            {igdbCredentialsBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                            {igdbCredentialsBusy ? pick("Vérification…", "Verifying…") : pick("Enregistrer et tester", "Save and test")}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {igdbCredentialsNotice && (
-                    <p className={`break-words text-[11px] ${igdbCredentialsError ? "text-amber-300" : "text-emerald-300/85"}`}>{igdbCredentialsNotice}</p>
-                  )}
-                  <p className="text-[10px] leading-relaxed text-white/30">
-                    {pick(
-                      "IGDB est un service externe soumis à ses limites d'API. Les identifiants sont propres à votre application Twitch et restent sur cet appareil.",
-                      "IGDB is an external service subject to API limits. Your Twitch application credentials remain on this device."
-                    )}
-                  </p>
-                </section>
-
-                <SgdbKeyCard />
-                <EgdataKeyCard onSaved={onRescanSteam} />
-
                 {/* Playnite importer */}
                 <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-start gap-3">
