@@ -500,6 +500,7 @@ pub fn run() {
             update_steamgriddb_api_key,
             update_artwork_provider,
             egdata::get_egdata_status,
+            egdata::refresh_epic_game_artwork,
             egdata::set_egdata_api_key,
             test_supabase_connection,
             auth::game_launcher_sign_up,
