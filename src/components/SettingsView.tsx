@@ -841,10 +841,44 @@ export function SettingsView({
     setIgdbSearchNotice(null);
     setSelectedIgdbGame(null);
     try {
-      const results = await api.searchIgdbGames(query);
+      const wantsIgdb = artworkProvider !== "steamgriddb";
+      const wantsSteamGridDb = artworkProvider !== "igdb";
+      let igdbFound: IgdbGameMetadata[] = [];
+      let steamFound: IgdbGameMetadata[] = [];
+      const errors: string[] = [];
+      if (wantsIgdb && igdbConfigured) {
+        try { igdbFound = await api.searchIgdbGames(query); }
+        catch (error) { errors.push("IGDB : " + String(error)); }
+      }
+      if (wantsSteamGridDb && steamGridDbApiKey.trim()) {
+        try {
+          const raw = await api.searchSteamGridDbGames(query, steamGridDbApiKey);
+          steamFound = raw.map((game) => ({
+            id: game.id, name: game.name, slug: null, summary: null, firstReleaseDate: null,
+            coverUrl: game.coverUrl, logoUrl: game.logoUrl, artworkUrls: game.heroUrl ? [game.heroUrl] : [],
+            genres: [], platforms: [], developers: [], publishers: [], url: null,
+            source: "SteamGridDB" as const, iconUrl: game.iconUrl,
+          }));
+        } catch (error) { errors.push("SteamGridDB : " + String(error)); }
+      }
+      const merged = new Map<string, IgdbGameMetadata>();
+      const keyOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      for (const game of igdbFound) merged.set(keyOf(game.name), { ...game, source: "IGDB" });
+      for (const game of steamFound) {
+        const key = keyOf(game.name);
+        const previous = merged.get(key);
+        if (previous) merged.set(key, {
+          ...previous, coverUrl: game.coverUrl || previous.coverUrl,
+          logoUrl: game.logoUrl || previous.logoUrl,
+          artworkUrls: game.artworkUrls.length ? game.artworkUrls : previous.artworkUrls,
+          iconUrl: game.iconUrl || previous.iconUrl, source: "IGDB + SteamGridDB",
+        });
+        else merged.set(key, game);
+      }
+      const results = Array.from(merged.values()).slice(0, 20);
       setIgdbResults(results);
       if (results.length === 0) {
-        setIgdbSearchNotice(pick("Aucun résultat trouvé. Essayez un autre nom.", "No results found. Try a different name."));
+        setIgdbSearchNotice(errors.length ? errors.join(" • ") : pick("Aucun résultat trouvé. Vérifiez les clés API ou essayez un autre nom.", "No results found. Check the API keys or try another name."));
       }
     } catch (error) {
       setIgdbResults([]);
@@ -861,6 +895,7 @@ export function SettingsView({
     // Clear a previous selection's logo when the newly selected IGDB game has none.
     setLogoUrl(game.logoUrl ?? "");
     if (game.artworkUrls[0]) setHeroUrl(game.artworkUrls[0]);
+    if (game.iconUrl) setCoverUrl(game.iconUrl);
     setIgdbSearchNotice(null);
   };
 
