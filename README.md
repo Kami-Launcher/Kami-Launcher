@@ -4,12 +4,12 @@
   <p><strong>Tous vos jeux. Votre activité. Votre expérience.</strong></p>
   <p>Un launcher PC moderne et personnalisable pour réunir votre bibliothèque, suivre votre temps de jeu, gérer vos sauvegardes et capturer vos meilleurs moments.</p>
   <p>
-    <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><img src="https://img.shields.io/github/v/release/LeNomade75/game-launcher?display_name=tag" alt="Dernière version" /></a>
-    <a href="https://github.com/LeNomade75/game-launcher/stargazers"><img src="https://img.shields.io/github/stars/LeNomade75/game-launcher" alt="Stars GitHub" /></a>
-    <a href="https://github.com/LeNomade75/game-launcher/blob/master/LICENSE"><img src="https://img.shields.io/github/license/LeNomade75/game-launcher" alt="Licence" /></a>
+    <a href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"><img src="https://img.shields.io/github/v/release/LeNomade75/Kami-Launcher?display_name=tag" alt="Dernière version" /></a>
+    <a href="https://github.com/LeNomade75/Kami-Launcher/stargazers"><img src="https://img.shields.io/github/stars/LeNomade75/Kami-Launcher" alt="Stars GitHub" /></a>
+    <a href="https://github.com/LeNomade75/Kami-Launcher/raw/refs/heads/master/LICENSE"><img src="https://img.shields.io/github/license/LeNomade75/Kami-Launcher" alt="Licence" /></a>
   </p>
   <p>
-    <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><strong>⬇ Télécharger</strong></a> ·
+    <a href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"><strong>⬇ Télécharger</strong></a> ·
     <a href="https://lenomade75.github.io/game-launcher/"><strong>Site officiel</strong></a> ·
     <a href="https://discord.gg/tMqwcEmC9W"><strong>Discord</strong></a> ·
     <a href="https://github.com/LeNomade75/game-launcher/issues"><strong>Signaler un problème</strong></a>
@@ -153,7 +153,7 @@ Elle ne lance pas les jeux et n'accède pas aux fichiers locaux du PC. Elle néc
 Rendez-vous sur la page des versions pour récupérer le paquet adapté à votre système :
 
 <div align="center">
-  <a href="https://github.com/LeNomade75/game-launcher/releases/latest"><strong>➡️ TÉLÉCHARGER LA DERNIÈRE VERSION</strong></a>
+  <a href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"><strong>➡️ TÉLÉCHARGER LA DERNIÈRE VERSION</strong></a>
 </div>
 
 Les versions publiées peuvent proposer les formats suivants selon la release :
@@ -226,7 +226,7 @@ Pour un problème de sécurité, évitez de publier des détails exploitables da
 
 ## 📄 Licence
 
-Aucun fichier `LICENSE` n'est actuellement présent dans le dépôt. En attendant l'ajout d'une licence, aucune autorisation de réutilisation, de redistribution ou d'exploitation commerciale du code ne doit être présumée. Contactez le propriétaire du dépôt pour toute demande.
+Ce projet est distribué sous licence [MIT](https://github.com/LeNomade75/Kami-Launcher/raw/refs/heads/master/LICENSE). Vous pouvez consulter et télécharger le texte complet de la licence en cliquant sur le badge **Licence** ci-dessus.
 
 ## 🔗 Liens utiles
 
