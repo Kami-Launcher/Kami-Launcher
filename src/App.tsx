@@ -39,6 +39,10 @@ import { resolveVignette, useVignetteStore } from "./lib/vignette";
 import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayout } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
+import {
+  DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, identityFromIgdb, identityQueries, needsAutoIdentity, pickIgdbMatch,
+  type GameIdentity,
+} from "./lib/gameIdentity";
 import { useThemeId } from "./lib/themeScope";
 import { DockZones, heroFade } from "./components/DockZones";
 
@@ -66,7 +70,12 @@ type NavigationSnapshot = {
 
 export default function App() {
   useEffect(() => { restoreAppearanceProfile(); }, []);
-  const [games, setGames] = useState<Game[]>([]);
+  const [rawGames, setGames] = useState<Game[]>([]);
+  // Names/artwork found on IGDB for games the launchers cannot describe (see lib/gameIdentity).
+  const [gameIdentities, setGameIdentities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
+  const identitiesRef = useRef(gameIdentities);
+  identitiesRef.current = gameIdentities;
+  const games = useMemo(() => applyGameIdentities(rawGames, gameIdentities), [rawGames, gameIdentities]);
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
@@ -1019,6 +1028,41 @@ export default function App() {
       )
     );
   };
+
+  // Automatic IGDB lookup (only when IGDB is set up, and only for obvious matches; the rest is left to the manual button in Settings).
+  const identityBusyRef = useRef(false);
+  useEffect(() => {
+    if (identityBusyRef.current) return;
+    const todo = rawGames.filter((game) => needsAutoIdentity(game, gameIdentities)).slice(0, 6);
+    if (todo.length === 0) return;
+    identityBusyRef.current = true;
+    void (async () => {
+      try {
+        const status = await api.getIgdbStatus();
+        if (!status.configured) return;
+        const found: Record<string, GameIdentity> = {};
+        for (const game of todo) {
+          let match = null;
+          const seen: Record<number, IgdbGameMetadata> = {};
+          for (const query of identityQueries(game.name)) {
+            const results = await api.searchIgdbGames(query);
+            results.forEach((result) => { seen[result.id] = result; });
+            match = pickIgdbMatch(game.name, Object.values(seen));
+            if (match) break;
+          }
+          found[game.id] = match ? identityFromIgdb(match, false) : { failedAt: Date.now() };
+        }
+        const next = { ...identitiesRef.current };
+        for (const [id, identity] of Object.entries(found)) if (!next[id]?.manual) next[id] = identity;
+        setGameIdentities(next);
+      } catch {
+        /* IGDB unreachable: tried again at the next library refresh */
+      } finally {
+        identityBusyRef.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawGames, gameIdentities]);
 
   // Per-game launch arguments (for Epic games: the full launch link of the launcher's desktop shortcut).
   const handleSetGameLaunchArgs = async (gameId: string, args: string) => {

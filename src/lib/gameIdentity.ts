@@ -1,0 +1,90 @@
+import type { Game, IgdbGameMetadata } from "../types";
+
+/**
+ * Name and artwork given to games the launchers cannot describe (e.g. Epic games found only by their folder, which are
+ * named after that folder). Matched on IGDB, automatically when the match is obvious, or chosen by hand in Settings.
+ */
+export type GameIdentity = {
+  /** Set once a match was found or picked; absent when only an automatic attempt failed. */
+  igdbId?: number;
+  name?: string;
+  cover?: string;
+  hero?: string;
+  logo?: string;
+  /** Automatic attempt that found nothing: not retried for a week. */
+  failedAt?: number;
+  /** Chosen by hand: never replaced by an automatic match. */
+  manual?: boolean;
+};
+
+export const GAME_IDENTITY_KEY = "game-launcher.game-identity.v1";
+export const DEFAULT_IDENTITIES: Record<string, GameIdentity> = {};
+const RETRY_AFTER_MS = 7 * 24 * 3600 * 1000;
+
+const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export function applyGameIdentities(games: Game[], identities: Record<string, GameIdentity>): Game[] {
+  if (!identities || Object.keys(identities).length === 0) return games;
+  return games.map((game) => {
+    const identity = identities[game.id];
+    if (!identity || !identity.igdbId) return game;
+    return {
+      ...game,
+      name: identity.name || game.name,
+      cover_url: game.cover_url || identity.cover || "",
+      hero_url: game.hero_url || identity.hero || "",
+      logo_url: game.logo_url || identity.logo || "",
+    };
+  });
+}
+
+/** A game needs the automatic lookup when it has no art of its own and nothing was tried (or the last try is old). */
+export function needsAutoIdentity(game: Game, identities: Record<string, GameIdentity>, now = Date.now()): boolean {
+  if (game.source !== "epic" || game.cover_url || game.hero_url) return false;
+  const known = identities[game.id];
+  if (!known) return true;
+  if (known.igdbId || known.manual) return false;
+  return !known.failedAt || now - known.failedAt > RETRY_AFTER_MS;
+}
+
+/** Search words for a game named after its folder: the whole name, then the name with its last word dropped, and so on. */
+export function identityQueries(folderName: string): string[] {
+  const words = folderName.trim().split(/\s+/).filter(Boolean);
+  const queries: string[] = [];
+  for (let count = words.length; count >= 1 && queries.length < 3; count -= 1) {
+    queries.push(words.slice(0, count).join(" "));
+  }
+  return queries;
+}
+
+/**
+ * Cautious match: the IGDB name must be the folder name itself or its beginning covering most of it
+ * ("Arknights: Endfield" for "ArknightsEndfieldgowoU"). The longest such name wins; nothing is returned when unsure.
+ */
+export function pickIgdbMatch(folderName: string, results: IgdbGameMetadata[]): IgdbGameMetadata | null {
+  const folder = squash(folderName);
+  if (folder.length < 4) return null;
+  let best: IgdbGameMetadata | null = null;
+  let bestLength = 0;
+  for (const result of results) {
+    const candidate = squash(result.name);
+    if (candidate.length < 4 || !folder.startsWith(candidate)) continue;
+    if (candidate.length < folder.length * 0.7) continue;
+    if (candidate.length > bestLength) {
+      best = result;
+      bestLength = candidate.length;
+    }
+  }
+  return best;
+}
+
+export function identityFromIgdb(game: IgdbGameMetadata, manual: boolean): GameIdentity {
+  return {
+    igdbId: game.id,
+    name: game.name,
+    cover: game.coverUrl ?? undefined,
+    hero: game.artworkUrls?.[0] ?? undefined,
+    logo: game.logoUrl ?? undefined,
+    manual,
+  };
+}
