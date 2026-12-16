@@ -53,7 +53,7 @@ export function SgdbKeyCard() {
   };
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-4 sm:p-5">
+    <section className="flex flex-col gap-4 rounded-2xl bg-white/[0.05] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-white/[0.06]">

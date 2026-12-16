@@ -201,7 +201,7 @@ export default function SaveManagerPanel() {
   const output = result ? [result.stdout, result.stderr].filter(Boolean).join("\n\n") : "";
 
   return <div className="flex flex-col gap-5 pb-8">
-    <section className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.09] via-white/[0.045] to-transparent p-5 sm:p-6">
+    <section className="relative overflow-hidden rounded-2xl bg-white/[0.05] p-5 sm:p-6">
       <div className="relative flex flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
@@ -226,7 +226,7 @@ export default function SaveManagerPanel() {
       </div>
     </section>
 
-    <section className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-5 sm:p-6">
+    <section className="rounded-2xl bg-white/[0.05] p-5 sm:p-6">
       <SectionHeading eyebrow="01 / Ludusavi" title={pick("Bibliothèque des sauvegardes", "Save library")} description={pick("Sélectionnez un ou plusieurs jeux pour lancer une sauvegarde. Chaque ligne affiche le statut détecté par Ludusavi et le nombre de sauvegardes disponibles.", "Select one or more games to back them up. Each row shows Ludusavi's detected status and the number of available backups.")} />
       <div className="mt-5 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
@@ -262,7 +262,7 @@ export default function SaveManagerPanel() {
       <p className="mt-3 text-[10px] leading-relaxed text-white/35">{pick("La prévisualisation interroge le moteur Ludusavi et peut prendre un moment selon le nombre de jeux et de disques à analyser.", "The preview queries the Ludusavi engine and may take a while depending on the number of games and drives to scan.")}</p>
     </section>
 
-    <section className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-5 sm:p-6">
+    <section className="rounded-2xl bg-white/[0.05] p-5 sm:p-6">
       <SectionHeading eyebrow="02 / Cloud" title={pick("Synchronisation cloud", "Cloud sync")} description={pick("Le cloud reste géré par Ludusavi et Rclone. Configurez votre fournisseur dans l'interface officielle avant de synchroniser.", "Cloud is still handled by Ludusavi and Rclone. Configure your provider in the official GUI before syncing.")} />
       <div className="mt-4 flex flex-wrap gap-2"><ActionButton onClick={() => void run("cloud-upload")} disabled={!available || busy}><CloudUpload className="h-3.5 w-3.5" /> {pick("Envoyer vers le cloud", "Upload to cloud")}</ActionButton><ActionButton secondary onClick={() => void run("cloud-download")} disabled={!available || busy}><CloudDownload className="h-3.5 w-3.5" /> {pick("Récupérer du cloud", "Download from cloud")}</ActionButton></div>
       <div className="mt-3 flex items-center gap-2 text-[10px] text-white/40"><ShieldCheck className="h-3.5 w-3.5" /> Rclone · {status?.rclone_version || pick("Non détecté dans le PATH", "Not detected on PATH")}</div>

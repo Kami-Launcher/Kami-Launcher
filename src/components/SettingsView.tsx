@@ -1372,7 +1372,7 @@ export function SettingsView({
                 </div>
 
 
-                <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.075] via-white/[0.035] to-transparent p-6 sm:p-7">
+                <section className="relative overflow-hidden rounded-2xl bg-white/[0.05] p-6 sm:p-7">
                   <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/[0.035] blur-3xl" />
                   <div className="relative flex flex-wrap items-start justify-between gap-4 mb-6">
                     <div>
@@ -1615,7 +1615,7 @@ export function SettingsView({
                     <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux du launcher et n’est pas affichée dans les requêtes de l’interface.</p>
                   </div>
                   {/* IGDB credentials */}
-                  <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-5 sm:p-6 flex flex-col gap-4">
+                  <section className="rounded-2xl bg-white/[0.05] p-5 sm:p-6 flex flex-col gap-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
@@ -3660,7 +3660,7 @@ export function SettingsView({
                 <GameIdentityCard games={games} />
                 <EpicLaunchLinks games={games} links={settings.game_launch_args} onSave={onSetGameLaunchArgs} />
                 {/* Playnite importer */}
-                <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                <section className="rounded-2xl bg-white/[0.05] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-start gap-3">
                     <div className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-white/[0.06]">
                       <Gamepad2 className="h-4 w-4 text-white/65" />
@@ -3687,7 +3687,7 @@ export function SettingsView({
                 </section>
 
                 {/* Add local game */}
-                <form ref={customGameFormRef} onSubmit={submitCustomGame} className="overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent">
+                <form ref={customGameFormRef} onSubmit={submitCustomGame} className="overflow-hidden rounded-2xl bg-white/[0.05]">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4 sm:px-6">
                     <div>
                       <div className="text-sm font-semibold text-white">{editingGameId ? pick("Modifier le jeu local", "Edit local game") : pick("Ajouter un jeu local", "Add a local game")}</div>
@@ -3908,7 +3908,7 @@ export function SettingsView({
 
                 {/* Existing local games */}
                 {settings.custom_games.length > 0 && (
-                  <section className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-4 sm:p-5">
+                  <section className="rounded-2xl bg-white/[0.05] p-4 sm:p-5">
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <div>
                         <div className="text-sm font-semibold text-white">{pick("Jeux locaux", "Local games")}</div>
@@ -5051,7 +5051,7 @@ export function SettingsView({
 
             {tab === "about" && (
               <div className="flex flex-col gap-5 pb-6">
-                <section className="rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.075] via-white/[0.04] to-transparent p-6 sm:p-7 flex flex-col gap-5">
+                <section className="rounded-2xl bg-white/[0.05] p-6 sm:p-7 flex flex-col gap-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/10">
