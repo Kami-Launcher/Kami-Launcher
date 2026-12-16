@@ -418,6 +418,10 @@ export function SettingsView({
   const [showSteamGridDbApiKey, setShowSteamGridDbApiKey] = useState(false);
   const [steamGridDbApiKeyBusy, setSteamGridDbApiKeyBusy] = useState(false);
   const [steamGridDbApiKeyNotice, setSteamGridDbApiKeyNotice] = useState<string | null>(null);
+  const [egdataApiKey, setEgdataApiKey] = useState("");
+  const [egdataConfigured, setEgdataConfigured] = useState(false);
+  const [egdataBusy, setEgdataBusy] = useState(false);
+  const [egdataNotice, setEgdataNotice] = useState<string | null>(null);
   const [artworkProvider, setArtworkProvider] = useState<"igdb" | "steamgriddb" | "auto">(settings.artwork_provider ?? "auto");
   const [artworkProviderBusy, setArtworkProviderBusy] = useState(false);
   const [artworkProviderNotice, setArtworkProviderNotice] = useState<string | null>(null);
@@ -749,6 +753,7 @@ export function SettingsView({
   useEffect(() => {
     if (tab !== "local") return;
     let active = true;
+    void api.getEgdataStatus().then((status) => { if (active) setEgdataConfigured(status.configured); }).catch(() => { if (active) setEgdataConfigured(false); });
     void api.getIgdbStatus()
       .then((status) => {
         if (active) setIgdbConfigured(status.configured);
@@ -1490,6 +1495,23 @@ export function SettingsView({
                     {steamGridDbApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamGridDbApiKeyNotice}</span>}
                   </div>
                   <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux de Kami Launcher. Ne la partagez pas publiquement.</p>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-white">EGData — identification des jeux Epic</div>
+                    <div className="text-xs text-white/50 mt-1">Utilise l’ArtifactId des manifestes Epic pour retrouver automatiquement le namespace et l’identifiant d’item, puis les met en cache. La clé reste dans le coffre sécurisé du système.</div>
+                    <a href="https://devs.egdata.app/" target="_blank" rel="noopener noreferrer" className="inline-flex w-fit text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline">Gérer votre clé API EGData ↗</a>
+                  </div>
+                  <label className="text-xs text-white/65 flex flex-col gap-1">Clé API EGData
+                    <input type="password" value={egdataApiKey} onChange={(e) => setEgdataApiKey(e.target.value)} placeholder={egdataConfigured ? "Clé déjà enregistrée — saisir pour remplacer" : "Votre clé API EGData"} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" disabled={egdataBusy || (!egdataApiKey.trim() && !egdataConfigured)} onClick={async () => { setEgdataBusy(true); setEgdataNotice(null); try { const status = await api.setEgdataApiKey(egdataApiKey); setEgdataConfigured(status.configured); setEgdataApiKey(""); setEgdataNotice(status.configured ? "Clé EGData enregistrée dans le coffre sécurisé." : "Clé EGData supprimée."); } catch (error) { setEgdataNotice(String(error)); } finally { setEgdataBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{egdataBusy ? "Enregistrement…" : egdataApiKey.trim() ? "Enregistrer la clé" : "Effacer la clé"}</button>
+                    <span className="text-xs text-white/55">{egdataConfigured ? "Clé configurée" : "Clé non configurée"}</span>
+                    {egdataNotice && <span role="status" className="text-xs text-white/65">{egdataNotice}</span>}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-white/40">La résolution EGData est facultative : si un jeu n’est pas trouvé ou si l’API est indisponible, Kami conserve son lancement par ArtifactId.</p>
                 </div>
 
                 <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-3">
