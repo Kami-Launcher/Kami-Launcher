@@ -1566,6 +1566,15 @@ pub fn update_steamgriddb_api_key(app: AppHandle, api_key: String) -> Result<App
 }
 
 #[tauri::command]
+pub fn update_steamgriddb_wallpaper_count(app: AppHandle, count: u32) -> Result<AppSettings, String> {
+    if !(1..=30).contains(&count) { return Err("Le nombre de fonds SteamGridDB doit être compris entre 1 et 30.".to_string()); }
+    let mut settings = load_settings(&app);
+    settings.steamgriddb_wallpaper_count = count;
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub fn update_artwork_provider(app: AppHandle, provider: String) -> Result<AppSettings, String> {
     let provider = provider.trim();
     if !matches!(provider, "igdb" | "steamgriddb" | "auto") {
