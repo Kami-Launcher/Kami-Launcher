@@ -97,6 +97,8 @@ export const api = {
   getLauncherDiagnostics: () => invoke<LauncherDiagnostics>("get_launcher_diagnostics"),
   exportLauncherDiagnostics: (path: string) => invoke<void>("export_launcher_diagnostics", { path }),
   getGames: () => invoke<Game[]>("get_games"),
+  refreshEpicGameArtwork: (artifactId: string) =>
+    invoke<void>("refresh_epic_game_artwork", { artifactId }),
   getUninstalledSteamGames: () => invoke<Game[]>("get_uninstalled_steam_games"),
   installSteamGame: (appid: string) => invoke<void>("install_steam_game", { appid }),
   getStorageOverview: () => invoke<StorageOverview>("get_storage_overview"),
