@@ -24,6 +24,7 @@
         { "url": "https://github.com/LeNomade75/game-launcher/**" },
         { "url": "https://lenomade75.github.io/game-launcher/**" },
         { "url": "https://discord.gg/**" },
+        { "url": "https://www.steamgriddb.com/**" },
         { "url": "steam://url/SteamIDPage/*" }
       ]
     },

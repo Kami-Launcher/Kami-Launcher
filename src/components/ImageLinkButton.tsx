@@ -25,7 +25,18 @@ export function ImageLinkButton({ onSubmit }: { onSubmit: (url: string) => void 
     <div className="relative">
       <button
         type="button"
-        onClick={() => { setOpen((current) => !current); setError(false); }}
+        onClick={() => {
+          const opening = !open;
+          setOpen(opening);
+          setError(false);
+          // An image address already copied (e.g. from SteamGridDB) is proposed straight away.
+          if (opening) {
+            navigator.clipboard?.readText().then((text) => {
+              const copied = text.trim();
+              if (/^https?:\/\/\S+$/i.test(copied)) setValue((current) => current || copied);
+            }).catch(() => undefined);
+          }
+        }}
         className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15]"
       >
         <Link2 className="h-3.5 w-3.5" />

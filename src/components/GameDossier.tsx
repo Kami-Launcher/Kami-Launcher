@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageLinkButton } from "./ImageLinkButton";
+import { SteamGridButton } from "./SteamGridButton";
+import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
@@ -45,6 +47,10 @@ interface GameDossierProps {
 
 const NO_WALLPAPERS: Record<string, string[]> = {};
 const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
+// Cover / logo / icon pictures the user added per game, and which one of them is applied.
+const ADDED_ART_KEY = "game-launcher.added-art";
+type AddedArt = Record<string, { items: string[]; active: string }>;
+const NO_ART: AddedArt = {};
 
 export function GameDossier({
   game,
@@ -71,6 +77,7 @@ export function GameDossier({
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
+  const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
@@ -163,7 +170,7 @@ export function GameDossier({
       title: pick("Choisir une image personnalisée", "Choose a custom image", "Elegir una imagen personalizada", "Eigenes Bild wählen"),
       filters: [{ name: "Images", extensions: kind === "cover" ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "svg"] }],
     });
-    if (typeof selected === "string" && selected) await onSetCustomArt(game.id, kind, selected);
+    if (typeof selected === "string" && selected) await applyArt(kind, selected);
   };
 
   // The three pictures a game can have, each with its own preview shape.
@@ -210,6 +217,32 @@ export function GameDossier({
     if (!known.includes(url)) setAddedWallpapers({ ...addedWallpapers, [game.id]: [...known, url] });
     await onSetCustomHero(game.id, url);
     if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+  };
+  const isWallpaperSelected = (url: string) =>
+    shuffleEnabled ? shuffleImages.includes(url) : resolveImageSrc(customHeroUrl ?? game.hero_url) === resolveImageSrc(url);
+  const chooseWallpaper = (url: string) => (shuffleEnabled ? toggleShuffleImage(url) : void onSetCustomHero(game.id, url));
+  const removeAddedWallpaper = async (url: string) => {
+    setAddedWallpapers({ ...addedWallpapers, [game.id]: (addedWallpapers[game.id] ?? []).filter((known) => known !== url) });
+    if (customHeroUrl === url) await onSetCustomHero(game.id, "");
+    if (shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, shuffleImages.filter((image) => image !== url));
+  };
+  const artEntry = (kind: GameArtKind) => addedArt[`${game.id}:${kind}`] ?? { items: [], active: "" };
+  const writeArtEntry = (kind: GameArtKind, entry: { items: string[]; active: string }) => setAddedArt({ ...addedArt, [`${game.id}:${kind}`]: entry });
+  // Applies a picture chosen by the user (local file, link or gallery) and keeps it in the "Mes ajouts" list.
+  const applyArt = async (kind: GameArtKind, url: string) => {
+    const entry = artEntry(kind);
+    writeArtEntry(kind, { items: entry.items.includes(url) ? entry.items : [...entry.items, url], active: url });
+    await onSetCustomArt(game.id, kind, url);
+  };
+  const resetArt = async (kind: GameArtKind) => {
+    writeArtEntry(kind, { ...artEntry(kind), active: "" });
+    await onSetCustomArt(game.id, kind, "");
+  };
+  const removeAddedArt = async (kind: GameArtKind, url: string) => {
+    const entry = artEntry(kind);
+    const wasActive = entry.active === url;
+    writeArtEntry(kind, { items: entry.items.filter((known) => known !== url), active: wasActive ? "" : entry.active });
+    if (wasActive && customArt[kind]) await onSetCustomArt(game.id, kind, "");
   };
   const shuffleEnabled = shuffleImages.length > 0;
   const toggleShuffleImage = (imageUrl: string) => {
@@ -584,6 +617,7 @@ export function GameDossier({
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
               <ImageLinkButton onSubmit={applyAddedWallpaper} />
+              <SteamGridButton gameId={game.id} gameName={game.name} tab="heroes" />
               <button
                 type="button"
                 onClick={() => setGalleryKind((current) => (current === "hero" ? null : "hero"))}
@@ -637,14 +671,12 @@ export function GameDossier({
                 </p>
               )}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-                {wallpaperOptions.map((shotUrl) => {
-                const isSelected = shuffleEnabled
-                  ? shuffleImages.includes(shotUrl)
-                  : resolveImageSrc(customHeroUrl ?? game.hero_url) === resolveImageSrc(shotUrl);
+                {wallpaperOptions.filter((shotUrl) => !(addedWallpapers[game.id] ?? []).includes(shotUrl)).map((shotUrl) => {
+                const isSelected = isWallpaperSelected(shotUrl);
                 return (
                   <button
                     key={shotUrl}
-                    onClick={() => shuffleEnabled ? toggleShuffleImage(shotUrl) : void onSetCustomHero(game.id, shotUrl)}
+                    onClick={() => chooseWallpaper(shotUrl)}
                     title={shuffleEnabled ? pick("Inclure ou exclure du shuffle", "Include or exclude from shuffle") : pick("Définir comme fond d’écran", "Set as wallpaper")}
                     aria-pressed={isSelected}
                     className={`group relative aspect-video rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-200 hover:scale-[1.02] ${
@@ -673,6 +705,13 @@ export function GameDossier({
                 );
               })}
               </div>
+              <AddedImages
+                items={addedWallpapers[game.id] ?? []}
+                shape="hero"
+                isSelected={isWallpaperSelected}
+                onSelect={chooseWallpaper}
+                onRemove={(url) => void removeAddedWallpaper(url)}
+              />
             </>
           ) : (
             !loading && (
@@ -729,7 +768,8 @@ export function GameDossier({
                       <Upload className="h-3.5 w-3.5" />
                       <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
                     </button>
-                    <ImageLinkButton onSubmit={(url) => onSetCustomArt(game.id, row.kind, url)} />
+                    <ImageLinkButton onSubmit={(url) => applyArt(row.kind, url)} />
+                    <SteamGridButton gameId={game.id} gameName={game.name} tab={row.kind === "cover" ? "grids" : row.kind === "logo" ? "logos" : "icons"} />
                     <button
                       type="button"
                       onClick={() => setGalleryKind((current) => (current === row.kind ? null : row.kind))}
@@ -741,7 +781,7 @@ export function GameDossier({
                     {customArt[row.kind] && (
                       <button
                         type="button"
-                        onClick={() => void onSetCustomArt(game.id, row.kind, "")}
+                        onClick={() => void resetArt(row.kind)}
                         title={pick("Revenir à l'image d'origine", "Back to the original image", "Volver a la imagen original", "Zurück zum Originalbild")}
                         className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
                       >
@@ -751,6 +791,13 @@ export function GameDossier({
                     )}
                   </div>
                 </div>
+                <AddedImages
+                  items={artEntry(row.kind).items}
+                  shape={row.kind}
+                  isSelected={(url) => Boolean(customArt[row.kind]) && artEntry(row.kind).active === url}
+                  onSelect={(url) => void applyArt(row.kind, url)}
+                  onRemove={(url) => void removeAddedArt(row.kind, url)}
+                />
                 {galleryKind === row.kind && (
                   <IgdbPicker
                     gameName={game.name}
@@ -758,7 +805,7 @@ export function GameDossier({
                     kind={row.kind}
                     onClose={() => setGalleryKind(null)}
                     onPick={async (url) => {
-                      await onSetCustomArt(game.id, row.kind, url);
+                      await applyArt(row.kind, url);
                       setGalleryKind(null);
                     }}
                   />
