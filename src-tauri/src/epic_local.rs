@@ -14,6 +14,14 @@ fn epic_debug(message: impl AsRef<str>) {
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "[kami-epic] {}", message.as_ref());
     }
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("KamiLauncher").join("logs");
+    if fs::create_dir_all(&dir).is_ok() {
+        if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(dir.join("EpicCombined.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let _ = writeln!(file, "[{stamp}] [SCAN] {}", message.as_ref());
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
