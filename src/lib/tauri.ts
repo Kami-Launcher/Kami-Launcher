@@ -191,6 +191,8 @@ export const api = {
   testIgdbConnection: () => invoke<string>("test_igdb_connection"),
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
+  searchSteamGridDbGames: (query: string, apiKey: string) =>
+    invoke<{ id: number; name: string; coverUrl: string | null; logoUrl: string | null; heroUrl: string | null; iconUrl: string | null; source: string }[]>("search_steamgriddb_games", { query, apiKey }),
   addCustomGame: (
     name: string,
     exePath: string,
