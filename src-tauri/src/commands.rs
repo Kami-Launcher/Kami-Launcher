@@ -698,48 +698,33 @@ pub fn launch_game(
 
     if source == "epic" {
         let epic_games = scan_epic_games();
-        let gname = epic_games
-            .iter()
-            .find(|g| g.id == id)
+        let found_game = epic_games.iter().find(|g| g.id == id);
+        let gname = found_game
             .map(|g| g.name.clone())
             .unwrap_or_else(|| id.clone());
+        let launch_id = found_game
+            .and_then(|g| g.appid.clone())
+            .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
 
-        if let Some((exe, dir, mut args)) = find_epic_direct_launch(&id) {
-            trigger_launch_boost_if_enabled(
-                &settings,
-                &id,
-                gname,
-                Some(exe.to_string_lossy().to_string()),
-            );
-            if let Some(ref extra) = custom_args {
-                for tok in extra.split_whitespace() {
-                    args.push(tok.to_string());
-                }
-            }
-            let mut cmd = Command::new(&exe);
-            cmd.args(&args).current_dir(&dir);
-            cmd.spawn()
-                .map_err(|e| format!("Impossible de lancer {}: {e}", exe.display()))?;
+        // Epic titles may reject a direct executable launch because their
+        // authentication/session context is provided by Epic Games Launcher.
+        // Always delegate native Epic installs to the launcher's URI protocol.
+        trigger_launch_boost_if_enabled(&settings, &id, gname, exe_path.clone());
+
+        // Native Epic records use namespace:item:app identifiers. On Linux,
+        // Heroic/Legendary records use a bare app name and must keep their own URI.
+        #[cfg(target_os = "linux")]
+        let uri = if launch_id.contains(':') {
+            crate::epic_local::epic_launch_uri(&launch_id)
         } else {
-            trigger_launch_boost_if_enabled(&settings, &id, gname, exe_path.clone());
-            let launch_id = epic_games
-                .into_iter()
-                .find(|g| g.id == id)
-                .and_then(|g| g.appid)
-                .unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
-            // Native Epic Launcher records carry namespace:item:app ids;
-            // Heroic/Legendary records keep the bare app name.
-            #[cfg(target_os = "linux")]
-            let uri = if launch_id.contains(':') {
-                crate::epic_local::epic_launch_uri(&launch_id)
-            } else {
-                crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
-            };
-            #[cfg(not(target_os = "linux"))]
-            let uri = crate::epic_local::epic_launch_uri(&launch_id);
-            crate::platform::open_uri(&uri)
-                .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
-        }
+            crate::heroic_local::heroic_launch_uri("legendary", &launch_id)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let uri = crate::epic_local::epic_launch_uri(&launch_id);
+
+        crate::platform::open_uri(&uri)
+            .map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
+
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
         *entry = entry.saturating_add(1);
