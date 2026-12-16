@@ -94,33 +94,28 @@ export const GAME_LAUNCHER_LINKS = KAMI_LAUNCHER_LINKS;
 
 export const ECOSYSTEM_CARDS = [
   {
-    id: "steam" as const,
-    category: "Guide · Steam",
-    title: "VDF detection, global achievements & live friends",
-    platform: "steam" as const,
+    id: "getting-started" as const,
+    category: "Guide de démarrage",
+    title: "Installer Kami et préparer sa première session",
   },
   {
-    id: "riot" as const,
-    category: "Guide · Riot Games",
-    title: "VALORANT, LoL, TFT, LoR & 2XKO",
-    platform: "riot" as const,
+    id: "unified-library" as const,
+    category: "Bibliothèque",
+    title: "Steam, Epic, Riot, Rockstar et jeux locaux",
   },
   {
-    id: "battlenet-epic" as const,
-    category: "Guide · Battle.net & Epic",
-    title: "Overwatch 2, CoD, Diablo IV & Epic",
-    platform: "battlenet" as const,
+    id: "epic-rockstar-recomp" as const,
+    category: "Intégrations récentes",
+    title: "Epic, Rockstar, RecompLauncher et Prism",
   },
   {
-    id: "multi-store" as const,
-    category: "Guide · Multi-Launchers",
-    title: "Ubisoft, EA, GOG, Xbox & local .exe",
-    platform: "xbox" as const,
+    id: "smart-auto-clips" as const,
+    category: "Capture intelligente",
+    title: "Auto-Clips et récapitulatifs de fin de match",
   },
   {
-    id: "tauri-rust" as const,
-    category: "Architecture · Rust",
-    title: "Tauri v2 + Rust · Native & ultra-light",
-    platform: "rust" as const,
+    id: "updates-and-troubleshooting" as const,
+    category: "Maintenance",
+    title: "Mises à jour silencieuses et dépannage",
   },
 ];

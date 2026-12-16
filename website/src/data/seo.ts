@@ -133,7 +133,7 @@ export function getPageSeo(route: RouteView): PageSeo {
             url: canonical,
             description:
               "Guides and architecture notes for Kami Launcher PC game launcher.",
-            inLanguage: "en",
+            inLanguage: "fr",
           },
           {
             "@type": "BreadcrumbList",
@@ -186,7 +186,7 @@ export function getPageSeo(route: RouteView): PageSeo {
           image: ogImage,
           datePublished: article.dateIso,
           dateModified: article.dateIso,
-          inLanguage: "en",
+          inLanguage: "fr",
           author: {
             "@type": "Organization",
             name: "Kami Launcher",

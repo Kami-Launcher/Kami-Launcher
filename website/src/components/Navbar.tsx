@@ -14,9 +14,9 @@ interface NavbarProps {
 }
 
 const NAV_LINKS = [
-  { label: "Library", href: "#library" },
-  { label: "Game Launcher Boost", href: "#boost" },
-  { label: "Instant Replay", href: "#replay" },
+  { label: "Bibliothèque", href: "#library" },
+  { label: "Game Boost", href: "#boost" },
+  { label: "Replay GPU", href: "#replay" },
 ];
 
 export function Navbar({

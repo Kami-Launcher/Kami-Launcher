@@ -1,7 +1,7 @@
-import { Activity, Zap } from "lucide-react";
+import { Activity, BookOpen, Gamepad2, Globe2, Languages, Palette, ShieldCheck, Video, Zap } from "lucide-react";
+import type { ComponentType } from "react";
 import { getArticleById, type ArticleId } from "../data/gameLauncherBlog";
 import type { PaletteConfig } from "../data/gameLauncherData";
-import { BrandLogo, ClipIcon, DiscordIcon, PlatformMark } from "./BrandIcons";
 
 interface ArticleCoverProps {
   articleId: ArticleId;
@@ -10,152 +10,35 @@ interface ArticleCoverProps {
   className?: string;
 }
 
-export function ArticleCover({
-  articleId,
-  size = "card",
-  palette,
-  className = "",
-}: ArticleCoverProps) {
+const ICONS: Record<ArticleId, ComponentType<{ className?: string }>> = {
+  "getting-started": BookOpen,
+  "unified-library": Gamepad2,
+  "epic-rockstar-recomp": Globe2,
+  "instant-replay": Video,
+  "smart-auto-clips": Zap,
+  "game-boost": Activity,
+  "themes-and-language": Palette,
+  "save-manager": ShieldCheck,
+  "sync-and-mobile": Activity,
+  "updates-and-troubleshooting": Languages,
+};
+
+export function ArticleCover({ articleId, size = "card", palette, className = "" }: ArticleCoverProps) {
   const article = getArticleById(articleId);
   const isHero = size === "hero";
-
-  if (article.mediaType === "screenshot" && article.screenshotSrc) {
-    if (isHero) {
-      return (
-        <div
-          className={`rounded-[22px] p-3 sm:p-4 overflow-hidden ${className}`}
-          style={palette ? { background: palette.studioMesh } : { background: "#2a2a2a" }}
-        >
-          <img
-            src={article.screenshotSrc}
-            alt={article.title}
-            width={1360}
-            height={820}
-            className="w-full h-auto block rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.45)]"
-          />
-        </div>
-      );
-    }
-
-    return (
-      <div className={`w-full h-full bg-[#161618] overflow-hidden ${className}`}>
-        <img
-          src={article.screenshotSrc}
-          alt={article.title}
-          width={1360}
-          height={820}
-          className="w-full h-full object-cover object-top block"
-        />
-      </div>
-    );
-  }
-
-  const iconSize = isHero ? "w-14 h-14" : "w-8 h-8";
-  const labelClass = isHero
-    ? "font-mono text-sm font-bold tracking-tight text-[#171717]"
-    : "font-mono text-[11px] font-bold tracking-tight text-[#171717]";
-
-  const renderEmblem = () => {
-    switch (articleId) {
-      case "steam":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <PlatformMark platform="steam" className={iconSize} />
-            <span className={labelClass}>Steam</span>
-          </div>
-        );
-      case "riot":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <PlatformMark platform="riot" className={iconSize} />
-            <span className={labelClass}>Riot Games</span>
-          </div>
-        );
-      case "battlenet-epic":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <div className="flex items-center gap-3.5">
-              <PlatformMark
-                platform="battlenet"
-                className={isHero ? "w-11 h-11" : "w-7 h-7"}
-              />
-              <PlatformMark
-                platform="epic"
-                className={isHero ? "w-11 h-11" : "w-7 h-7"}
-              />
-            </div>
-            <span className={labelClass}>Battle.net · Epic</span>
-          </div>
-        );
-      case "multi-store":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <div className={`grid grid-cols-2 ${isHero ? "gap-2.5" : "gap-1.5"}`}>
-              <PlatformMark
-                platform="ubisoft"
-                className={isHero ? "w-6 h-6" : "w-4 h-4"}
-              />
-              <PlatformMark
-                platform="ea"
-                className={isHero ? "w-6 h-6" : "w-4 h-4"}
-              />
-              <PlatformMark
-                platform="gog"
-                className={isHero ? "w-6 h-6" : "w-4 h-4"}
-              />
-              <PlatformMark
-                platform="xbox"
-                className={isHero ? "w-6 h-6" : "w-4 h-4"}
-              />
-            </div>
-            <span className={labelClass}>Multi-Launchers</span>
-          </div>
-        );
-      case "tauri-rust":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <BrandLogo className={iconSize} />
-            <span className={labelClass}>Tauri v2 · Rust</span>
-          </div>
-        );
-      case "boost":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <Zap className={iconSize} strokeWidth={2} />
-            <span className={labelClass}>Game Launcher Boost</span>
-          </div>
-        );
-      case "replay":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <ClipIcon className={iconSize} />
-            <span className={labelClass}>GPU Instant Replay</span>
-          </div>
-        );
-      case "wrapped":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <Activity className={iconSize} strokeWidth={2} />
-            <span className={labelClass}>Wrapped &amp; Heatmap</span>
-          </div>
-        );
-      case "social":
-        return (
-          <div className="flex flex-col items-center justify-center gap-2 text-[#171717]">
-            <DiscordIcon className={iconSize} />
-            <span className={labelClass}>Discord IPC · Social</span>
-          </div>
-        );
-    }
-  };
-
+  const Icon = ICONS[articleId];
   return (
-    <div
-      className={`w-full ${
-        isHero ? "h-[210px] sm:h-[240px] rounded-[22px]" : "h-full"
-      } bg-white flex items-center justify-center p-4 ${className}`}
-    >
-      {renderEmblem()}
+    <div className={`relative w-full ${isHero ? "h-[210px] sm:h-[260px] rounded-[22px]" : "h-full"} overflow-hidden flex items-center justify-center ${className}`}
+      style={{ background: palette?.studioMesh ?? "radial-gradient(circle at 20% 20%, #8de3c5, transparent 55%), linear-gradient(135deg,#d9f6e9,#9dd9c1)" }}>
+      <div className="absolute inset-0 opacity-30" style={{ background: "radial-gradient(circle at 80% 75%, white, transparent 40%)" }} />
+      <div className="relative flex flex-col items-center text-center px-5">
+        <div className={`${isHero ? "w-20 h-20 rounded-[24px]" : "w-14 h-14 rounded-[18px]"} bg-black/10 flex items-center justify-center text-[#10231c] shadow-sm`}>
+          <Icon className={isHero ? "w-10 h-10" : "w-7 h-7"} />
+        </div>
+        <span className={`${isHero ? "mt-5 text-lg" : "mt-3 text-xs"} font-bold tracking-[-0.02em] text-[#10231c]`}>{article.categoryLabel}</span>
+        <span className={`${isHero ? "mt-2 text-2xl" : "mt-1 text-sm"} max-w-[440px] font-semibold leading-tight tracking-[-0.04em] text-[#10231c]`}>{article.title}</span>
+      </div>
+      <span className="absolute bottom-3 right-4 text-[10px] uppercase tracking-[0.16em] font-semibold text-[#10231c]/70">KAMI LAUNCHER · GUIDE</span>
     </div>
   );
 }
