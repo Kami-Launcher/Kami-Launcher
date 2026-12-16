@@ -98,7 +98,8 @@ fn load_cache(app: &AppHandle) -> Result<HashMap<String, CachedEpicIdentity>, St
     let path = cache_path(app)?;
     egdata_log(format!("cache read: {}", path.display()));
     let Ok(raw) = fs::read_to_string(&path) else { egdata_log("cache read: file absent or inaccessible; treating as empty"); return Ok(HashMap::new()); };
-    let parsed = serde_json::from_str(&raw).map_err(|error| format!("Cache EGData invalide : {error}"))?;
+    let parsed: HashMap<String, CachedEpicIdentity> = serde_json::from_str(&raw)
+        .map_err(|error| format!("Cache EGData invalide : {error}"))?;
     egdata_log(format!("cache: loaded {} entries", parsed.len()));
     Ok(parsed)
 }
