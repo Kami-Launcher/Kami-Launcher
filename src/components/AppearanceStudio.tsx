@@ -364,8 +364,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             </div>
           )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span>Nom</span><input value={draft.name} onChange={e => patch("name", e.target.value)} className="h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
-            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span>Police</span><span className="relative block"><select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="block h-9 w-full appearance-none rounded-lg border border-white/10 bg-black/20 pl-3 pr-10 text-white">
+            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span className="pl-3">Nom</span><input value={draft.name} onChange={e => patch("name", e.target.value)} className="h-9 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-white" /></label>
+            <label className="flex flex-col gap-1 text-xs leading-4 text-white/55"><span className="pl-3">Police</span><span className="relative block"><select value={draft.font} onChange={e => patch("font", e.target.value)} style={{ fontFamily: fontStack(draft.font) }} className="block h-9 w-full appearance-none rounded-lg border border-white/10 bg-black/20 pl-3 pr-10 text-white">
               {!FONT_NAMES.includes(draft.font) && <option value={draft.font}>{draft.font}</option>}
               {FONT_LIST.map(([name, label]) => <option key={name} value={name} style={{ fontFamily: fontStack(name) }}>{label}</option>)}
             </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" /></span></label>
