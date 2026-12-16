@@ -38,7 +38,7 @@ pub async fn search_steamgriddb_games(query: String, api_key: String) -> Result<
     if key.is_empty() { return Err("Ajoutez votre clé API SteamGridDB dans les paramètres.".to_string()); }
     let client = Client::builder().timeout(Duration::from_secs(12)).build()
         .map_err(|e| format!("Client HTTP indisponible : {e}"))?;
-    let response = client.get(format!("https://www.steamgriddb.com/api/v2/search/autocomplete/{}", urlencoding::encode(query)))
+    let response = client.get(format!("https://www.steamgriddb.com/api/v2/search/autocomplete/{}", url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>()))
         .bearer_auth(key).send().await.map_err(|e| format!("Recherche SteamGridDB impossible : {e}"))?;
     let status = response.status();
     if !status.is_success() {
