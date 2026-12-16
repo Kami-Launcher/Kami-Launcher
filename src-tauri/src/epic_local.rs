@@ -707,6 +707,17 @@ fn should_exclude_manifest(m: &EpicManifest) -> bool {
     false
 }
 
+fn epic_directory_size_bytes(path: &Path) -> u64 {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return 0; };
+    if metadata.file_type().is_symlink() { return 0; }
+    if metadata.is_file() { return metadata.len(); }
+    if !metadata.is_dir() { return 0; }
+    let Ok(entries) = fs::read_dir(path) else { return 0; };
+    entries.flatten().fold(0u64, |total, entry| {
+        total.saturating_add(epic_directory_size_bytes(&entry.path()))
+    })
+}
+
 pub fn parse_epic_manifests(
     manifests: &[EpicManifest],
     catalog: &HashMap<String, EpicCatalogEntry>,
@@ -765,8 +776,14 @@ pub fn parse_epic_manifests(
             }
         };
 
-        let size_on_disk = m
-            .install_size
+        // Epic's binary .egstore manifests often omit InstallSize. Measure
+        // the installed directory in that case so the library can show a real size.
+        let measured_size = if m.install_size == 0 {
+            epic_directory_size_bytes(Path::new(&install_loc))
+        } else {
+            m.install_size
+        };
+        let size_on_disk = measured_size
             .saturating_add(dlc_sizes.get(&app_key).copied().unwrap_or(0));
 
         let launch_id = if !m.artifact_id.trim().is_empty() {
