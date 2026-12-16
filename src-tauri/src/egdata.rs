@@ -513,9 +513,15 @@ pub async fn get_epic_game_metadata(app: AppHandle, artifact_id: String, game_na
             egdata_get_json(&client, key, &item_path),
             egdata_get_json(&client, key, &offer_path)
         );
-        let title_keys = ["title", "name", "productName", "displayName", "shortName"];
-        display_name = item.as_ref().and_then(|value| find_json_string(value, &title_keys))
-            .or_else(|| offer.as_ref().and_then(|value| find_json_string(value, &title_keys)))
+        // Prefer explicit catalog-title fields anywhere in the item/offer payload.
+        // A generic nested "name" can belong to a platform, category, or other
+        // metadata object and must never outrank the actual product title.
+        let explicit_title_keys = ["title", "productName", "displayName", "shortName"];
+        display_name = item.as_ref().and_then(|value| find_json_string(value, &explicit_title_keys))
+            .or_else(|| offer.as_ref().and_then(|value| find_json_string(value, &explicit_title_keys)))
+            // Only use a generic "name" after every explicit title field has failed.
+            .or_else(|| item.as_ref().and_then(|value| find_json_string(value, &["name"])))
+            .or_else(|| offer.as_ref().and_then(|value| find_json_string(value, &["name"])))
             .unwrap_or_default().trim().to_string();
     }
     if display_name.is_empty() { display_name = game_name.trim().to_string(); }
