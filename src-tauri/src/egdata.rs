@@ -199,38 +199,79 @@ fn pick_egdata_image(images: &[(String, String)], priorities: &[&str]) -> String
     }).unwrap_or_default()
 }
 
+async fn egdata_get_json(client: &Client, api_key: &str, path: &str) -> Option<Value> {
+    let url = format!("{API_BASE}{path}");
+    egdata_log(format!("catalog: GET {url}"));
+    let response = match client.get(&url).header("X-API-Key", api_key).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            egdata_log(format!("catalog: request failed path={path}: {error}"));
+            return None;
+        }
+    };
+    if !response.status().is_success() {
+        egdata_log(format!("catalog: HTTP {} path={path}", response.status()));
+        return None;
+    }
+    match response.json::<Value>().await {
+        Ok(value) => Some(value),
+        Err(error) => {
+            egdata_log(format!("catalog: JSON parse failed path={path}: {error}"));
+            None
+        }
+    }
+}
+
+fn collect_key_images(raw: &Value) -> Vec<(String, String)> {
+    let mut images = key_images_from_item(raw);
+    if let Some(data) = raw.get("data") {
+        images.extend(key_images_from_item(data));
+    }
+    images
+}
+
+fn installed_size_from_assets(raw: &Value) -> u64 {
+    let values = raw.as_array()
+        .or_else(|| raw.get("data").and_then(Value::as_array))
+        .or_else(|| raw.get("assets").and_then(Value::as_array))
+        .or_else(|| raw.get("data").and_then(|v| v.get("assets")).and_then(Value::as_array));
+    values.map(|assets| assets.iter().filter_map(|asset| {
+        asset.get("installedSizeBytes")
+            .or_else(|| asset.get("installed_size_bytes"))
+            .and_then(Value::as_u64)
+    }).fold(0u64, u64::saturating_add)).unwrap_or(0)
+}
+
 async fn fetch_item_artwork(
     client: &Client,
     api_key: &str,
     item_id: &str,
-) -> (String, String, String, String) {
-    let url = format!("{API_BASE}/items/{}", url::form_urlencoded::byte_serialize(item_id.as_bytes()).collect::<String>());
-    egdata_log(format!("artwork: GET item metadata item={item_id}"));
-    let response = match client.get(&url).header("X-API-Key", api_key).send().await {
-        Ok(response) => response,
-        Err(error) => {
-            egdata_log(format!("artwork: item request failed item={item_id}: {error}"));
-            return (String::new(), String::new(), String::new(), String::new());
-        }
-    };
-    if !response.status().is_success() {
-        egdata_log(format!("artwork: item endpoint HTTP {} item={item_id}", response.status()));
-        return (String::new(), String::new(), String::new(), String::new());
+) -> (String, String, String, String, u64) {
+    let encoded = url::form_urlencoded::byte_serialize(item_id.as_bytes()).collect::<String>();
+    let (item, offer, assets) = tokio::join!(
+        egdata_get_json(client, api_key, &format!("/items/{encoded}")),
+        egdata_get_json(client, api_key, &format!("/items/{encoded}/offer")),
+        egdata_get_json(client, api_key, &format!("/items/{encoded}/assets"))
+    );
+
+    let mut images = item.as_ref().map(collect_key_images).unwrap_or_default();
+    if let Some(offer) = offer.as_ref() {
+        images.extend(collect_key_images(offer));
     }
-    let raw: Value = match response.json().await {
-        Ok(value) => value,
-        Err(error) => {
-            egdata_log(format!("artwork: item JSON parse failed item={item_id}: {error}"));
-            return (String::new(), String::new(), String::new(), String::new());
-        }
-    };
-    let images = key_images_from_item(&raw);
-    egdata_log(format!("artwork: item={item_id} keyImages={}", images.len()));
-    let hero = pick_egdata_image(&images, &["DieselGameBox", "OfferImageWide", "Featured", "DieselStoreFrontWide", "TakeoverWide"]);
-    let logo = pick_egdata_image(&images, &["DieselGameBoxLogo"]);
+    // Some EGData item responses expose the related offer as an embedded object.
+    if let Some(embedded_offer) = item.as_ref().and_then(|v| v.get("offer")) {
+        images.extend(collect_key_images(embedded_offer));
+    }
+    let installed_size = assets.as_ref().map(installed_size_from_assets).unwrap_or(0);
+    egdata_log(format!("artwork: item={item_id} keyImages={} assets_installed_size={installed_size}", images.len()));
+    if images.is_empty() {
+        egdata_log(format!("artwork: no keyImages returned for item={item_id}; item endpoint success={} offer endpoint success={}", item.is_some(), offer.is_some()));
+    }
+    let hero = pick_egdata_image(&images, &["DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide", "TakeoverWide", "Featured", "DieselGameBox"]);
+    let logo = pick_egdata_image(&images, &["DieselGameBoxLogo", "DieselGameBoxLogo2x"]);
     let cover = pick_egdata_image(&images, &["DieselGameBoxTall", "OfferImageTall", "DieselGameBox", "Featured"]);
     let icon = pick_egdata_image(&images, &["AndroidIcon", "Featured", "DieselGameBoxTall", "DieselGameBox"]);
-    (hero, logo, cover, icon)
+    (hero, logo, cover, icon, installed_size)
 }
 
 /// Resolves ArtifactIds once and stores namespace/item IDs locally. A miss or
@@ -275,7 +316,10 @@ pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game
         };
         if let Some(mut identity) = identity {
             if !identity.artwork_checked {
-                let (hero, logo, cover, icon) = fetch_item_artwork(&client, &api_key, &identity.item_id).await;
+                let (hero, logo, cover, icon, assets_installed_size) = fetch_item_artwork(&client, &api_key, &identity.item_id).await;
+                if identity.installed_size_bytes == 0 && assets_installed_size > 0 {
+                    identity.installed_size_bytes = assets_installed_size;
+                }
                 identity.artwork_checked = true;
                 if !hero.is_empty() { identity.hero_url = hero; }
                 if !logo.is_empty() { identity.logo_url = logo; }
