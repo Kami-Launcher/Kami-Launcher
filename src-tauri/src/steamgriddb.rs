@@ -16,13 +16,6 @@ pub struct SteamGridDbGame {
     pub source: String,
 }
 
-fn first_image(value: &Value) -> Option<String> {
-    value.get("data")?.as_array()?.iter()
-        .filter_map(|item| item.get("url").and_then(Value::as_str))
-        .find(|url| url.starts_with("https://") || url.starts_with("http://"))
-        .map(str::to_string)
-}
-
 async fn fetch_art_list(client: &Client, key: &str, endpoint: &str, id: u64, limit: usize) -> Vec<String> {
     let url = format!("https://www.steamgriddb.com/api/v2/{endpoint}/game/{id}");
     let Ok(response) = client.get(url).bearer_auth(key).send().await else { return Vec::new(); };
