@@ -123,8 +123,12 @@ pub fn epic_debug_log(message: &str) {
     if std::fs::create_dir_all(&dir).is_ok() {
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true).append(true).open(dir.join("EpicLaunch.log")) {
-            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
             let _ = writeln!(file, "[{stamp}] {message}");
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("EpicCombined.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let _ = writeln!(file, "[{stamp}] [LAUNCH] {message}");
         }
     }
 }
