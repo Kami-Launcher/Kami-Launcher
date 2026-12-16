@@ -22,6 +22,10 @@ fn egdata_log(message: impl AsRef<str>) {
             let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
             let _ = writeln!(file, "[{stamp}] {}", message.as_ref());
         }
+        if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(dir.join("EpicCombined.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let _ = writeln!(file, "[{stamp}] [EGDATA] {}", message.as_ref());
+        }
     }
 }
 
