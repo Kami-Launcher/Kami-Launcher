@@ -1510,8 +1510,8 @@ export function SettingsView({
 
             {tab === "account" && (
               <div className="flex flex-col gap-5 pb-6">
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Compte et synchronisation", "Account and sync")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
@@ -1591,8 +1591,8 @@ export function SettingsView({
                     <p className="text-[11px] leading-relaxed text-white/40">La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.</p>
                   </div>
                 </div>
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Clés API", "API keys")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
@@ -3965,8 +3965,8 @@ export function SettingsView({
 
             {tab === "appearance" && (
               <div className="flex flex-col gap-5 pb-6">
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Thème et couleurs", "Theme and colours")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
@@ -3976,8 +3976,8 @@ export function SettingsView({
                   <PanelGlassCard />
                 </div>
 
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Fond d'écran de l'accueil", "Home wallpaper")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
@@ -4048,8 +4048,8 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Docks et éléments", "Docks and elements")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
@@ -4211,8 +4211,8 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Navigation", "Navigation")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-wrap items-center justify-between gap-4">
@@ -4317,8 +4317,8 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3">
-                  <div className="text-xs font-medium text-white/45 uppercase tracking-wider -mb-2">
+                <div className="flex flex-col gap-4">
+                  <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Performance", "Performance")}
                   </div>
                   <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-5">
