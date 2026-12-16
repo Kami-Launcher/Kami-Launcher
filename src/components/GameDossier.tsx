@@ -151,9 +151,10 @@ export function GameDossier({
         const settings = await api.getSettings().catch(() => null);
         const key = settings?.steamgriddb_api_key?.trim();
         if (!key) return [];
-        const matches = await api.searchSteamGridDbGames(game.name, key).catch(() => []);
+        const wallpaperCount = Math.max(1, Math.min(30, settings?.steamgriddb_wallpaper_count ?? 5));
+        const matches = await api.searchSteamGridDbGames(game.name, key, wallpaperCount).catch(() => []);
         const exact = matches.find((entry) => entry.name.trim().toLowerCase() === game.name.trim().toLowerCase()) ?? matches[0];
-        return exact?.heroUrl ? [{ url: exact.heroUrl, source: "SteamGridDB", kind: "hero" }] : [];
+        return (exact?.heroUrls ?? (exact?.heroUrl ? [exact.heroUrl] : [])).map((url) => ({ url, source: "SteamGridDB", kind: "hero" }));
       })());
       const groups = await Promise.all(tasks);
       if (cancelled) return;
