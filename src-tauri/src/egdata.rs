@@ -505,7 +505,7 @@ fn metadata_from_egdata(item: &Value, offer: Option<&Value>, appid: &str) -> Opt
     let publishers = find_json_names(&combined, &["publishers", "publisher"]);
     let genres = find_json_names(&combined, &["genres", "genre"]);
     let release_date = find_json_string(&combined, &["releaseDate", "release_date", "effectiveDate"]).unwrap_or_default();
-    let has_data = title.is_some() || !description.is_empty() || !developers.is_empty()
+    let has_data = !description.is_empty() || !developers.is_empty()
         || !publishers.is_empty() || !genres.is_empty() || !release_date.is_empty();
     has_data.then(|| crate::models::GameDetails {
         appid: appid.to_string(),
