@@ -415,6 +415,7 @@ export function SettingsView({
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
   const [steamGridDbApiKey, setSteamGridDbApiKey] = useState(settings.steamgriddb_api_key ?? "");
+  const [steamGridDbWallpaperCount, setSteamGridDbWallpaperCount] = useState(settings.steamgriddb_wallpaper_count ?? 5);
   const [showSteamGridDbApiKey, setShowSteamGridDbApiKey] = useState(false);
   const [steamGridDbApiKeyBusy, setSteamGridDbApiKeyBusy] = useState(false);
   const [steamGridDbApiKeyNotice, setSteamGridDbApiKeyNotice] = useState<string | null>(null);
@@ -1490,7 +1491,10 @@ export function SettingsView({
                     </div>
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled={steamGridDbApiKeyBusy} onClick={async () => { setSteamGridDbApiKeyBusy(true); setSteamGridDbApiKeyNotice(null); try { await api.updateSteamGridDbApiKey(steamGridDbApiKey); setSteamGridDbApiKeyNotice("Clé SteamGridDB enregistrée."); } catch (error) { setSteamGridDbApiKeyNotice(String(error)); } finally { setSteamGridDbApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamGridDbApiKeyBusy ? "Enregistrement…" : "Enregistrer la clé"}</button>
+                    <label className="text-xs text-white/65 flex flex-col gap-1">Nombre de fonds SteamGridDB
+                      <input type="number" min={1} max={30} step={1} value={steamGridDbWallpaperCount} onChange={(e) => setSteamGridDbWallpaperCount(Math.max(1, Math.min(30, Number(e.target.value) || 1)))} className="h-10 w-28 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                    </label>
+                    <button type="button" disabled={steamGridDbApiKeyBusy} onClick={async () => { setSteamGridDbApiKeyBusy(true); setSteamGridDbApiKeyNotice(null); try { await api.updateSteamGridDbApiKey(steamGridDbApiKey); await api.updateSteamGridDbWallpaperCount(steamGridDbWallpaperCount); setSteamGridDbApiKeyNotice("Paramètres SteamGridDB enregistrés."); } catch (error) { setSteamGridDbApiKeyNotice(String(error)); } finally { setSteamGridDbApiKeyBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50">{steamGridDbApiKeyBusy ? "Enregistrement…" : "Enregistrer"}</button>
                     {steamGridDbApiKey && <button type="button" disabled={steamGridDbApiKeyBusy} onClick={() => setSteamGridDbApiKey("")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">Effacer</button>}
                     {steamGridDbApiKeyNotice && <span role="status" className="text-xs text-white/65">{steamGridDbApiKeyNotice}</span>}
                   </div>
