@@ -45,6 +45,10 @@ fn default_sync_mode() -> String {
     "local".to_string()
 }
 
+fn default_artwork_provider() -> String {
+    "auto".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
@@ -287,6 +291,8 @@ pub struct AppSettings {
     pub steam_api_key: String,
     #[serde(default)]
     pub steamgriddb_api_key: String,
+    #[serde(default = "default_artwork_provider")]
+    pub artwork_provider: String,
     pub steam_id: String,
     pub favorites: Vec<String>,
     #[serde(default)]
@@ -394,6 +400,7 @@ impl Default for AppSettings {
         Self {
             steam_api_key: String::new(),
             steamgriddb_api_key: String::new(),
+            artwork_provider: default_artwork_provider(),
             steam_id: String::new(),
             favorites: Vec::new(),
             tray_pinned_favorites: Vec::new(),
