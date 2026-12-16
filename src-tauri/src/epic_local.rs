@@ -1151,45 +1151,69 @@ pub fn requires_epic_launcher_auth(app_name: &str, namespace: &str, display_name
 }
 
 pub fn find_epic_direct_launch(game_id: &str) -> Option<(PathBuf, PathBuf, Vec<String>)> {
-    let data_path = detect_epic_data_path()?;
-    let manifests_dir = data_path.join("Manifests");
-    let entries = fs::read_dir(&manifests_dir).ok()?;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("item") {
-            continue;
+    if let Some(data_path) = detect_epic_data_path() {
+        let manifests_dir = data_path.join("Manifests");
+        if let Ok(entries) = fs::read_dir(&manifests_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("item") {
+                    continue;
+                }
+                let Ok(raw) = fs::read(&path) else { continue; };
+                let Ok(m) = serde_json::from_slice::<EpicManifest>(&raw) else { continue; };
+                if should_exclude_manifest(&m) || format!("epic_{}", m.app_name.trim()) != game_id {
+                    continue;
+                }
+                if requires_epic_launcher_auth(&m.app_name, &m.catalog_namespace, &m.display_name)
+                    && !m.b_can_run_offline {
+                    return None;
+                }
+                let install_loc = m.install_location.trim().replace('/', "\\");
+                let launch_exe = m.launch_executable.trim().replace('/', "\\");
+                if install_loc.is_empty() || launch_exe.is_empty() { return None; }
+                let install_dir = PathBuf::from(&install_loc);
+                let exe_path = install_dir.join(&launch_exe);
+                if exe_path.is_file() {
+                    return Some((exe_path, install_dir, split_launch_args(&m.launch_command)));
+                }
+                return None;
+            }
         }
-        let Ok(raw) = fs::read(&path) else {
-            continue;
-        };
-        let Ok(m) = serde_json::from_slice::<EpicManifest>(&raw) else {
-            continue;
-        };
-        if should_exclude_manifest(&m) {
-            continue;
-        }
-        if format!("epic_{}", m.app_name.trim()) != game_id {
-            continue;
-        }
-        if requires_epic_launcher_auth(&m.app_name, &m.catalog_namespace, &m.display_name)
-            && !m.b_can_run_offline
-        {
-            return None;
-        }
-        let install_loc = m.install_location.trim().replace('/', "\\");
-        let launch_exe = m.launch_executable.trim().replace('/', "\\");
-        if install_loc.is_empty() || launch_exe.is_empty() {
-            return None;
-        }
-        let install_dir = PathBuf::from(&install_loc);
-        let exe_path = install_dir.join(&launch_exe);
-        if exe_path.exists() {
-            return Some((exe_path, install_dir, split_launch_args(&m.launch_command)));
-        }
-        return None;
     }
 
+    #[cfg(target_os = "windows")]
+    {
+        let user_profile = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
+        let root = user_profile.join("Epic Games");
+        let directories = fs::read_dir(root).ok()?;
+        for directory in directories.flatten() {
+            let install_dir = directory.path();
+            let entries = fs::read_dir(install_dir.join(".egstore")).ok();
+            let Some(entries) = entries else { continue; };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("manifest") {
+                    continue;
+                }
+                let Ok(raw) = fs::read(&path) else { continue; };
+                let Some(m) = parse_epic_egstore_manifest(&raw, &install_dir) else { continue; };
+                if should_exclude_manifest(&m) || format!("epic_{}", m.app_name.trim()) != game_id {
+                    continue;
+                }
+                if requires_epic_launcher_auth(&m.app_name, &m.catalog_namespace, &m.display_name)
+                    && !m.b_can_run_offline {
+                    return None;
+                }
+                let launch_exe = m.launch_executable.trim().replace('/', "\\");
+                if launch_exe.is_empty() { return None; }
+                let exe_path = install_dir.join(&launch_exe);
+                if exe_path.is_file() {
+                    return Some((exe_path, install_dir, split_launch_args(&m.launch_command)));
+                }
+                return None;
+            }
+        }
+    }
     None
 }
 
