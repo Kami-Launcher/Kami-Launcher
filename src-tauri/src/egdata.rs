@@ -499,7 +499,6 @@ fn find_json_names(value: &Value, keys: &[&str]) -> Vec<String> {
 
 fn metadata_from_egdata(item: &Value, offer: Option<&Value>, appid: &str) -> Option<crate::models::GameDetails> {
     let combined = offer.map(|offer| serde_json::json!({"item": item, "offer": offer})).unwrap_or_else(|| item.clone());
-    let title = find_json_string(&combined, &["title", "name", "displayName"]);
     let description = find_json_string(&combined, &["description", "longDescription", "shortDescription"]).unwrap_or_default();
     let developers = find_json_names(&combined, &["developers", "developer"]);
     let publishers = find_json_names(&combined, &["publishers", "publisher"]);
