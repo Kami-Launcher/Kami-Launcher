@@ -112,6 +112,8 @@ pub struct EpicManifest {
     pub catalog_namespace: String,
     #[serde(rename = "CatalogItemId")]
     pub catalog_item_id: String,
+    #[serde(rename = "ArtifactId")]
+    pub artifact_id: String,
     #[serde(rename = "InstallLocation")]
     pub install_location: String,
     #[serde(rename = "LaunchExecutable", alias = "LaunchExeString")]
@@ -530,7 +532,14 @@ fn parse_epic_binary_meta(body: &[u8], install_dir: &Path) -> Option<EpicManifes
     let _is_file_data = *body.get(position)?;
     position += 1;
     let _app_id = read_epic_u32(body, &mut position)?;
+    // In current Epic .egstore binary manifests, the first FString is the
+    // ArtifactId (32 hex characters), not the human-readable AppName.
     let raw_app_name = read_epic_fstring(body, &mut position).unwrap_or_default();
+    let artifact_id = if is_hex_manifest_identifier(raw_app_name.trim()) {
+        raw_app_name.trim().to_string()
+    } else {
+        String::new()
+    };
     let _build_version = read_epic_fstring(body, &mut position).unwrap_or_default();
     let mut launch_executable = read_epic_fstring(body, &mut position).unwrap_or_default();
     let launch_command = read_epic_fstring(body, &mut position).unwrap_or_default();
@@ -556,6 +565,7 @@ fn parse_epic_binary_meta(body: &[u8], install_dir: &Path) -> Option<EpicManifes
     Some(EpicManifest {
         app_name,
         display_name,
+        artifact_id,
         install_location: install_dir.to_string_lossy().to_string(),
         launch_executable,
         launch_command,
@@ -740,14 +750,17 @@ pub fn parse_epic_manifests(
             .install_size
             .saturating_add(dlc_sizes.get(&app_key).copied().unwrap_or(0));
 
+        let launch_id = if !m.artifact_id.trim().is_empty() {
+            m.artifact_id.trim().to_string()
+        } else if !m.catalog_namespace.trim().is_empty() && !item_id.is_empty() {
+            format!("{}:{}:{}", m.catalog_namespace.trim(), item_id, app_name)
+        } else {
+            String::new()
+        };
+
         games.push(Game {
             id: format!("epic_{app_name}"),
-            appid: Some(format!(
-                "{}:{}:{}",
-                m.catalog_namespace.trim(),
-                item_id,
-                app_name
-            )),
+            appid: (!launch_id.is_empty()).then_some(launch_id),
             name: m.display_name.trim().to_string(),
             source: "epic".to_string(),
             size_on_disk,
