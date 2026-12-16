@@ -39,7 +39,8 @@ struct CachedEpicIdentity {
     updated_at: u64,
 }
 
-fn key_entry() -> Result<Entry, String> {\n    egdata_log("keyring: opening EGData credential entry");
+fn key_entry() -> Result<Entry, String> {
+    egdata_log("keyring: opening EGData credential entry");
     Entry::new(KEYRING_SERVICE, API_KEY_ACCOUNT)
         .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
 }
@@ -68,14 +69,16 @@ pub fn set_egdata_api_key(api_key: String) -> Result<EgdataStatus, String> {
             Ok(()) | Err(KeyringError::NoEntry) => {}
             Err(error) => return Err(format!("Suppression de la clé impossible : {error}")),
         }
-        egdata_log("settings: API credential deleted");\n        return Ok(EgdataStatus { configured: false, cached_games: 0 });
+        egdata_log("settings: API credential deleted");
+        return Ok(EgdataStatus { configured: false, cached_games: 0 });
     }
     if value.len() > 512 || value.chars().any(char::is_control) {
         return Err("Clé API EGData invalide.".to_string());
     }
     key_entry()?.set_password(value)
         .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))?;
-    egdata_log("settings: API credential saved to OS keychain (value redacted)");\n    Ok(EgdataStatus { configured: true, cached_games: 0 })
+    egdata_log("settings: API credential saved to OS keychain (value redacted)");
+    Ok(EgdataStatus { configured: true, cached_games: 0 })
 }
 
 fn cache_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -87,7 +90,9 @@ fn cache_path(app: &AppHandle) -> Result<PathBuf, String> {
 fn load_cache(app: &AppHandle) -> Result<HashMap<String, CachedEpicIdentity>, String> {
     let path = cache_path(app)?;
     let Ok(raw) = fs::read_to_string(path) else { return Ok(HashMap::new()); };
-    let parsed = serde_json::from_str(&raw).map_err(|error| format!("Cache EGData invalide : {error}"))?;\n    egdata_log(format!("cache: loaded {} entries", parsed.len()));\n    Ok(parsed)
+    let parsed = serde_json::from_str(&raw).map_err(|error| format!("Cache EGData invalide : {error}"))?;
+    egdata_log(format!("cache: loaded {} entries", parsed.len()));
+    Ok(parsed)
 }
 
 fn save_cache(app: &AppHandle, cache: &HashMap<String, CachedEpicIdentity>) -> Result<(), String> {
@@ -120,63 +125,86 @@ fn extract_asset_identity(raw: Value, artifact_id: &str) -> Option<CachedEpicIde
 
 async fn resolve_artifact(client: &Client, api_key: &str, artifact_id: &str) -> Result<Option<CachedEpicIdentity>, String> {
     let url = format!("{API_BASE}/assets/{}", url::form_urlencoded::byte_serialize(artifact_id.as_bytes()).collect::<String>());
+    egdata_log(format!("api: GET {url} (credential redacted)"));
     let response = client.get(url).header("X-API-Key", api_key).send().await
-        .map_err(|error| format!("Connexion EGData impossible : {error}"))?;
-    if response.status() == reqwest::StatusCode::NOT_FOUND { return Ok(None); }
+        .map_err(|error| { egdata_log(format!("api transport error artifact={artifact_id}: {error}")); format!("Connexion EGData impossible : {error}") })?;
+    egdata_log(format!("api: artifact={artifact_id} HTTP {}", response.status()));
+    if response.status() == reqwest::StatusCode::NOT_FOUND { egdata_log(format!("api: artifact={artifact_id} not found")); return Ok(None); }
     let status = response.status();
     if !status.is_success() {
-        let detail = response.text().await.unwrap_or_default().chars().take(240).collect::<String>();
+        let detail = response.text().await.unwrap_or_default().chars().take(500).collect::<String>();
+        egdata_log(format!("api error artifact={artifact_id} HTTP {status}; body={detail:?}"));
         return Err(format!("EGData a refusé la résolution (HTTP {status}). {detail}"));
     }
-    let raw: Value = response.json().await.map_err(|error| format!("Réponse EGData invalide : {error}"))?;
-    Ok(extract_asset_identity(raw, artifact_id))
+    let raw: Value = response.json().await.map_err(|error| { egdata_log(format!("api JSON error artifact={artifact_id}: {error}")); format!("Réponse EGData invalide : {error}") })?;
+    let identity = extract_asset_identity(raw.clone(), artifact_id);
+    match &identity {
+        Some(found) => egdata_log(format!("api parsed: artifact={artifact_id} namespace={} item={} offer={:?}", found.namespace, found.item_id, found.offer_id)),
+        None => egdata_log(format!("api parse miss artifact={artifact_id}; response={}", raw.to_string().chars().take(1200).collect::<String>())),
+    }
+    Ok(identity)
 }
 
 /// Resolves ArtifactIds once and stores namespace/item IDs locally. A miss or
 /// network failure never prevents the game from remaining launchable by ArtifactId.
 pub async fn enrich_epic_games(app: &AppHandle, games: &mut [crate::models::Game]) {
+    let epic_count = games.iter().filter(|game| game.source == "epic").count();
+    egdata_log(format!("discovery started: games={} epic_games={epic_count}", games.len()));
     let api_key = match read_api_key() {
-        Ok(Some(key)) => key,
-        _ => return,
+        Ok(Some(key)) => { egdata_log("API key present in OS keychain"); key },
+        Ok(None) => { egdata_log("No API key configured; EGData skipped"); return; },
+        Err(error) => { egdata_log(format!("Keychain read failed: {error}")); return; },
     };
     let mut cache = match load_cache(app) { Ok(cache) => cache, Err(error) => { egdata_log(format!("discovery: cache load failed: {error}")); HashMap::new() } };
     let client = match Client::builder().timeout(Duration::from_secs(12))
         .user_agent(concat!("KamiLauncher/", env!("CARGO_PKG_VERSION"))).build() {
         Ok(client) => client,
-        Err(_) => return,
+        Err(error) => { egdata_log(format!("HTTP client initialization failed: {error}")); return; },
     };
 
-    let mut resolved_count = 0usize;\n    let mut miss_count = 0usize;\n    for game in games.iter_mut().filter(|game| game.source == "epic") {\n        egdata_log(format!("discovery: examining game name={:?} game_id={:?} appid={:?}", game.name, game.id, game.appid));
+    let mut resolved_count = 0usize;
+    let mut miss_count = 0usize;
+    let mut skipped_count = 0usize;
+    for game in games.iter_mut().filter(|game| game.source == "epic") {
+        egdata_log(format!("examining game name={:?} game_id={:?} appid={:?}", game.name, game.id, game.appid));
         let Some(artifact_id) = game.appid.as_deref()
             .filter(|id| id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .map(str::to_ascii_lowercase) else { continue; };
+            .map(str::to_ascii_lowercase) else { skipped_count += 1; egdata_log(format!("SKIP {}: appid is not a 32-char ArtifactId", game.name)); continue; };
 
         let identity = if let Some(found) = cache.get(&artifact_id) {
+            egdata_log(format!("cache HIT game={} artifact={artifact_id}", game.name));
             Some(found.clone())
         } else {
+            egdata_log(format!("cache MISS game={} artifact={artifact_id}; requesting API", game.name));
             match resolve_artifact(&client, &api_key, &artifact_id).await {
                 Ok(Some(found)) => {
                     cache.insert(artifact_id.clone(), found.clone());
                     Some(found)
                 }
-                Ok(None) => None,
-                Err(error) => {
-                    eprintln!("EGData Epic identity lookup failed for {}: {}", game.name, error);
-                    None
-                }
+                Ok(None) => { miss_count += 1; egdata_log(format!("NOT FOUND game={} artifact={artifact_id}", game.name)); None },
+                Err(error) => { egdata_log(format!("LOOKUP ERROR game={} artifact={artifact_id}: {error}", game.name)); None }
             }
         };
         if let Some(identity) = identity {
-            game.appid = Some(format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id));
+            let launch_id = format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id);
+            egdata_log(format!("RESOLVED game={} launch_id={launch_id}", game.name));
+            game.appid = Some(launch_id);
+            resolved_count += 1;
+        } else {
+            egdata_log(format!("UNRESOLVED game={} artifact={artifact_id}; preserving ArtifactId", game.name));
         }
     }
-    egdata_log(format!("discovery: enrichment finished; resolved={resolved_count} not_found={miss_count} cache_entries={}", cache.len()));\n    if let Err(error) = save_cache(app, &cache) { egdata_log(format!("cache save FAILED: {error}")); }
+    egdata_log(format!("discovery finished: resolved={resolved_count} not_found={miss_count} skipped={skipped_count} cache_entries={}", cache.len()));
+    if let Err(error) = save_cache(app, &cache) { egdata_log(format!("cache save FAILED: {error}")); }
 }
 
 
 /// Rebuilds the launcher-compatible namespace:item:ArtifactId ID from the cache.
-pub fn cached_launch_id(app: &AppHandle, artifact_id: &str, _app_name: &str) -> Option<String> {
-    let cache = load_cache(app).ok()?;
-    let identity = cache.get(&artifact_id.to_ascii_lowercase())?;
-    Some(format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id))
+pub fn cached_launch_id(app: &AppHandle, artifact_id: &str, app_name: &str) -> Option<String> {
+    egdata_log(format!("launch cache lookup: game={app_name:?} artifact={artifact_id:?}"));
+    let cache = match load_cache(app) { Ok(cache) => cache, Err(error) => { egdata_log(format!("launch cache read error: {error}")); return None; } };
+    let identity = match cache.get(&artifact_id.to_ascii_lowercase()) { Some(identity) => identity, None => { egdata_log(format!("launch cache MISS artifact={artifact_id}")); return None; } };
+    let launch_id = format!("{}:{}:{}", identity.namespace, identity.item_id, artifact_id);
+    egdata_log(format!("launch cache HIT => {launch_id}"));
+    Some(launch_id)
 }
