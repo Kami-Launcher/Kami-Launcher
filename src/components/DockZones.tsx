@@ -87,7 +87,6 @@ export function DockZones() {
   const layout = useDockLayout();
   const lastSize = useRef({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
-    let timer = 0;
     const GAP = 12;
     const resolve = () => {
       if (slidingItem || collapsedItem) return;
@@ -169,16 +168,18 @@ export function DockZones() {
     };
     // Throttled, not debounced: while the window is being dragged larger or smaller the check runs every ~50 ms,
     // so the elements squeeze / move in real time instead of only when the mouse is released.
-    const run = (delay: number) => {
-      if (timer) return;
-      timer = window.setTimeout(() => {
-        timer = 0;
+    // A dock that grows / shrinks pushes its neighbours within the same frame (no waiting): the check runs right
+    // before the next paint. Window resizes keep the light throttle.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
         resolve();
-      }, delay);
+      });
     };
-    const schedule = () => run(50);
     // Re-check quickly while squeezing (one step at a time) so the window feels responsive.
-    const fast = () => run(60);
+    const fast = () => schedule();
     // A bigger window: forget the temporary adjustments (elements go back to where they were) and check again.
     const onResize = () => {
       if (window.innerWidth > lastSize.current.w || window.innerHeight > lastSize.current.h) clearAutoLayout();
@@ -191,7 +192,7 @@ export function DockZones() {
     const ro = new ResizeObserver(schedule);
     Object.values(slots).forEach((el) => el && ro.observe(el));
     return () => {
-      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
       window.clearInterval(interval);
       window.removeEventListener("resize", onResize);
       ro.disconnect();

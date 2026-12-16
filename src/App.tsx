@@ -37,7 +37,7 @@ import { dlog, watchFrames } from "./lib/debug";
 import { restoreAppearanceProfile } from "./lib/appearanceProfile";
 import { resolveVignette, useVignetteStore } from "./lib/vignette";
 import { useApplyPanelGlass } from "./lib/panelGlass";
-import { useDockLayout } from "./lib/dockLayout";
+import { useDockLayoutValue } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
 import { ConfirmHost } from "./components/ConfirmHost";
 import {
@@ -154,7 +154,10 @@ export default function App() {
   const [canGoForward, setCanGoForward] = useState(false);
   const vignetteStore = useVignetteStore();
   useApplyPanelGlass();
-  const dockLayout = useDockLayout();
+  // Only these values matter here: the App must not re-render each time a dock slides or is pushed aside.
+  const capQuick = useDockLayoutValue((layout) => layout.caps.quick);
+  const capQuick2 = useDockLayoutValue((layout) => layout.caps.quick2);
+  const friendsZone = useDockLayoutValue((layout) => layout.zones.friends);
   // The quick dock on the home page and the one shown at the top of other pages are two separate choices.
   const [homeDockEnabled] = useLocalPref<boolean>("game-launcher.home-dock", true);
   const [otherDockEnabled] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
@@ -805,8 +808,8 @@ export default function App() {
     const configured = Math.min(16, Math.max(4, settings.right_list_count ?? 10));
     const limit = Math.min(16, Math.max(favs.length, configured));
     // Squeezed when the window is too small (never saved).
-    return merged.slice(0, Math.min(limit, dockLayout.caps.quick ?? 99));
-  }, [visibleGames, quickListGames, settings.right_list_count, dockLayout.caps.quick]);
+    return merged.slice(0, Math.min(limit, capQuick ?? 99));
+  }, [visibleGames, quickListGames, settings.right_list_count, capQuick]);
 
   // The dock of the other pages has its own number of icons.
   const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
@@ -821,8 +824,8 @@ export default function App() {
       }
     }
     const configured = Math.min(16, Math.max(4, otherDockCount));
-    return merged.slice(0, Math.min(16, Math.max(favs.length, configured), dockLayout.caps.quick2 ?? 99));
-  }, [visibleGames, quickListGames, otherDockCount, dockLayout.caps.quick2]);
+    return merged.slice(0, Math.min(16, Math.max(favs.length, configured), capQuick2 ?? 99));
+  }, [visibleGames, quickListGames, otherDockCount, capQuick2]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
@@ -849,7 +852,7 @@ export default function App() {
     (settings.show_friends ?? true) && ((social?.all_friends?.length ?? 0) > 0 || (social?.friends?.length ?? 0) > 0)
   );
   // Right-hand padding bookkeeping: true while the friends column sits on the right edge (arrows line up with it).
-  const hasFriendsDock = hasFriends && dockLayout.zones.friends === "right";
+  const hasFriendsDock = hasFriends && friendsZone === "right";
 
   const handlePlay = async (game: Game) => {
     if (game.source === "steam" && !game.install_dir && game.appid) {

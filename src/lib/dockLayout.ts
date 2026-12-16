@@ -152,6 +152,11 @@ export function useDockLayout(): EffectiveLayout {
   return useSyncExternalStore(subscribe, effectiveSnapshot, effectiveSnapshot);
 }
 
+/** Subscribes to one value of the layout only: the component re-renders when that value changes, not on every move. */
+export function useDockLayoutValue<T extends string | number | undefined>(select: (layout: EffectiveLayout) => T): T {
+  return useSyncExternalStore(subscribe, () => select(effectiveSnapshot()), () => select(effectiveSnapshot()));
+}
+
 /** Temporary (not saved) placement used when there is no room. */
 export function autoPlaceItem(item: DockItem, zone: Zone, pos: number) {
   if (!ALLOWED_ZONES[item].includes(zone)) return;

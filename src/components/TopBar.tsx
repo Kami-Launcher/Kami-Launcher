@@ -9,7 +9,6 @@ import {
   Image as ImageIcon,
   Maximize2,
   Minimize2,
-  Minus,
   Play,
   RefreshCw,
   RotateCcw,
@@ -863,7 +862,8 @@ export function TopBar({
             aria-label={pick("Minimiser la fenêtre", "Minimize window", "Minimizar ventana", "Fenster minimieren")}
             className="w-8 h-8 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
           >
-            <Minus className="w-3.5 h-3.5" strokeWidth={1.85} />
+            {/* A plain bar (the icon's line fell between two pixel rows and looked off-centre). */}
+            <span aria-hidden className="block h-[2px] w-3 rounded-full bg-current" />
           </button>
           <button
             type="button"
