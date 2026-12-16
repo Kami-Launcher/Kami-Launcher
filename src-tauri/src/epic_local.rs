@@ -840,10 +840,32 @@ fn load_launcher_installed_fallback(
                 continue;
             }
             let id = format!("epic_{app_name}");
+            let namespace = entry.namespace_id.trim();
+            let item_id = entry.item_id.trim();
+
+            // Binary .egstore manifests do not contain the Epic catalog namespace
+            // and catalog item ID. LauncherInstalled.dat does; enrich an already
+            // discovered game instead of skipping it as a duplicate.
             if !seen.insert(id.to_ascii_lowercase()) {
+                if !namespace.is_empty() && !item_id.is_empty() {
+                    if let Some(existing) = games.iter_mut().find(|game| {
+                        game.id.eq_ignore_ascii_case(&id)
+                    }) {
+                        existing.appid = Some(format!("{namespace}:{item_id}:{app_name}"));
+                        epic_debug(format!(
+                            "enriched Epic launch ID from LauncherInstalled.dat: app={} namespace={} item_id={} appid={}",
+                            app_name, namespace, item_id,
+                            existing.appid.as_deref().unwrap_or_default()
+                        ));
+                    }
+                } else {
+                    epic_debug(format!(
+                        "LauncherInstalled.dat has incomplete catalog identity for {}; namespace={:?} item_id={:?}",
+                        app_name, namespace, item_id
+                    ));
+                }
                 continue;
             }
-            let item_id = entry.item_id.trim();
             let app_key = app_name.to_ascii_lowercase();
             let cat_entry = catalog
                 .get(item_id)
