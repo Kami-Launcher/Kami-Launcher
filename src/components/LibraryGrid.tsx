@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { motion } from "framer-motion";
-import { Download, Gamepad2, LayoutGrid, List, Pin, Play, Plus, Search, Square, Star, X } from "lucide-react";
+import { Download, Gamepad2, LayoutGrid, List, Pin, Play, Plus, RefreshCw, Search, Square, Star, X } from "lucide-react";
 import type { Game, GameSource, LibrarySortMode } from "../types";
 import { formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
@@ -18,6 +18,8 @@ interface LibraryGridProps {
   showUninstalled?: boolean;
   loadingUninstalled?: boolean;
   onToggleShowUninstalled?: () => void;
+  onRefreshEpic?: () => void;
+  refreshingLibrary?: boolean;
   runningGameIds: Set<string>;
   initialFilter?: FilterKind;
   defaultSort?: LibrarySortMode;
@@ -184,6 +186,8 @@ export function LibraryGrid({
   showUninstalled = false,
   loadingUninstalled = false,
   onToggleShowUninstalled,
+  onRefreshEpic,
+  refreshingLibrary = false,
   runningGameIds,
   initialFilter = "all",
   defaultSort = "recent",
@@ -360,6 +364,19 @@ export function LibraryGrid({
                 className="pl-9 pr-3.5 h-8 w-44 rounded-full bg-white/[0.06] text-xs text-white placeholder:text-white/35 focus:outline-none focus:bg-white/[0.11] transition-colors"
               />
             </div>
+
+            {filter === "epic" && onRefreshEpic && (
+              <button
+                type="button"
+                onClick={onRefreshEpic}
+                disabled={refreshingLibrary}
+                title={pick("Rafraîchir les jeux Epic et leurs illustrations", "Refresh Epic games and artwork")}
+                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12] disabled:opacity-45 disabled:cursor-wait text-xs font-medium transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshingLibrary ? "animate-spin" : ""}`} />
+                <span>{refreshingLibrary ? pick("Actualisation...", "Refreshing...") : pick("Actualiser Epic", "Refresh Epic")}</span>
+              </button>
+            )}
 
             {onToggleShowUninstalled && (
               <button
