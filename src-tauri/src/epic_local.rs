@@ -1137,8 +1137,9 @@ fn scan_native_linux_games() -> Vec<Game> {
 
 
 pub fn epic_launch_uri(appid: &str) -> String {
-    let encoded = appid.trim().replace(':', "%3A");
-    format!("com.epicgames.launcher://apps/{encoded}?action=launch&silent=true")
+    // Match Epic Games Launcher InternetShortcut format exactly:
+    // com.epicgames.launcher://apps/{namespace}:{catalog_item_id}:{app_name}?action=launch
+    format!("com.epicgames.launcher://apps/{}?action=launch", appid.trim())
 }
 
 pub fn split_launch_args(cmd: &str) -> Vec<String> {
