@@ -56,6 +56,7 @@ export function GameDossier({
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [externalWallpapers, setExternalWallpapers] = useState<WallpaperOption[]>([]);
   const [epicLogoUrl, setEpicLogoUrl] = useState("");
+  const [epicDisplayName, setEpicDisplayName] = useState("");
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
@@ -122,6 +123,7 @@ export function GameDossier({
   useEffect(() => {
     let cancelled = false;
     setEpicLogoUrl("");
+    setEpicDisplayName("");
     if (!game || game.source !== "epic") return () => { cancelled = true; };
     const artifactId = (game.appid ?? "").split(":").filter(Boolean).pop() ?? "";
     if (!/^[a-f0-9]{32}$/i.test(artifactId)) return () => { cancelled = true; };
@@ -129,6 +131,7 @@ export function GameDossier({
       if (cancelled) return;
       setDetails(result.details);
       setEpicLogoUrl(result.logoUrl || "");
+      setEpicDisplayName(result.displayName || game.name);
     }).catch(() => { /* Keep locally cached Epic details if EGData is unavailable. */ });
     return () => { cancelled = true; };
   }, [game?.id, game?.name, game?.appid, game?.source]);
@@ -205,10 +208,10 @@ export function GameDossier({
           <div className="flex flex-col gap-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               {epicLogoUrl && (
-                <img src={resolveImageSrc(epicLogoUrl)} alt={`${game.name} logo`} className="max-h-14 max-w-36 object-contain" />
+                <img src={resolveImageSrc(epicLogoUrl)} alt={`${epicDisplayName || game.name} logo`} className="max-h-14 max-w-36 object-contain" />
               )}
               <h2 className="text-2xl font-bold tracking-tight text-white">
-                {game.name}
+                {game.source === "epic" ? (epicDisplayName || game.name) : game.name}
               </h2>
               {details?.metacritic_score !== null &&
                 details?.metacritic_score !== undefined && (
