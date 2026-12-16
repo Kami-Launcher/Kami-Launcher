@@ -418,6 +418,9 @@ export function SettingsView({
   const [showSteamGridDbApiKey, setShowSteamGridDbApiKey] = useState(false);
   const [steamGridDbApiKeyBusy, setSteamGridDbApiKeyBusy] = useState(false);
   const [steamGridDbApiKeyNotice, setSteamGridDbApiKeyNotice] = useState<string | null>(null);
+  const [artworkProvider, setArtworkProvider] = useState<"igdb" | "steamgriddb" | "auto">(settings.artwork_provider ?? "auto");
+  const [artworkProviderBusy, setArtworkProviderBusy] = useState(false);
+  const [artworkProviderNotice, setArtworkProviderNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
   const [supabaseKey, setSupabaseKey] = useState(settings.supabase_anon_key ?? "");
   const [deviceName, setDeviceName] = useState(settings.device_name ?? "Mon PC");
@@ -1453,7 +1456,7 @@ export function SettingsView({
                   <p className="text-[11px] leading-relaxed text-white/40">La clé est enregistrée dans les paramètres locaux de Kami Launcher. Ne la partagez pas publiquement.</p>
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
+${card}                <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                   <div>
                     <div className="text-sm font-semibold text-white">Compte Kami Launcher & synchronisation</div>
                     <div className="text-xs text-white/50 mt-1">Configurez le serveur qui accueillera votre compte et l'historique partagé entre vos appareils. Le mode local continue de fonctionner sans Internet.</div>
