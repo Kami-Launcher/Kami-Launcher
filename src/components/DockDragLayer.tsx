@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
@@ -208,7 +209,7 @@ export function useDockDrag(item: DockItem) {
         if (result.place && result.zone) commitRef.current(result.zone, result.place);
         return;
       }
-      if (result.zone && !result.place) notifyDock("Pas assez de place ici : le dock revient à sa place d'origine.");
+      if (result.zone && !result.place) notifyDock(tr("Pas assez de place ici : le dock revient à sa place d'origine."));
       if (!result.zone || !result.place) return goBack(e.clientX, e.clientY);
       setDrag(null);
       commitRef.current(result.zone, result.place);

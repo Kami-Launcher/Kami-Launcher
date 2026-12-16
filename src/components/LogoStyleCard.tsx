@@ -2,7 +2,7 @@ import { useLocalPref } from "../lib/localPref";
 import { ColorDot as PickerDot } from "./ColorDot";
 import { DEFAULT_LOGO_STYLE, LOGO_PRESET_LABELS, LOGO_STYLE_KEY, normalizeLogoStyle, resolveLogoColors, type LogoPreset, type LogoStyle } from "../lib/logoStyle";
 import { BrandLogo } from "./BrandLogo";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 
 /** Small standalone preview so each choice shows its own colours (the main logo uses the chosen style). */
 function Preview({ body, eyes }: { body: string; eyes: string }) {
@@ -31,7 +31,7 @@ export function LogoStyleCard() {
   const current: LogoStyle = normalizeLogoStyle(style);
   const choose = (preset: LogoPreset) => setStyle({ ...current, preset });
   const entries: [LogoPreset, string][] = [
-    ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]),
+    ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]).map(([k, v]): [LogoPreset, string] => [k, tr(v)]),
     ["custom", pick("Personnalisé", "Custom")],
   ];
   return (

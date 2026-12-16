@@ -123,13 +123,18 @@ export function vignetteLayers(config: VignetteConfig): string[] {
   const k = config.intensity / 100;
   const c = config.mode === "color" ? rgb(config.color) : "0,0,0";
   const f = (x: number) => (x * k).toFixed(3);
-  // t = 1 gives exactly the classic gradients; lower pulls the shade towards the edges.
+  // t = 1 spreads the shade over the whole picture; lower pulls it towards the edges.
+  // Left/right and top/bottom use the same strength, so the picture stays centred.
   const t = Math.max(0, Math.min(1, config.spread / 100));
   const side = 12 + 38 * t;
+  const sideEdge = (a.h[0] + a.h[2]) / 2;
+  const edge = (a.b[0] + a.t) / 2;
   const mid = (x: number) => (x * t * k).toFixed(3);
+  // Top and bottom overlap in the middle, so each keeps a lighter share there.
+  const vmid = mid(a.b[1] * 0.75);
   return [
-    `linear-gradient(to right, rgba(${c},${f(a.h[0])}), rgba(${c},${mid(a.h[1])}) ${side}%, rgba(${c},${mid(a.h[1])}) ${100 - side}%, rgba(${c},${f(a.h[2])}))`,
-    `linear-gradient(to top, rgba(${c},${f(a.b[0])}), rgba(${c},${mid(a.b[1])}) ${6 + 44 * t}%, rgba(${c},0) ${18 + 82 * t}%)`,
-    `linear-gradient(to bottom, rgba(${c},${f(a.t)}), rgba(${c},0) ${15 + 85 * t}%)`,
+    `linear-gradient(to right, rgba(${c},${f(sideEdge)}), rgba(${c},${mid(a.h[1])}) ${side}%, rgba(${c},${mid(a.h[1])}) ${100 - side}%, rgba(${c},${f(sideEdge)}))`,
+    `linear-gradient(to top, rgba(${c},${f(edge)}), rgba(${c},${vmid}) ${6 + 44 * t}%, rgba(${c},0) ${18 + 82 * t}%)`,
+    `linear-gradient(to bottom, rgba(${c},${f(edge)}), rgba(${c},${vmid}) ${6 + 44 * t}%, rgba(${c},0) ${18 + 82 * t}%)`,
   ];
 }

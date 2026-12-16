@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import type { AppLanguage } from "../types";
 import { PL_DICTIONARY } from "./i18n.pl";
+import { ES_DICTIONARY } from "./i18n.es";
+import { DE_DICTIONARY } from "./i18n.de";
+import { FR_TABLE } from "./i18n.fr-keys";
 
 export const LANGUAGE_OPTIONS: { id: AppLanguage; label: string; native: string }[] = [
   { id: "fr", label: "Français", native: "FR" },
@@ -66,14 +69,25 @@ export function pickText(
     case "en":
       return en;
     case "es":
-      return es ?? en;
+      return es ?? ES_DICTIONARY[en] ?? en;
     case "de":
-      return de ?? en;
+      return de ?? DE_DICTIONARY[en] ?? en;
     case "pl":
       return pl ?? PL_DICTIONARY[en] ?? en;
     default:
       return fr;
   }
+}
+
+/**
+ * Text that was written in French only: looked up in FR_TABLE (French → English, Spanish, German, Polish).
+ * `{0}`, `{1}`… in the French text are replaced by the extra arguments. Unknown text is shown as written.
+ */
+export function tr(fr: string, ...args: (string | number)[]): string {
+  const row = FR_TABLE[fr];
+  const index = { fr: -1, en: 0, es: 1, de: 2, pl: 3 }[activeLang];
+  const text = row && index >= 0 ? row[index] : fr;
+  return args.length ? text.replace(/\{(\d+)\}/g, (whole, n) => String(args[Number(n)] ?? whole)) : text;
 }
 
 interface I18nContextValue {

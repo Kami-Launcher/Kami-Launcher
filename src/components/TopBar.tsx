@@ -30,7 +30,7 @@ import { fallbackArt } from "../lib/fallbackArt";
 import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
 import { DockMenu, menuItemClass, useDockMenu } from "./DockMenu";
-import { getActiveLanguage, pickText, useI18n } from "../lib/i18n";
+import { getActiveLanguage, pickText, useI18n, tr } from "../lib/i18n";
 
 interface TopBarProps {
   quickGames: Game[];
@@ -302,8 +302,8 @@ export function TopBar({
       multiple: false,
       title:
         target === "avatar_path"
-          ? "Choisir un avatar personnalisé"
-          : "Choisir une bannière de profil",
+          ? tr("Choisir un avatar personnalisé")
+          : tr("Choisir une bannière de profil"),
       filters: [
         { name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] },
       ],
@@ -402,8 +402,8 @@ export function TopBar({
               <button
                 type="button"
                 onPointerDown={searchDrag.start}
-                aria-label="Déplacer la recherche"
-                title="Déplacer la recherche (glisse vers une zone du haut)"
+                aria-label={tr("Déplacer la recherche")}
+                title={tr("Déplacer la recherche (glisse vers une zone du haut)")}
                 className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none shrink-0"
               >
                 <GripVertical className="w-3.5 h-3.5" />
@@ -617,7 +617,7 @@ export function TopBar({
                     {draftBanner ? (
                       <img
                         src={draftBanner}
-                        alt="Bannière de profil"
+                        alt={tr("Bannière de profil")}
                         className="w-full h-full object-cover"
                       />
                     ) : (

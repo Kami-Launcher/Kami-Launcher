@@ -8,7 +8,7 @@ import { isTop, isVertical, type Zone } from "../lib/dockLayout";
 import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
 import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
@@ -122,10 +122,10 @@ export function HeroQuickDock({
 
   return (
     <>
-    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className={`${arrowClass} gl-unfold left-5`}>
+    {showArrows && <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label={tr("Jeu précédent")} title={tr("Jeu précédent")} className={`${arrowClass} gl-unfold left-5`}>
       <ChevronLeft className="w-[18px] h-[18px]" strokeWidth={2} />
     </button>}
-    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className={`${arrowClass} gl-unfold right-5`}>
+    {showArrows && <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label={tr("Jeu suivant")} title={tr("Jeu suivant")} className={`${arrowClass} gl-unfold right-5`}>
       <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2} />
     </button>}
     {!isHome && drag.layer}
@@ -146,7 +146,7 @@ export function HeroQuickDock({
         return (
           <motion.nav
             key={zone}
-            aria-label="Jeux rapides"
+            aria-label={tr("Jeux rapides")}
             onContextMenu={menu.onContextMenu}
             initial={false}
             
@@ -156,14 +156,14 @@ export function HeroQuickDock({
             {!isHome && <button
               type="button"
               onPointerDown={drag.start}
-              aria-label="Déplacer le dock"
-              title="Déplacer le dock (glisse vers une zone)"
+              aria-label={tr("Déplacer le dock")}
+              title={tr("Déplacer le dock (glisse vers une zone)")}
               className="shrink-0 cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
             >
               {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}
             </button>}
             {attached && (
-              <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label="Jeu précédent" title="Jeu précédent" className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
+              <button type="button" onClick={() => selectRelative(-1)} disabled={games.length < 2} aria-label={tr("Jeu précédent")} title={tr("Jeu précédent")} className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
                 <ChevronLeft className="w-4 h-4" strokeWidth={2} />
               </button>
             )}
@@ -176,14 +176,14 @@ export function HeroQuickDock({
             <button
               type="button"
               onClick={onOpenLibrary}
-              title="Voir toute la bibliothèque"
-              aria-label="Bibliothèque complète"
+              title={tr("Voir toute la bibliothèque")}
+              aria-label={tr("Bibliothèque complète")}
               className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition"
             >
               <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
             </button>
             {attached && (
-              <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label="Jeu suivant" title="Jeu suivant" className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
+              <button type="button" onClick={() => selectRelative(1)} disabled={games.length < 2} aria-label={tr("Jeu suivant")} title={tr("Jeu suivant")} className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 active:scale-95 disabled:opacity-30 transition">
                 <ChevronRight className="w-4 h-4" strokeWidth={2} />
               </button>
             )}

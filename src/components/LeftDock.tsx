@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Activity, Compass, Cpu, Dices, GripHorizontal, GripVertical, LayoutGrid, Maximize, Palette, Play, RotateCw, Save, SlidersHorizontal, SunMoon, Gauge } from "lucide-react";
 import type { ViewMode } from "../types";
 import { usePlatformInfo } from "../lib/platformInfo";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import { BrandLogo, ClipIcon } from "./BrandLogo";
 import { isVertical } from "../lib/dockLayout";
 import { useDockDrag } from "./DockDragLayer";
@@ -198,8 +198,8 @@ export function LeftDock({
               <button
                 type="button"
                 onPointerDown={drag.start}
-                aria-label="Déplacer le menu"
-                title="Déplacer le menu (glisse vers une zone)"
+                aria-label={tr("Déplacer le menu")}
+                title={tr("Déplacer le menu (glisse vers une zone)")}
                 className="cursor-grab active:cursor-grabbing text-white/15 hover:text-white/60 touch-none"
               >
                 {vertical ? <GripHorizontal className="w-4 h-4" /> : <GripVertical className="w-4 h-4" />}

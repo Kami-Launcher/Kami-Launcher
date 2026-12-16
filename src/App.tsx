@@ -21,7 +21,7 @@ import type {
   ViewMode,
 } from "./types";
 import { api, playCaptureChime, type UpdateCheckResult } from "./lib/tauri";
-import { detectSystemLanguage, I18nProvider, normalizeLang, pickText } from "./lib/i18n";
+import { detectSystemLanguage, I18nProvider, normalizeLang, pickText, tr } from "./lib/i18n";
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
 import { HeroBackdrop } from "./components/HeroBackdrop";
@@ -41,6 +41,7 @@ import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayoutValue } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
 import { ConfirmHost } from "./components/ConfirmHost";
+import { LanguagePrompt } from "./components/LanguagePrompt";
 import {
   DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, applyGameIdentities, IDENTITY_VERSION, identityFromIgdb, identityQueries, needsArtRefresh, needsAutoIdentity, pickIgdbMatch,
   type GameIdentity,
@@ -424,6 +425,16 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
+  // The window starts hidden: show it once the loading screen (colour + logo) is painted.
+  useEffect(() => {
+    let done = false;
+    const reveal = () => { if (!done) { done = true; void api.revealMainWindow().catch(() => {}); } };
+    requestAnimationFrame(() => requestAnimationFrame(reveal));
+    const t = window.setTimeout(reveal, 2000);
+    return () => window.clearTimeout(t);
+  }, []);
+  // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
+  useEffect(() => { if (!initialLoading) document.documentElement.style.removeProperty("background"); }, [initialLoading]);
   // On a light loading background, the bar and text turn dark too.
   const splashLight = splashBackground?.light ?? false;
   const [bootMessage, setBootMessage] = useState(() =>
@@ -972,8 +983,8 @@ export default function App() {
   };
 
   const handleSetGameVisibility = async (game: { id: string; name: string }, hideLibrary: boolean, hideStats: boolean) => {
-    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + " : préférences enregistrées"); }
-    catch (error) { showToast("Erreur de visibilité : " + String(error)); }
+    try { const updated = await api.setGameVisibility(game.id, hideLibrary, hideStats); setSettings(updated); showToast(game.name + tr(" : préférences enregistrées")); }
+    catch (error) { showToast(tr("Erreur de visibilité : ") + String(error)); }
   };
 
   const handleUpdatePreferences = async (patch: Partial<LauncherPreferences>) => {
@@ -1250,7 +1261,7 @@ export default function App() {
           : pick("Image par défaut restaurée", "Default image restored", "Imagen predeterminada restaurada", "Standardbild wiederhergestellt")
       );
     } catch (error) {
-      showToast("Erreur d'image : " + String(error));
+      showToast(tr("Erreur d'image : ") + String(error));
     }
   };
 
@@ -1261,7 +1272,7 @@ export default function App() {
       await loadLibrary();
       showToast(pick("Temps de départ enregistré", "Starting playtime saved", "Tiempo inicial guardado", "Startspielzeit gespeichert"));
     } catch (error) {
-      showToast("Erreur de temps de jeu : " + String(error));
+      showToast(tr("Erreur de temps de jeu : ") + String(error));
     }
   };
 
@@ -1683,6 +1694,9 @@ export default function App() {
     <I18nProvider language={lang}>
       <MotionConfig reducedMotion={settings.reduced_motion ? "always" : "user"}>
         <ConfirmHost />
+        {settingsReady && !initialLoading && !settings.language && (
+          <LanguagePrompt onChoose={(language) => void handleUpdatePreferences({ language })} />
+        )}
       <div id="game-launcher-app-shell" className={`relative h-screen w-screen overflow-hidden bg-zinc-950 text-white select-none ${settings.reduced_motion ? "perf-eco" : ""}`}>
         {/* Dynamic Hero Background (randomized on selection unless custom, plus slideshow) */}
         <HeroBackdrop
@@ -1925,7 +1939,7 @@ export default function App() {
                     },
                   }));
                 } catch (error) {
-                  showToast("Erreur de configuration RPC : " + String(error));
+                  showToast(tr("Erreur de configuration RPC : ") + String(error));
                 }
               }}
             /></Suspense>

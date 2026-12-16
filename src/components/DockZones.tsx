@@ -1,3 +1,4 @@
+import { tr } from "../lib/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
@@ -139,11 +140,11 @@ export function DockZones() {
           const movable = items.filter((it) => layout.zones[it.id] !== DEFAULT_DOCK_LAYOUT.zones[it.id]).sort((a, b) => b.extent - a.extent)[0];
           if (movable) {
             autoPlaceItem(movable.id, DEFAULT_DOCK_LAYOUT.zones[movable.id], DEFAULT_DOCK_LAYOUT.pos[movable.id]);
-            notifyDock("Pas assez de place : un dock est passé sur son bord d'origine. Il reviendra quand la fenêtre sera plus grande.");
+            notifyDock(tr("Pas assez de place : un dock est passé sur son bord d'origine. Il reviendra quand la fenêtre sera plus grande."));
             fast();
             continue;
           }
-          notifyDock("Pas assez de place pour tout afficher : agrandis la fenêtre ou masque un élément (clic droit).");
+          notifyDock(tr("Pas assez de place pour tout afficher : agrandis la fenêtre ou masque un élément (clic droit)."));
         }
         let cursor = -Infinity;
         const placed = items.map((it) => {

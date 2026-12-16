@@ -22,7 +22,9 @@
         "maximizable": false,
         "fullscreen": false,
         "decorations": false,
-        "transparent": false
+        "transparent": false,
+        "visible": false,
+        "backgroundColor": "#08090d"
       }
     ],
     "security": {

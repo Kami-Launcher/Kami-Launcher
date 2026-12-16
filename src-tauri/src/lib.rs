@@ -247,6 +247,24 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+/// True when the launcher was started in the background (login autostart): the window stays hidden.
+static STARTED_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The main window starts invisible so the user never sees a blank frame. The interface
+/// calls this once its loading screen is painted.
+#[tauri::command]
+fn reveal_main_window(app: tauri::AppHandle) {
+    if STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        if !window.is_visible().unwrap_or(false) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -434,7 +452,19 @@ pub fn run() {
                 // The autostart plugin registers --background so login launches
                 // keep the UI hidden until the user clicks the tray/menu-bar icon.
                 if std::env::args().any(|arg| arg == "--background") {
+                    STARTED_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
                     let _ = window.hide();
+                } else {
+                    // Safety net: if the interface never asks, show the window anyway.
+                    let fallback = window.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                        if !STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+                            && !fallback.is_visible().unwrap_or(true)
+                        {
+                            let _ = fallback.show();
+                        }
+                    });
                 }
             }
 
@@ -563,6 +593,7 @@ pub fn run() {
             sgdb::clear_sgdb_key,
             sgdb::search_sgdb_games,
             sgdb::get_sgdb_images,
+            reveal_main_window,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,
