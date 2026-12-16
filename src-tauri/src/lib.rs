@@ -8,6 +8,7 @@ mod commands;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
+mod egdata;
 mod epic_local;
 #[cfg(target_os = "linux")]
 mod heroic_local;
@@ -496,6 +497,11 @@ pub fn run() {
             update_preferences,
             update_cloud_sync_settings,
             update_steam_api_key,
+            egdata::get_egdata_status,
+            egdata::refresh_epic_game_artwork,
+            egdata::get_epic_game_backgrounds,
+            egdata::get_epic_game_metadata,
+            egdata::set_egdata_api_key,
             test_supabase_connection,
             auth::game_launcher_sign_up,
             auth::game_launcher_sync_now,

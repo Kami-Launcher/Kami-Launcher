@@ -112,6 +112,83 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Append diagnostics for Epic launches. The log is kept under the user's local app data.
+#[cfg(target_os = "windows")]
+pub fn epic_debug_log(message: &str) {
+    use std::io::Write;
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("KamiLauncher").join("logs");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true).append(true).open(dir.join("EpicLaunch.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let _ = writeln!(file, "[{stamp}] {message}");
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("EpicCombined.log")) {
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let _ = writeln!(file, "[{stamp}] [LAUNCH] {message}");
+        }
+    }
+}
+
+/// Creates and opens a real Epic Games Launcher InternetShortcut (.url) file.
+#[cfg(target_os = "windows")]
+pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
+    use std::fs;
+
+    let appid = appid.trim();
+    epic_debug_log(&format!("Starting Epic shortcut launch; appid={appid:?}"));
+    let is_artifact_id = appid.len() == 32 && appid.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let is_legacy_id = appid.split(':').count() == 3
+        && appid.split(':').all(|part| !part.trim().is_empty())
+        && appid.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b':' || byte == b'_' || byte == b'-');
+    if !is_artifact_id && !is_legacy_id {
+        epic_debug_log("ERROR: Epic launch ID is neither a 32-character ArtifactId nor namespace:catalogItem:appName");
+        return Err(format!("Identifiant Epic incomplet ou invalide pour créer le raccourci : {appid}"));
+    }
+
+    let shortcut_dir = std::env::temp_dir().join("KamiLauncher").join("EpicShortcuts");
+    fs::create_dir_all(&shortcut_dir)
+        .map_err(|e| format!("Impossible de créer le dossier des raccourcis Epic : {e}"))?;
+
+    let filename = appid.chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect::<String>();
+    let shortcut_path = shortcut_dir.join(format!("{filename}.url"));
+    // InternetShortcut requires real CRLF line endings. Literal backslash-r
+    // sequences make Windows display an empty/invalid target.
+    let contents = format!(
+        "[InternetShortcut]\r\nURL=com.epicgames.launcher://apps/{appid}?action=launch\r\n"
+    );
+    fs::write(&shortcut_path, contents.as_bytes())
+        .map_err(|e| {
+            epic_debug_log(&format!("ERROR writing shortcut {}: {e}", shortcut_path.display()));
+            format!("Impossible d'écrire le raccourci Epic : {e}")
+        })?;
+    epic_debug_log(&format!(
+        "Shortcut written: {}; bytes={}; content={:?}",
+        shortcut_path.display(), contents.len(), contents
+    ));
+
+    // Open the .url file through the Windows shell association, exactly as
+    // Explorer does for a user-created Internet Shortcut.
+    let mut cmd = Command::new("explorer.exe");
+    cmd.arg(&shortcut_path);
+    no_window(&mut cmd);
+    match cmd.spawn() {
+        Ok(child) => {
+            epic_debug_log(&format!("Explorer started successfully; pid={}", child.id()));
+            Ok(())
+        }
+        Err(e) => {
+            epic_debug_log(&format!("ERROR starting Explorer: {e}"));
+            Err(format!("Impossible d'ouvrir le raccourci Epic : {e}"))
+        }
+    }
+}
+
 /// Launches a URI or file with the OS default handler.
 pub fn open_uri(uri: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
