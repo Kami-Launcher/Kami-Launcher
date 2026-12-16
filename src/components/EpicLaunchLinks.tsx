@@ -20,6 +20,7 @@ export function EpicLaunchLinks({ games, links, onSave }: {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [added, setAdded] = useState<string[]>([]);
   const [choosing, setChoosing] = useState(false);
+  const [query, setQuery] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   if (epic.length === 0) return null;
 
@@ -30,6 +31,7 @@ export function EpicLaunchLinks({ games, links, onSave }: {
     ...added.map((id) => epic.find((g) => g.id === id)).filter((g): g is Game => !!g && !hasLink(g.id)),
   ];
   const available = epic.filter((g) => !shown.some((s) => s.id === g.id));
+  const matches = available.filter((g) => g.name.toLowerCase().includes(query.trim().toLowerCase()));
   const forget = (id: string) => {
     setAdded((a) => a.filter((x) => x !== id));
     setDrafts((d) => { const next = { ...d }; delete next[id]; return next; });
@@ -97,23 +99,43 @@ export function EpicLaunchLinks({ games, links, onSave }: {
       )}
       {available.length > 0 && (
         choosing ? (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              autoFocus
-              defaultValue=""
-              onChange={(e) => {
-                const id = e.target.value;
-                if (!id) return;
-                setAdded((a) => [...a, id]);
-                setChoosing(false);
-              }}
-              onBlur={() => setChoosing(false)}
-              aria-label={pick("Choisir un jeu Epic", "Choose an Epic game")}
-              className="h-9 min-w-0 max-w-full flex-1 rounded-lg border border-white/10 bg-black/20 px-3 text-xs text-white sm:max-w-sm"
-            >
-              <option value="" disabled className="bg-zinc-900">{pick("Choisir un jeu Epic…", "Choose an Epic game…")}</option>
-              {available.map((g) => <option key={g.id} value={g.id} className="bg-zinc-900">{g.name}</option>)}
-            </select>
+          <div className="flex flex-col gap-2 rounded-2xl bg-black/20 p-3">
+            <div className="flex items-center gap-2">
+              {available.length > 6 ? (
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={pick("Rechercher un jeu Epic…", "Search an Epic game…")}
+                  spellCheck={false}
+                  className="h-9 min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-xs text-white placeholder:text-white/35"
+                />
+              ) : (
+                <div className="flex-1 px-1 text-xs text-white/55">{pick("Choisir un jeu Epic", "Choose an Epic game")}</div>
+              )}
+              <button
+                type="button"
+                onClick={() => { setChoosing(false); setQuery(""); }}
+                aria-label={pick("Fermer", "Close")}
+                title={pick("Fermer", "Close")}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="no-scrollbar flex max-h-56 flex-col gap-1 overflow-y-auto">
+              {matches.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => { setAdded((a) => [...a, g.id]); setChoosing(false); setQuery(""); }}
+                  className="truncate rounded-xl px-3 py-2 text-left text-sm text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {g.name}
+                </button>
+              ))}
+              {matches.length === 0 && <div className="px-3 py-2 text-xs text-white/45">{pick("Aucun jeu trouvé", "No game found")}</div>}
+            </div>
           </div>
         ) : (
           <button
