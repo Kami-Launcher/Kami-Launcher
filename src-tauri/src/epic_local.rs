@@ -6,12 +6,9 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// Opt-in Epic discovery diagnostics. Set KAMI_EPIC_DEBUG=1 to write a log
-/// into the operating system temp directory; normal launches stay quiet.
+/// Persistent Epic discovery diagnostics in the operating system temp directory.
+/// Enabled by default while troubleshooting Epic library detection.
 fn epic_debug(message: impl AsRef<str>) {
-    if std::env::var_os("KAMI_EPIC_DEBUG").is_none() {
-        return;
-    }
     use std::io::Write;
     let path = std::env::temp_dir().join("kami-epic-scan-debug.log");
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
