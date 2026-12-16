@@ -1057,7 +1057,7 @@ export default function App() {
             match = pickIgdbMatch(game.name, Object.values(seen));
             if (match) break;
           }
-          found[game.id] = match ? identityFromIgdb(match, false) : { failedAt: Date.now() };
+          found[game.id] = match ? { ...identityFromIgdb(match, false), renamed: !game.cover_url && !game.hero_url } : { failedAt: Date.now() };
         }
         const next = { ...identitiesRef.current };
         for (const [id, identity] of Object.entries(found)) if (!next[id]?.manual) next[id] = identity;
@@ -1086,7 +1086,7 @@ export default function App() {
         for (const [gameId, identity] of stale) {
           const results = await api.searchIgdbGames(identity.name ?? "");
           const same = results.find((result) => result.id === identity.igdbId);
-          updates[gameId] = same ? identityFromIgdb(same, !!identity.manual) : { ...identity, v: IDENTITY_VERSION };
+          updates[gameId] = same ? { ...identityFromIgdb(same, !!identity.manual), renamed: identity.renamed } : { ...identity, v: IDENTITY_VERSION };
         }
         const next = { ...identitiesRef.current };
         for (const [id, identity] of Object.entries(updates)) next[id] = identity;

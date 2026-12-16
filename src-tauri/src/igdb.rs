@@ -331,7 +331,7 @@ fn build_gallery(game: &IgdbApiGame) -> Vec<IgdbImageEntry> {
             kind: kind.to_string(),
             label: None,
             url: image_url_ext(id, "1080p", ext),
-            thumb_url: image_url_ext(id, if is_logo { "logo_med" } else { "screenshot_med" }, ext),
+            thumb_url: image_url_ext(id, if is_logo { "logo_med" } else { "720p" }, ext),
             width: artwork.width,
             height: artwork.height,
         });
@@ -342,7 +342,7 @@ fn build_gallery(game: &IgdbApiGame) -> Vec<IgdbImageEntry> {
                 kind: "screenshot".to_string(),
                 label: None,
                 url: image_url(id, "1080p"),
-                thumb_url: image_url(id, "screenshot_med"),
+                thumb_url: image_url(id, "720p"),
                 width: screenshot.width,
                 height: screenshot.height,
             });

@@ -15,12 +15,14 @@ export type GameIdentity = {
   failedAt?: number;
   /** Chosen by hand: never replaced by an automatic match. */
   manual?: boolean;
+  /** False when the game already had its own name and artwork when it was matched: its name is then left alone. */
+  renamed?: boolean;
   /** Version of the artwork rules used when the images were stored (see IDENTITY_VERSION). */
   v?: number;
 };
 
 /** Raised when the way images are picked changes, so identities stored earlier get their images refreshed. */
-export const IDENTITY_VERSION = 2;
+export const IDENTITY_VERSION = 3;
 
 /** True for a stored match whose images come from older rules (small cover, wrong artwork as background…). */
 export const needsArtRefresh = (identity: GameIdentity | undefined) => !!identity?.igdbId && identity.v !== IDENTITY_VERSION;
@@ -50,7 +52,7 @@ export function applyGameIdentities(games: Game[], identities: Record<string, Ga
     };
     return {
       ...game,
-      name: identity.name || game.name,
+      name: identity.manual || identity.renamed !== false ? identity.name || game.name : game.name,
       cover_url: merge(game.cover_url, identity.cover, custom.cover[game.id]),
       hero_url: merge(game.hero_url, identity.hero, custom.hero[game.id]),
       // The launcher's own logo is poor: a matched game always shows its IGDB logo (unless the user chose one).
@@ -59,9 +61,9 @@ export function applyGameIdentities(games: Game[], identities: Record<string, Ga
   });
 }
 
-/** A game needs the automatic lookup when it has no art of its own and nothing was tried (or the last try is old). */
+/** A game of those launchers is looked up on IGDB once (or again a week after a miss), whatever art it already has. */
 export function needsAutoIdentity(game: Game, identities: Record<string, GameIdentity>, now = Date.now()): boolean {
-  if (!isIdentitySource(game) || game.cover_url || game.hero_url) return false;
+  if (!isIdentitySource(game)) return false;
   const known = identities[game.id];
   if (!known) return true;
   if (known.igdbId || known.manual) return false;
