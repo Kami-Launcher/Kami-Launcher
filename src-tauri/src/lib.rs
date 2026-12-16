@@ -8,7 +8,10 @@ mod commands;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
+#[cfg(any(target_os = "windows", test))]
+mod epic_egstore;
 mod epic_local;
+mod epic_log;
 #[cfg(target_os = "linux")]
 mod heroic_local;
 mod launchers_local;
