@@ -131,13 +131,22 @@ pub fn open_epic_shortcut(appid: &str) -> Result<(), String> {
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect::<String>();
     let shortcut_path = shortcut_dir.join(format!("{filename}.url"));
+    // InternetShortcut requires real CRLF line endings. Literal backslash-r
+    // sequences make Windows display an empty/invalid target.
     let contents = format!(
-        "[InternetShortcut]\\r\\nURL=com.epicgames.launcher://apps/{appid}?action=launch\\r\\n"
+        "[InternetShortcut]\r\nURL=com.epicgames.launcher://apps/{appid}?action=launch\r\n"
     );
     fs::write(&shortcut_path, contents)
         .map_err(|e| format!("Impossible d'écrire le raccourci Epic : {e}"))?;
 
-    open_uri(&shortcut_path.to_string_lossy())
+    // Open the .url file through the Windows shell association, exactly as
+    // Explorer does for a user-created Internet Shortcut.
+    let mut cmd = Command::new("explorer.exe");
+    cmd.arg(&shortcut_path);
+    no_window(&mut cmd);
+    cmd.spawn()
+        .map_err(|e| format!("Impossible d'ouvrir le raccourci Epic : {e}"))?;
+    Ok(())
 }
 
 pub fn open_uri(uri: &str) -> Result<(), String> {
