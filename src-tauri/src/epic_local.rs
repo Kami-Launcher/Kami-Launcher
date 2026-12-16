@@ -454,7 +454,7 @@ fn epic_install_folder_name(install_dir: &Path) -> String {
     let known = match raw.to_ascii_lowercase().as_str() {
         "amongus" => "Among Us",
         "horizonchaseturbo" => "Horizon Chase Turbo",
-        "arknightsendfieldgowou" | "arknightsendfieldgowou" => "Arknights: Endfield",
+        "arknightsendfieldgowou" => "Arknights: Endfield",
         _ => "",
     };
     if !known.is_empty() {
