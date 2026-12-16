@@ -209,8 +209,8 @@ export function DockZones() {
     <>
       <div
         ref={slot("top")}
-        className="pointer-events-none fixed top-4 z-40 h-11"
-        style={{ left: 190, right: "calc(var(--gl-header-w, 330px) + 28px)" }}
+        className="pointer-events-none fixed top-4 z-40 h-11 transition-[left] duration-200 ease-out"
+        style={{ left: "var(--gl-top-left, 174px)", right: "calc(var(--gl-header-w, 330px) + 28px)" }}
       />
       <div ref={slot("left")} className="pointer-events-none fixed bottom-[84px] left-5 top-[72px] z-30 grid" />
       <div ref={slot("right")} className="pointer-events-none fixed bottom-[84px] right-5 top-[72px] z-30 grid" />
