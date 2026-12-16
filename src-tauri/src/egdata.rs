@@ -561,7 +561,7 @@ pub async fn get_epic_game_metadata(app: AppHandle, artifact_id: String, game_na
         }
     }
 
-    egdata_log(format!("metadata: local_name={game_name:?} egdata_title={display_name:?} source=IGDB", !logo_url.is_empty()));
+    egdata_log(format!("metadata: local_name={game_name:?} egdata_title={display_name:?} source=IGDB logo={}", !logo_url.is_empty()));
     Ok(EpicGameMetadata { details, logo_url, metadata_source: "IGDB".to_string(), display_name })
 }
 
