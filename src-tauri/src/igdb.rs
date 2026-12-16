@@ -36,6 +36,22 @@ pub struct IgdbGame {
     pub developers: Vec<String>,
     pub publishers: Vec<String>,
     pub url: Option<String>,
+    /// Every picture IGDB has for the game (artworks by type, covers, logos, screenshots, localized covers).
+    #[serde(default)]
+    pub images: Vec<IgdbImageEntry>,
+}
+
+/// One picture of the gallery. `kind`: artwork, key_art, key_art_logo, concept_art, logo_color, logo_white,
+/// logo_black, cover, alternative_cover, square_cover, historical_cover, localized_cover, icon, screenshot, other.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgdbImageEntry {
+    pub kind: String,
+    pub label: Option<String>,
+    pub url: String,
+    pub thumb_url: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,6 +66,16 @@ struct IgdbImage {
     /// IGDB artwork type (2 = key art without logo, 3 = key art with logo, 5/6/7 = logos, 10 = old cover…).
     #[serde(default)]
     artwork_type: Option<u32>,
+    #[serde(default)]
+    width: Option<u32>,
+    #[serde(default)]
+    height: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IgdbApiLocalization {
+    cover: Option<IgdbImage>,
+    region: Option<IgdbNamedItem>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +134,7 @@ struct IgdbApiGame {
     cover: Option<IgdbImage>,
     artworks: Option<Vec<IgdbImage>>,
     screenshots: Option<Vec<IgdbImage>>,
+    game_localizations: Option<Vec<IgdbApiLocalization>>,
     genres: Option<Vec<IgdbNamedItem>>,
     platforms: Option<Vec<IgdbNamedItem>>,
     involved_companies: Option<Vec<IgdbInvolvedCompany>>,
@@ -260,7 +287,85 @@ fn unique_names(items: Option<Vec<IgdbNamedItem>>) -> Vec<String> {
     names
 }
 
+fn artwork_kind(kind: Option<u32>) -> &'static str {
+    match kind {
+        None | Some(1) => "artwork",
+        Some(2) => "key_art",
+        Some(3) => "key_art_logo",
+        Some(4) => "concept_art",
+        Some(5) => "logo_white",
+        Some(6) => "logo_black",
+        Some(7) => "logo_color",
+        Some(9) => "alternative_cover",
+        Some(10) => "historical_cover",
+        Some(11) => "square_cover",
+        Some(12) | Some(14) => "icon",
+        Some(13) => "historical_logo",
+        Some(15) => "historical_artwork",
+        _ => "other",
+    }
+}
+
+fn build_gallery(game: &IgdbApiGame) -> Vec<IgdbImageEntry> {
+    let mut images = Vec::new();
+    if let Some(cover) = game.cover.as_ref() {
+        if let Some(id) = cover.image_id.as_deref() {
+            images.push(IgdbImageEntry {
+                kind: "cover".to_string(),
+                label: None,
+                url: image_url(id, "1080p"),
+                thumb_url: image_url(id, "cover_big"),
+                width: cover.width,
+                height: cover.height,
+            });
+        }
+    }
+    for artwork in game.artworks.iter().flatten() {
+        let Some(id) = artwork.image_id.as_deref() else {
+            continue;
+        };
+        let kind = artwork_kind(artwork.artwork_type);
+        let is_logo = kind.starts_with("logo_") || kind == "historical_logo";
+        let ext = if is_logo { "png" } else { "jpg" };
+        images.push(IgdbImageEntry {
+            kind: kind.to_string(),
+            label: None,
+            url: image_url_ext(id, "1080p", ext),
+            thumb_url: image_url_ext(id, if is_logo { "logo_med" } else { "screenshot_med" }, ext),
+            width: artwork.width,
+            height: artwork.height,
+        });
+    }
+    for screenshot in game.screenshots.iter().flatten() {
+        if let Some(id) = screenshot.image_id.as_deref() {
+            images.push(IgdbImageEntry {
+                kind: "screenshot".to_string(),
+                label: None,
+                url: image_url(id, "1080p"),
+                thumb_url: image_url(id, "screenshot_med"),
+                width: screenshot.width,
+                height: screenshot.height,
+            });
+        }
+    }
+    for localization in game.game_localizations.iter().flatten() {
+        let Some(id) = localization.cover.as_ref().and_then(|cover| cover.image_id.as_deref()) else {
+            continue;
+        };
+        images.push(IgdbImageEntry {
+            kind: "localized_cover".to_string(),
+            label: localization.region.as_ref().map(|region| region.name.clone()),
+            url: image_url(id, "1080p"),
+            thumb_url: image_url(id, "cover_big"),
+            width: None,
+            height: None,
+        });
+    }
+    images
+}
+
 fn map_game(game: IgdbApiGame, logo_url: Option<String>) -> IgdbGame {
+    let images = build_gallery(&game);
     let cover_url = game.cover
         .and_then(|cover| cover.image_id)
         .map(|image_id| image_url(&image_id, "1080p"));
@@ -288,7 +393,8 @@ fn map_game(game: IgdbApiGame, logo_url: Option<String>) -> IgdbGame {
     }
     ranked.sort_by_key(|(rank, _)| *rank);
     let mut artwork_urls = ranked.into_iter().map(|(_, url)| url).collect::<Vec<_>>();
-    let logo_url = logo_url.or(color_logo).or(white_logo);
+    // The artwork logos (large, transparent PNG) beat the small thumbnail of the /logos endpoint.
+    let logo_url = color_logo.or(white_logo).or(logo_url);
 
     if artwork_urls.is_empty() {
         artwork_urls = game.screenshots
@@ -332,6 +438,7 @@ fn map_game(game: IgdbApiGame, logo_url: Option<String>) -> IgdbGame {
         developers,
         publishers,
         url,
+        images,
     }
 }
 
@@ -408,7 +515,7 @@ pub async fn search_igdb_games(query: String) -> Result<Vec<IgdbGame>, String> {
 
     let (client_id, token) = access_token().await?;
     let body = format!(
-        "search \"{}\"; fields id,name,slug,summary,first_release_date,cover.image_id,artworks.image_id,artworks.artwork_type,screenshots.image_id,genres.name,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher; limit {};",
+        "search \"{}\"; fields id,name,slug,summary,first_release_date,cover.image_id,cover.width,cover.height,artworks.image_id,artworks.artwork_type,artworks.width,artworks.height,screenshots.image_id,screenshots.width,screenshots.height,game_localizations.cover.image_id,game_localizations.region.name,genres.name,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher; limit {};",
         query,
         MAX_RESULTS
     );

@@ -81,6 +81,15 @@ export interface CustomGame {
   igdb_url?: string | null;
 }
 
+export interface IgdbImageEntry {
+  kind: string;
+  label?: string | null;
+  url: string;
+  thumbUrl: string;
+  width?: number | null;
+  height?: number | null;
+}
+
 export interface IgdbGameMetadata {
   id: number;
   name: string;
@@ -95,6 +104,7 @@ export interface IgdbGameMetadata {
   developers: string[];
   publishers: string[];
   url: string | null;
+  images?: IgdbImageEntry[];
 }
 
 export interface IgdbStatus {
