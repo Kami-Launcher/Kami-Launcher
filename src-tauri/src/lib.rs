@@ -1,5 +1,6 @@
 mod auth;
 mod igdb;
+mod steamgriddb;
 mod capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
@@ -548,6 +549,7 @@ pub fn run() {
             igdb::clear_igdb_credentials,
             igdb::test_igdb_connection,
             igdb::search_igdb_games,
+            steamgriddb::search_steamgriddb_games,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,
