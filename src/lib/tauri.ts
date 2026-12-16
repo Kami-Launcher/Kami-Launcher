@@ -188,6 +188,7 @@ export const api = {
     invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getEgdataStatus: () => invoke<{ configured: boolean; cachedGames: number }>("get_egdata_status"),
   getEpicGameBackgrounds: (artifactId: string) => invoke<{ url: string; source: string; kind: string }[]>("get_epic_game_backgrounds", { artifactId }),
+  getEpicGameMetadata: (artifactId: string, gameName: string) => invoke<{ details: GameDetails; logoUrl: string; metadataSource: string }>("get_epic_game_metadata", { artifactId, gameName }),
   setEgdataApiKey: (apiKey: string) => invoke<{ configured: boolean; cachedGames: number }>("set_egdata_api_key", { apiKey }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
   setIgdbCredentials: (clientId: string, clientSecret: string) =>
