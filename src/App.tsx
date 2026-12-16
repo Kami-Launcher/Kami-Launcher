@@ -425,6 +425,14 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
+  // The window starts hidden: show it once the loading screen (colour + logo) is painted.
+  useEffect(() => {
+    let done = false;
+    const reveal = () => { if (!done) { done = true; void api.revealMainWindow().catch(() => {}); } };
+    requestAnimationFrame(() => requestAnimationFrame(reveal));
+    const t = window.setTimeout(reveal, 2000);
+    return () => window.clearTimeout(t);
+  }, []);
   // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
   useEffect(() => { if (!initialLoading) document.documentElement.style.removeProperty("background"); }, [initialLoading]);
   // On a light loading background, the bar and text turn dark too.
