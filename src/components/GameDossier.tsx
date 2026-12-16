@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Trophy,
   Upload,
+  X,
   Package,
   Shuffle,
 } from "lucide-react";
@@ -51,6 +52,10 @@ interface GameDossierProps {
 const NO_WALLPAPERS: Record<string, string[]> = {};
 const ADDED_WALLPAPERS_KEY = "game-launcher.added-wallpapers";
 // Cover / logo / icon pictures the user added per game, and which one of them is applied.
+// Where each added wallpaper came from, shown when the mouse rests on it.
+const WALLPAPER_SOURCES_KEY = "game-launcher.added-wallpaper-sources";
+type WallpaperSource = "link" | "local" | "sgdb" | "igdb";
+const NO_SOURCES: Record<string, WallpaperSource> = {};
 const ADDED_ART_KEY = "game-launcher.added-art";
 type AddedArt = Record<string, { items: string[]; active: string }>;
 const NO_ART: AddedArt = {};
@@ -99,6 +104,7 @@ export function GameDossier({
   const [crops, setCrops] = useLocalPref<Record<string, HeroCrop>>(HERO_CROPS_KEY, NO_CROPS);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
+  const [wallpaperSources, setWallpaperSources] = useLocalPref<Record<string, WallpaperSource>>(WALLPAPER_SOURCES_KEY, NO_SOURCES);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
@@ -185,7 +191,7 @@ export function GameDossier({
       title: pick("Choisir un fond d'écran personnalisé", "Choose a custom wallpaper", "Elegir un fondo personalizado", "Eigenes Hintergrundbild wählen"),
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
     });
-    if (typeof selected === "string" && selected) await applyAddedWallpaper(selected);
+    if (typeof selected === "string" && selected) await applyAddedWallpaper(selected, "local");
   };
 
   const handleBrowseArt = async (kind: GameArtKind) => {
@@ -236,11 +242,25 @@ export function GameDossier({
   }
   const wallpaperOptions = Array.from(new Set([originalHero, game.hero_url, ...(addedWallpapers[game.id] ?? []), ...screenshots, customHeroUrl ?? ""].filter(Boolean)));
   // Sets a wallpaper chosen by the user (also joins the shuffle when it is on) and remembers it for this game.
-  const applyAddedWallpaper = async (url: string) => {
+  const applyAddedWallpaper = async (url: string, source: WallpaperSource) => {
+    setWallpaperSources({ ...wallpaperSources, [url]: source });
     const known = addedWallpapers[game.id] ?? [];
     if (!known.includes(url)) setAddedWallpapers({ ...addedWallpapers, [game.id]: [...known, url] });
     await onSetCustomHero(game.id, url);
     if (shuffleEnabled && !shuffleImages.includes(url)) await onUpdateShuffleImages(game.id, [...shuffleImages, url]);
+  };
+  const isOriginalWallpaper = (url: string) => url === originalHero || (!customHeroUrl && url === game.hero_url);
+  const isAddedWallpaper = (url: string) => !isOriginalWallpaper(url) && ((addedWallpapers[game.id] ?? []).includes(url) || url === customHeroUrl);
+  const wallpaperLabel = (url: string) => {
+    if (isOriginalWallpaper(url)) return pick("Fond d'écran d'origine", "Original wallpaper");
+    if (screenshots.includes(url) && !isAddedWallpaper(url)) return pick("Capture d'écran du jeu", "Game screenshot");
+    switch (wallpaperSources[url]) {
+      case "link": return pick("Fond d'écran ajouté depuis un lien", "Wallpaper added from a link");
+      case "local": return pick("Fond d'écran ajouté depuis une image locale", "Wallpaper added from a local image");
+      case "sgdb": return pick("Fond d'écran ajouté depuis la galerie SteamGridDB", "Wallpaper added from the SteamGridDB gallery");
+      case "igdb": return pick("Fond d'écran ajouté depuis la galerie IGDB", "Wallpaper added from the IGDB gallery");
+      default: return pick("Fond d'écran ajouté", "Added wallpaper");
+    }
   };
   // The wallpaper the launcher shows right now; its framing is stored under this address.
   const currentWallpaperSrc = resolveImageSrc(customHeroUrl ?? game.hero_url);
@@ -651,7 +671,7 @@ export function GameDossier({
                 <Upload className="w-3.5 h-3.5" />
                 <span>{pick("Image locale", "Local image", "Imagen local", "Lokales Bild")}</span>
               </button>
-              <ImageLinkButton onSubmit={applyAddedWallpaper} />
+              <ImageLinkButton onSubmit={(url) => applyAddedWallpaper(url, "link")} />
               <button
                 type="button"
                 onClick={() => { setGalleryKind(null); setSgdbKind((current) => (current === "hero" ? null : "hero")); }}
@@ -712,7 +732,7 @@ export function GameDossier({
               kind="hero"
               onClose={() => setSgdbKind(null)}
               onPick={async (url) => {
-                await applyAddedWallpaper(url);
+                await applyAddedWallpaper(url, "sgdb");
                 setSgdbKind(null);
               }}
             />
@@ -724,7 +744,7 @@ export function GameDossier({
               kind="hero"
               onClose={() => setGalleryKind(null)}
               onPick={async (url) => {
-                await applyAddedWallpaper(url);
+                await applyAddedWallpaper(url, "igdb");
                 setGalleryKind(null);
               }}
             />
@@ -738,47 +758,58 @@ export function GameDossier({
                 </p>
               )}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-                {wallpaperOptions.filter((shotUrl) => !(addedWallpapers[game.id] ?? []).includes(shotUrl)).map((shotUrl) => {
+                {wallpaperOptions.map((shotUrl) => {
                 const isSelected = isWallpaperSelected(shotUrl);
+                const removable = isAddedWallpaper(shotUrl);
+                const label = wallpaperLabel(shotUrl);
                 return (
-                  <button
+                  <div
                     key={shotUrl}
-                    onClick={() => chooseWallpaper(shotUrl)}
-                    title={shuffleEnabled ? pick("Inclure ou exclure du shuffle", "Include or exclude from shuffle") : pick("Définir comme fond d’écran", "Set as wallpaper")}
-                    aria-pressed={isSelected}
                     className={`group relative aspect-video rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-200 hover:scale-[1.02] ${
                       isSelected ? "ring-2 ring-white" : ""
                     }`}
                   >
-                    <img
-                      src={resolveImageSrc(shotUrl)}
-                      alt={game.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                    <div
-                      className={`absolute inset-0 transition-opacity ${
-                        isSelected
-                          ? "bg-black/25 opacity-100"
-                          : "bg-black/35 opacity-0 group-hover:opacity-100"
-                      }`}
-                    />
-                    {isSelected && (
-                      <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow">
-                        <Check className="w-3.5 h-3.5" />
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => chooseWallpaper(shotUrl)}
+                      title={shuffleEnabled ? `${label} · ${pick("clic : inclure ou exclure du shuffle", "click: include or exclude from shuffle")}` : label}
+                      aria-pressed={isSelected}
+                      className="absolute inset-0 block h-full w-full"
+                    >
+                      <img
+                        src={resolveImageSrc(shotUrl)}
+                        alt={game.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      <div
+                        className={`absolute inset-0 transition-opacity ${
+                          isSelected
+                            ? "bg-black/25 opacity-100"
+                            : "bg-black/35 opacity-0 group-hover:opacity-100"
+                        }`}
+                      />
+                      {isSelected && (
+                        <span className={`absolute top-2 w-6 h-6 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow ${removable ? "left-2" : "right-2"}`}>
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </button>
+                    {removable && (
+                      <button
+                        type="button"
+                        onClick={() => void removeAddedWallpaper(shotUrl)}
+                        title={pick("Supprimer ce fond d'écran", "Remove this wallpaper")}
+                        aria-label={pick("Supprimer ce fond d'écran", "Remove this wallpaper")}
+                        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition hover:bg-rose-500 group-hover:opacity-100 focus:opacity-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
               </div>
-              <AddedImages
-                items={addedWallpapers[game.id] ?? []}
-                shape="hero"
-                isSelected={isWallpaperSelected}
-                onSelect={chooseWallpaper}
-                onRemove={(url) => void removeAddedWallpaper(url)}
-              />
             </>
           ) : (
             !loading && (
