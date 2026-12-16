@@ -159,9 +159,9 @@ fn split_launch_id(launch_id: &str) -> (&str, &str, &str) {
     }
 }
 
-/// Completes a launch id made of the app name alone with the ids EGData gave for this game.
-/// Not on Linux, where the bare name is what Heroic expects.
-pub fn complete_launch_id(app: &AppHandle, launch_id: &str) -> String {
+/// "namespace:item:ArtifactId" when EGData already identified the game, otherwise the id unchanged. Never asks the network.
+/// Not on Linux, where Heroic expects the bare id.
+pub fn cached_launch_id(app: &AppHandle, launch_id: &str) -> String {
     if cfg!(target_os = "linux") || launch_id.contains(':') {
         return launch_id.to_string();
     }
@@ -243,7 +243,7 @@ fn category(kind: &str, width: Option<u32>, height: Option<u32>) -> &'static str
 }
 
 fn images_of(value: &Value) -> Vec<EgdataImage> {
-    let Some(list) = value.get("keyImages").and_then(Value::as_array) else {
+    let Some(list) = value.get("keyImages").or_else(|| value.get("key_images")).and_then(Value::as_array) else {
         return Vec::new();
     };
     let size = |image: &Value, name: &str| image.get(name).and_then(Value::as_u64).filter(|n| *n > 0 && *n < 100_000).map(|n| n as u32);
@@ -269,6 +269,9 @@ fn installed_size(assets: &Value, app_name: &str) -> u64 {
         .unwrap_or(0)
 }
 
+/// Where a catalogue entry gives its title, best first.
+const TITLE_FIELDS: &[&str] = &["title", "productName", "displayName", "shortName"];
+
 /// True when a catalogue title is the game installed in a folder ("Arknights: Endfield" for "Arknights Endfieldgowo U").
 fn same_game(title: &str, folder_name: &str) -> bool {
     let (title, folder) = (squash(title), squash(folder_name));
@@ -283,7 +286,7 @@ fn is_offer(value: &Value) -> bool {
 /// `sources`: the game's item, its offer, and the base game of its namespace (Null when missing).
 fn build_record(namespace: String, item_id: String, folder_name: &str, sources: [&Value; 3]) -> Record {
     let [item, offer, base] = sources;
-    let title_of = |value: &Value| text(value, &["title"]);
+    let title_of = |value: &Value| text(value, TITLE_FIELDS);
     let trusted: Vec<&Value> = [item, offer, base].into_iter().filter(|value| same_game(&title_of(value), folder_name)).collect();
     let trusted = if trusted.is_empty() { [offer, base].into_iter().filter(|value| is_offer(value)).collect() } else { trusted };
     let first = |values: &[&Value], names: &[&str]| values.iter().map(|value| text(value, names)).find(|found| !found.is_empty()).unwrap_or_default();
@@ -298,7 +301,7 @@ fn build_record(namespace: String, item_id: String, folder_name: &str, sources: 
         namespace,
         item_id,
         // Left empty when no name can be trusted: the game then keeps the name of its folder.
-        title: first(&trusted, &["title"]),
+        title: first(&trusted, TITLE_FIELDS),
         description: first(&pages, &["description"]),
         developer: first(&pages, &["developerDisplayName", "developer"]),
         publisher: Some(first(&pages, &["publisherDisplayName"])).filter(|name| !name.is_empty()).or(seller).unwrap_or_default(),
@@ -318,8 +321,8 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
         };
         // The asset may come alone or under "asset".
         let asset = asset.get("asset").unwrap_or(&asset);
-        namespace = text(asset, &["namespace", "catalogNamespace"]);
-        item_id = text(asset, &["itemId", "catalogItemId"]);
+        namespace = text(asset, &["namespace", "namespaceId", "catalogNamespace"]);
+        item_id = text(asset, &["itemId", "item_id", "catalogItemId"]);
         size = asset.get("installedSizeBytes").and_then(Value::as_u64).unwrap_or(0);
         if namespace.is_empty() || item_id.is_empty() {
             return Ok(None);
@@ -333,14 +336,14 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
         get_json(client, key, &assets_path)
     );
     // The offer and the sizes are a bonus: without them the rest is still worth keeping.
-    let offer = offer.ok().flatten().unwrap_or(Value::Null);
     let item = item?.unwrap_or(Value::Null);
+    let offer = offer.ok().flatten().or_else(|| item.get("offer").cloned()).unwrap_or(Value::Null);
     if size == 0 {
         size = assets.ok().flatten().map(|list| installed_size(&list, app_name)).unwrap_or(0);
     }
     // Some games are installed from an internal build: the base game of their namespace leads to the real store page.
     let mut store_page = Value::Null;
-    if ![&item, &offer].iter().any(|value| same_game(&text(value, &["title"]), folder_name)) {
+    if ![&item, &offer].iter().any(|value| same_game(&text(value, TITLE_FIELDS), folder_name)) {
         store_page = match get_json(client, key, &format!("/sandboxes/{}/base-game", encode(&namespace))).await {
             Ok(found) => found.unwrap_or(Value::Null),
             Err(error) => {

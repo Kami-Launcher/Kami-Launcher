@@ -1,6 +1,7 @@
 //! Games installed by the newer Epic launcher. It no longer writes the old install list (Manifests/*.item), but each game
-//! folder keeps a hidden ".egstore" folder holding a "<id>.manifest" (binary or JSON) and sometimes a "<id>.mancpn" companion.
+//! folder keeps a hidden ".egstore" folder holding a "<id>.manifest" (binary or JSON). The id used to start the game is read in it.
 use serde::Deserialize;
+use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
@@ -8,18 +9,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use crate::epic_local::{epic_launch_id, EpicCatalogEntry};
+use crate::epic_local::EpicCatalogEntry;
 use crate::models::Game;
 
-/// Only the first part of a manifest describes the game; the rest lists its files.
-const META_BYTES: u64 = 64 * 1024;
+/// Largest manifest body accepted once unpacked.
+const MAX_BODY: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Install {
     app_name: String,
     launch_exe: String,
-    namespace: String,
-    item_id: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -29,14 +28,6 @@ struct JsonManifest {
     app_name: String,
     #[serde(rename = "LaunchExeString", alias = "LaunchExecutable")]
     launch_exe: String,
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(rename_all = "PascalCase", default)]
-struct Companion {
-    app_name: String,
-    catalog_item_id: String,
-    catalog_namespace: String,
 }
 
 fn read_u32(data: &[u8], pos: &mut usize) -> Option<u32> {
@@ -63,54 +54,57 @@ fn read_fstring(data: &[u8], pos: &mut usize) -> Option<String> {
     Some(text.trim_end_matches('\0').trim().to_string())
 }
 
-/// Header: magic, header size, sizes, SHA-1, "stored as" flags (1 = zlib, 2 = encrypted), version. The body starts with the game's description.
-fn parse_binary_manifest(raw: &[u8]) -> Option<Install> {
+/// Unpacks a binary manifest. Header: magic, header size, body size, packed size, SHA-1 of the body, "stored as" flags
+/// (1 = zlib, 2 = encrypted), version. A damaged, unfinished or encrypted manifest is refused.
+fn unpack_manifest(raw: &[u8]) -> Option<Vec<u8>> {
     const MAGIC: u32 = 0x44BE_C00C;
     let mut pos = 0;
     if raw.len() < 41 || read_u32(raw, &mut pos)? != MAGIC {
         return None;
     }
-    let payload = raw.get(read_u32(raw, &mut pos)? as usize..)?;
-    let stored_as = raw[36];
-    if stored_as & 2 != 0 {
+    let header_size = read_u32(raw, &mut pos)? as usize;
+    let body_size = read_u32(raw, &mut pos)? as usize;
+    let packed_size = read_u32(raw, &mut pos)? as usize;
+    let (sha, stored_as) = (&raw[16..36], raw[36]);
+    if header_size < 41 || body_size == 0 || body_size > MAX_BODY || stored_as & 2 != 0 {
         return None;
     }
-    let mut body = Vec::new();
-    if stored_as & 1 != 0 {
-        flate2::read::ZlibDecoder::new(payload).take(META_BYTES).read_to_end(&mut body).ok()?;
+    let packed = stored_as & 1 != 0;
+    let payload = raw.get(header_size..header_size.checked_add(if packed { packed_size } else { body_size })?)?;
+    let body = if packed {
+        let mut body = Vec::new();
+        flate2::read::ZlibDecoder::new(payload).take(MAX_BODY as u64 + 1).read_to_end(&mut body).ok()?;
+        body
     } else {
-        payload.take(META_BYTES).read_to_end(&mut body).ok()?;
-    }
+        payload.to_vec()
+    };
+    (body.len() == body_size && Sha1::digest(&body).as_slice() == sha).then_some(body)
+}
+
+/// The first text of the body is the id of the game (its ArtifactId), followed by the build version and the program to start.
+fn parse_binary_manifest(raw: &[u8]) -> Option<Install> {
+    let body = unpack_manifest(raw)?;
     // data_size u32, data_version u8, feature_level u32, is_file_data u8, app_id u32
-    let mut pos = 14;
+    let mut pos = 0;
+    let data_size = read_u32(&body, &mut pos)? as usize;
+    if data_size < 5 || data_size > body.len() {
+        return None;
+    }
+    pos = 14;
     let app_name = read_fstring(&body, &mut pos)?;
     let _build_version = read_fstring(&body, &mut pos)?;
     let launch_exe = read_fstring(&body, &mut pos)?;
-    Some(Install { app_name, launch_exe, ..Install::default() })
+    Some(Install { app_name, launch_exe })
 }
 
 fn parse_manifest(raw: &[u8]) -> Option<Install> {
     let install = if raw.first() == Some(&b'{') {
         let json: JsonManifest = serde_json::from_slice(raw).ok()?;
-        Install { app_name: json.app_name.trim().to_string(), launch_exe: json.launch_exe.trim().to_string(), ..Install::default() }
+        Install { app_name: json.app_name.trim().to_string(), launch_exe: json.launch_exe.trim().to_string() }
     } else {
         parse_binary_manifest(raw)?
     };
     (!install.app_name.is_empty()).then_some(install)
-}
-
-/// The companion file gives the two ids missing from the manifest to build a complete launch link.
-fn read_companion(manifest: &Path, install: &mut Install) {
-    let Some(found) = fs::read(manifest.with_extension("mancpn"))
-        .ok()
-        .and_then(|raw| serde_json::from_slice::<Companion>(&raw).ok())
-    else {
-        return;
-    };
-    if found.app_name.trim().is_empty() || found.app_name.trim().eq_ignore_ascii_case(&install.app_name) {
-        install.namespace = found.catalog_namespace.trim().to_string();
-        install.item_id = found.catalog_item_id.trim().to_string();
-    }
 }
 
 fn declared_exe(dir: &Path, launch_exe: &str) -> Option<PathBuf> {
@@ -129,7 +123,7 @@ fn read_install(dir: &Path) -> Option<Install> {
         .ok()?
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| matches!(path.extension().and_then(|ext| ext.to_str()), Some("manifest" | "mancpn")))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "manifest"))
         .map(|path| {
             let meta = fs::metadata(&path).ok();
             let (size, modified) = (meta.as_ref().map(|m| m.len()).unwrap_or(0), meta.and_then(|m| m.modified().ok()));
@@ -147,20 +141,14 @@ fn read_install(dir: &Path) -> Option<Install> {
         }
     }
 
-    // A folder can hold several manifests (add-ons): the game's own is the one whose program is really there.
-    let mut best: Option<(bool, Install)> = None;
-    for (path, ..) in files.iter().filter(|(path, ..)| path.extension().is_some_and(|ext| ext == "manifest")) {
-        let Some(mut install) = fs::read(path).ok().and_then(|raw| parse_manifest(&raw)) else {
-            crate::epic_log::log(&format!("Manifeste illisible : {}", path.display()));
-            continue;
-        };
-        read_companion(path, &mut install);
-        let playable = declared_exe(dir, &install.launch_exe).is_some();
-        if best.as_ref().map_or(true, |(best_playable, _)| playable && !best_playable) {
-            best = Some((playable, install));
-        }
+    // The first readable manifest describes the game. All are written in the journal, in case a folder holds several.
+    let mut install: Option<Install> = None;
+    for (path, ..) in &files {
+        let found = fs::read(path).ok().and_then(|raw| parse_manifest(&raw));
+        let id = found.as_ref().map_or("illisible", |found| found.app_name.as_str());
+        crate::epic_log::log(&format!("Manifeste {} : {id}", path.display()));
+        install = install.or(found);
     }
-    let install = best.map(|(_, install)| install);
     if let Ok(mut known) = cache.lock() {
         known.insert(dir.to_path_buf(), (files, install.clone()));
     }
@@ -251,19 +239,18 @@ pub fn add_installed_games(roots: &[PathBuf], games: &mut Vec<Game>, catalog: &H
             };
             // Same id as always, so favourites, playtime, pictures and launch links stay attached to the game.
             let id = format!("epic_{}", install.app_name);
-            if install.namespace.eq_ignore_ascii_case("ue") || !known_ids.insert(id.to_ascii_lowercase()) {
+            if !known_ids.insert(id.to_ascii_lowercase()) {
                 continue;
             }
             known_dirs.insert(dir_key(&install_dir));
             let folder = entry.file_name().to_string_lossy().to_string();
             let art = catalog
-                .get(&install.item_id.to_ascii_lowercase())
-                .or_else(|| catalog.get(&format!("app:{}", install.app_name.to_ascii_lowercase())))
+                .get(&format!("app:{}", install.app_name.to_ascii_lowercase()))
                 .cloned()
                 .unwrap_or_default();
             games.push(Game {
                 id,
-                appid: Some(epic_launch_id(&install.namespace, &install.item_id, &install.app_name)),
+                appid: Some(install.app_name.clone()),
                 name: prettify_folder_name(&folder),
                 source: "epic".to_string(),
                 size_on_disk: crate::launchers_local::dir_size_cached(&dir),
@@ -300,11 +287,13 @@ mod tests {
     }
 
     fn binary(app: &[u8], exe: &str, flags: u8) -> Vec<u8> {
-        let mut body = vec![0u8; 14];
+        let mut body = 100u32.to_le_bytes().to_vec();
+        body.extend([0u8; 10]);
         body.extend_from_slice(app);
         body.extend(fstring("1.0"));
         body.extend(fstring(exe));
         body.extend(vec![7u8; 200_000]);
+        let (size, sha) = (body.len() as u32, Sha1::digest(&body));
         let payload = if flags & 1 != 0 {
             let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
             encoder.write_all(&body).unwrap();
@@ -314,7 +303,9 @@ mod tests {
         };
         let mut raw = 0x44BE_C00Cu32.to_le_bytes().to_vec();
         raw.extend(41u32.to_le_bytes());
-        raw.extend([0u8; 28]);
+        raw.extend(size.to_le_bytes());
+        raw.extend((payload.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&sha);
         raw.push(flags);
         raw.extend(18u32.to_le_bytes());
         raw.extend(payload);
@@ -352,6 +343,9 @@ mod tests {
     fn rejects_encrypted_truncated_and_foreign_files() {
         assert!(parse_manifest(&binary(&fstring(HEX), "a.exe", 2)).is_none());
         assert!(parse_manifest(&binary(&fstring(HEX), "a.exe", 0)[..60]).is_none());
+        let mut damaged = binary(&fstring(HEX), "a.exe", 0);
+        *damaged.last_mut().unwrap() = 0;
+        assert!(parse_manifest(&damaged).is_none());
         assert!(parse_manifest(b"hello").is_none());
         assert!(parse_manifest(&binary(&i32::MIN.to_le_bytes(), "a.exe", 0)).is_none());
     }
@@ -375,31 +369,21 @@ mod tests {
     }
 
     #[test]
-    fn companion_file_completes_the_launch_id_and_changes_are_noticed() {
-        let root = temp("companion");
-        let dir = install(&root, "Game", "a", &binary(&fstring("App"), "", 1));
+    fn first_readable_manifest_gives_the_id_and_changes_are_noticed() {
+        let root = temp("several");
+        install(&root, "Game", "a", b"broken");
+        let dir = install(&root, "Game", "b", &binary(&fstring(HEX), "missing.exe", 1));
+        install(&root, "Game", "c", &binary(&fstring("Other"), "Game.exe", 1));
+        fs::write(dir.join("Game.exe"), b"x").unwrap();
         let scan = || {
             let mut games = Vec::new();
             add_installed_games(&[root.clone()], &mut games, &HashMap::new());
+            assert_eq!(games.len(), 1);
             games[0].appid.clone().unwrap()
         };
-        assert_eq!(scan(), "App");
-        fs::write(dir.join(".egstore/a.mancpn"), r#"{"FormatVersion":0,"AppName":"App","CatalogItemId":"item","CatalogNamespace":"ns"}"#).unwrap();
-        assert_eq!(scan(), "ns:item:App");
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_game_wins_over_its_add_ons() {
-        let root = temp("addon");
-        let dir = install(&root, "Game", "a", &binary(&fstring("AddOn"), "", 1));
-        install(&root, "Game", "b", &binary(&fstring("Main"), "bin/Game.exe", 1));
-        fs::create_dir_all(dir.join("bin")).unwrap();
-        fs::write(dir.join("bin/Game.exe"), b"x").unwrap();
-        let mut games = Vec::new();
-        add_installed_games(&[root.clone()], &mut games, &HashMap::new());
-        assert_eq!((games.len(), games[0].id.as_str()), (1, "epic_Main"));
-        assert!(games[0].exe_path.as_deref().unwrap().ends_with("Game.exe"));
+        assert_eq!(scan(), HEX);
+        fs::remove_file(dir.join(".egstore/b.manifest")).unwrap();
+        assert_eq!(scan(), "Other");
         let _ = fs::remove_dir_all(root);
     }
 

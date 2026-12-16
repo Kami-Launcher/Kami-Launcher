@@ -730,7 +730,7 @@ pub fn launch_game(
             None => (id.clone(), None, None),
         };
         let launch_id = launch_id.unwrap_or_else(|| id.strip_prefix("epic_").unwrap_or(&id).to_string());
-        let launch_id = crate::egdata::complete_launch_id(&app, &launch_id);
+        let launch_id = crate::egdata::cached_launch_id(&app, &launch_id);
         trigger_launch_boost_if_enabled(&settings, &id, gname.clone(), exe_path.clone().or(known_exe));
 
         let uri = crate::epic_local::epic_start_link(&launch_id, custom_args.as_deref());

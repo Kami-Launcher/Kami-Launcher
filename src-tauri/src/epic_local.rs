@@ -32,6 +32,8 @@ pub struct EpicManifest {
     pub catalog_namespace: String,
     #[serde(rename = "CatalogItemId")]
     pub catalog_item_id: String,
+    #[serde(rename = "ArtifactId")]
+    pub artifact_id: String,
     #[serde(rename = "InstallLocation")]
     pub install_location: String,
     #[serde(rename = "LaunchExecutable")]
@@ -437,7 +439,10 @@ pub fn parse_epic_manifests(
 
         games.push(Game {
             id: format!("epic_{app_name}"),
-            appid: Some(epic_launch_id(&m.catalog_namespace, item_id, &app_name)),
+            appid: Some(match m.artifact_id.trim() {
+                "" => epic_launch_id(&m.catalog_namespace, item_id, &app_name),
+                artifact_id => artifact_id.to_string(),
+            }),
             name: m.display_name.trim().to_string(),
             source: "epic".to_string(),
             size_on_disk,
@@ -804,7 +809,7 @@ fn scan_native_linux_games() -> Vec<Game> {
 
 const EPIC_SCHEME: &str = "com.epicgames.launcher://";
 
-/// Same link as the desktop shortcuts made by the Epic launcher.
+/// Same link as the desktop shortcuts made by the Epic launcher. The id is the ArtifactId alone, or "namespace:item:ArtifactId".
 pub fn epic_launch_uri(launch_id: &str) -> String {
     format!("{EPIC_SCHEME}apps/{}?action=launch", launch_id.trim())
 }
