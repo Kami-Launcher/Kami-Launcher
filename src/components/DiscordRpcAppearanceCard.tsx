@@ -104,14 +104,14 @@ export function DiscordRpcAppearanceCard({
             <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
               <span className="rounded-md bg-black/55 px-3 py-2 text-[10px] font-semibold text-white">{pick("Chat blanc · yeux noirs", "White cat · black eyes")}</span>
             </div>
-            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Variante claire", "Light cat")}</span>
+            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Chat blanc · fond transparent", "White cat · transparent background")}</span>
             <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.dark}</span>
           </button>
           <button type="button" onClick={() => setSmallImageTheme("light")} aria-pressed={smallImageTheme === "light"} className={`min-w-0 rounded-xl border p-3 text-left transition ${smallImageTheme === "light" ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}>
             <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
               <span className="rounded-md bg-white/80 px-3 py-2 text-[10px] font-semibold text-black">{pick("Chat noir · yeux blancs", "Black cat · white eyes")}</span>
             </div>
-            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Variante sombre", "Dark cat")}</span>
+            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Chat noir · fond transparent", "Black cat · transparent background")}</span>
             <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.light}</span>
           </button>
         </div>
