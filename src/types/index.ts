@@ -265,6 +265,8 @@ export interface AppSettings {
   discord_rpc_launcher_image_url?: string;
   discord_rpc_shortcut_image_url?: string;
   discord_rpc_use_game_cover?: boolean;
+  discord_rpc_launcher_theme?: "dark" | "light";
+  discord_rpc_small_image_theme?: "dark" | "light";
   discord_webhook_url?: string;
   accent_palette: AccentPalette;
   show_friends: boolean;
