@@ -66,6 +66,7 @@ import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
 import { LogoStyleCard } from "./LogoStyleCard";
 import { DesktopShortcutCard } from "./DesktopShortcutCard";
+import { DiscordRpcAppearanceCard } from "./DiscordRpcAppearanceCard";
 import { DockArrowsChoice } from "./DockArrowsChoice";
 import { PanelGlassCard } from "./PanelGlassCard";
 import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
@@ -280,6 +281,7 @@ interface SettingsViewProps {
     onlySelectedGames: boolean,
     selectedGameIds: string[]
   ) => Promise<void>;
+  onUpdateDiscordRpcAssets: (launcherImageUrl: string, shortcutImageUrl: string, useGameCover: boolean) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
   onSetGameLaunchArgs: (gameId: string, args: string) => Promise<void>;
   onRefreshBoostStatus?: () => void;
@@ -342,6 +344,7 @@ export function SettingsView({
   onUpdateBoostSettings,
   onApplyBoostPreset,
   onUpdateDiscordSettings,
+  onUpdateDiscordRpcAssets,
   onResetCustomHeroes,
   onSetGameLaunchArgs,
   onRefreshBoostStatus,
@@ -4014,6 +4017,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
+                  <DiscordRpcAppearanceCard settings={settings} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
@@ -4780,12 +4784,6 @@ export function SettingsView({
                         ? pick("Activé", "Enabled", "Activado", "Aktiviert")
                         : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}
                     </label>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-medium text-white/75">{pick("Application ID Discord par défaut", "Default Discord Application ID")}</label>
-                    <div className="flex h-9 items-center rounded-xl border border-white/10 bg-black/20 px-3.5 font-mono text-xs text-white/65 select-text">1582047517388968051</div>
-                    <p className="text-[10px] text-white/35">{pick("L’Application ID de Kami Launcher est fixe et ne peut pas être modifié. Un Application ID personnalisé peut toujours être défini individuellement dans chaque profil de jeu.", "Kami Launcher's Application ID is fixed and cannot be changed. You can still set a custom Application ID in each game's RPC profile.")}</p>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
