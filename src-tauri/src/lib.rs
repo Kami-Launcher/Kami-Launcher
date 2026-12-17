@@ -493,8 +493,8 @@ pub fn run() {
             if settings.discord_rpc_enabled && settings.discord_rpc_show_idle && !settings.discord_rpc_only_selected_games {
                 let discord_enabled = settings.discord_rpc_enabled;
                 let discord_client_id = settings.discord_client_id.clone();
-                let discord_launcher_image_url = settings.discord_rpc_launcher_image_url.clone();
-                let discord_shortcut_image_url = settings.discord_rpc_shortcut_image_url.clone();
+                let discord_launcher_image_url = discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme).to_string();
+                let discord_shortcut_image_url = discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme).to_string();
                 std::thread::spawn(move || {
                     discord_rpc::sync_discord_presence_with_assets(
                         discord_enabled,
