@@ -1109,7 +1109,7 @@ export function SettingsView({
       updateTabFade();
     };
     measure();
-    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "center" });
+    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
     const observer = new ResizeObserver(measure);
     observer.observe(list);
     return () => observer.disconnect();
@@ -1202,7 +1202,7 @@ export function SettingsView({
               maskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
               WebkitMaskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
             } : undefined}
-            className="relative inline-grid min-w-0 max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
+            className="relative inline-grid min-w-0 max-w-full scroll-px-5 auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             {tabPill && (
               <motion.span
