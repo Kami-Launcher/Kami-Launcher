@@ -1089,6 +1089,16 @@ export function SettingsView({
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [tabPill, setTabPill] = useState<{ left: number; width: number } | null>(null);
+  // The tab bar is a slider: every tab stays reachable (wheel, drag or the highlighted tab), with a fade where more tabs hide.
+  const [tabFade, setTabFade] = useState({ left: false, right: false });
+  const tabDrag = useRef<{ x: number; scroll: number; moved: boolean } | null>(null);
+  const updateTabFade = () => {
+    const list = tabListRef.current;
+    if (!list) return;
+    const left = list.scrollLeft > 2;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
+    setTabFade((old) => (old.left === left && old.right === right ? old : { left, right }));
+  };
   // The highlight follows the real position of the active tab, also when the window is too narrow
   // for all tabs (they then scroll sideways and no longer share the width equally).
   useLayoutEffect(() => {
@@ -1097,6 +1107,7 @@ export function SettingsView({
     const measure = () => {
       const button = tabButtonRefs.current[tab];
       if (button) setTabPill({ left: button.offsetLeft, width: button.offsetWidth });
+      updateTabFade();
     };
     measure();
     tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1181,6 +1192,34 @@ export function SettingsView({
             ref={tabListRef}
             role="tablist"
             aria-label={tr("Sections des paramètres")}
+            onScroll={updateTabFade}
+            onWheel={(event) => {
+              const list = event.currentTarget;
+              if (list.scrollWidth <= list.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+              event.stopPropagation();
+              list.scrollLeft += event.deltaY;
+            }}
+            onPointerDown={(event) => {
+              if (event.pointerType === "mouse" && event.button !== 0) return;
+              tabDrag.current = { x: event.clientX, scroll: event.currentTarget.scrollLeft, moved: false };
+            }}
+            onPointerMove={(event) => {
+              const drag = tabDrag.current;
+              if (!drag) return;
+              const dx = event.clientX - drag.x;
+              if (!drag.moved && Math.abs(dx) < 6) return;
+              drag.moved = true;
+              event.currentTarget.scrollLeft = drag.scroll - dx;
+            }}
+            onPointerUp={() => { window.setTimeout(() => { tabDrag.current = null; }, 0); }}
+            onPointerLeave={() => { tabDrag.current = null; }}
+            onClickCapture={(event) => {
+              if (tabDrag.current?.moved) { event.stopPropagation(); event.preventDefault(); }
+            }}
+            style={tabFade.left || tabFade.right ? {
+              maskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 22px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 22px), transparent" : "#000, #000"})`,
+              WebkitMaskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 22px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 22px), transparent" : "#000, #000"})`,
+            } : undefined}
             className="relative inline-grid min-w-0 max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
             {tabPill && (
