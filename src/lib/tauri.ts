@@ -122,6 +122,7 @@ export const api = {
   getPlugins: () => invoke<PluginInfo[]>("get_plugins"),
   setPluginEnabled: (id: string, enabled: boolean) =>
     invoke<PluginInfo[]>("set_plugin_enabled", { id, enabled }),
+  applyDesktopShortcut: (png: number[]) => invoke<string>("apply_desktop_shortcut", { png }),
   revealMainWindow: () => invoke<void>("reveal_main_window"),
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) =>

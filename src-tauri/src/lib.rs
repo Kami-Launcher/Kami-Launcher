@@ -1,4 +1,5 @@
 mod auth;
+mod desktop_shortcut;
 mod igdb;
 mod sgdb;
 mod capture;
@@ -594,6 +595,7 @@ pub fn run() {
             sgdb::search_sgdb_games,
             sgdb::get_sgdb_images,
             reveal_main_window,
+            desktop_shortcut::apply_desktop_shortcut,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,

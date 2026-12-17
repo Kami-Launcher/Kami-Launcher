@@ -65,6 +65,7 @@ import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
 import { LogoStyleCard } from "./LogoStyleCard";
+import { DesktopShortcutCard } from "./DesktopShortcutCard";
 import { DockArrowsChoice } from "./DockArrowsChoice";
 import { PanelGlassCard } from "./PanelGlassCard";
 import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
@@ -3973,6 +3974,7 @@ export function SettingsView({
                     <AppearanceStudio games={games} analytics={analytics} />
                   </div>
                   <LogoStyleCard />
+                  <DesktopShortcutCard />
                   <PanelGlassCard />
                 </div>
 
