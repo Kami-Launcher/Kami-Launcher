@@ -530,10 +530,12 @@ pub fn enrich_games(app: &AppHandle, games: &mut [Game]) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if fetch_missing(&app, missing).await {
+        let processed = fetch_missing(&app, missing).await;
+        // Release the guard before asking the frontend for the next library pass.
+        FETCHING.store(false, Ordering::SeqCst);
+        if processed {
             let _ = app.emit("epic-metadata-updated", ());
         }
-        FETCHING.store(false, Ordering::SeqCst);
     });
 }
 
@@ -563,6 +565,8 @@ async fn fetch_missing(app: &AppHandle, missing: Vec<(String, String)>) -> bool 
                     ..Record::default()
                 };
                 store(app, split_launch_id(&launch_id).2, &negative);
+                // Trigger another pass so the next batch of uncached games can be processed.
+                changed = true;
             }
             Err(error) => log(&format!("EGData, {launch_id} : {error}")),
         }
