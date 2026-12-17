@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Image as ImageIcon } from "lucide-react";
 import type { AppSettings } from "../types";
 import { useI18n } from "../lib/i18n";
+import { useLocalPref } from "../lib/localPref";
+import { DEFAULT_SHORTCUT_STYLE, SHORTCUT_STYLE_KEY, normalizeShortcutStyle, shortcutPngBytes, shortcutPreviewUrl, type ShortcutStyle } from "../lib/shortcutIcon";
 
 export function DiscordRpcAppearanceCard({
   settings,
@@ -16,6 +18,23 @@ export function DiscordRpcAppearanceCard({
   const [useGameCover, setUseGameCover] = useState(settings.discord_rpc_use_game_cover ?? true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [desktopShortcutStyle] = useLocalPref<ShortcutStyle>(SHORTCUT_STYLE_KEY, DEFAULT_SHORTCUT_STYLE);
+  const transparentShortcutPreview = useMemo(
+    () => shortcutPreviewUrl({ ...normalizeShortcutStyle(desktopShortcutStyle), shape: "transparent" }, 112),
+    [desktopShortcutStyle.shape, desktopShortcutStyle.cat]
+  );
+
+  const exportTransparentShortcutLogo = async () => {
+    const png = await shortcutPngBytes({ ...normalizeShortcutStyle(desktopShortcutStyle), shape: "transparent" });
+    const objectUrl = URL.createObjectURL(new Blob([new Uint8Array(png)], { type: "image/png" }));
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = "kami-launcher-shortcut-transparent.png";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+  };
 
   useEffect(() => {
     setLauncherImageUrl(settings.discord_rpc_launcher_image_url ?? "");
@@ -73,7 +92,11 @@ export function DiscordRpcAppearanceCard({
           {pick("Petite image : logo du raccourci sur fond transparent (URL HTTPS)", "Small image: transparent desktop-shortcut logo (HTTPS URL)")}
           <input type="url" value={shortcutImageUrl} onChange={(event) => setShortcutImageUrl(event.target.value)} placeholder="https://example.com/kami-transparent.png" maxLength={2048}
             className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/30" />
-          <span className="block text-[10px] text-white/35">{pick("Utilise un PNG transparent pour retrouver le logo du raccourci sans son fond. L'image doit être hébergée publiquement.", "Use a transparent PNG to show the shortcut logo without its background. The image must be publicly hosted.")}</span>
+          <span className="block text-[10px] text-white/35">{pick("L’aperçu reprend la couleur du raccourci, mais avec un fond transparent. Exporte ce PNG, héberge-le publiquement, puis colle son URL ici.", "The preview uses your shortcut colour with a transparent background. Export this PNG, host it publicly, then paste its URL here.")}</span>
+          <div className="flex items-center gap-3">
+            <img src={transparentShortcutPreview} alt={pick("Aperçu du logo transparent", "Transparent logo preview")} className="h-16 w-16 rounded-xl border border-white/10 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px] object-contain p-1" />
+            <button type="button" onClick={() => void exportTransparentShortcutLogo()} className="rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-[10px] font-semibold text-white/80 hover:bg-white/10">{pick("Exporter le PNG transparent", "Export transparent PNG")}</button>
+          </div>
           {validImage(shortcutImageUrl) && <img src={shortcutImageUrl} alt="" className="h-16 w-16 rounded-xl border border-white/10 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px] object-contain p-1" />}
         </label>
       </div>
