@@ -149,20 +149,28 @@ pub fn build_activity_json(active_game: Option<&str>, start_unix: Option<u64>, c
 }
 
 pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: Option<u64>, clear: bool, profile: Option<&GameDiscordRpcProfile>) -> serde_json::Value {
+    build_activity_json_with_assets(active_game, start_unix, clear, profile, "", "", None, false)
+}
+
+/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and game cover.
+pub fn build_activity_json_with_assets(
+    active_game: Option<&str>,
+    start_unix: Option<u64>,
+    clear: bool,
+    profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_cover_url: Option<&str>,
+    use_game_cover: bool,
+) -> serde_json::Value {
     if clear {
         return serde_json::Value::Null;
     }
-
+    let is_public_image = |url: &str| url.trim().starts_with("https://");
     let ts = start_unix.unwrap_or_else(now_unix);
     let buttons = json!([
-        {
-            "label": "Join the Discord",
-            "url": DISCORD_INVITE_URL
-        },
-        {
-            "label": "Kami Launcher on GitHub",
-            "url": GAME_LAUNCHER_WEBSITE_URL
-        }
+        { "label": "Join the Discord", "url": DISCORD_INVITE_URL },
+        { "label": "Kami Launcher on GitHub", "url": GAME_LAUNCHER_WEBSITE_URL }
     ]);
 
     let mut activity = match active_game {
@@ -170,41 +178,40 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
             let custom = profile.filter(|p| p.enabled);
             let details = custom.map(|p| p.details.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Joue à {game_name}"));
             let state = custom.map(|p| p.state.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| "Session en cours".to_string());
-            let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| s.starts_with("https://"));
-            let small_url = custom.map(|p| p.small_image_url.trim()).filter(|s| s.starts_with("https://"));
+            let selected_cover = if use_game_cover { game_cover_url.filter(|url| is_public_image(url)) } else { None };
+            let configured_large = selected_cover
+                .or_else(|| if is_public_image(launcher_image_url) { Some(launcher_image_url.trim()) } else { None });
+            let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| is_public_image(s)).or(configured_large);
+            let configured_small = if is_public_image(shortcut_image_url) { Some(shortcut_image_url.trim()) } else { None };
+            let small_url = custom.map(|p| p.small_image_url.trim()).filter(|s| is_public_image(s)).or(configured_small);
             let mut assets = serde_json::Map::new();
             assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
-            let large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Kami Launcher");
+            let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
+            let large_text = custom_large_text.unwrap_or_else(|| if selected_cover.is_some() { game_name } else { "Kami Launcher" });
             assets.insert("large_text".into(), json!(large_text));
-            if let Some(url) = small_url {
-                assets.insert("small_image".into(), json!(url));
-                if let Some(text) = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()) {
-                    assets.insert("small_text".into(), json!(text));
-                }
-            } else {
-                // Keep the launcher logo visible as a compact attribution unless the user chose a custom small image.
-                assets.insert("small_image".into(), json!("logo"));
-                assets.insert("small_text".into(), json!("Kami Launcher · GitHub"));
-            }
+            assets.insert("small_image".into(), json!(small_url.unwrap_or("logo")));
+            let small_text = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Kami Launcher");
+            assets.insert("small_text".into(), json!(small_text));
             let mut activity = json!({"details":details,"state":state,"assets":assets});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
             activity
         },
-        None => json!({
-            "details": "Dans Kami Launcher",
-            "state": "Navigation dans la bibliothèque",
-            "timestamps": {
-                "start": ts
-            },
-            "assets": {
-                "large_image": "logo",
-                "large_text": "Kami Launcher"
-            }
-        }),
+        None => {
+            let large_url = if is_public_image(launcher_image_url) { launcher_image_url.trim() } else { "logo" };
+            let small_url = if is_public_image(shortcut_image_url) { shortcut_image_url.trim() } else { "logo" };
+            json!({
+                "details": "Dans Kami Launcher",
+                "state": "Navigation dans la bibliothèque",
+                "timestamps": { "start": ts },
+                "assets": {
+                    "large_image": large_url,
+                    "large_text": "Kami Launcher",
+                    "small_image": small_url,
+                    "small_text": "Kami Launcher"
+                }
+            })
+        },
     };
-
-    // Add the launcher links after building the activity so they are always present,
-    // including when a per-game custom RPC profile is active.
     activity["buttons"] = buttons;
     activity
 }
@@ -216,9 +223,16 @@ fn send_activity_payload(
     start_unix: Option<u64>,
     clear: bool,
     profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_cover_url: Option<&str>,
+    use_game_cover: bool,
 ) -> Result<(), String> {
     let pid = std::process::id();
-    let activity = build_activity_json_with_profile(active_game, start_unix, clear, profile);
+    let activity = build_activity_json_with_assets(
+        active_game, start_unix, clear, profile,
+        launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
+    );
 
     let cmd = json!({
         "cmd": "SET_ACTIVITY",
@@ -255,6 +269,19 @@ pub fn sync_discord_presence(enabled: bool, client_id: &str, active_game: Option
 }
 
 pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active_game: Option<&str>, profile: Option<&GameDiscordRpcProfile>) {
+    sync_discord_presence_with_assets(enabled, client_id, active_game, profile, "", "", None, false);
+}
+
+pub fn sync_discord_presence_with_assets(
+    enabled: bool,
+    client_id: &str,
+    active_game: Option<&str>,
+    profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_cover_url: Option<&str>,
+    use_game_cover: bool,
+) {
     if !enabled {
         disconnect_discord_rpc();
         let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
@@ -325,6 +352,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
                 start_ts,
                 false,
                 effective_profile.as_ref(),
+                launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
             );
             match res {
                 Ok(()) => {
@@ -341,6 +369,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
                             start_ts,
                             false,
                             effective_profile.as_ref(),
+                            launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
                         ) {
                             Ok(()) => {
                                 guard.seq += 1;
@@ -375,7 +404,7 @@ pub fn suppress_for_native_rpc(game_name: &str) {
     let seq = guard.seq;
     guard.seq += 1;
     if let Some(ref mut pipe) = guard.pipe {
-        let _ = send_activity_payload(pipe, seq, None, None, true, None);
+        let _ = send_activity_payload(pipe, seq, None, None, true, None, "", "", None, false);
     }
     guard.pipe = None;
     guard.connected = false;
@@ -401,7 +430,7 @@ pub fn disconnect_discord_rpc() {
     let seq = guard.seq;
     guard.seq += 1;
     if let Some(ref mut pipe) = guard.pipe {
-        let _ = send_activity_payload(pipe, seq, None, None, true, None);
+        let _ = send_activity_payload(pipe, seq, None, None, true, None, "", "", None, false);
     }
     guard.pipe = None;
     guard.connected = false;
