@@ -10,7 +10,8 @@ import { DockItemSlot } from "./DockZones";
 import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
 import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
-import { ICON_IMG_CLASS, iconImgStyle, useIconStyle } from "../lib/iconStyle";
+import { useIconStyle } from "../lib/iconStyle";
+import { RoundIconImage } from "./RoundIconImage";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
@@ -63,13 +64,13 @@ function GameDockIcon({
         style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
         {activeSrc ? (
-          <img
+          <RoundIconImage
             src={activeSrc}
             alt={game.name}
-            decoding="async"
+            zoom={iconStyle.zoom(game.id)}
+            dx={iconStyle.dx(game.id)}
+            dy={iconStyle.dy(game.id)}
             onError={() => setImgIdx((prev) => prev + 1)}
-            className={ICON_IMG_CLASS}
-            style={iconImgStyle(iconStyle.zoom(game.id), iconStyle.dx(game.id), iconStyle.dy(game.id))}
           />
         ) : (
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />

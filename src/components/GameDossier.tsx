@@ -11,7 +11,8 @@ import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } 
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
-import { ICON_IMG_CLASS, iconImgStyle, useIconStyle } from "../lib/iconStyle";
+import { useIconStyle } from "../lib/iconStyle";
+import { RoundIconImage } from "./RoundIconImage";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -924,17 +925,18 @@ export function GameDossier({
                 <div key={row.kind} className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-2.5">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
+                    className={`relative shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
                       row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? `h-14 w-14 rounded-full bg-white/[0.06] ` : "h-14 w-28 rounded-lg"
                     }`}
                     style={row.kind === "icon" && iconStyle.bg(game.id) ? { backgroundColor: iconStyle.bg(game.id) } : undefined}
                   >
-                    {row.src ? (
+                    {row.src && row.kind === "icon" ? (
+                      <RoundIconImage src={resolveImageSrc(row.src)} alt={row.title} zoom={iconStyle.zoom(game.id)} dx={iconStyle.dx(game.id)} dy={iconStyle.dy(game.id)} />
+                    ) : row.src ? (
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
-                        className={row.kind === "icon" ? ICON_IMG_CLASS : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
-                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id), iconStyle.dx(game.id), iconStyle.dy(game.id)) : undefined}
+                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
                         draggable={false}
                       />
                     ) : (

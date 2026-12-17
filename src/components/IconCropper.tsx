@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { RotateCcw } from "lucide-react";
 import { useI18n } from "../lib/i18n";
-import { ICON_IMG_CLASS, ICON_ZOOM_MAX, ICON_ZOOM_MIN, iconImgStyle, useIconStyle } from "../lib/iconStyle";
+import { ICON_ZOOM_MAX, ICON_ZOOM_MIN, useIconStyle } from "../lib/iconStyle";
+import { RoundIconImage } from "./RoundIconImage";
 
 /** Frames a game's round icon like the wallpaper editor: drag the picture to slide it, use the slider to zoom. */
 export function IconCropper({ gameId, src, onClose }: { gameId: string; src: string; onClose: () => void }) {
@@ -44,7 +45,7 @@ export function IconCropper({ gameId, src, onClose }: { gameId: string; src: str
           className="relative h-44 w-44 shrink-0 cursor-grab touch-none select-none overflow-hidden rounded-full bg-white/[0.06] active:cursor-grabbing"
           style={style.bg(gameId) ? { backgroundColor: style.bg(gameId) } : undefined}
         >
-          <img src={src} alt="" draggable={false} className={`absolute inset-0 ${ICON_IMG_CLASS}`} style={iconImgStyle(zoom, dx, dy)} />
+          <RoundIconImage src={src} alt="" zoom={zoom} dx={dx} dy={dy} />
         </div>
         <div className="flex min-w-[10rem] flex-1 flex-col gap-3">
           <div className="flex items-center gap-3">

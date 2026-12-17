@@ -10,9 +10,6 @@ export const ICON_ZOOM_DEFAULT = 1;
 export type IconStyle = { zoom?: number; bg?: string; dx?: number; dy?: number };
 const NONE: Record<string, IconStyle> = {};
 
-/** Classes of the picture inside a round icon (the zoom is applied with `iconImgStyle`). */
-export const ICON_IMG_CLASS = "h-full w-full object-cover";
-export const iconImgStyle = (zoom: number, dx = 0, dy = 0) => ({ transform: `translate(${dx}%, ${dy}%) scale(${zoom})` });
 
 export function useIconStyle() {
   const [map, setMap] = useLocalPref<Record<string, IconStyle>>(ICON_STYLE_KEY, NONE);
