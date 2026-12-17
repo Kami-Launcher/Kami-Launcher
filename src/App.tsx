@@ -1229,6 +1229,21 @@ export default function App() {
     }
   };
 
+  const handleUpdateDiscordRpcAssets = async (
+    launcherImageUrl: string,
+    shortcutImageUrl: string,
+    useGameCover: boolean
+  ) => {
+    try {
+      const updated = await api.updateDiscordRpcAssets(launcherImageUrl, shortcutImageUrl, useGameCover);
+      setSettings(updated);
+      showToast(pick("Images Discord enregistrées", "Discord artwork saved"));
+    } catch (error) {
+      showToast(`${pick("Erreur Discord", "Discord error")}: ${String(error)}`);
+      throw error;
+    }
+  };
+
   const handleSetCustomHero = async (gameId: string, heroUrl: string) => {
     const updated = await api.setCustomHero(gameId, heroUrl);
     setSettings(updated);
@@ -2030,6 +2045,7 @@ export default function App() {
               onUpdateBoostSettings={handleUpdateBoostSettings}
               onApplyBoostPreset={handleApplyBoostPreset}
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
+              onUpdateDiscordRpcAssets={handleUpdateDiscordRpcAssets}
               onResetCustomHeroes={handleResetCustomHeroes}
               onSetGameLaunchArgs={handleSetGameLaunchArgs}
               onRefreshBoostStatus={() => void loadRunningGames()}
