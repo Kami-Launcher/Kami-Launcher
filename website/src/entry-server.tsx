@@ -25,14 +25,14 @@ export function getPrerenderRoutes(): PrerenderRoute[] {
     {
       outFile: "index.html",
       pathname: BASE_PATH,
-      lastmod: "2026-12-06",
+      lastmod: "2026-12-16",
       priority: "1.0",
       seo: getPageSeo({ kind: "home" }),
     },
     {
       outFile: "blog/index.html",
       pathname: `${BASE_PATH}blog/`,
-      lastmod: "2026-12-06",
+      lastmod: "2026-12-16",
       priority: "0.8",
       seo: getPageSeo({ kind: "blog" }),
     },
