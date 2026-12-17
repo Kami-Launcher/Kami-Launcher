@@ -2530,40 +2530,31 @@ pub fn update_discord_settings(
     Ok(settings)
 }
 
-/// Updates Discord artwork independently from the general Discord settings panel.
-/// Discord can only fetch publicly reachable HTTPS image URLs.
+/// Updates the theme variants used by Kami's built-in Discord Rich Presence.
 #[tauri::command]
 pub fn update_discord_rpc_assets(
     app: AppHandle,
-    launcher_image_url: String,
-    shortcut_image_url: String,
+    launcher_theme: String,
+    small_image_theme: String,
     use_game_cover: bool,
 ) -> Result<AppSettings, String> {
-    let validate_image = |value: String, label: &str| -> Result<String, String> {
-        let clean = value.trim().to_string();
-        if clean.is_empty() {
-            return Ok(String::new());
+    let normalize_theme = |value: String, label: &str| -> Result<String, String> {
+        let theme = value.trim().to_ascii_lowercase();
+        if theme == "dark" || theme == "light" {
+            Ok(theme)
+        } else {
+            Err(format!("{label} doit être « dark » ou « light »."))
         }
-        if clean.len() > 2048 {
-            return Err(format!("{label} est trop longue (2048 caractères maximum)."));
-        }
-        let parsed = reqwest::Url::parse(&clean)
-            .map_err(|_| format!("{label} doit être une URL HTTPS publique."))?;
-        if parsed.scheme() != "https"
-            || parsed.host_str().is_none()
-            || !parsed.username().is_empty()
-            || parsed.password().is_some()
-        {
-            return Err(format!("{label} doit être une URL HTTPS publique."));
-        }
-        Ok(clean)
     };
 
-    let launcher_image_url = validate_image(launcher_image_url, "L'image principale")?;
-    let shortcut_image_url = validate_image(shortcut_image_url, "Le logo secondaire")?;
+    let launcher_theme = normalize_theme(launcher_theme, "Le thème de l'image principale")?;
+    let small_image_theme = normalize_theme(small_image_theme, "Le thème de la petite image")?;
     let mut settings = load_settings(&app);
-    settings.discord_rpc_launcher_image_url = launcher_image_url;
-    settings.discord_rpc_shortcut_image_url = shortcut_image_url;
+    settings.discord_rpc_launcher_theme = launcher_theme;
+    settings.discord_rpc_small_image_theme = small_image_theme;
+    // Clear legacy custom URLs so the theme's GitHub-hosted artwork is used consistently.
+    settings.discord_rpc_launcher_image_url.clear();
+    settings.discord_rpc_shortcut_image_url.clear();
     settings.discord_rpc_use_game_cover = use_game_cover;
     save_settings_to_disk(&app, &settings)?;
     // The watcher will reconnect and publish the new assets on its next cycle.
