@@ -1,20 +1,17 @@
-# Discord RPC artwork placeholders
+# Discord RPC artwork
 
-Kami's built-in Discord Rich Presence reads four public PNG files from this directory.
-The actual artwork has intentionally **not** been generated or committed yet; these
-filenames are placeholders so the images can be uploaded later without changing code.
+The four PNG assets used by Kami's built-in Discord Rich Presence are generated from
+the same vector paths as the in-app logo, through `src/lib/shortcutIcon.ts`.
 
-| File | Expected artwork |
-| --- | --- |
-| `launcher-dark.png` | Square image, black background, white cat, black eyes. |
-| `launcher-light.png` | Square image, white background, black cat, white eyes. |
-| `small-dark.png` | Transparent PNG, white cat, black eyes. |
-| `small-light.png` | Transparent PNG, black cat, white eyes. |
+| File | Expected artwork | Size |
+| --- | --- | --- |
+| `launcher-dark.png` | Black background, white cat, black eyes. | 512×512 |
+| `launcher-light.png` | White background, black cat, white eyes. | 512×512 |
+| `small-dark.png` | Transparent PNG, white cat, black eyes. | 256×256 |
+| `small-light.png` | Transparent PNG, black cat, white eyes. | 256×256 |
 
-Recommended exports: 1024×1024 PNG for launcher artwork and 512×512 PNG with a
-genuinely transparent background for small artwork. Keep the cat centered with
-enough padding so Discord's crop does not cut off ears or paws.
+The Appearance panel also draws and previews these variants locally and lets users
+export each PNG again. The checked-in files are the public images referenced by the
+RPC payload; they are generated from the same shapes and colours, not separate artwork.
 
-The application currently points to these raw GitHub URLs on
-`feature/discord-rpc-egdata-optimizations`. Add the four files with the exact names
-above to make the images appear in Discord.
+The transparent variants use real PNG alpha, not a checkerboard baked into the image.
