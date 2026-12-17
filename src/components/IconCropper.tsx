@@ -8,22 +8,18 @@ export function IconCropper({ gameId, src, onClose }: { gameId: string; src: str
   const { pick } = useI18n();
   const style = useIconStyle();
   const frameRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const dragRef = useRef<{ px: number; py: number; dx: number; dy: number } | null>(null);
   const zoom = style.zoom(gameId);
-  const x = style.x(gameId);
-  const y = style.y(gameId);
+  const dx = style.dx(gameId);
+  const dy = style.dy(gameId);
 
   const move = (event: React.PointerEvent) => {
     const drag = dragRef.current;
     const frame = frameRef.current;
     if (!drag || !frame) return;
     const rect = frame.getBoundingClientRect();
-    // Dragging the picture to the right shows what is on its left, so the kept point moves the other way.
-    style.setPos(
-      gameId,
-      drag.x - ((event.clientX - drag.px) / rect.width) * 100 / zoom,
-      drag.y - ((event.clientY - drag.py) / rect.height) * 100 / zoom,
-    );
+    // The picture simply follows the pointer, whether or not it fills the circle.
+    style.setOffset(gameId, drag.dx + ((event.clientX - drag.px) / rect.width) * 100, drag.dy + ((event.clientY - drag.py) / rect.height) * 100);
   };
 
   return (
@@ -40,7 +36,7 @@ export function IconCropper({ gameId, src, onClose }: { gameId: string; src: str
           onPointerDown={(event) => {
             event.stopPropagation();
             event.currentTarget.setPointerCapture(event.pointerId);
-            dragRef.current = { px: event.clientX, py: event.clientY, x, y };
+            dragRef.current = { px: event.clientX, py: event.clientY, dx, dy };
           }}
           onPointerMove={move}
           onPointerUp={() => { dragRef.current = null; }}
@@ -48,7 +44,7 @@ export function IconCropper({ gameId, src, onClose }: { gameId: string; src: str
           className="relative h-44 w-44 shrink-0 cursor-grab touch-none select-none overflow-hidden rounded-full bg-white/[0.06] active:cursor-grabbing"
           style={style.bg(gameId) ? { backgroundColor: style.bg(gameId) } : undefined}
         >
-          <img src={src} alt="" draggable={false} className={`absolute inset-0 ${ICON_IMG_CLASS}`} style={iconImgStyle(zoom, x, y)} />
+          <img src={src} alt="" draggable={false} className={`absolute inset-0 ${ICON_IMG_CLASS}`} style={iconImgStyle(zoom, dx, dy)} />
         </div>
         <div className="flex min-w-[10rem] flex-1 flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -66,8 +62,8 @@ export function IconCropper({ gameId, src, onClose }: { gameId: string; src: str
           </div>
           <button
             type="button"
-            onClick={() => style.resetFrame(gameId)}
-            disabled={zoom === 1 && x === 50 && y === 50}
+            onClick={() => style.recenter(gameId)}
+            disabled={dx === 0 && dy === 0}
             className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" />

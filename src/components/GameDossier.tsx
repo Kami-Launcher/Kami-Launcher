@@ -934,7 +934,7 @@ export function GameDossier({
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
                         className={row.kind === "icon" ? ICON_IMG_CLASS : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
-                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id), iconStyle.x(game.id), iconStyle.y(game.id)) : undefined}
+                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id), iconStyle.dx(game.id), iconStyle.dy(game.id)) : undefined}
                         draggable={false}
                       />
                     ) : (

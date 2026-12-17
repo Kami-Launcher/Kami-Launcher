@@ -69,7 +69,7 @@ function GameDockIcon({
             decoding="async"
             onError={() => setImgIdx((prev) => prev + 1)}
             className={ICON_IMG_CLASS}
-            style={iconImgStyle(iconStyle.zoom(game.id), iconStyle.x(game.id), iconStyle.y(game.id))}
+            style={iconImgStyle(iconStyle.zoom(game.id), iconStyle.dx(game.id), iconStyle.dy(game.id))}
           />
         ) : (
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
