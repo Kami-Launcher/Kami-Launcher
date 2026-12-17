@@ -1089,9 +1089,8 @@ export function SettingsView({
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [tabPill, setTabPill] = useState<{ left: number; width: number } | null>(null);
-  // The tab bar is a slider: every tab stays reachable (wheel, drag or the highlighted tab), with a fade where more tabs hide.
+  // When the tabs do not all fit, the mouse wheel scrolls them sideways, with a fade where more tabs hide.
   const [tabFade, setTabFade] = useState({ left: false, right: false });
-  const tabDrag = useRef<{ x: number; scroll: number; moved: boolean } | null>(null);
   const updateTabFade = () => {
     const list = tabListRef.current;
     if (!list) return;
@@ -1110,7 +1109,7 @@ export function SettingsView({
       updateTabFade();
     };
     measure();
-    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "center" });
     const observer = new ResizeObserver(measure);
     observer.observe(list);
     return () => observer.disconnect();
@@ -1199,26 +1198,9 @@ export function SettingsView({
               event.stopPropagation();
               list.scrollLeft += event.deltaY;
             }}
-            onPointerDown={(event) => {
-              if (event.pointerType === "mouse" && event.button !== 0) return;
-              tabDrag.current = { x: event.clientX, scroll: event.currentTarget.scrollLeft, moved: false };
-            }}
-            onPointerMove={(event) => {
-              const drag = tabDrag.current;
-              if (!drag) return;
-              const dx = event.clientX - drag.x;
-              if (!drag.moved && Math.abs(dx) < 6) return;
-              drag.moved = true;
-              event.currentTarget.scrollLeft = drag.scroll - dx;
-            }}
-            onPointerUp={() => { window.setTimeout(() => { tabDrag.current = null; }, 0); }}
-            onPointerLeave={() => { tabDrag.current = null; }}
-            onClickCapture={(event) => {
-              if (tabDrag.current?.moved) { event.stopPropagation(); event.preventDefault(); }
-            }}
             style={tabFade.left || tabFade.right ? {
-              maskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 22px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 22px), transparent" : "#000, #000"})`,
-              WebkitMaskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 22px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 22px), transparent" : "#000, #000"})`,
+              maskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
+              WebkitMaskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
             } : undefined}
             className="relative inline-grid min-w-0 max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
