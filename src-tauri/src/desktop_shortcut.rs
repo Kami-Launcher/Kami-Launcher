@@ -47,17 +47,24 @@ pub fn apply_desktop_shortcut(app: AppHandle, png: Vec<u8>) -> Result<String, St
     let script = r#"
 $ErrorActionPreference = 'Stop'
 $ws = New-Object -ComObject WScript.Shell
-$desktop = [Environment]::GetFolderPath('Desktop')
+$desktops = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
 $exe = $env:KAMI_EXE
 $ico = $env:KAMI_ICO
 $leaf = [IO.Path]::GetFileName($exe)
+$dir = [IO.Path]::GetDirectoryName($exe).TrimEnd('\') + '\'
 $updated = 0
-Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
-  $s = $ws.CreateShortcut($_.FullName)
-  if ([IO.Path]::GetFileName($s.TargetPath) -eq $leaf) { $s.IconLocation = "$ico,0"; $s.Save(); $updated++ }
+foreach ($desktop in $desktops) {
+  Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+    $s = $ws.CreateShortcut($_.FullName)
+    $target = [string]$s.TargetPath
+    $isOurs = ([IO.Path]::GetFileName($target) -eq $leaf) -or $target.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) -or ($_.BaseName -like 'Kami Launcher*')
+    if ($isOurs) {
+      try { $s.IconLocation = "$ico,0"; $s.Save(); $updated++ } catch { }
+    }
+  }
 }
 if ($updated -eq 0 -and $env:KAMI_CREATE -eq '1') {
-  $s = $ws.CreateShortcut((Join-Path $desktop 'Kami Launcher.lnk'))
+  $s = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kami Launcher.lnk'))
   $s.TargetPath = $exe
   $s.WorkingDirectory = Split-Path $exe
   $s.IconLocation = "$ico,0"
@@ -104,12 +111,17 @@ pub fn remove_desktop_shortcut() -> Result<u32, String> {
     let script = r#"
 $ErrorActionPreference = 'Stop'
 $ws = New-Object -ComObject WScript.Shell
-$desktop = [Environment]::GetFolderPath('Desktop')
+$desktops = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
 $leaf = [IO.Path]::GetFileName($env:KAMI_EXE)
+$dir = [IO.Path]::GetDirectoryName($env:KAMI_EXE).TrimEnd('\') + '\'
 $removed = 0
-Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
-  $s = $ws.CreateShortcut($_.FullName)
-  if ([IO.Path]::GetFileName($s.TargetPath) -eq $leaf) { Remove-Item -LiteralPath $_.FullName -Force; $removed++ }
+foreach ($desktop in $desktops) {
+  Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+    $s = $ws.CreateShortcut($_.FullName)
+    $target = [string]$s.TargetPath
+    $isOurs = ([IO.Path]::GetFileName($target) -eq $leaf) -or $target.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) -or ($_.BaseName -like 'Kami Launcher*')
+    if ($isOurs) { try { Remove-Item -LiteralPath $_.FullName -Force; $removed++ } catch { } }
+  }
 }
 if ($removed -eq 0) { exit 3 }
 "#;
