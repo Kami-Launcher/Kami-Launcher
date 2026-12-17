@@ -1230,14 +1230,14 @@ export default function App() {
   };
 
   const handleUpdateDiscordRpcAssets = async (
-    launcherImageUrl: string,
-    shortcutImageUrl: string,
+    launcherTheme: "dark" | "light",
+    smallImageTheme: "dark" | "light",
     useGameCover: boolean
   ) => {
     try {
-      const updated = await api.updateDiscordRpcAssets(launcherImageUrl, shortcutImageUrl, useGameCover);
+      const updated = await api.updateDiscordRpcAssets(launcherTheme, smallImageTheme, useGameCover);
       setSettings(updated);
-      showToast(pick("Images Discord enregistrées", "Discord artwork saved"));
+      showToast(pick("Apparence RPC enregistrée", "RPC appearance saved"));
     } catch (error) {
       showToast(`${pick("Erreur Discord", "Discord error")}: ${String(error)}`);
       throw error;
