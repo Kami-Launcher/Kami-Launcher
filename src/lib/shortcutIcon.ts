@@ -39,7 +39,7 @@ export function drawShortcutIcon(canvas: HTMLCanvasElement, style: ShortcutStyle
   }
 
   // The cat fits in the middle (smaller inside a circle so the ears stay inside it).
-  const catHeight = size * (style.shape === "circle" ? 0.52 : style.shape === "transparent" ? 0.92 : 0.6);
+  const catHeight = size * (style.shape === "circle" ? 0.66 : style.shape === "transparent" ? 0.92 : 0.74);
   const scale = catHeight / 108.1354;
   const catWidth = 104.88437 * scale;
   ctx.save();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
 import { SgdbKeyCard } from "./SgdbKeyCard";
@@ -1086,6 +1086,24 @@ export function SettingsView({
   });
   const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
   // Which way the page slides: toward the new tab's side (right when it comes after the previous one).
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [tabPill, setTabPill] = useState<{ left: number; width: number } | null>(null);
+  // The highlight follows the real position of the active tab, also when the window is too narrow
+  // for all tabs (they then scroll sideways and no longer share the width equally).
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    if (!list) return;
+    const measure = () => {
+      const button = tabButtonRefs.current[tab];
+      if (button) setTabPill({ left: button.offsetLeft, width: button.offsetWidth });
+    };
+    measure();
+    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [tab, tabs.length]);
   const previousTabIndex = useRef(activeTabIndex);
   const slideDirRef = useRef(1);
   if (previousTabIndex.current !== activeTabIndex) {
@@ -1160,27 +1178,26 @@ export function SettingsView({
           </h2>
 
           {!standalone && <div
+            ref={tabListRef}
             role="tablist"
             aria-label={tr("Sections des paramètres")}
-            className="relative inline-grid min-w-0 max-w-full auto-cols-fr grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
+            className="relative inline-grid min-w-0 max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-[3px] left-[3px]"
-              style={{ width: `calc((100% - 6px) / ${tabs.length})` }}
-            >
+            {tabPill && (
               <motion.span
-                className="block h-full rounded-full bg-white shadow-sm"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-[3px] rounded-full bg-white shadow-sm"
                 initial={false}
-                animate={{ x: `${activeTabIndex * 100}%` }}
+                animate={{ left: tabPill.left, width: tabPill.width }}
                 transition={{ duration: 0.45, ease: CALM }}
               />
-            </span>
+            )}
             {tabs.map((t) => {
               const active = t.id === tab;
               return (
                 <button
                   key={t.id}
+                  ref={(el) => { tabButtonRefs.current[t.id] = el; }}
                   type="button"
                   role="tab"
                   aria-selected={active}
