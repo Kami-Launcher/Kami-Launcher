@@ -1316,10 +1316,15 @@ pub fn start_background_watcher(app: AppHandle) {
                 }
                 set_active_game_telemetry(None);
                 if settings.discord_rpc_show_idle && !settings.discord_rpc_only_selected_games {
-                    crate::discord_rpc::sync_discord_presence(
+                    crate::discord_rpc::sync_discord_presence_with_assets(
                         settings.discord_rpc_enabled,
                         &settings.discord_client_id,
                         None,
+                        None,
+                        &settings.discord_rpc_launcher_image_url,
+                        &settings.discord_rpc_shortcut_image_url,
+                        None,
+                        false,
                     );
                 } else {
                     crate::discord_rpc::disconnect_discord_rpc();
@@ -1411,7 +1416,16 @@ pub fn start_background_watcher(app: AppHandle) {
             } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
             } else if rpc_game_allowed {
-                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), effective_profile);
+                crate::discord_rpc::sync_discord_presence_with_assets(
+                    settings.discord_rpc_enabled,
+                    &settings.discord_client_id,
+                    active_game_name.as_deref(),
+                    effective_profile,
+                    &settings.discord_rpc_launcher_image_url,
+                    &settings.discord_rpc_shortcut_image_url,
+                    active_game_obj.map(|game| game.cover_url.as_str()),
+                    settings.discord_rpc_use_game_cover && effective_mode == "kami",
+                );
             } else {
                 crate::discord_rpc::disconnect_discord_rpc();
             }
