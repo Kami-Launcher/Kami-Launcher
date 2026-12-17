@@ -1,18 +1,51 @@
-import { useEffect, useState } from "react";
-import { Check, Image as ImageIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Download, Image as ImageIcon } from "lucide-react";
 import type { AppSettings } from "../types";
 import { useI18n } from "../lib/i18n";
+import { shortcutPngBytes, shortcutPreviewUrl, type ShortcutStyle } from "../lib/shortcutIcon";
 
 type RpcArtworkTheme = "dark" | "light";
 
-const LAUNCHER_FILES: Record<RpcArtworkTheme, string> = {
-  dark: "launcher-dark.png",
-  light: "launcher-light.png",
+type ArtworkVariant = {
+  file: string;
+  size: number;
+  style: ShortcutStyle;
+  label: string;
+  background: "solid" | "transparent";
 };
 
-const SMALL_FILES: Record<RpcArtworkTheme, string> = {
-  dark: "small-dark.png",
-  light: "small-light.png",
+const LAUNCHER_ARTWORK: Record<RpcArtworkTheme, ArtworkVariant> = {
+  dark: {
+    file: "launcher-dark.png",
+    size: 512,
+    style: { shape: "square", cat: "white" },
+    label: "Chat blanc · yeux noirs",
+    background: "solid",
+  },
+  light: {
+    file: "launcher-light.png",
+    size: 512,
+    style: { shape: "square", cat: "black" },
+    label: "Chat noir · yeux blancs",
+    background: "solid",
+  },
+};
+
+const SMALL_ARTWORK: Record<RpcArtworkTheme, ArtworkVariant> = {
+  dark: {
+    file: "small-dark.png",
+    size: 256,
+    style: { shape: "transparent", cat: "white" },
+    label: "Chat blanc · yeux noirs",
+    background: "transparent",
+  },
+  light: {
+    file: "small-light.png",
+    size: 256,
+    style: { shape: "transparent", cat: "black" },
+    label: "Chat noir · yeux blancs",
+    background: "transparent",
+  },
 };
 
 export function DiscordRpcAppearanceCard({
@@ -27,7 +60,20 @@ export function DiscordRpcAppearanceCard({
   const [smallImageTheme, setSmallImageTheme] = useState<RpcArtworkTheme>(settings.discord_rpc_small_image_theme ?? "dark");
   const [useGameCover, setUseGameCover] = useState(settings.discord_rpc_use_game_cover ?? true);
   const [saving, setSaving] = useState(false);
+  const [exportingFile, setExportingFile] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const variants = useMemo(
+    () => [...Object.values(LAUNCHER_ARTWORK), ...Object.values(SMALL_ARTWORK)],
+    []
+  );
+  const previews = useMemo(
+    () => Object.fromEntries(variants.map((variant) => [
+      variant.file,
+      shortcutPreviewUrl(variant.style, variant.size),
+    ])) as Record<string, string>,
+    [variants]
+  );
 
   useEffect(() => {
     setLauncherTheme(settings.discord_rpc_launcher_theme ?? "dark");
@@ -48,22 +94,54 @@ export function DiscordRpcAppearanceCard({
     }
   };
 
-  const themeButton = (theme: RpcArtworkTheme, selected: boolean, onClick: () => void, lightPreview: boolean, title: string, filename: string) => (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={`min-w-0 rounded-xl border p-3 text-left transition ${selected ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}
-    >
-      <div className={`flex h-20 items-center justify-center rounded-lg border border-dashed ${lightPreview ? "border-black/20 bg-white text-black" : "border-white/20 bg-black text-white"}`}>
-        <span className="text-center text-[10px] font-semibold leading-relaxed">
-          {title}
-          <span className="block mt-1 text-[9px] opacity-55">{pick("Aperçu réservé", "Preview placeholder")}</span>
+  const exportPng = async (variant: ArtworkVariant) => {
+    setExportingFile(variant.file);
+    setNotice(null);
+    try {
+      const bytes = await shortcutPngBytes(variant.style, variant.size);
+      const objectUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = variant.file;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      setNotice(`${pick("Impossible de générer le PNG : ", "Could not generate PNG: ")}${String(error)}`);
+    } finally {
+      setExportingFile(null);
+    }
+  };
+
+  const artworkTile = (variant: ArtworkVariant, selected: boolean, choose: () => void) => (
+    <div key={variant.file} className={`min-w-0 rounded-xl border p-3 transition ${selected ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15"}`}>
+      <button type="button" onClick={choose} aria-pressed={selected} className="block w-full text-left">
+        <div className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border ${variant.background === "solid"
+          ? (variant.style.cat === "white" ? "border-white/15 bg-black" : "border-black/15 bg-white")
+          : "border-white/15 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]"}`}>
+          <img
+            src={previews[variant.file]}
+            alt={variant.label}
+            className={variant.background === "solid" ? "h-full w-full object-contain" : "h-[88%] w-[88%] object-contain"}
+          />
+        </div>
+        <span className="mt-2 block text-[11px] font-semibold text-white/85">{variant.label}</span>
+        <span className="mt-0.5 block truncate text-[9px] text-white/40">{variant.file} · {variant.size}×{variant.size}</span>
+        <span className="mt-1 block text-[9px] text-white/45">
+          {selected ? pick("Sélectionné", "Selected") : pick("Cliquer pour choisir", "Click to select")}
         </span>
-      </div>
-      <span className="mt-2 block text-[11px] font-semibold text-white/85">{theme === "dark" ? pick("Fond noir", "Black background") : pick("Fond blanc", "White background")}</span>
-      <span className="mt-0.5 block truncate text-[9px] text-white/40">{filename}</span>
-    </button>
+      </button>
+      <button
+        type="button"
+        onClick={() => void exportPng(variant)}
+        disabled={exportingFile !== null}
+        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[10px] font-semibold text-white/75 hover:bg-white/10 disabled:opacity-40"
+      >
+        <Download className="h-3 w-3" />
+        {exportingFile === variant.file ? pick("Génération…", "Generating…") : pick("Exporter le PNG", "Export PNG")}
+      </button>
+    </div>
   );
 
   return (
@@ -75,8 +153,8 @@ export function DiscordRpcAppearanceCard({
         </div>
         <p className="mt-1 text-xs text-white/45">
           {pick(
-            "Choisis les variantes clair/sombre. Les fichiers PNG sont des emplacements réservés dans le dépôt GitHub et pourront être ajoutés sans modifier le code.",
-            "Choose the light/dark variants. PNG files are reserved placeholders in the GitHub repository and can be added later without changing the code."
+            "Les quatre variantes sont dessinées directement par Kami à partir de son logo vectoriel. Les aperçus et les exports PNG utilisent le même tracé.",
+            "All four variants are drawn directly by Kami from its vector logo. Previews and PNG exports use the same path."
           )}
         </p>
       </div>
@@ -92,35 +170,23 @@ export function DiscordRpcAppearanceCard({
       <div className="flex flex-col gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Grande image du launcher", "Launcher large image")}</div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {themeButton("dark", launcherTheme === "dark", () => setLauncherTheme("dark"), false, pick("Chat blanc · yeux noirs", "White cat · black eyes"), LAUNCHER_FILES.dark)}
-          {themeButton("light", launcherTheme === "light", () => setLauncherTheme("light"), true, pick("Chat noir · yeux blancs", "Black cat · white eyes"), LAUNCHER_FILES.light)}
+          {artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => setLauncherTheme("dark"))}
+          {artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => setLauncherTheme("light"))}
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <button type="button" onClick={() => setSmallImageTheme("dark")} aria-pressed={smallImageTheme === "dark"} className={`min-w-0 rounded-xl border p-3 text-left transition ${smallImageTheme === "dark" ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}>
-            <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
-              <span className="rounded-md bg-black/55 px-3 py-2 text-[10px] font-semibold text-white">{pick("Chat blanc · yeux noirs", "White cat · black eyes")}</span>
-            </div>
-            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Chat blanc · fond transparent", "White cat · transparent background")}</span>
-            <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.dark}</span>
-          </button>
-          <button type="button" onClick={() => setSmallImageTheme("light")} aria-pressed={smallImageTheme === "light"} className={`min-w-0 rounded-xl border p-3 text-left transition ${smallImageTheme === "light" ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}>
-            <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
-              <span className="rounded-md bg-white/80 px-3 py-2 text-[10px] font-semibold text-black">{pick("Chat noir · yeux blancs", "Black cat · white eyes")}</span>
-            </div>
-            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Chat noir · fond transparent", "Black cat · transparent background")}</span>
-            <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.light}</span>
-          </button>
+          {artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => setSmallImageTheme("dark"))}
+          {artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => setSmallImageTheme("light"))}
         </div>
-        <p className="text-[10px] text-white/40">{pick("Cette petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "This small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p>
+        <p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p>
       </div>
 
       {notice && <p className="text-xs text-white/70">{notice}</p>}
       <div className="flex justify-end">
-        <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">
+        <button type="button" onClick={() => void save()} disabled={saving || exportingFile !== null} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">
           <Check className="h-3.5 w-3.5" />
           {saving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer l'apparence RPC", "Save RPC appearance")}
         </button>
