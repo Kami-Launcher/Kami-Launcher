@@ -60,7 +60,7 @@ function GameDockIcon({
         className={`relative w-7 h-7 rounded-full overflow-hidden transition-[opacity,transform,box-shadow] duration-200 flex items-center justify-center ${
           isSelected ? "opacity-100 scale-[1.18]" : "opacity-70 hover:opacity-100"
         }`}
-        style={{ backgroundColor: iconStyle.bg(game.id) || "transparent", boxShadow: isSelected ? "0 0 10px 1px rgba(255,255,255,0.45)" : undefined }}
+        style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
         {activeSrc ? (
           <img

@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { ColorDot } from "./ColorDot";
+import { SlidingChoice } from "./SlidingChoice";
 import { ImageLinkButton } from "./ImageLinkButton";
 import { SgdbPicker } from "./SgdbPicker";
 import { EgdataPicker } from "./EgdataPicker";
@@ -134,6 +137,7 @@ export function GameDossier({
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const iconStyle = useIconStyle();
+  const lastIconBg = useRef("#27272a");
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -1004,21 +1008,28 @@ export function GameDossier({
                     </label>
                     <div className="flex items-center gap-2">
                       <span>{pick("Fond", "Background", "Fondo", "Hintergrund", "Tło")}</span>
-                      <button
-                        type="button"
-                        onClick={() => iconStyle.setBg(game.id, "")}
-                        aria-pressed={!iconStyle.bg(game.id)}
-                        className={`rounded-full px-3 py-1 font-medium transition ${!iconStyle.bg(game.id) ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white"}`}
-                      >
-                        {pick("Transparent", "Transparent", "Transparente", "Transparent", "Przezroczyste")}
-                      </button>
-                      <input
-                        type="color"
-                        value={iconStyle.bg(game.id) || "#18181b"}
-                        onChange={(event) => iconStyle.setBg(game.id, event.target.value)}
-                        aria-label={pick("Couleur du fond", "Background colour", "Color del fondo", "Hintergrundfarbe", "Kolor tła")}
-                        className="h-7 w-9 cursor-pointer rounded-md border border-white/15 bg-transparent p-0.5"
+                      <SlidingChoice
+                        value={iconStyle.bg(game.id) ? "color" : "none"}
+                        options={[
+                          { value: "none", label: pick("Transparent", "Transparent", "Transparente", "Transparent", "Przezroczyste") },
+                          { value: "color", label: pick("Couleur", "Colour", "Color", "Farbe", "Kolor") },
+                        ]}
+                        onChange={(next) => iconStyle.setBg(game.id, next === "color" ? lastIconBg.current : "")}
                       />
+                      <motion.div
+                        initial={false}
+                        animate={{ width: iconStyle.bg(game.id) ? 30 : 0, opacity: iconStyle.bg(game.id) ? 1 : 0 }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        className="flex shrink-0 items-center justify-center"
+                        style={{ pointerEvents: iconStyle.bg(game.id) ? "auto" : "none" }}
+                      >
+                        <ColorDot
+                          value={iconStyle.bg(game.id) || lastIconBg.current}
+                          onChange={(color) => { lastIconBg.current = color; iconStyle.setBg(game.id, color); }}
+                          label={pick("Couleur du fond", "Background colour", "Color del fondo", "Hintergrundfarbe", "Kolor tła")}
+                          size={24}
+                        />
+                      </motion.div>
                     </div>
                   </div>
                 )}
