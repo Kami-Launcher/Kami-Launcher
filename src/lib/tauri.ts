@@ -160,8 +160,8 @@ export const api = {
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
     invoke<AppSettings>("update_discord_settings", { enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds }),
-  updateDiscordRpcAssets: (launcherImageUrl: string, shortcutImageUrl: string, useGameCover: boolean) =>
-    invoke<AppSettings>("update_discord_rpc_assets", { launcherImageUrl, shortcutImageUrl, useGameCover }),
+  updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", useGameCover: boolean) =>
+    invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, useGameCover }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
