@@ -281,7 +281,7 @@ interface SettingsViewProps {
     onlySelectedGames: boolean,
     selectedGameIds: string[]
   ) => Promise<void>;
-  onUpdateDiscordRpcAssets: (launcherImageUrl: string, shortcutImageUrl: string, useGameCover: boolean) => Promise<void>;
+  onUpdateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", useGameCover: boolean) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
   onSetGameLaunchArgs: (gameId: string, args: string) => Promise<void>;
   onRefreshBoostStatus?: () => void;
