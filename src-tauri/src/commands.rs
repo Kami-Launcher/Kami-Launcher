@@ -2530,6 +2530,47 @@ pub fn update_discord_settings(
     Ok(settings)
 }
 
+/// Updates Discord artwork independently from the general Discord settings panel.
+/// Discord can only fetch publicly reachable HTTPS image URLs.
+#[tauri::command]
+pub fn update_discord_rpc_assets(
+    app: AppHandle,
+    launcher_image_url: String,
+    shortcut_image_url: String,
+    use_game_cover: bool,
+) -> Result<AppSettings, String> {
+    let validate_image = |value: String, label: &str| -> Result<String, String> {
+        let clean = value.trim().to_string();
+        if clean.is_empty() {
+            return Ok(String::new());
+        }
+        if clean.len() > 2048 {
+            return Err(format!("{label} est trop longue (2048 caractères maximum)."));
+        }
+        let parsed = reqwest::Url::parse(&clean)
+            .map_err(|_| format!("{label} doit être une URL HTTPS publique."))?;
+        if parsed.scheme() != "https"
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return Err(format!("{label} doit être une URL HTTPS publique."));
+        }
+        Ok(clean)
+    };
+
+    let launcher_image_url = validate_image(launcher_image_url, "L'image principale")?;
+    let shortcut_image_url = validate_image(shortcut_image_url, "Le logo secondaire")?;
+    let mut settings = load_settings(&app);
+    settings.discord_rpc_launcher_image_url = launcher_image_url;
+    settings.discord_rpc_shortcut_image_url = shortcut_image_url;
+    settings.discord_rpc_use_game_cover = use_game_cover;
+    save_settings_to_disk(&app, &settings)?;
+    // The watcher will reconnect and publish the new assets on its next cycle.
+    discord_rpc::disconnect_discord_rpc();
+    Ok(settings)
+}
+
 #[tauri::command]
 pub fn get_boost_status() -> BoostStatus {
     optimizer::get_boost_status()
