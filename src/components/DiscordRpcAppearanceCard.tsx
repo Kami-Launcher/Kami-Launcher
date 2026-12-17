@@ -1,60 +1,70 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Image as ImageIcon } from "lucide-react";
 import type { AppSettings } from "../types";
 import { useI18n } from "../lib/i18n";
-import { useLocalPref } from "../lib/localPref";
-import { DEFAULT_SHORTCUT_STYLE, SHORTCUT_STYLE_KEY, normalizeShortcutStyle, shortcutPngBytes, shortcutPreviewUrl, type ShortcutStyle } from "../lib/shortcutIcon";
+
+type RpcArtworkTheme = "dark" | "light";
+
+const LAUNCHER_FILES: Record<RpcArtworkTheme, string> = {
+  dark: "launcher-dark.png",
+  light: "launcher-light.png",
+};
+
+const SMALL_FILES: Record<RpcArtworkTheme, string> = {
+  dark: "small-dark.png",
+  light: "small-light.png",
+};
 
 export function DiscordRpcAppearanceCard({
   settings,
   onSave,
 }: {
   settings: AppSettings;
-  onSave: (launcherImageUrl: string, shortcutImageUrl: string, useGameCover: boolean) => Promise<void>;
+  onSave: (launcherTheme: RpcArtworkTheme, smallImageTheme: RpcArtworkTheme, useGameCover: boolean) => Promise<void>;
 }) {
   const { pick } = useI18n();
-  const [launcherImageUrl, setLauncherImageUrl] = useState(settings.discord_rpc_launcher_image_url ?? "");
-  const [shortcutImageUrl, setShortcutImageUrl] = useState(settings.discord_rpc_shortcut_image_url ?? "");
+  const [launcherTheme, setLauncherTheme] = useState<RpcArtworkTheme>(settings.discord_rpc_launcher_theme ?? "dark");
+  const [smallImageTheme, setSmallImageTheme] = useState<RpcArtworkTheme>(settings.discord_rpc_small_image_theme ?? "dark");
   const [useGameCover, setUseGameCover] = useState(settings.discord_rpc_use_game_cover ?? true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [desktopShortcutStyle] = useLocalPref<ShortcutStyle>(SHORTCUT_STYLE_KEY, DEFAULT_SHORTCUT_STYLE);
-  const transparentShortcutPreview = useMemo(
-    () => shortcutPreviewUrl({ ...normalizeShortcutStyle(desktopShortcutStyle), shape: "transparent" }, 112),
-    [desktopShortcutStyle.shape, desktopShortcutStyle.cat]
-  );
-
-  const exportTransparentShortcutLogo = async () => {
-    const png = await shortcutPngBytes({ ...normalizeShortcutStyle(desktopShortcutStyle), shape: "transparent" });
-    const objectUrl = URL.createObjectURL(new Blob([new Uint8Array(png)], { type: "image/png" }));
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = "kami-launcher-shortcut-transparent.png";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(objectUrl);
-  };
 
   useEffect(() => {
-    setLauncherImageUrl(settings.discord_rpc_launcher_image_url ?? "");
-    setShortcutImageUrl(settings.discord_rpc_shortcut_image_url ?? "");
+    setLauncherTheme(settings.discord_rpc_launcher_theme ?? "dark");
+    setSmallImageTheme(settings.discord_rpc_small_image_theme ?? "dark");
     setUseGameCover(settings.discord_rpc_use_game_cover ?? true);
-  }, [settings.discord_rpc_launcher_image_url, settings.discord_rpc_shortcut_image_url, settings.discord_rpc_use_game_cover]);
+  }, [settings.discord_rpc_launcher_theme, settings.discord_rpc_small_image_theme, settings.discord_rpc_use_game_cover]);
 
   const save = async () => {
     setSaving(true);
     setNotice(null);
     try {
-      await onSave(launcherImageUrl, shortcutImageUrl, useGameCover);
-      setNotice(pick("Images RPC enregistrées.", "RPC artwork saved."));
+      await onSave(launcherTheme, smallImageTheme, useGameCover);
+      setNotice(pick("Apparence Discord RPC enregistrée.", "Discord RPC appearance saved."));
     } catch (error) {
       setNotice(String(error));
     } finally {
       setSaving(false);
     }
   };
-  const validImage = (url: string) => /^https:\/\//i.test(url.trim());
+
+  const themeButton = (theme: RpcArtworkTheme, selected: boolean, onClick: () => void, lightPreview: boolean, title: string, filename: string) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`min-w-0 rounded-xl border p-3 text-left transition ${selected ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}
+    >
+      <div className={`flex h-20 items-center justify-center rounded-lg border border-dashed ${lightPreview ? "border-black/20 bg-white text-black" : "border-white/20 bg-black text-white"}`}>
+        <span className="text-center text-[10px] font-semibold leading-relaxed">
+          {title}
+          <span className="block mt-1 text-[9px] opacity-55">{pick("Aperçu réservé", "Preview placeholder")}</span>
+        </span>
+      </div>
+      <span className="mt-2 block text-[11px] font-semibold text-white/85">{theme === "dark" ? pick("Fond noir", "Black background") : pick("Fond blanc", "White background")}</span>
+      <span className="mt-0.5 block truncate text-[9px] text-white/40">{filename}</span>
+    </button>
+  );
 
   return (
     <section className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
@@ -65,8 +75,8 @@ export function DiscordRpcAppearanceCard({
         </div>
         <p className="mt-1 text-xs text-white/45">
           {pick(
-            "Choisis les images utilisées par la présence Discord. Discord doit pouvoir accéder aux images via une URL HTTPS publique.",
-            "Choose the images shown by Discord Rich Presence. Discord must be able to access them through public HTTPS URLs."
+            "Choisis les variantes clair/sombre. Les fichiers PNG sont des emplacements réservés dans le dépôt GitHub et pourront être ajoutés sans modifier le code.",
+            "Choose the light/dark variants. PNG files are reserved placeholders in the GitHub repository and can be added later without changing the code."
           )}
         </p>
       </div>
@@ -74,38 +84,45 @@ export function DiscordRpcAppearanceCard({
       <label className="flex items-start gap-3 rounded-xl bg-black/15 p-3">
         <input type="checkbox" checked={useGameCover} onChange={(event) => setUseGameCover(event.target.checked)} className="mt-0.5 accent-white" />
         <span className="min-w-0">
-          <span className="block text-xs font-semibold text-white/85">{pick("Afficher automatiquement la jaquette du jeu en RPC Kami", "Automatically show the game cover in Kami RPC")}</span>
-          <span className="mt-1 block text-[10px] text-white/45">{pick("La jaquette devient la grande image pendant le jeu. Le logo du launcher reste utilisé au repos.", "The game cover becomes the large image while playing. The launcher image remains in use while idle.")}</span>
+          <span className="block text-xs font-semibold text-white/85">{pick("Utiliser la jaquette sélectionnée dans Kami comme grande image", "Use the cover selected in Kami as the large image")}</span>
+          <span className="mt-1 block text-[10px] text-white/45">{pick("Activé : jaquette du jeu + petite icône transparente. Désactivé : image du launcher uniquement, sans petite image.", "On: game cover + transparent small icon. Off: launcher artwork only, with no small image.")}</span>
         </span>
       </label>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block min-w-0 space-y-2 text-[11px] text-white/65">
-          {pick("Image principale du launcher (URL HTTPS)", "Launcher main image (HTTPS URL)")}
-          <input type="url" value={launcherImageUrl} onChange={(event) => setLauncherImageUrl(event.target.value)} placeholder="https://example.com/kami.png" maxLength={2048}
-            className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/30" />
-          <span className="block text-[10px] text-white/35">{pick("Utilisée au repos et lorsque la jaquette automatique est désactivée.", "Used while idle and when automatic game covers are disabled.")}</span>
-          {validImage(launcherImageUrl) && <img src={launcherImageUrl} alt="" className="h-16 w-16 rounded-xl border border-white/10 bg-black/30 object-contain p-1" />}
-        </label>
+      <div className="flex flex-col gap-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Grande image du launcher", "Launcher large image")}</div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {themeButton("dark", launcherTheme === "dark", () => setLauncherTheme("dark"), false, pick("Chat blanc · yeux noirs", "White cat · black eyes"), LAUNCHER_FILES.dark)}
+          {themeButton("light", launcherTheme === "light", () => setLauncherTheme("light"), true, pick("Chat noir · yeux blancs", "Black cat · white eyes"), LAUNCHER_FILES.light)}
+        </div>
+      </div>
 
-        <label className="block min-w-0 space-y-2 text-[11px] text-white/65">
-          {pick("Petite image : logo du raccourci sur fond transparent (URL HTTPS)", "Small image: transparent desktop-shortcut logo (HTTPS URL)")}
-          <input type="url" value={shortcutImageUrl} onChange={(event) => setShortcutImageUrl(event.target.value)} placeholder="https://example.com/kami-transparent.png" maxLength={2048}
-            className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/30" />
-          <span className="block text-[10px] text-white/35">{pick("L’aperçu reprend la couleur du raccourci, mais avec un fond transparent. Exporte ce PNG, héberge-le publiquement, puis colle son URL ici.", "The preview uses your shortcut colour with a transparent background. Export this PNG, host it publicly, then paste its URL here.")}</span>
-          <div className="flex items-center gap-3">
-            <img src={transparentShortcutPreview} alt={pick("Aperçu du logo transparent", "Transparent logo preview")} className="h-16 w-16 rounded-xl border border-white/10 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px] object-contain p-1" />
-            <button type="button" onClick={() => void exportTransparentShortcutLogo()} className="rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-[10px] font-semibold text-white/80 hover:bg-white/10">{pick("Exporter le PNG transparent", "Export transparent PNG")}</button>
-          </div>
-          {validImage(shortcutImageUrl) && <img src={shortcutImageUrl} alt="" className="h-16 w-16 rounded-xl border border-white/10 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px] object-contain p-1" />}
-        </label>
+      <div className="flex flex-col gap-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => setSmallImageTheme("dark")} aria-pressed={smallImageTheme === "dark"} className={`min-w-0 rounded-xl border p-3 text-left transition ${smallImageTheme === "dark" ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}>
+            <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
+              <span className="rounded-md bg-black/55 px-3 py-2 text-[10px] font-semibold text-white">{pick("Chat blanc · yeux noirs", "White cat · black eyes")}</span>
+            </div>
+            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Variante claire", "Light cat")}</span>
+            <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.dark}</span>
+          </button>
+          <button type="button" onClick={() => setSmallImageTheme("light")} aria-pressed={smallImageTheme === "light"} className={`min-w-0 rounded-xl border p-3 text-left transition ${smallImageTheme === "light" ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15 hover:bg-white/[0.05]"}`}>
+            <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-white/25 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]">
+              <span className="rounded-md bg-white/80 px-3 py-2 text-[10px] font-semibold text-black">{pick("Chat noir · yeux blancs", "Black cat · white eyes")}</span>
+            </div>
+            <span className="mt-2 block text-[11px] font-semibold text-white/85">{pick("Variante sombre", "Dark cat")}</span>
+            <span className="mt-0.5 block truncate text-[9px] text-white/40">{SMALL_FILES.light}</span>
+          </button>
+        </div>
+        <p className="text-[10px] text-white/40">{pick("Cette petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "This small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p>
       </div>
 
       {notice && <p className="text-xs text-white/70">{notice}</p>}
       <div className="flex justify-end">
         <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">
           <Check className="h-3.5 w-3.5" />
-          {saving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les images RPC", "Save RPC artwork")}
+          {saving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer l'apparence RPC", "Save RPC appearance")}
         </button>
       </div>
     </section>
