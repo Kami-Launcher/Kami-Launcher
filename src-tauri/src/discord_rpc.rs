@@ -229,7 +229,6 @@ pub fn build_activity_json_with_assets(
         },
         None => {
             let large_url = if is_public_image(launcher_image_url) { launcher_image_url.trim() } else { "logo" };
-            let small_url = if is_public_image(shortcut_image_url) { shortcut_image_url.trim() } else { "logo" };
             json!({
                 "details": "Dans Kami Launcher",
                 "state": "Navigation dans la bibliothèque",
@@ -524,6 +523,20 @@ mod tests {
         assert_eq!(activity["assets"]["large_image"], "https://cdn.example.com/hades-cover.jpg");
         assert_eq!(activity["assets"]["large_text"], "Hades");
         assert_eq!(activity["assets"]["small_image"], "https://cdn.example.com/kami-transparent.png");
+
+        let without_cover = build_activity_json_with_assets(
+            Some("Hades"),
+            Some(123),
+            false,
+            None,
+            "https://cdn.example.com/kami.png",
+            "https://cdn.example.com/kami-transparent.png",
+            Some("https://cdn.example.com/hades-cover.jpg"),
+            false,
+        );
+        assert_eq!(without_cover["assets"]["large_image"], "https://cdn.example.com/kami.png");
+        assert_eq!(without_cover["assets"]["large_text"], "Kami Launcher");
+        assert!(without_cover["assets"].get("small_image").is_none());
     }
 
     #[test]
@@ -533,6 +546,8 @@ mod tests {
         assert_eq!(idle["state"], "Navigation dans la bibliothèque");
         assert_eq!(idle["assets"]["large_image"], "logo");
         assert_eq!(idle["assets"]["large_text"], "Kami Launcher");
+        assert!(idle["assets"].get("small_image").is_none());
+        assert!(idle["assets"].get("small_text").is_none());
         assert_eq!(idle["timestamps"]["start"], 1_700_000_000);
         assert_eq!(idle["buttons"][0]["label"], "Join the Discord");
         assert_eq!(idle["buttons"][0]["url"], DISCORD_INVITE_URL);
