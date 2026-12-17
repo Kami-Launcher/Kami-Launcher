@@ -1316,13 +1316,15 @@ pub fn start_background_watcher(app: AppHandle) {
                 }
                 set_active_game_telemetry(None);
                 if settings.discord_rpc_show_idle && !settings.discord_rpc_only_selected_games {
+                    let launcher_image = crate::discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme);
+                    let small_image = crate::discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme);
                     crate::discord_rpc::sync_discord_presence_with_assets(
                         settings.discord_rpc_enabled,
                         &settings.discord_client_id,
                         None,
                         None,
-                        &settings.discord_rpc_launcher_image_url,
-                        &settings.discord_rpc_shortcut_image_url,
+                        launcher_image,
+                        small_image,
                         None,
                         false,
                     );
@@ -1416,13 +1418,15 @@ pub fn start_background_watcher(app: AppHandle) {
             } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
             } else if rpc_game_allowed {
+                let launcher_image = crate::discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme);
+                let small_image = crate::discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme);
                 crate::discord_rpc::sync_discord_presence_with_assets(
                     settings.discord_rpc_enabled,
                     &settings.discord_client_id,
                     active_game_name.as_deref(),
                     effective_profile,
-                    &settings.discord_rpc_launcher_image_url,
-                    &settings.discord_rpc_shortcut_image_url,
+                    launcher_image,
+                    small_image,
                     active_game_obj.map(|game| game.cover_url.as_str()),
                     settings.discord_rpc_use_game_cover && effective_mode == "kami",
                 );
