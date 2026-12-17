@@ -1604,12 +1604,14 @@ pub fn uninstall_app(app: AppHandle) -> Result<(), String> {
     discord_rpc::disconnect_discord_rpc();
     let _ = optimizer::restore_after_game();
 
-    if let Ok(dir) = app.path().app_data_dir() {
-        let _ = fs::remove_dir_all(&dir);
-    }
-
     #[cfg(target_os = "windows")]
     {
+        // The installed uninstaller is looked up first and decides what happens to the data
+        // (the user can cancel it); only the fallback below erases the data folder itself.
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_string_lossy().to_ascii_lowercase().replace('/', "\\")))
+            .unwrap_or_default();
         let uninstall_roots = [
             (winreg::enums::HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
             (winreg::enums::HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -1619,16 +1621,22 @@ pub fn uninstall_app(app: AppHandle) -> Result<(), String> {
                 for key_name in root.enum_keys().flatten() {
                     if let Ok(entry) = root.open_subkey(&key_name) {
                         let display_name: String = entry.get_value("DisplayName").unwrap_or_default();
-                        if display_name.eq_ignore_ascii_case("Game Launcher")
-                            || display_name.eq_ignore_ascii_case("game-launcher")
-                            || display_name.eq_ignore_ascii_case("Kuro")
-                            || display_name.eq_ignore_ascii_case("steam-launcher")
-                        {
-                            let uninstall_cmd: String =
-                                entry.get_value("UninstallString").unwrap_or_default();
+                        let uninstall_cmd: String =
+                            entry.get_value("UninstallString").unwrap_or_default();
+                        let install_location: String =
+                            entry.get_value("InstallLocation").unwrap_or_default();
+                        let by_name = ["Kami Launcher", "Game Launcher", "game-launcher", "Kuro", "steam-launcher"]
+                            .iter()
+                            .any(|name| display_name.eq_ignore_ascii_case(name));
+                        // Also match the install that this very executable runs from.
+                        let by_location = !exe_dir.is_empty()
+                            && (install_location.trim().trim_end_matches('\\').to_ascii_lowercase() == exe_dir
+                                || uninstall_cmd.to_ascii_lowercase().contains(&format!("{exe_dir}\\")));
+                        if by_name || by_location {
                             if !uninstall_cmd.trim().is_empty() {
+                                use std::os::windows::process::CommandExt;
                                 let mut cmd = Command::new("cmd");
-                                cmd.args(["/C", &uninstall_cmd]);
+                                cmd.raw_arg(format!("/C start \"\" {}", uninstall_cmd.trim()));
                                 crate::platform::no_window(&mut cmd);
                                 let _ = cmd.spawn();
                                 app.exit(0);
@@ -1640,6 +1648,9 @@ pub fn uninstall_app(app: AppHandle) -> Result<(), String> {
             }
         }
 
+        if let Ok(dir) = app.path().app_data_dir() {
+            let _ = fs::remove_dir_all(&dir);
+        }
         if let Ok(exe_path) = std::env::current_exe() {
             let exe_str = exe_path.to_string_lossy().replace('"', "");
             let script = format!("timeout /t 2 /nobreak >nul & del /f /q \"{exe_str}\"");
@@ -1652,6 +1663,9 @@ pub fn uninstall_app(app: AppHandle) -> Result<(), String> {
 
     #[cfg(not(target_os = "windows"))]
     {
+        if let Ok(dir) = app.path().app_data_dir() {
+            let _ = fs::remove_dir_all(&dir);
+        }
         if let Ok(exe_path) = std::env::current_exe() {
             #[cfg(target_os = "macos")]
             {
