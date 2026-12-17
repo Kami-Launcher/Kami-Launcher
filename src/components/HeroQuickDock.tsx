@@ -10,6 +10,7 @@ import { DockItemSlot } from "./DockZones";
 import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
 import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
+import { iconImgClass, useIconFill } from "../lib/iconFill";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
@@ -24,6 +25,7 @@ function GameDockIcon({
   zone: Zone;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
+  const iconFill = useIconFill();
 
   const candidates = useMemo(() => {
     const raw: string[] = [];
@@ -67,7 +69,7 @@ function GameDockIcon({
             alt={game.name}
             decoding="async"
             onError={() => setImgIdx((prev) => prev + 1)}
-            className="w-full h-full object-cover"
+            className={iconImgClass(iconFill.isFill(game.id))}
           />
         ) : (
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />

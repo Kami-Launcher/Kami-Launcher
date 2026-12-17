@@ -7,6 +7,7 @@ import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } 
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
+import { iconImgClass, useIconFill } from "../lib/iconFill";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -132,6 +133,7 @@ export function GameDossier({
   const [searchNames, setSearchNames] = useLocalPref<Record<string, string>>(SEARCH_NAMES_KEY, NO_SEARCH_NAMES);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
+  const iconFill = useIconFill();
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -314,9 +316,12 @@ export function GameDossier({
   const applyArt = async (kind: GameArtKind, url: string) => {
     const entry = artEntry(kind);
     writeArtEntry(kind, { items: entry.items.includes(url) ? entry.items : [...entry.items, url], active: url });
+    // A picture chosen by the user is shown whole inside the round icon; "Fill" crops it to the circle.
+    if (kind === "icon") iconFill.setFill(game.id, false);
     await onSetCustomArt(game.id, kind, url);
   };
   const resetArt = async (kind: GameArtKind) => {
+    if (kind === "icon") iconFill.clear(game.id);
     writeArtEntry(kind, { ...artEntry(kind), active: "" });
     await onSetCustomArt(game.id, kind, "");
   };
@@ -923,7 +928,7 @@ export function GameDossier({
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
-                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : row.kind === "cover" ? "object-contain" : "object-cover"}`}
+                        className={row.kind === "icon" ? iconImgClass(iconFill.isFill(game.id)) : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
@@ -978,6 +983,17 @@ export function GameDossier({
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
+                      </button>
+                    )}
+                    {row.kind === "icon" && (
+                      <button
+                        type="button"
+                        onClick={() => iconFill.setFill(game.id, !iconFill.isFill(game.id))}
+                        aria-pressed={iconFill.isFill(game.id)}
+                        title={pick("Remplir le rond avec l'icône (les bords sont rognés) ou la montrer en entier", "Fill the circle with the icon (edges are cropped) or show it whole", "Rellenar el círculo con el icono (se recortan los bordes) o mostrarlo entero", "Den Kreis mit dem Symbol füllen (Ränder werden beschnitten) oder ganz zeigen", "Wypełnij koło ikoną (brzegi są przycinane) lub pokaż ją w całości")}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${iconFill.isFill(game.id) ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white"}`}
+                      >
+                        <span>{pick("Remplir", "Fill", "Rellenar", "Füllen", "Wypełnij")}</span>
                       </button>
                     )}
                   </div>

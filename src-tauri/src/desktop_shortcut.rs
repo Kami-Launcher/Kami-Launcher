@@ -91,3 +91,46 @@ if ($updated -eq 0) { exit 3 }
 pub fn apply_desktop_shortcut(_app: AppHandle, _png: Vec<u8>) -> Result<String, String> {
     Err("Disponible uniquement sur Windows.".into())
 }
+
+/// Deletes the desktop shortcut(s) that point to this application.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn remove_desktop_shortcut() -> Result<u32, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$ws = New-Object -ComObject WScript.Shell
+$desktop = [Environment]::GetFolderPath('Desktop')
+$leaf = [IO.Path]::GetFileName($env:KAMI_EXE)
+$removed = 0
+Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+  $s = $ws.CreateShortcut($_.FullName)
+  if ([IO.Path]::GetFileName($s.TargetPath) -eq $leaf) { Remove-Item -LiteralPath $_.FullName -Force; $removed++ }
+}
+if ($removed -eq 0) { exit 3 }
+"#;
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .env("KAMI_EXE", &exe)
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("Impossible de retirer le raccourci : {e}"))?;
+    if status.code() == Some(3) {
+        return Err("Aucun raccourci Kami Launcher trouvé sur le bureau.".into());
+    }
+    if !status.success() {
+        return Err("Impossible de retirer le raccourci du bureau.".into());
+    }
+    let _ = Command::new("ie4uinit.exe").arg("-show").creation_flags(CREATE_NO_WINDOW).status();
+    Ok(1)
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn remove_desktop_shortcut() -> Result<u32, String> {
+    Err("Disponible uniquement sur Windows.".into())
+}

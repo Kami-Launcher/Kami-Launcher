@@ -596,6 +596,7 @@ pub fn run() {
             sgdb::get_sgdb_images,
             reveal_main_window,
             desktop_shortcut::apply_desktop_shortcut,
+            desktop_shortcut::remove_desktop_shortcut,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,
