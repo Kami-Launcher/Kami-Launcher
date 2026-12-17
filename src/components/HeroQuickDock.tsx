@@ -58,7 +58,7 @@ function GameDockIcon({
         onClick={onClick}
         aria-label={game.name}
         title={isVertical(zone) ? game.name : undefined}
-        className={`relative w-7 h-7 rounded-full overflow-hidden transition-[opacity,transform,box-shadow] duration-200 flex items-center justify-center ${
+        className={`relative w-7 h-7 rounded-full overflow-hidden transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
           isSelected ? "opacity-100 scale-[1.18]" : "opacity-70 hover:opacity-100"
         }`}
         style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
