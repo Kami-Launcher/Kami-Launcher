@@ -92,7 +92,7 @@ ${urlNodes}
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <title>404 — Page Not Found | Kami Launcher</title>
-    <link rel="icon" type="image/png" href="/game-launcher/game-launcher-logo.png" />
+    <link rel="icon" type="image/png" href="/Kami-Launcher/game-launcher-logo.png" />
     <style>
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1f1f1f; color: #f5f5f5; font-family: system-ui, -apple-system, sans-serif; padding: 24px; }
       .card { max-width: 520px; width: 100%; background: #2a2a2a; border-radius: 28px; padding: 40px 32px; text-align: center; }
@@ -111,8 +111,8 @@ ${urlNodes}
       <h1>This page doesn't exist</h1>
       <p>The link may be outdated or mistyped. Jump back to Kami Launcher or browse Kami Launcher guides.</p>
       <div class="actions">
-        <a class="primary" href="/game-launcher/">Kami Launcher Home</a>
-        <a class="secondary" href="/game-launcher/blog/">Read the Blog</a>
+        <a class="primary" href="/Kami-Launcher/">Kami Launcher Home</a>
+        <a class="secondary" href="/Kami-Launcher/blog/">Read the Blog</a>
       </div>
     </main>
   </body>

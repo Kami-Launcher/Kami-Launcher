@@ -2,7 +2,7 @@ import { BLOG_ARTICLES, getArticleById, type ArticleId } from "./gameLauncherBlo
 import { GAME_LAUNCHER_LINKS } from "./gameLauncherData";
 
 export const SITE_ORIGIN = "https://lenomade75.github.io";
-export const BASE_PATH = "/game-launcher/";
+export const BASE_PATH = "/Kami-Launcher/";
 
 export type RouteView =
   | { kind: "home" }
