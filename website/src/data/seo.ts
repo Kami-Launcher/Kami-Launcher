@@ -79,9 +79,9 @@ export function getPageSeo(route: RouteView): PageSeo {
     const canonical = `${SITE_ORIGIN}${BASE_PATH}`;
     return {
       routePath: "/",
-      title: "Kami Launcher — All-in-One Native PC Game Launcher (Tauri v2 & Rust)",
+      title: "Kami Launcher — Bibliothèque de jeux PC, captures et outils gaming",
       description:
-        "Unify Steam, Epic, Riot, Battle.net, Ubisoft, EA, GOG & Xbox in one ~45 MB launcher with Kami Launcher Boost, GPU Instant Replay, Wrapped stats & Discord RPC.",
+        "Réunissez vos jeux Steam, Epic, Riot, Rockstar et plus encore. Profitez des Auto-Clips, du replay GPU, de Game Boost, des sauvegardes et des mises à jour silencieuses.",
       canonical,
       ogType: "website",
       ogImage: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,
@@ -94,9 +94,9 @@ export function getPageSeo(route: RouteView): PageSeo {
             "@id": `${canonical}#software`,
             name: "Kami Launcher",
             applicationCategory: "GameApplication",
-            operatingSystem: "Windows 10, Windows 11 (x64), macOS (Apple Silicon & Intel)",
+            operatingSystem: "Windows 10/11, macOS 13+ (Apple Silicon & Intel), Linux",
             description:
-              "All-in-one, ultra-fast PC game launcher built with Tauri v2 (Rust) and React: multi-launcher library, Game Launcher Boost, GPU Instant Replay, monthly Wrapped stats, and native Discord Rich Presence.",
+              "Launcher PC construit avec Tauri 2 et Rust : bibliothèque multi-sources, Auto-Clips, replay GPU, Game Boost, sauvegardes, synchronisation optionnelle et mises à jour signées.",
             url: canonical,
             downloadUrl: GAME_LAUNCHER_LINKS.release,
             image: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,
@@ -117,9 +117,9 @@ export function getPageSeo(route: RouteView): PageSeo {
     const canonical = `${SITE_ORIGIN}${BASE_PATH}blog/`;
     return {
       routePath: "/blog/",
-      title: "Kami Launcher Blog — PC Game Guides, Performance & Replay",
+      title: "Guides Kami Launcher — Installation, bibliothèque et fonctionnalités",
       description:
-        "Technical guides for Kami Launcher: Tauri v2 and Rust architecture, Game Launcher Boost, GPU Instant Replay, activity stats, and supported PC game stores.",
+        "Guides pratiques en français pour installer Kami Launcher, organiser vos jeux, configurer les captures, Game Boost, les sauvegardes et les mises à jour.",
       canonical,
       ogType: "website",
       ogImage: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,
@@ -129,11 +129,11 @@ export function getPageSeo(route: RouteView): PageSeo {
           PUBLISHER_ORG,
           {
             "@type": "CollectionPage",
-            name: "Kami Launcher Blog",
+            name: "Guides Kami Launcher",
             url: canonical,
             description:
-              "Guides and architecture notes for Kami Launcher PC game launcher.",
-            inLanguage: "en",
+              "Tutoriels pratiques pour utiliser toutes les fonctionnalités de Kami Launcher.",
+            inLanguage: "fr",
           },
           {
             "@type": "BreadcrumbList",
@@ -186,7 +186,7 @@ export function getPageSeo(route: RouteView): PageSeo {
           image: ogImage,
           datePublished: article.dateIso,
           dateModified: article.dateIso,
-          inLanguage: "en",
+          inLanguage: "fr",
           author: {
             "@type": "Organization",
             name: "Kami Launcher",

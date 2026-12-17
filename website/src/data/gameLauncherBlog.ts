@@ -1,19 +1,20 @@
-export type BlogCategory = "all" | "launchers" | "performance" | "product";
+export type BlogCategory = "guides" | "library" | "features";
 
 export type ArticleId =
-  | "tauri-rust"
-  | "boost"
-  | "replay"
-  | "wrapped"
-  | "social"
-  | "steam"
-  | "riot"
-  | "battlenet-epic"
-  | "multi-store";
+  | "getting-started"
+  | "unified-library"
+  | "epic-rockstar-recomp"
+  | "instant-replay"
+  | "smart-auto-clips"
+  | "game-boost"
+  | "themes-and-language"
+  | "save-manager"
+  | "sync-and-mobile"
+  | "updates-and-troubleshooting";
 
 export interface BlogArticle {
   id: ArticleId;
-  category: Exclude<BlogCategory, "all">;
+  category: BlogCategory;
   categoryLabel: string;
   title: string;
   date: string;
@@ -24,325 +25,442 @@ export interface BlogArticle {
   mediaType: "screenshot" | "emblem";
   screenshotSrc?: string;
   platform?: "steam" | "riot" | "battlenet" | "xbox" | "rust";
+  mediaPlaceholder: { kind: "image" | "video"; title: string; path: string };
   markdown: string;
 }
 
-export const BLOG_FILTERS: { id: BlogCategory; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "launchers", label: "Launchers" },
-  { id: "performance", label: "Performance" },
-  { id: "product", label: "Product & Social" },
+export const BLOG_FILTERS: { id: "all" | BlogCategory; label: string }[] = [
+  { id: "all", label: "Tous les guides" },
+  { id: "guides", label: "Bien démarrer" },
+  { id: "library", label: "Bibliothèque" },
+  { id: "features", label: "Fonctionnalités" },
 ];
 
 export const BLOG_ARTICLES: BlogArticle[] = [
   {
-    id: "tauri-rust",
-    category: "product",
-    categoryLabel: "Architecture · Rust",
-    title: "Tauri v2 + Rust: why Kami Launcher uses ~45 MB of RAM",
-    date: "Dec 6, 2026",
-    dateIso: "2026-12-06",
-    readTime: "3 min read",
-    summary:
-      "How Kami Launcher's Tauri v2 (Rust + WebView2) architecture replaces heavy Electron processes with a native, ultra-fast Windows desktop app.",
-    searchKeywords: "tauri v2 rust react typescript tailwind framer motion memory ram electron",
+    id: "getting-started", category: "guides", categoryLabel: "Guide de démarrage",
+    title: "Bien démarrer avec Kami Launcher",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "6 min",
+    summary: "Installation, premier lancement, choix de langue, découverte de la bibliothèque et configuration essentielle.",
+    searchKeywords: "installer installation premier démarrage langue français anglais allemand espagnol polonais configuration",
     mediaType: "emblem",
-    platform: "rust",
-    markdown: `## A launcher built to get out of the way the moment your game starts
+    mediaPlaceholder: { kind: "image", title: "Capture de l’assistant de premier lancement", path: "website/public/screenshots/guides/kami-first-launch.png" },
+    markdown: `## Avant de commencer
 
-Most modern PC launchers bundle an entire Chromium browser and Node.js runtime via Electron. That means hundreds of megabytes of RAM consumed continuously before you even launch a single game.
+Télécharge la version correspondant à ton système depuis la [dernière release GitHub](https://github.com/LeNomade75/game-launcher/releases/latest). Les fichiers réellement disponibles sont indiqués dans la release : installateur Windows, paquet macOS ou formats Linux selon la publication.
 
-**Kami Launcher** takes the opposite approach with **Tauri v2**:
+Kami Launcher est une application de bureau basée sur Tauri 2 et Rust. Le fonctionnement local ne nécessite pas de compte.
 
-- The system backend (launcher scanning, process tracking, Game Launcher Boost, GPU recording, Discord IPC) is compiled natively in **Rust**.
-- The UI (React, TypeScript, Tailwind CSS, Framer Motion) runs inside Windows' built-in **WebView2** engine instead of shipping another browser.
+## 1. Installer l’application
 
-## Architecture comparison
+1. Ouvre la page des versions et télécharge le paquet adapté à ton système.
+2. Lance l’installateur ou ouvre le paquet téléchargé.
+3. Sur macOS ou Linux, suis les éventuelles étapes de sécurité et dépendances indiquées dans la release.
+4. Démarre Kami Launcher depuis le menu des applications.
 
-| Component | Kami Launcher (Tauri v2) | Typical Electron Launchers |
-| --- | --- | --- |
-| System core | Native Rust binary | Node.js runtime + JS IPC |
-| Rendering engine | Windows WebView2 | Bundled full Chromium |
-| Idle memory footprint | ~45 MB RAM | ~480 MB RAM |
-| Windows shell | Custom frameless window | Heavy standard frame |
+Si ton système affiche un avertissement de sécurité, vérifie que le fichier provient bien de la page officielle des releases avant de poursuivre.
 
-## Obsidian & frosted-glass design
+## 2. Choisir la langue
 
-Kami Launcher's visual identity pairs pure black (\`#000000\`) and obsidian tones with borderless floating pills and \`backdrop-blur\` surfaces that let fullscreen HD game artwork breathe in the background.
+Au premier démarrage, l’application propose de choisir la langue de l’interface. Les langues disponibles sont le français, l’anglais, l’espagnol, l’allemand et le polonais. Tu peux ensuite modifier les préférences linguistiques dans les paramètres.
 
-\`\`\`json
-{
-  "palettes": ["mono", "ocean", "sage", "amber"],
-  "scrolling": "Inertial smooth scroll",
-  "startup": "Animated loading screen + custom frameless window"
-}
-\`\`\`
+## 3. Laisser détecter les jeux
 
-> Switch accent palettes anytime under **Settings > Appearance** or tune frosted-glass intensity and hero vignette depth.`,
+Ouvre la bibliothèque et laisse Kami analyser les installations compatibles. La détection dépend du système, des clients installés et de leurs emplacements. Tu peux aussi ajouter un jeu local en indiquant son exécutable.
+
+## 4. Personnaliser l’interface
+
+Dans les paramètres d’apparence, sélectionne une palette et ajuste les options disponibles : couleurs, effets de verre, vignette et comportement de l’écran de chargement. Les options peuvent varier selon la version.
+
+## 5. Activer uniquement ce dont tu as besoin
+
+Commence par la bibliothèque et le suivi de session. Configure ensuite les fonctions facultatives : captures, optimisation de session, sauvegardes ou synchronisation. Les outils externes et autorisations nécessaires sont signalés dans leurs réglages.
+
+## À retenir
+
+- Une utilisation locale est possible sans compte.
+- Les intégrations et capacités dépendent de l’OS et des logiciels installés.
+- Télécharge toujours l’application depuis les releases officielles.
+
+**Visuel à ajouter :** capture de l’assistant de premier lancement et courte vidéo d’installation.`,
   },
   {
-    id: "boost",
-    category: "performance",
-    categoryLabel: "Performance · Game Launcher Boost",
-    title: "Game Launcher Boost: Working Set Trim & Focus Mode",
-    date: "Dec 4, 2026",
-    dateIso: "2026-12-04",
-    readTime: "3 min read",
-    summary:
-      "Automatic Windows optimization when launching any game: power plan switching, CPU priority, RAM trimming, and background app throttling.",
-    searchKeywords: "game launcher boost performance ram working set trim high_priority_class hags shaders directx",
-    mediaType: "screenshot",
-    screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-boost.png`,
-    markdown: `## What runs automatically on game launch
+    id: "unified-library", category: "library", categoryLabel: "Bibliothèque",
+    title: "Réunir ses jeux dans une seule bibliothèque",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "5 min",
+    summary: "Comprendre la détection multi-launchers, les jeux locaux, les jaquettes, les favoris et les fiches de jeu.",
+    searchKeywords: "bibliothèque Steam Epic Riot Rockstar RecompLauncher Prism Ubisoft EA GOG Xbox local jeux jaquettes",
+    mediaType: "emblem", platform: "steam",
+    mediaPlaceholder: { kind: "image", title: "Vue d’ensemble de la bibliothèque unifiée", path: "website/public/screenshots/guides/kami-library-setup.png" },
+    markdown: `## Une bibliothèque, plusieurs sources
 
-The moment you hit **Play** in Kami Launcher, the Rust engine applies targeted Windows optimizations and **automatically restores everything** as soon as the game exits.
+Kami Launcher rassemble les jeux détectés depuis plusieurs clients PC. Selon le système et la configuration, les sources comprennent Steam, Epic Games, Riot Games, Battle.net, Ubisoft Connect, EA app, GOG, Xbox / Microsoft Store, Rockstar Games Launcher et RecompLauncher. Prism Launcher est également pris en charge sur macOS. Sous Linux, Heroic peut servir de source pour les bibliothèques Epic et GOG.
 
-1. **High Performance / Ultimate Performance power plan** enabled temporarily for your session.
-2. **High CPU priority (\`HIGH_PRIORITY_CLASS\`)** applied to the active game process.
-3. **Real-time Working Set Trim** before launch, displaying the exact MB of RAM freed.
-4. **Focus Mode** to lower the priority of resource-heavy background apps.
+La disponibilité exacte varie selon la plateforme et les installations présentes.
 
-## Apps throttled by Focus Mode
+## 1. Vérifier les clients installés
 
-While you play, Kami Launcher reduces the CPU contention of background processes without closing them:
+Installe et lance au moins une fois le client d’origine si nécessaire. Vérifie que tes jeux sont bien installés et que les bibliothèques personnalisées sont accessibles depuis ta session.
 
-- Web browsers (\`chrome.exe\`, \`msedge.exe\`, etc.)
-- Third-party game launchers idling in the tray
-- Media apps such as \`Spotify.exe\`
+## 2. Actualiser la bibliothèque
 
-\`\`\`text
-[Game Launcher Boost] Power Plan       -> Ultimate Performance
-[Game Launcher Boost] Working Set Trim -> +1840 MB freed
-[Game Launcher Boost] Active Game      -> HIGH_PRIORITY_CLASS
-[Game Launcher Boost] Focus Mode       -> 4 background apps lowered
-\`\`\`
+Ouvre Kami Launcher et laisse l’analyse repérer les jeux. Les titres détectés restent associés à leur source afin d’utiliser le mode de lancement approprié. Si un jeu n’apparaît pas, vérifie d’abord son installation et son client.
 
-## Windows checks & 1-click cache cleaner
+## 3. Ajouter un jeu local
 
-Under **Settings > Performance**, Kami Launcher verifies **Windows Game Mode** and **HAGS** (Hardware-Accelerated GPU Scheduling), offers an option to disable Xbox Game DVR, and includes a 1-click cleaner for temporary files and **DirectX shader caches**.
+Pour un jeu indépendant ou une installation sans client reconnu :
 
-> Nothing is left altered permanently: as soon as your game closes, Kami Launcher restores your original power plan and process priorities.`,
+1. Ouvre l’outil d’ajout de jeu local.
+2. Sélectionne le fichier exécutable du jeu.
+3. Renseigne le nom et les informations facultatives proposées.
+4. Ajoute une jaquette ou une illustration si tu le souhaites.
+
+Ne sélectionne pas le launcher générique si tu peux choisir directement l’exécutable du jeu.
+
+## 4. Organiser et personnaliser
+
+Utilise la recherche, les filtres et les modes d’affichage pour retrouver tes titres. Les illustrations peuvent être enrichies avec les sources de métadonnées configurées, des images locales ou des URL prises en charge. Les jeux favoris offrent un accès rapide depuis l’interface.
+
+## 5. Cas particulier : Epic Games
+
+Les installations Epic peuvent utiliser plusieurs formats de manifestes. Si un titre n’est pas reconnu ou porte un nom interne, vérifie les métadonnées Epic / EGData et utilise l’action d’actualisation proposée sur la fiche du jeu lorsqu’elle est disponible.
+
+## Dépannage rapide
+
+- Jeu absent : vérifie que le client et le jeu sont installés sur le compte système courant.
+- Mauvais chemin : vérifie le dossier d’installation ou ajoute le jeu manuellement.
+- Nom ou illustration incorrects : actualise les métadonnées ou corrige les informations locales.
+- Le jeu ne démarre pas : utilise le client d’origine pour vérifier que le jeu démarre indépendamment.
+
+**Visuel à ajouter :** capture de la bibliothèque avec filtres, favoris et jaquettes personnalisées.`,
   },
   {
-    id: "replay",
-    category: "performance",
-    categoryLabel: "Capture · Instant Replay",
-    title: "GPU Instant Replay (AV1 60 FPS) & Smart Auto-Clips",
-    date: "Nov 29, 2026",
-    dateIso: "2026-11-29",
-    readTime: "4 min read",
-    summary:
-      "Hardware circular buffer recording via NVENC, AMF, or QuickSync, plus automatic highlight detection with CS2 GSI, LoL API, Steam achievements, and WinRT OCR.",
-    searchKeywords: "instant replay gpu nvenc amf quicksync av1 hevc h264 auto-clip cs2 dota2 lol ocr winrt webhook discord",
-    mediaType: "screenshot",
-    screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-replay.png`,
-    markdown: `## Hardware circular buffer without FPS drops
+    id: "epic-rockstar-recomp", category: "library", categoryLabel: "Intégrations",
+    title: "Epic, Rockstar, RecompLauncher et les autres intégrations",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "5 min",
+    summary: "Conseils pour diagnostiquer les détections et lancements des intégrations ajoutées ou améliorées récemment.",
+    searchKeywords: "Epic EGData manifestes Rockstar GTA Red Dead RecompLauncher Prism macOS launcher détection",
+    mediaType: "emblem", platform: "xbox",
+    mediaPlaceholder: { kind: "video", title: "Démonstration des nouvelles intégrations", path: "website/public/videos/guides/kami-new-launchers-demo.mp4" },
+    markdown: `## Epic Games : manifestes et métadonnées
 
-Instant Replay continuously records your recent gameplay in a circular buffer encoded directly on your GPU:
+La détection Epic prend en compte plusieurs variantes de manifestes, y compris les manifestes binaires et JSON. Les métadonnées EGData peuvent compléter l’identifiant, le nom officiel, la description et les illustrations du jeu.
 
-- **Hardware encoders**: NVIDIA \`NVENC\`, AMD \`AMF\`, Intel \`QuickSync\`
-- **Codecs**: \`H.264\`, \`HEVC\`, \`AV1\` up to **60 FPS**
-- **Audio**: game audio + microphone input with built-in **noise suppression**
+Si un jeu n’apparaît pas :
+1. Vérifie qu’il est installé via Epic Games.
+2. Ouvre les paramètres de jeux locaux et renseigne la clé EGData si la fonction la demande.
+3. Retourne sur la fiche du jeu et lance l’actualisation des métadonnées.
+4. Consulte le journal Epic si le lancement échoue encore.
 
-## Global in-game hotkeys
+Pour certains titres, un identifiant interne de build peut différer de l’identifiant commercial. Kami utilise les données de manifeste et les métadonnées disponibles pour résoudre ce cas.
 
-\`\`\`text
-F9  -> Save Instant Replay clip
-F8  -> Take HD screenshot
-F10 -> Drop a timeline bookmark
-\`\`\`
+## Rockstar Games Launcher
 
-## 4 smart Auto-Clip triggers
+Sous Windows, les jeux Rockstar compatibles, notamment GTA V et Red Dead Redemption 2, peuvent être détectés et lancés via Rockstar Games Launcher. L’illustration et la page boutique peuvent provenir de Steam lorsque ces informations sont disponibles.
 
-Beyond manual hotkeys, Kami Launcher automatically captures your best moments without interrupting gameplay:
+Assure-toi que le client Rockstar est installé et connecté, puis lance le jeu une première fois depuis le client si nécessaire.
 
-| Source | Triggered events |
-| --- | --- |
-| **Steam Achievements** | Instant clip when a Steam achievement unlocks |
-| **CS2 & Dota 2 GSI** | Game State Integration (kills, clutches, round highlights) |
-| **LoL Live Client API** | Real-time League of Legends combat events |
-| **Native Windows OCR (WinRT)** | Multi-game screen detection for kills, aces, and victories |
+## RecompLauncher
 
-## Minimalist gallery & Discord Webhook sharing
+Les installations RecompLauncher compatibles sont prises en charge sur Windows, macOS et Linux, y compris certaines installations Flatpak et portables. Le lancement utilise l’option de lecture de RecompLauncher afin de préserver son suivi de temps de jeu et ses sauvegardes.
 
-Every clip and screenshot lands in Kami Launcher's clean built-in gallery with a streamlined video player, quick delete, and **1-click Discord channel sharing via Webhook**.`,
+## Prism Launcher sur macOS
+
+Prism Launcher est pris en charge sur macOS. Vérifie que l’application est installée à un emplacement accessible à ton utilisateur et que tes instances sont configurées dans Prism.
+
+## Si un jeu ne se lance pas
+
+- Teste d’abord le lancement depuis le client source.
+- Vérifie les mises à jour du client et du jeu.
+- Ne déplace pas manuellement les manifestes d’installation.
+- Consulte les journaux de Kami et du client concerné avant de signaler un problème.
+
+**Vidéo à ajouter :** parcours réel de détection puis lancement d’un jeu Epic, Rockstar et RecompLauncher.`,
   },
   {
-    id: "wrapped",
-    category: "product",
-    categoryLabel: "Analytics · Stats",
-    title: "Advanced Stats, Activity Heatmap & Monthly Wrapped",
-    date: "Nov 24, 2026",
-    dateIso: "2026-11-24",
-    readTime: "3 min read",
-    summary:
-      "Unify Steam playtime with live-tracked Epic, Riot, Battle.net, and local .exe sessions in an interactive heatmap and animated monthly Wrapped.",
-    searchKeywords: "stats wrapped monthly recap heatmap streaks podium playtime analytics",
-    mediaType: "screenshot",
-    screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-wrapped.png`,
-    markdown: `## Complete PC playtime tracking across every store
-
-Most playtime trackers miss everything outside Steam. Kami Launcher unifies:
-
-- Your existing **Steam** playtime history
-- **Live-tracked sessions** across **Epic Games, Riot Games, Battle.net**, and **local \`.exe\` games**
-
-## Your Monthly Recap ("Wrapped")
-
-Open **Settings > Activity** anytime to view your monthly summary for the current or previous month:
-
-- **#1 game of the month** with share of total playtime
-- **Month-over-month delta** compared to the previous month
-- **Animated Top 3 podium** of your most played titles
-- **Favorite time slot**, **active days**, and **longest session**
-
-## Activity heatmap & streaks
-
-The annual activity calendar maps your daily gaming rhythm alongside an hourly weekday matrix, per-game and per-platform breakdowns, session records, and active **streaks**.`,
-  },
-  {
-    id: "social",
-    category: "product",
-    categoryLabel: "Social · Discord IPC",
-    title: "Native Discord Rich Presence & Steam Friends Dock",
-    date: "Nov 19, 2026",
-    dateIso: "2026-11-19",
-    readTime: "2 min read",
-    summary:
-      "Always-on local Discord IPC with live session timer, real-time online Steam friends dock, and customizable profile pop-up.",
-    searchKeywords: "discord rich presence rpc local ipc steam friends profile avatar banner ring",
-    mediaType: "screenshot",
-    screenshotSrc: `${import.meta.env.BASE_URL}screenshots/game-launcher-social.png`,
-    markdown: `## Native Discord Rich Presence built in Rust
-
-Kami Launcher communicates directly with your local Discord desktop client over **native local IPC**, requiring zero external dependencies or background scripts:
-
-\`\`\`text
-In launcher -> "Playing Kami Launcher · In Kami Launcher"
-In game     -> "Playing <Game Name>" + live session timer
-\`\`\`
-
-## Live Steam friends dock & profile pop-up
-
-The floating dock on the right displays your online Steam friends and what they are currently playing in real time.
-
-Click your profile pill in the top bar to open the customization pop-up:
-
-- **Display name** and **custom status**
-- **Avatar** and local **banner**
-- **Accent ring color** and presence status`,
-  },
-  {
-    id: "steam",
-    category: "launchers",
-    categoryLabel: "Guide · Steam",
-    title: "Steam: VDF detection, global achievements & live friends",
-    date: "Nov 14, 2026",
-    dateIso: "2026-11-14",
-    readTime: "3 min read",
-    summary:
-      "Local indexing of all SteamLibrary folders, full Game Dossier with Metacritic scores, and Steam achievement progress with global rarity.",
-    searchKeywords: "steam vdf acf achievements global rarity metacritic dossier friends",
+    id: "instant-replay", category: "features", categoryLabel: "Capture Studio",
+    title: "Configurer le replay buffer et les captures",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "7 min",
+    summary: "Choisir la durée, la qualité, l’encodeur et les sources audio, puis comprendre les limites selon le système.",
+    searchKeywords: "replay buffer instant replay capture GPU NVENC AMF Quick Sync FFmpeg H264 HEVC AV1 audio microphone Linux macOS",
     mediaType: "emblem",
-    platform: "steam",
-    markdown: `## Automatic local indexing of Steam libraries
+    mediaPlaceholder: { kind: "image", title: "Panneau Capture Studio et réglages du replay", path: "website/public/screenshots/guides/kami-replay-settings.png" },
+    markdown: `## Comment fonctionne le replay buffer ?
 
-On startup, Kami Launcher automatically locates your Steam installation and parses \`libraryfolders.vdf\` along with local app manifests to surface every installed game across all drives.
+Le replay buffer conserve en mémoire les dernières minutes de jeu afin de sauvegarder un extrait après l’action. L’encodage peut s’appuyer sur les encodeurs matériels disponibles, notamment NVENC, AMF ou Intel Quick Sync, avec des solutions de repli selon la configuration.
 
-## Game Dossier & global achievement rarity
+## 1. Préparer l’environnement
 
-Every Steam title includes a full dossier view:
+Installe FFmpeg si ta configuration le demande et vérifie que les pilotes graphiques sont à jour. Ferme les applications de capture concurrentes pendant les premiers essais.
 
-- Editorial description, developers, publishers, and **Metacritic score**
-- Screenshot galleries and **randomized or custom HD backdrop slideshows**
-- Full **Steam achievements** list showing completion progress and **global rarity percentages**
+## 2. Choisir une durée et une qualité
 
-> Pin up to 16 favorite games from Steam or any other launcher right into the floating top bar for 1-click launching.`,
+Commence avec une durée courte et une résolution/fréquence raisonnables. Augmente progressivement la qualité après avoir vérifié :
+- l’espace disque disponible ;
+- la charge GPU et CPU ;
+- la fluidité du jeu ;
+- la synchronisation audio/vidéo.
+
+H.264 offre une compatibilité large. HEVC et AV1 peuvent réduire la taille à qualité comparable, mais leur prise en charge dépend de l’encodeur et du lecteur.
+
+## 3. Configurer le son
+
+Sélectionne les sources audio proposées pour le son du jeu et le microphone. Effectue un test court avant une vraie session. Vérifie le niveau d’entrée et évite de saturer le micro.
+
+## 4. Utiliser les raccourcis
+
+Les raccourcis de capture configurés dans l’application permettent de sauvegarder un replay, de prendre une capture ou de poser un marqueur. Consulte les raccourcis affichés dans ta version plutôt que de supposer qu’ils sont identiques sur tous les systèmes.
+
+## 5. Connaître les limites par OS
+
+- **Windows :** les pipelines de capture évoluent selon les pilotes, les encodeurs et la version publiée. Teste le replay sur ta configuration avant de compter dessus pour un événement important.
+- **Linux :** le replay nécessite FFmpeg et une session X11/XWayland ; une session Wayland uniquement n’est pas prise en charge par la configuration actuelle.
+- **macOS :** les captures d’écran sont disponibles, mais le replay buffer n’est pas pris en charge dans la configuration actuelle.
+
+## Dépannage
+
+Si le replay ne démarre pas, vérifie FFmpeg, l’espace disque, les autorisations audio, les pilotes et les journaux de capture. Réduis temporairement la résolution ou la fréquence pour isoler un problème de performance.
+
+**Visuel à ajouter :** capture des réglages et vidéo montrant le replay sauvegardé depuis le jeu.`,
   },
   {
-    id: "riot",
-    category: "launchers",
-    categoryLabel: "Guide · Riot Games",
-    title: "Riot Games: VALORANT, LoL, TFT, LoR & 2XKO",
-    date: "Nov 10, 2026",
-    dateIso: "2026-11-10",
-    readTime: "2 min read",
-    summary:
-      "Automatic detection of all Riot titles, real-time session tracking, and smart Auto-Clips via LoL Live Client API and WinRT OCR.",
-    searchKeywords: "riot games valorant lol league of legends tft lor 2xko live client api ocr",
+    id: "smart-auto-clips", category: "features", categoryLabel: "Auto-Clips",
+    title: "Comprendre les Auto-Clips et les détections de highlights",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "6 min",
+    summary: "Découvrir les fenêtres d’événements, les clips combinés, les intégrations de jeu et le récapitulatif de fin de partie.",
+    searchKeywords: "auto clips highlights Medal kill feed Valorant OCR WinRT LoL CS2 Dota 2 GSI Steam achievement ACE double triple quadra recap",
     mediaType: "emblem",
-    platform: "riot",
-    markdown: `## Every Riot Games title in one library
+    mediaPlaceholder: { kind: "video", title: "Exemple d’une séquence Auto-Clip combinée", path: "website/public/videos/guides/kami-auto-clips.mp4" },
+    markdown: `## Des événements regroupés dans un seul clip
 
-Kami Launcher automatically detects installed Riot Games titles on Windows:
+Les Auto-Clips sont conçus pour enregistrer automatiquement certains moments importants sur les jeux et intégrations compatibles. Le système peut regrouper plusieurs événements proches dans une même séquence : un premier événement ouvre une courte fenêtre, les événements suivants la prolongent et peuvent faire évoluer le nom du clip. Le fichier est sauvegardé lorsque la séquence se termine.
 
-- **VALORANT**
-- **League of Legends** & **Teamfight Tactics (TFT)**
-- **Legends of Runeterra (LoR)**
-- **2XKO**
+## Sources de détection
 
-## Live tracking & Auto-Clip triggers
+Selon le jeu et le système, les déclencheurs peuvent provenir de :
+- succès Steam ;
+- Game State Integration pour certains jeux compatibles comme CS2 et Dota 2 ;
+- Live Client API de League of Legends ;
+- détection OCR Windows pour les jeux et événements compatibles.
 
-Whenever a Riot game is running, Kami Launcher tracks your session in real time to populate your monthly stats and Discord Rich Presence.
+VALORANT ne fournit pas la même API d’événements. Sur Windows, Kami peut analyser le kill feed avec l’OCR natif pendant une partie. La lecture est limitée à l’état de jeu actif : elle ne doit pas tourner dans les menus, la sélection d’agent ou sur le bureau.
 
-In **League of Legends**, Kami Launcher connects to the local **Live Client API** to clip key plays automatically. In **VALORANT**, native **Windows OCR (WinRT)** captures aces, multi-kills, and match victories.`,
+## Conseils pour obtenir de bons clips
+
+1. Active le replay buffer et vérifie qu’il enregistre correctement.
+2. Choisis une durée qui inclut quelques secondes avant et après l’événement.
+3. Vérifie que le jeu est reconnu et que l’intégration nécessaire est disponible.
+4. Fais un essai en partie privée ou dans un environnement sans enjeu.
+5. Contrôle le récapitulatif de fin de match et la galerie de clips.
+
+## Récapitulatif de fin de partie
+
+Pour les jeux pris en charge, le launcher peut présenter les clips sauvegardés, les clips automatiques et les événements détectés. Les autres jeux peuvent afficher un récapitulatif à leur fermeture, avec moins de détails.
+
+## Limites
+
+L’OCR dépend de la langue, du contraste, de la résolution et de la présentation du jeu. Les intégrations ne couvrent pas tous les titres et les événements peuvent être manqués. Vérifie toujours le résultat dans la galerie.
+
+**Vidéo à ajouter :** séquence de jeu, détection de plusieurs événements et clip final assemblé.`,
   },
   {
-    id: "battlenet-epic",
-    category: "launchers",
-    categoryLabel: "Guide · Battle.net & Epic",
-    title: "Battle.net & Epic Games: unified live tracking",
-    date: "Nov 5, 2026",
-    dateIso: "2026-11-05",
-    readTime: "2 min read",
-    summary:
-      "Access Overwatch 2, Call of Duty, Diablo IV, WoW, Hearthstone, and your entire Epic Games library inside Kami Launcher.",
-    searchKeywords: "battle.net epic games overwatch 2 call of duty diablo iv wow hearthstone",
+    id: "game-boost", category: "features", categoryLabel: "Performances",
+    title: "Utiliser Game Launcher Boost sans mauvaise surprise",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "6 min",
+    summary: "Comprendre les profils de session, les optimisations temporaires et les protections qui restaurent le système.",
+    searchKeywords: "Game Launcher Boost performance Windows power plan CPU priority working set trim Focus Mode Linux realtime FPS",
     mediaType: "emblem",
-    platform: "battlenet",
-    markdown: `## Automatic Epic Games & Battle.net indexing
+    mediaPlaceholder: { kind: "image", title: "Panneau Game Boost et état de session", path: "website/public/screenshots/guides/kami-game-boost.png" },
+    markdown: `## Une optimisation limitée à la session de jeu
 
-Stop opening multiple clients just to see what is installed on your PC. Kami Launcher automatically detects:
+Game Launcher Boost applique des réglages ciblés pendant une session reconnue, puis restaure les paramètres concernés à la fin. Le comportement dépend de l’OS, du matériel, des permissions et des protections du jeu.
 
-- **Battle.net**: *Overwatch 2*, *Call of Duty*, *Diablo IV*, *World of Warcraft*, *Hearthstone*, and more
-- **Epic Games**: direct local parsing of your installed Epic manifests
+## Windows
 
-## 1-click launch & Focus Mode
+Le mode de session peut notamment :
+- sélectionner le GPU dédié pour le jeu avant son lancement ;
+- ajuster le mode d’alimentation lorsque Windows le permet ;
+- modifier la priorité du processus de jeu si elle n’est pas bloquée ;
+- réduire la pression de certaines applications d’arrière-plan connues ;
+- restaurer les réglages temporaires à la fin de la session.
 
-Every Epic and Battle.net session gets live playtime tracking, Discord Rich Presence timers, and **Game Launcher Boost**—which automatically throttles third-party clients in the background once your game launches.`,
+Le nettoyage de mémoire cible des applications d’arrière-plan connues. Il ne vide pas la mémoire du jeu : cela évite de provoquer inutilement des défauts de page et des saccades.
+
+Certains anti-cheats refusent les changements de priorité. Kami doit alors signaler que l’action n’a pas été appliquée plutôt que prétendre que le jeu est optimisé.
+
+## Linux
+
+Les actions de performance sont adaptées à Linux et restent limitées à la session. Elles n’incluent pas de vidage global des caches disque.
+
+## Bien configurer son profil
+
+1. Commence par le profil équilibré.
+2. Lance un jeu et observe les indicateurs affichés.
+3. Vérifie que les applications audio, anti-cheat, overlays et chat vocal ne sont pas perturbées.
+4. Compare les résultats sur plusieurs sessions, dans les mêmes conditions.
+5. Désactive une option si elle provoque un comportement indésirable.
+
+## Ce que Boost ne promet pas
+
+Aucun réglage ne garantit une hausse de FPS. Les gains dépendent des limites CPU/GPU, des pilotes, du jeu et des tâches déjà actives. Une optimisation peut être neutre sur une machine déjà bien configurée.
+
+**Visuel à ajouter :** capture du profil actif, des indicateurs de session et du retour à l’état initial.`,
   },
   {
-    id: "multi-store",
-    category: "launchers",
-    categoryLabel: "Guide · Multi-Launchers",
-    title: "Ubisoft, EA, GOG, Xbox & local .exe games",
-    date: "Nov 1, 2026",
-    dateIso: "2026-11-01",
-    readTime: "3 min read",
-    summary:
-      "Unify Ubisoft Connect, EA App, GOG Galaxy, Xbox / Microsoft Store, and add any local Windows .exe game manually.",
-    searchKeywords: "ubisoft connect ea app gog galaxy xbox microsoft store exe local games",
+    id: "themes-and-language", category: "features", categoryLabel: "Personnalisation",
+    title: "Personnaliser les thèmes, les effets et la langue",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "5 min",
+    summary: "Créer une interface à ton goût et configurer le nouvel écran de chargement ainsi que les cinq langues.",
+    searchKeywords: "thème apparence couleurs verre transparence vignette chargement langues français anglais allemand espagnol polonais",
     mediaType: "emblem",
-    platform: "xbox",
-    markdown: `## 8 PC storefronts in a single view
+    mediaPlaceholder: { kind: "image", title: "Éditeur de thème et palettes personnalisées", path: "website/public/screenshots/guides/kami-theme-editor.png" },
+    markdown: `## Choisir une ambiance
 
-Alongside Steam, Epic, Riot, and Battle.net, Kami Launcher automatically detects games installed from:
+Ouvre les paramètres d’apparence pour sélectionner une palette et personnaliser les éléments disponibles. Selon la version, les réglages couvrent les couleurs d’accent, les surfaces, le verre et la transparence, la vignette du fond et la couleur de l’écran de chargement.
 
-- **Ubisoft Connect**
-- **EA App**
-- **GOG Galaxy**
-- **Xbox / Microsoft Store**
+## Ajuster les effets progressivement
 
-## Add any local .exe game
+Modifie un réglage à la fois et observe son effet sur la bibliothèque et les panneaux. Une vignette plus étendue peut assombrir une plus grande partie du fond. Les effets de verre dépendent également de l’image affichée et de la lisibilité du texte.
 
-Have an indie build, DRM-free install, or standalone game? Click **\`+ .exe\`** in the library toolbar (or open **Settings > Local Games**):
+## Couleur de chargement
 
-1. Select any \`.exe\` executable on your drive.
-2. Assign a title, custom cover art, and HD backdrop.
-3. Get full **live playtime tracking**, **Game Launcher Boost**, **Instant Replay**, and **Discord Rich Presence**.`,
+Les thèmes personnalisés peuvent définir une couleur de fond pour l’écran de chargement. Le mode automatique reprend la couleur calculée par le thème. Le démarrage utilise désormais un fond sombre ou la couleur du thème afin d’éviter le flash blanc avant l’interface.
+
+## Langues
+
+L’application propose cinq langues : français, anglais, espagnol, allemand et polonais. Le choix peut être effectué au premier lancement, puis ajusté dans les paramètres. Les traductions couvrent l’interface principale, les réglages, les docks, les notifications et les menus.
+
+## Astuce
+
+Après une personnalisation importante, ferme et relance l’application pour vérifier aussi le rendu du démarrage, pas uniquement celui de la fenêtre déjà ouverte.
+
+**Visuel à ajouter :** captures avant/après des thèmes, de la vignette et de l’écran de chargement.`,
+  },
+  {
+    id: "save-manager", category: "features", categoryLabel: "Sauvegardes",
+    title: "Protéger ses sauvegardes avec Save Manager",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "5 min",
+    summary: "Installer Ludusavi, repérer les données prises en charge et effectuer une sauvegarde ou une restauration prudente.",
+    searchKeywords: "Save Manager Ludusavi Rclone sauvegarde restauration cloud sauvegardes jeux",
+    mediaType: "emblem",
+    mediaPlaceholder: { kind: "image", title: "Liste des jeux et état des sauvegardes", path: "website/public/screenshots/guides/kami-save-manager.png" },
+    markdown: `## À quoi sert Save Manager ?
+
+Save Manager s’appuie sur Ludusavi pour détecter les emplacements de sauvegarde connus, puis créer ou restaurer des copies. Rclone peut être utilisé pour les transferts cloud si un fournisseur est configuré.
+
+## 1. Préparer Ludusavi
+
+Depuis le panneau Save Manager, utilise les actions proposées pour détecter ou télécharger une version compatible de Ludusavi. Mets à jour le manifeste afin de bénéficier des dernières règles de sauvegarde disponibles.
+
+## 2. Effectuer une sauvegarde
+
+1. Sélectionne un jeu ou un groupe de jeux.
+2. Vérifie les chemins détectés.
+3. Ferme le jeu avant la copie pour éviter de sauvegarder des fichiers en cours d’écriture.
+4. Lance la sauvegarde et vérifie le résultat.
+
+## 3. Restaurer avec précaution
+
+Une restauration peut remplacer des fichiers existants. Fais une sauvegarde de l’état actuel avant de restaurer un ancien point, puis vérifie le jeu après l’opération.
+
+## 4. Utiliser un stockage cloud
+
+Configure ton fournisseur dans Rclone, puis utilise les actions d’envoi et de récupération exposées par Save Manager. La disponibilité dépend de la configuration de Rclone et du fournisseur choisi.
+
+## Bonnes pratiques
+
+- Garde plusieurs versions si ton stockage le permet.
+- Ne synchronise pas simultanément deux copies modifiées du même fichier.
+- Vérifie la date et le contenu de l’archive avant une restauration.
+- Une sauvegarde cloud ne remplace pas un test de restauration.
+
+**Visuel à ajouter :** capture du panneau Save Manager et de la confirmation d’une sauvegarde.`,
+  },
+  {
+    id: "sync-and-mobile", category: "guides", categoryLabel: "Synchronisation",
+    title: "Configurer la synchronisation et le compagnon mobile",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "6 min",
+    summary: "Choisir entre usage local et Supabase, relier ses appareils et consulter son activité sur mobile.",
+    searchKeywords: "Supabase synchronisation multi PC appareils mobile PWA activité sessions compte cloud",
+    mediaType: "emblem",
+    mediaPlaceholder: { kind: "image", title: "Écran des appareils connectés et compagnon mobile", path: "website/public/screenshots/guides/kami-device-sync-mobile.png" },
+    markdown: `## La synchronisation est facultative
+
+Kami Launcher peut être utilisé en local sans compte. Pour partager les sessions et certaines statistiques entre plusieurs ordinateurs, configure un projet Supabase accessible.
+
+## 1. Choisir son mode
+
+- **Local uniquement :** aucune donnée n’est envoyée à un service distant par la synchronisation.
+- **Service Kami :** utilise-le lorsqu’il est proposé et disponible dans ta version.
+- **Supabase personnel :** configure ton propre projet hébergé ou auto-hébergé.
+
+## 2. Préparer Supabase
+
+Crée ou sélectionne ton projet Supabase et suis la documentation du dépôt pour le schéma et la configuration attendus. Renseigne uniquement les informations publiques prévues pour le client.
+
+N’inscris jamais une clé service_role ou une clé secrète dans l’application. Ces secrets donnent des privilèges trop élevés pour être distribués dans un client desktop.
+
+## 3. Relier les appareils
+
+Configure chaque installation avec le même projet et le compte attendu. Vérifie l’état de connexion et laisse les changements hors ligne se synchroniser lorsque le réseau revient.
+
+## 4. Utiliser le compagnon mobile
+
+Kami Launcher Activity Mobile est une PWA distincte. Elle affiche les statistiques synchronisées, les sessions récentes, les récapitulatifs et l’état des appareils. Elle ne lance pas les jeux et n’accède pas aux fichiers locaux du PC.
+
+- [Ouvrir le compagnon mobile](https://lenomade75.github.io/game-launcher-mobile/)
+- [Consulter son dépôt](https://github.com/LeNomade75/game-launcher-mobile)
+
+## Dépannage
+
+Vérifie l’URL du projet, les clés publiques, les règles d’accès, la connexion réseau et le compte utilisé sur chaque appareil. Si un appareil reste hors ligne, les données locales ne sont pas nécessairement perdues : consulte son état avant de réinitialiser la configuration.
+
+**Visuel à ajouter :** capture des paramètres Supabase, de la liste des appareils et de la PWA mobile.`,
+  },
+  {
+    id: "updates-and-troubleshooting", category: "guides", categoryLabel: "Maintenance",
+    title: "Mises à jour automatiques, journaux et dépannage",
+    date: "16 déc. 2026", dateIso: "2026-12-16", readTime: "6 min",
+    summary: "Comprendre les mises à jour signées en arrière-plan, les contrôles manuels et les premiers réflexes de diagnostic.",
+    searchKeywords: "mise à jour automatique silencieuse signée updater latest.json journal logs crash dépannage release",
+    mediaType: "emblem",
+    mediaPlaceholder: { kind: "video", title: "Démonstration d’une mise à jour en arrière-plan", path: "website/public/videos/guides/kami-silent-update.mp4" },
+    markdown: `## Mises à jour silencieuses et signées
+
+Kami Launcher intègre un mécanisme de mise à jour qui peut télécharger une version en arrière-plan, vérifier sa signature puis l’installer sans fenêtre d’installateur. L’installation est différée lorsqu’un jeu est en cours d’exécution.
+
+La fonction dépend des métadonnées de release et de la configuration de signature du projet. Si une mise à jour n’est pas proposée, vérifie la page des releases et la disponibilité de latest.json.
+
+## Contrôler les mises à jour
+
+Ouvre Paramètres → Mises à jour pour activer ou désactiver la vérification automatique et lancer une vérification manuelle. Redémarre l’application si la version téléchargée attend une installation.
+
+Télécharge toujours les versions depuis la page officielle : https://github.com/LeNomade75/game-launcher/releases
+
+## En cas de problème
+
+1. Note la version de Kami Launcher et ton système.
+2. Reproduis le problème et note les étapes exactes.
+3. Vérifie les journaux de l’application et de l’intégration concernée.
+4. Pour la capture, consulte également les journaux FFmpeg et OCR s’ils existent.
+5. Ne publie jamais de jeton, mot de passe, clé API ou URL de webhook.
+
+## Signaler un bug utilement
+
+Une issue de qualité contient :
+- la version de l’application ;
+- le système et sa version ;
+- le jeu ou le launcher concerné ;
+- les étapes pour reproduire ;
+- le comportement attendu et celui observé ;
+- un extrait de journal expurgé des informations privées.
+
+Tu peux ouvrir une issue sur le [dépôt GitHub](https://github.com/LeNomade75/game-launcher/issues).
+
+**Vidéo à ajouter :** contrôle manuel, téléchargement en arrière-plan et installation après fermeture du jeu.`,
   },
 ];
 
 export function getArticleById(id: ArticleId): BlogArticle {
-  return BLOG_ARTICLES.find((a) => a.id === id) ?? BLOG_ARTICLES[0];
+  return BLOG_ARTICLES.find((article) => article.id === id) ?? BLOG_ARTICLES[0];
 }

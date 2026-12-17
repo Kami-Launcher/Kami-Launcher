@@ -15,15 +15,15 @@ interface PillarsAndCtaProps {
 const PILLARS = [
   {
     num: "01",
-    title: "Centralize every PC game launcher in seconds.",
+    title: "Retrouvez tous vos jeux dans une bibliothèque unifiée.",
   },
   {
     num: "02",
-    title: "Boost FPS automatically and capture highlights without thinking.",
+    title: "Capturez vos meilleurs moments et gérez vos performances.",
   },
   {
     num: "03",
-    title: "Explore your stats, monthly Wrapped, and live friends.",
+    title: "Protégez vos sauvegardes et retrouvez votre activité sur vos appareils.",
   },
 ];
 
@@ -51,13 +51,10 @@ export function PillarsAndCta({
               className="font-semibold text-[38px] sm:text-[50px] lg:text-[62px] leading-[1.02] tracking-[-0.058em] text-[#f5f5f5]"
               style={{ textWrap: "balance" }}
             >
-              Your complete local gaming workspace.
+              Votre espace de jeu, pensé pour vous.
             </h2>
             <p className="mt-7 max-w-[600px] text-[17px] sm:text-[18px] leading-[1.62] text-[#d4d4d4]">
-              Built natively for Windows &amp; macOS with Tauri v2 (Rust), React,
-              and Framer Motion: custom frameless window, animated loading splash,
-              inertial smooth scrolling, and 4 obsidian palettes with frosted-glass
-              HD artwork slideshows.
+              Construit avec Tauri 2, Rust et React, Kami rassemble vos bibliothèques, les outils de capture et de performance, les sauvegardes, la personnalisation et des mises à jour signées. Utilisez-le en local ou activez la synchronisation facultative.
             </p>
           </div>
 
@@ -94,13 +91,13 @@ export function PillarsAndCta({
                 className="inline-flex items-center rounded-full bg-[#262626] px-3 py-1.5 text-[12px] font-semibold mb-7"
                 style={{ color: palette.accentHex }}
               >
-                100% Local · Windows &amp; macOS
+                Windows · macOS · Linux
               </span>
               <h2
                 className="max-w-[900px] font-semibold text-[40px] sm:text-[58px] lg:text-[72px] leading-[0.98] tracking-[-0.06em] text-[#f5f5f5]"
                 style={{ textWrap: "balance" }}
               >
-                Ready to use Kami Launcher?
+                Prêt à reprendre le contrôle de votre bibliothèque ?
               </h2>
             </div>
 
@@ -122,7 +119,7 @@ export function PillarsAndCta({
                 href="#library"
                 className="game-launcher-press inline-flex items-center justify-center min-h-[52px] px-6 rounded-full text-[14px] font-semibold bg-[#424242] hover:bg-[#505050] text-[#f5f5f5]"
               >
-                Explore features
+                Découvrir les fonctionnalités
               </a>
             </div>
           </div>
@@ -237,33 +234,33 @@ export function PillarsAndCta({
                   All articles
                 </a>
                 <a
-                  href={getArticleHref("replay")}
+                  href={getArticleHref("instant-replay")}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    onOpenArticle("replay");
+                    onOpenArticle("instant-replay");
                   }}
                   className="w-fit text-left hover:opacity-55 transition-opacity"
                 >
-                  GPU Instant Replay
+                  Replay GPU
                 </a>
                 <a
-                  href={getArticleHref("wrapped")}
+                  href={getArticleHref("sync-and-mobile")}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    onOpenArticle("wrapped");
+                    onOpenArticle("sync-and-mobile");
                   }}
                   className="w-fit text-left hover:opacity-55 transition-opacity"
                 >
-                  Monthly Wrapped
+                  Synchronisation & mobile
                 </a>
                 <a
-                  href={getArticleHref("boost")}
+                  href={getArticleHref("game-boost")}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    onOpenArticle("boost");
+                    onOpenArticle("game-boost");
                   }}
                   className="w-fit text-left hover:opacity-55 transition-opacity"
                 >
@@ -305,15 +302,15 @@ export function PillarsAndCta({
                   Latest Release
                 </a>
                 <a
-                  href={getArticleHref("tauri-rust")}
+                  href={getArticleHref("getting-started")}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    onOpenArticle("tauri-rust");
+                    onOpenArticle("getting-started");
                   }}
                   className="w-fit text-left hover:opacity-55 transition-opacity"
                 >
-                  Tauri v2 &amp; Rust
+                  Bien démarrer
                 </a>
               </nav>
             </div>
