@@ -138,6 +138,7 @@ export function GameDossier({
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const iconStyle = useIconStyle();
   const lastIconBg = useRef("#27272a");
+  const iconDrag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -923,16 +924,39 @@ export function GameDossier({
                 <div className="flex items-center gap-3">
                   <div
                     className={`shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
-                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full bg-white/[0.06]" : "h-14 w-28 rounded-lg"
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? `h-14 w-14 rounded-full bg-white/[0.06] ${row.src ? "cursor-grab touch-none select-none active:cursor-grabbing" : ""}` : "h-14 w-28 rounded-lg"
                     }`}
                     style={row.kind === "icon" && iconStyle.bg(game.id) ? { backgroundColor: iconStyle.bg(game.id) } : undefined}
+                    {...(row.kind === "icon" && row.src ? {
+                      // Drag the icon to slide a rectangular picture inside the circle (like the wallpaper framing).
+                      title: pick("Glisse pour décaler l'image dans le rond", "Drag to slide the picture inside the circle", "Arrastra para mover la imagen dentro del círculo", "Ziehen, um das Bild im Kreis zu verschieben", "Przeciągnij, aby przesunąć obraz w kole"),
+                      onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+                        event.stopPropagation();
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        iconDrag.current = { px: event.clientX, py: event.clientY, x: iconStyle.x(game.id), y: iconStyle.y(game.id) };
+                      },
+                      onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
+                        const drag = iconDrag.current;
+                        if (!drag) return;
+                        const size = event.currentTarget.getBoundingClientRect().width || 56;
+                        const zoom = iconStyle.zoom(game.id);
+                        iconStyle.setPos(
+                          game.id,
+                          drag.x - ((event.clientX - drag.px) / size) * 100 / zoom,
+                          drag.y - ((event.clientY - drag.py) / size) * 100 / zoom,
+                        );
+                      },
+                      onPointerUp: () => { iconDrag.current = null; },
+                      onPointerCancel: () => { iconDrag.current = null; },
+                    } : {})}
                   >
                     {row.src ? (
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
                         className={row.kind === "icon" ? ICON_IMG_CLASS : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
-                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id)) : undefined}
+                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id), iconStyle.x(game.id), iconStyle.y(game.id)) : undefined}
+                        draggable={false}
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
