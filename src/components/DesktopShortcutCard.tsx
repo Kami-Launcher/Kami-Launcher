@@ -78,7 +78,7 @@ export function DesktopShortcutCard() {
       aria-pressed={active}
       className={`flex items-center gap-3 rounded-xl p-2.5 text-left text-xs transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}
     >
-      <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px]" />
+      <img src={src} alt="" className="h-12 w-12 shrink-0 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px]" />
       <span className="min-w-0 flex-1">{label}</span>
     </button>
   );

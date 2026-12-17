@@ -50,26 +50,34 @@ $ws = New-Object -ComObject WScript.Shell
 $desktop = [Environment]::GetFolderPath('Desktop')
 $exe = $env:KAMI_EXE
 $ico = $env:KAMI_ICO
+$leaf = [IO.Path]::GetFileName($exe)
 $updated = 0
 Get-ChildItem -LiteralPath $desktop -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
   $s = $ws.CreateShortcut($_.FullName)
-  if ($s.TargetPath -eq $exe) { $s.IconLocation = "$ico,0"; $s.Save(); $updated++ }
+  if ([IO.Path]::GetFileName($s.TargetPath) -eq $leaf) { $s.IconLocation = "$ico,0"; $s.Save(); $updated++ }
 }
-if ($updated -eq 0) {
+if ($updated -eq 0 -and $env:KAMI_CREATE -eq '1') {
   $s = $ws.CreateShortcut((Join-Path $desktop 'Kami Launcher.lnk'))
   $s.TargetPath = $exe
   $s.WorkingDirectory = Split-Path $exe
   $s.IconLocation = "$ico,0"
   $s.Save()
+  $updated = 1
 }
+if ($updated -eq 0) { exit 3 }
 "#;
     let status = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
         .env("KAMI_EXE", &exe)
         .env("KAMI_ICO", &ico_path)
+        // A development build must not create a shortcut to its temporary executable.
+        .env("KAMI_CREATE", if cfg!(debug_assertions) { "0" } else { "1" })
         .creation_flags(CREATE_NO_WINDOW)
         .status()
         .map_err(|e| format!("Impossible de mettre à jour le raccourci : {e}"))?;
+    if status.code() == Some(3) {
+        return Err("Aucun raccourci Kami Launcher trouvé sur le bureau (version de développement : installe l'appli pour en créer un).".into());
+    }
     if !status.success() {
         return Err("Impossible de mettre à jour le raccourci du bureau.".into());
     }
