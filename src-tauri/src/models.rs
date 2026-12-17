@@ -333,6 +333,14 @@ pub struct AppSettings {
     pub discord_rpc_only_selected_games: bool,
     #[serde(default)]
     pub discord_rpc_selected_games: Vec<String>,
+    /// Optional public image used as the launcher artwork in Discord Rich Presence.
+    #[serde(default)]
+    pub discord_rpc_launcher_image_url: String,
+    /// Optional public transparent image used as the small launcher attribution in Discord.
+    #[serde(default)]
+    pub discord_rpc_shortcut_image_url: String,
+    #[serde(default = "default_true")]
+    pub discord_rpc_use_game_cover: bool,
     #[serde(default)]
     pub discord_webhook_url: String,
     #[serde(default = "default_palette")]
@@ -428,6 +436,9 @@ impl Default for AppSettings {
             discord_rpc_show_idle: true,
             discord_rpc_only_selected_games: false,
             discord_rpc_selected_games: Vec::new(),
+            discord_rpc_launcher_image_url: String::new(),
+            discord_rpc_shortcut_image_url: String::new(),
+            discord_rpc_use_game_cover: true,
             discord_webhook_url: String::new(),
             accent_palette: default_palette(),
             show_friends: true,
