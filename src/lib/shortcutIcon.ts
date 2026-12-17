@@ -39,7 +39,9 @@ export function drawShortcutIcon(canvas: HTMLCanvasElement, style: ShortcutStyle
   }
 
   // The cat fits in the middle (smaller inside a circle so the ears stay inside it).
-  const catHeight = size * (style.shape === "circle" ? 0.66 : style.shape === "transparent" ? 0.92 : 0.74);
+  // A white cat on a dark background looks bigger than a black one on white: it is drawn a little smaller.
+  const light = style.cat === "white" && style.shape !== "transparent" ? 0.9 : 1;
+  const catHeight = size * light * (style.shape === "circle" ? 0.66 : style.shape === "transparent" ? 0.92 : 0.74);
   const scale = catHeight / 108.1354;
   const catWidth = 104.88437 * scale;
   ctx.save();

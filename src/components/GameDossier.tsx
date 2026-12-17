@@ -7,7 +7,7 @@ import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } 
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
-import { iconImgClass, useIconFill } from "../lib/iconFill";
+import { ICON_IMG_CLASS, ICON_ZOOM_MAX, ICON_ZOOM_MIN, iconImgStyle, useIconStyle } from "../lib/iconStyle";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -133,7 +133,7 @@ export function GameDossier({
   const [searchNames, setSearchNames] = useLocalPref<Record<string, string>>(SEARCH_NAMES_KEY, NO_SEARCH_NAMES);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
-  const iconFill = useIconFill();
+  const iconStyle = useIconStyle();
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -316,12 +316,12 @@ export function GameDossier({
   const applyArt = async (kind: GameArtKind, url: string) => {
     const entry = artEntry(kind);
     writeArtEntry(kind, { items: entry.items.includes(url) ? entry.items : [...entry.items, url], active: url });
-    // A picture chosen by the user is shown whole inside the round icon; "Fill" crops it to the circle.
-    if (kind === "icon") iconFill.setFill(game.id, false);
+    // A picture chosen by the user is shown whole inside the round icon; the zoom can then be raised.
+    if (kind === "icon") iconStyle.setZoom(game.id, ICON_ZOOM_MIN);
     await onSetCustomArt(game.id, kind, url);
   };
   const resetArt = async (kind: GameArtKind) => {
-    if (kind === "icon") iconFill.clear(game.id);
+    if (kind === "icon") iconStyle.clear(game.id);
     writeArtEntry(kind, { ...artEntry(kind), active: "" });
     await onSetCustomArt(game.id, kind, "");
   };
@@ -920,15 +920,17 @@ export function GameDossier({
                 <div key={row.kind} className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-2.5">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`shrink-0 overflow-hidden bg-zinc-900 ${
-                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full" : "h-14 w-28 rounded-lg"
+                    className={`shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full bg-white/[0.06]" : "h-14 w-28 rounded-lg"
                     }`}
+                    style={row.kind === "icon" && iconStyle.bg(game.id) ? { backgroundColor: iconStyle.bg(game.id) } : undefined}
                   >
                     {row.src ? (
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
-                        className={row.kind === "icon" ? iconImgClass(iconFill.isFill(game.id)) : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
+                        className={row.kind === "icon" ? ICON_IMG_CLASS : `h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
+                        style={row.kind === "icon" ? iconImgStyle(iconStyle.zoom(game.id)) : undefined}
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
@@ -985,19 +987,43 @@ export function GameDossier({
                         <span>{pick("Par défaut", "Default", "Predeterminado", "Standard")}</span>
                       </button>
                     )}
-                    {row.kind === "icon" && (
-                      <button
-                        type="button"
-                        onClick={() => iconFill.setFill(game.id, !iconFill.isFill(game.id))}
-                        aria-pressed={iconFill.isFill(game.id)}
-                        title={pick("Remplir le rond avec l'icône (les bords sont rognés) ou la montrer en entier", "Fill the circle with the icon (edges are cropped) or show it whole", "Rellenar el círculo con el icono (se recortan los bordes) o mostrarlo entero", "Den Kreis mit dem Symbol füllen (Ränder werden beschnitten) oder ganz zeigen", "Wypełnij koło ikoną (brzegi są przycinane) lub pokaż ją w całości")}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${iconFill.isFill(game.id) ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white"}`}
-                      >
-                        <span>{pick("Remplir", "Fill", "Rellenar", "Füllen", "Wypełnij")}</span>
-                      </button>
-                    )}
                   </div>
                 </div>
+                {row.kind === "icon" && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-white/70">
+                    <label className="flex items-center gap-2">
+                      <span>{pick("Zoom", "Zoom", "Zoom", "Zoom", "Powiększenie")}</span>
+                      <input
+                        type="range"
+                        min={ICON_ZOOM_MIN}
+                        max={ICON_ZOOM_MAX}
+                        step={0.05}
+                        value={iconStyle.zoom(game.id)}
+                        onChange={(event) => iconStyle.setZoom(game.id, Number(event.target.value))}
+                        className="w-32 accent-white"
+                      />
+                      <span className="w-9 tabular-nums text-white/50">{Math.round(iconStyle.zoom(game.id) * 100)}%</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span>{pick("Fond", "Background", "Fondo", "Hintergrund", "Tło")}</span>
+                      <button
+                        type="button"
+                        onClick={() => iconStyle.setBg(game.id, "")}
+                        aria-pressed={!iconStyle.bg(game.id)}
+                        className={`rounded-full px-3 py-1 font-medium transition ${!iconStyle.bg(game.id) ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white"}`}
+                      >
+                        {pick("Transparent", "Transparent", "Transparente", "Transparent", "Przezroczyste")}
+                      </button>
+                      <input
+                        type="color"
+                        value={iconStyle.bg(game.id) || "#18181b"}
+                        onChange={(event) => iconStyle.setBg(game.id, event.target.value)}
+                        aria-label={pick("Couleur du fond", "Background colour", "Color del fondo", "Hintergrundfarbe", "Kolor tła")}
+                        className="h-7 w-9 cursor-pointer rounded-md border border-white/15 bg-transparent p-0.5"
+                      />
+                    </div>
+                  </div>
+                )}
                 <AddedImages
                   items={artEntry(row.kind).items}
                   shape={row.kind}
