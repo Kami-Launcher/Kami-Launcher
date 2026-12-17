@@ -262,6 +262,9 @@ export interface AppSettings {
   discord_rpc_show_idle?: boolean;
   discord_rpc_only_selected_games?: boolean;
   discord_rpc_selected_games?: string[];
+  discord_rpc_launcher_image_url?: string;
+  discord_rpc_shortcut_image_url?: string;
+  discord_rpc_use_game_cover?: boolean;
   discord_webhook_url?: string;
   accent_palette: AccentPalette;
   show_friends: boolean;
