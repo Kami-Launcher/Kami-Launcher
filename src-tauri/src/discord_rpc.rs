@@ -190,7 +190,8 @@ pub fn build_activity_json_with_assets(
             let large_text = custom_large_text.unwrap_or_else(|| if selected_cover.is_some() { game_name } else { "Kami Launcher" });
             assets.insert("large_text".into(), json!(large_text));
             assets.insert("small_image".into(), json!(small_url.unwrap_or("logo")));
-            let small_text = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Kami Launcher");
+            let default_small_text = if configured_small.is_some() { "Kami Launcher" } else { "Kami Launcher · GitHub" };
+            let small_text = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()).unwrap_or(default_small_text);
             assets.insert("small_text".into(), json!(small_text));
             let mut activity = json!({"details":details,"state":state,"assets":assets});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
@@ -478,6 +479,23 @@ mod tests {
         assert_eq!(activity["buttons"][1]["label"], "Kami Launcher on GitHub");
         assert_eq!(activity["buttons"][1]["url"], GAME_LAUNCHER_WEBSITE_URL);
         assert!(activity.get("timestamps").is_none());
+    }
+
+    #[test]
+    fn test_kami_rpc_uses_game_cover_and_transparent_shortcut_logo() {
+        let activity = build_activity_json_with_assets(
+            Some("Hades"),
+            Some(123),
+            false,
+            None,
+            "https://cdn.example.com/kami.png",
+            "https://cdn.example.com/kami-transparent.png",
+            Some("https://cdn.example.com/hades-cover.jpg"),
+            true,
+        );
+        assert_eq!(activity["assets"]["large_image"], "https://cdn.example.com/hades-cover.jpg");
+        assert_eq!(activity["assets"]["large_text"], "Hades");
+        assert_eq!(activity["assets"]["small_image"], "https://cdn.example.com/kami-transparent.png");
     }
 
     #[test]
