@@ -173,8 +173,11 @@ pub fn cached_launch_id(app: &AppHandle, launch_id: &str) -> String {
     }
     match read_cache(app).get(&launch_id.to_ascii_lowercase()) {
         Some(known) if !known.published.is_empty() => known.published.clone(),
-        Some(known) => epic_launch_id(&known.namespace, &known.item_id, launch_id),
-        None => launch_id.to_string(),
+        Some(known) if !known.namespace.is_empty() && !known.item_id.is_empty() => {
+            epic_launch_id(&known.namespace, &known.item_id, launch_id)
+        }
+        // Negative cache entries contain no launch identifiers and must never affect game launch.
+        _ => launch_id.to_string(),
     }
 }
 
