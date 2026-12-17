@@ -1,16 +1,16 @@
 import { useLocalPref } from "./localPref";
 
-/** Per game, how the picture sits inside the round icon: zoom (1 = whole picture in the circle) and a background colour. */
+/** Per game, how the picture sits inside the round icon: zoom (1 = the picture fills the circle) and a background colour. */
 export const ICON_STYLE_KEY = "game-launcher.icon-style";
-export const ICON_ZOOM_MIN = 1;
+export const ICON_ZOOM_MIN = 0.6;
 export const ICON_ZOOM_MAX = 3;
-/** Zoom of an icon nobody touched: about what fills the circle. */
-export const ICON_ZOOM_DEFAULT = 1.4;
+/** Zoom of an icon nobody touched: it fills the circle. */
+export const ICON_ZOOM_DEFAULT = 1;
 export type IconStyle = { zoom?: number; bg?: string };
 const NONE: Record<string, IconStyle> = {};
 
 /** Classes of the picture inside a round icon (the zoom is applied with `iconImgStyle`). */
-export const ICON_IMG_CLASS = "h-full w-full object-contain p-[14.6%]";
+export const ICON_IMG_CLASS = "h-full w-full object-cover";
 export const iconImgStyle = (zoom: number) => ({ transform: `scale(${zoom})` });
 
 export function useIconStyle() {

@@ -316,8 +316,6 @@ export function GameDossier({
   const applyArt = async (kind: GameArtKind, url: string) => {
     const entry = artEntry(kind);
     writeArtEntry(kind, { items: entry.items.includes(url) ? entry.items : [...entry.items, url], active: url });
-    // A picture chosen by the user is shown whole inside the round icon; the zoom can then be raised.
-    if (kind === "icon") iconStyle.setZoom(game.id, ICON_ZOOM_MIN);
     await onSetCustomArt(game.id, kind, url);
   };
   const resetArt = async (kind: GameArtKind) => {

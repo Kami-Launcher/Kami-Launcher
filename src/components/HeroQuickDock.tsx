@@ -58,9 +58,7 @@ function GameDockIcon({
         aria-label={game.name}
         title={isVertical(zone) ? game.name : undefined}
         className={`relative w-7 h-7 rounded-full overflow-hidden transition-opacity duration-150 flex items-center justify-center ${
-          isSelected
-            ? "ring-2 ring-white/85 opacity-100"
-            : "opacity-70 hover:opacity-100"
+          isSelected ? "opacity-100" : "opacity-70 hover:opacity-100"
         }`}
         style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
@@ -76,6 +74,8 @@ function GameDockIcon({
         ) : (
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
         )}
+        {/* Selection ring drawn inside the circle, so it is never cut off by the dock's edges. */}
+        {isSelected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-inset ring-white/85" />}
       </button>
       <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 gl-nav-glass z-50 whitespace-nowrap px-2.5 py-1 rounded-lg border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
         {game.name}
