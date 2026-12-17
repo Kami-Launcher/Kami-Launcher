@@ -14,6 +14,23 @@ type IpcStream = UnixStream;
 
 use crate::models::{DiscordRpcStatus, GameDiscordRpcProfile};
 
+/// GitHub-hosted artwork placeholders. Add the PNG files at these paths to activate them.
+pub fn launcher_image_url(theme: &str) -> &'static str {
+    if theme.eq_ignore_ascii_case("light") {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/launcher-light.png"
+    } else {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/launcher-dark.png"
+    }
+}
+
+pub fn small_image_url(theme: &str) -> &'static str {
+    if theme.eq_ignore_ascii_case("light") {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/small-light.png"
+    } else {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/small-dark.png"
+    }
+}
+
 /// Application ID Discord conservé pour l'intégration Kami Launcher sur le portail développeur Discord.
 pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/tMqwcEmC9W";
@@ -182,17 +199,30 @@ pub fn build_activity_json_with_assets(
             let configured_large = selected_cover
                 .or_else(|| if is_public_image(launcher_image_url) { Some(launcher_image_url.trim()) } else { None });
             let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| is_public_image(s)).or(configured_large);
-            let configured_small = if is_public_image(shortcut_image_url) { Some(shortcut_image_url.trim()) } else { None };
-            let small_url = custom.map(|p| p.small_image_url.trim()).filter(|s| is_public_image(s)).or(configured_small);
+            // The secondary logo is only used alongside an automatically selected game cover.
+            // A custom per-game profile can still provide its own small image independently.
+            let configured_small = if selected_cover.is_some() && is_public_image(shortcut_image_url) {
+                Some(shortcut_image_url.trim())
+            } else {
+                None
+            };
+            let small_url = custom
+                .map(|p| p.small_image_url.trim())
+                .filter(|s| is_public_image(s))
+                .or(configured_small);
             let mut assets = serde_json::Map::new();
             assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
             let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
             let large_text = custom_large_text.unwrap_or_else(|| if selected_cover.is_some() { game_name } else { "Kami Launcher" });
             assets.insert("large_text".into(), json!(large_text));
-            assets.insert("small_image".into(), json!(small_url.unwrap_or("logo")));
-            let default_small_text = if configured_small.is_some() { "Kami Launcher" } else { "Kami Launcher · GitHub" };
-            let small_text = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()).unwrap_or(default_small_text);
-            assets.insert("small_text".into(), json!(small_text));
+            if let Some(small_url) = small_url {
+                assets.insert("small_image".into(), json!(small_url));
+                let small_text = custom
+                    .map(|p| p.small_text.trim())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Kami Launcher");
+                assets.insert("small_text".into(), json!(small_text));
+            }
             let mut activity = json!({"details":details,"state":state,"assets":assets});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
             activity
@@ -206,9 +236,7 @@ pub fn build_activity_json_with_assets(
                 "timestamps": { "start": ts },
                 "assets": {
                     "large_image": large_url,
-                    "large_text": "Kami Launcher",
-                    "small_image": small_url,
-                    "small_text": "Kami Launcher"
+                    "large_text": "Kami Launcher"
                 }
             })
         },
@@ -517,8 +545,8 @@ mod tests {
         assert_eq!(playing["assets"]["large_text"], "Kami Launcher");
         assert_eq!(playing["buttons"][0]["label"], "Join the Discord");
         assert_eq!(playing["buttons"][1]["label"], "Kami Launcher on GitHub");
-        assert_eq!(playing["assets"]["small_image"], "logo");
-        assert_eq!(playing["assets"]["small_text"], "Kami Launcher · GitHub");
+        assert!(playing["assets"].get("small_image").is_none());
+        assert!(playing["assets"].get("small_text").is_none());
 
         let cleared = build_activity_json(None, None, true);
         assert!(cleared.is_null());
