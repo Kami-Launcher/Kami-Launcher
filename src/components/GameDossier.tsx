@@ -946,6 +946,17 @@ export function GameDossier({
                     <div className="mt-0.5 text-[11px] text-white/45">{row.hint}</div>
                   </div>
                   <div className="flex max-w-[62%] flex-wrap items-center justify-end gap-2">
+                    {row.kind === "icon" && (
+                      <button
+                        type="button"
+                        onClick={() => setIconCropOpen((current) => !current)}
+                        disabled={!row.src}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+                      >
+                        <Crop className="h-3.5 w-3.5" />
+                        <span>{pick("Recadrer", "Frame", "Recortar", "Zuschneiden", "Kadruj")}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleBrowseArt(row.kind)}
@@ -979,17 +990,6 @@ export function GameDossier({
                       >
                         <ImageIcon className="h-3.5 w-3.5" />
                         <span>{pick("Galerie EGData", "EGData gallery")}</span>
-                      </button>
-                    )}
-                    {row.kind === "icon" && (
-                      <button
-                        type="button"
-                        onClick={() => setIconCropOpen((current) => !current)}
-                        disabled={!row.src}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
-                      >
-                        <Crop className="h-3.5 w-3.5" />
-                        <span>{pick("Recadrer", "Frame", "Recortar", "Zuschneiden", "Kadruj")}</span>
                       </button>
                     )}
                     {customArt[row.kind] && (
