@@ -45,7 +45,8 @@ export function DesktopShortcutCard() {
     [style.shape]
   );
 
-  if (platform?.os !== "windows") return null;
+  const isWindows = platform ? platform.os === "windows" : /Windows/i.test(navigator.userAgent);
+  if (!isWindows) return null;
 
   const apply = async () => {
     setBusy(true);

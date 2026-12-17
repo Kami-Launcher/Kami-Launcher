@@ -363,6 +363,7 @@ export function SettingsView({
     return () => dlog("mount", "SettingsView unmounted");
   }, []);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const settingsScrollRef = useRef<HTMLDivElement>(null);
   const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null);
   const [selectedStorageDisks, setSelectedStorageDisks] = useState<string[] | null>(() => {
     try {
@@ -1224,8 +1225,8 @@ export function SettingsView({
       </div>
 
       {/* Tab body */}
-      <div data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
-        <AnimatePresence mode="wait" initial={false} custom={slideDir}>
+      <div ref={settingsScrollRef} data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+        <AnimatePresence mode="wait" initial={false} custom={slideDir} onExitComplete={() => settingsScrollRef.current?.scrollTo({ top: 0 })}>
           <motion.div
             key={tab}
             custom={slideDir}
