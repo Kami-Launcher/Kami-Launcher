@@ -58,7 +58,7 @@ export function HeroSection({
             </span>
             <span className="inline-flex items-center gap-1.5 pr-1">
               <Sparkles className="w-3.5 h-3.5" style={{ color: palette.accentHex }} />
-              <span>Introducing Kami Launcher</span>
+              <span>Découvrez les nouveautés Kami Launcher</span>
             </span>
           </motion.a>
 
@@ -70,7 +70,7 @@ export function HeroSection({
             className="font-semibold text-[#f5f5f5] text-[48px] sm:text-[68px] lg:text-[92px] leading-[0.96] tracking-[-0.052em]"
             style={{ textWrap: "balance" }}
           >
-            Meet Kami Launcher
+            Votre bibliothèque gaming, réunie.
           </motion.h1>
 
           {/* 2-line subtitle */}
@@ -80,10 +80,10 @@ export function HeroSection({
             transition={{ duration: 0.45, delay: 0.08, ease: [0.23, 1, 0.32, 1] }}
             className="mt-7 max-w-[620px] mx-auto text-[18px] sm:text-[21px] leading-[1.55] tracking-[-0.02em] text-[#e4e4e4]"
           >
-            The all-in-one, ultra-fast, minimalist PC game launcher.
+            Un launcher PC pour réunir vos jeux, capturer vos meilleurs moments et personnaliser votre expérience.
             <br />
-            <strong className="font-semibold text-white">Native Rust.</strong>{" "}
-            Ultra-light. 100% Local.
+            <strong className="font-semibold text-white">Natif avec Rust.</strong>{" "}
+            Rapide. Local. À votre image.
           </motion.p>
 
           {/* Dual CTAs with download dropdown */}
