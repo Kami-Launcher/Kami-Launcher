@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ColorDot } from "./ColorDot";
+import { IconCropper } from "./IconCropper";
 import { SlidingChoice } from "./SlidingChoice";
 import { ImageLinkButton } from "./ImageLinkButton";
 import { SgdbPicker } from "./SgdbPicker";
@@ -10,7 +11,7 @@ import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } 
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
-import { ICON_IMG_CLASS, ICON_ZOOM_MAX, ICON_ZOOM_MIN, iconImgStyle, useIconStyle } from "../lib/iconStyle";
+import { ICON_IMG_CLASS, iconImgStyle, useIconStyle } from "../lib/iconStyle";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -138,7 +139,7 @@ export function GameDossier({
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
   const iconStyle = useIconStyle();
   const lastIconBg = useRef("#27272a");
-  const iconDrag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const [iconCropOpen, setIconCropOpen] = useState(false);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -924,31 +925,9 @@ export function GameDossier({
                 <div className="flex items-center gap-3">
                   <div
                     className={`shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
-                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? `h-14 w-14 rounded-full bg-white/[0.06] ${row.src ? "cursor-grab touch-none select-none active:cursor-grabbing" : ""}` : "h-14 w-28 rounded-lg"
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? `h-14 w-14 rounded-full bg-white/[0.06] ` : "h-14 w-28 rounded-lg"
                     }`}
                     style={row.kind === "icon" && iconStyle.bg(game.id) ? { backgroundColor: iconStyle.bg(game.id) } : undefined}
-                    {...(row.kind === "icon" && row.src ? {
-                      // Drag the icon to slide a rectangular picture inside the circle (like the wallpaper framing).
-                      title: pick("Glisse pour décaler l'image dans le rond", "Drag to slide the picture inside the circle", "Arrastra para mover la imagen dentro del círculo", "Ziehen, um das Bild im Kreis zu verschieben", "Przeciągnij, aby przesunąć obraz w kole"),
-                      onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
-                        event.stopPropagation();
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        iconDrag.current = { px: event.clientX, py: event.clientY, x: iconStyle.x(game.id), y: iconStyle.y(game.id) };
-                      },
-                      onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
-                        const drag = iconDrag.current;
-                        if (!drag) return;
-                        const size = event.currentTarget.getBoundingClientRect().width || 56;
-                        const zoom = iconStyle.zoom(game.id);
-                        iconStyle.setPos(
-                          game.id,
-                          drag.x - ((event.clientX - drag.px) / size) * 100 / zoom,
-                          drag.y - ((event.clientY - drag.py) / size) * 100 / zoom,
-                        );
-                      },
-                      onPointerUp: () => { iconDrag.current = null; },
-                      onPointerCancel: () => { iconDrag.current = null; },
-                    } : {})}
                   >
                     {row.src ? (
                       <img
@@ -1002,6 +981,17 @@ export function GameDossier({
                         <span>{pick("Galerie EGData", "EGData gallery")}</span>
                       </button>
                     )}
+                    {row.kind === "icon" && (
+                      <button
+                        type="button"
+                        onClick={() => setIconCropOpen((current) => !current)}
+                        disabled={!row.src}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+                      >
+                        <Crop className="h-3.5 w-3.5" />
+                        <span>{pick("Recadrer", "Frame", "Recortar", "Zuschneiden", "Kadruj")}</span>
+                      </button>
+                    )}
                     {customArt[row.kind] && (
                       <button
                         type="button"
@@ -1017,19 +1007,6 @@ export function GameDossier({
                 </div>
                 {row.kind === "icon" && (
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-white/70">
-                    <label className="flex items-center gap-2">
-                      <span>{pick("Zoom", "Zoom", "Zoom", "Zoom", "Powiększenie")}</span>
-                      <input
-                        type="range"
-                        min={ICON_ZOOM_MIN}
-                        max={ICON_ZOOM_MAX}
-                        step={0.05}
-                        value={iconStyle.zoom(game.id)}
-                        onChange={(event) => iconStyle.setZoom(game.id, Number(event.target.value))}
-                        className="w-32 accent-white"
-                      />
-                      <span className="w-9 tabular-nums text-white/50">{Math.round(iconStyle.zoom(game.id) * 100)}%</span>
-                    </label>
                     <div className="flex items-center gap-2">
                       <span>{pick("Fond", "Background", "Fondo", "Hintergrund", "Tło")}</span>
                       <SlidingChoice
@@ -1057,6 +1034,7 @@ export function GameDossier({
                     </div>
                   </div>
                 )}
+                {row.kind === "icon" && iconCropOpen && row.src && <IconCropper gameId={game.id} src={resolveImageSrc(row.src)} onClose={() => setIconCropOpen(false)} />}
                 <AddedImages
                   items={artEntry(row.kind).items}
                   shape={row.kind}

@@ -26,6 +26,8 @@ export function useIconStyle() {
     setPos: (gameId: string, x: number, y: number) => patch(gameId, { x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) }),
     setZoom: (gameId: string, zoom: number) => patch(gameId, { zoom: Math.max(ICON_ZOOM_MIN, Math.min(ICON_ZOOM_MAX, zoom)) }),
     setBg: (gameId: string, bg: string) => patch(gameId, { bg }),
+    /** Back to the default framing (the background colour is kept). */
+    resetFrame: (gameId: string) => patch(gameId, { zoom: ICON_ZOOM_DEFAULT, x: 50, y: 50 }),
     clear: (gameId: string) => {
       if (!(gameId in map)) return;
       const { [gameId]: _removed, ...rest } = map;
