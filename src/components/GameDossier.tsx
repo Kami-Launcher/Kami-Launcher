@@ -60,6 +60,7 @@ interface GameDossierProps {
   rpcKamiArtwork: GameDiscordRpcKamiArtwork;
   rpcLauncherTheme: "dark" | "light";
   rpcSmallImageTheme: "dark" | "light";
+  rpcFallbackApplicationId?: string;
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
   onRpcKamiOptionChange: (option: GameDiscordRpcKamiOption, value: string) => Promise<void>;
 }
@@ -124,6 +125,7 @@ export function GameDossier({
   rpcKamiArtwork,
   rpcLauncherTheme,
   rpcSmallImageTheme,
+  rpcFallbackApplicationId,
   onRpcModeChange,
   onRpcKamiOptionChange,
 }: GameDossierProps) {
@@ -1315,6 +1317,7 @@ export function GameDossier({
             kamiArtwork={rpcKamiArtwork}
             launcherTheme={rpcLauncherTheme}
             smallImageTheme={rpcSmallImageTheme}
+            fallbackApplicationId={rpcFallbackApplicationId}
           />
         </div>
       </div>

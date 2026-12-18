@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Gamepad2, MoreHorizontal, Sparkles } from "lucide-react";
 import type { Game, GameDiscordRpcKamiArtwork, GameDiscordRpcMode, GameDiscordRpcProfile } from "../types";
-import { resolveImageSrc } from "../lib/tauri";
+import { api, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 
 const DISCORD_RPC_ART_BASE = "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc";
@@ -14,6 +14,7 @@ export function DiscordRpcPreview({
   kamiArtwork = "cover",
   launcherTheme,
   smallImageTheme,
+  fallbackApplicationId = "",
   previewDraft = false,
 }: {
   game: Game;
@@ -22,6 +23,7 @@ export function DiscordRpcPreview({
   kamiArtwork?: GameDiscordRpcKamiArtwork;
   launcherTheme: "dark" | "light";
   smallImageTheme: "dark" | "light";
+  fallbackApplicationId?: string;
   /** Show the unsaved custom profile while it is being edited, even if it is not enabled yet. */
   previewDraft?: boolean;
 }) {
@@ -53,8 +55,40 @@ export function DiscordRpcPreview({
   const details = customProfile?.details.trim() || `Joue à ${game.name}`;
   const state = customProfile?.state.trim() || "Session en cours";
   const showElapsed = customProfile?.show_elapsed_time ?? true;
+  const effectiveApplicationId = customProfile
+    ? (customProfile.application_id.trim() || fallbackApplicationId.trim())
+    : mode === "kami"
+      ? fallbackApplicationId.trim()
+      : "";
+  const [applicationName, setApplicationName] = useState<string | null>(null);
+  const [applicationNameLoading, setApplicationNameLoading] = useState(false);
   const [largeImageFailed, setLargeImageFailed] = useState(false);
   const [smallImageFailed, setSmallImageFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setApplicationName(null);
+    setApplicationNameLoading(Boolean(effectiveApplicationId));
+    if (!effectiveApplicationId) return () => { cancelled = true; };
+
+    const timeout = window.setTimeout(() => {
+      void api.getDiscordApplicationName(effectiveApplicationId)
+        .then((name) => {
+          if (!cancelled) setApplicationName(name);
+        })
+        .catch(() => {
+          if (!cancelled) setApplicationName(null);
+        })
+        .finally(() => {
+          if (!cancelled) setApplicationNameLoading(false);
+        });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [effectiveApplicationId]);
 
   useEffect(() => {
     setLargeImageFailed(false);
@@ -113,7 +147,11 @@ export function DiscordRpcPreview({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-base font-bold leading-tight text-white sm:text-lg">Kami Launcher</div>
+            <div className="truncate text-base font-bold leading-tight text-white sm:text-lg" title={applicationName ?? "Kami Launcher"}>
+              {applicationNameLoading
+                ? pick("Recherche de l’application…", "Looking up application…")
+                : applicationName ?? (effectiveApplicationId ? pick("Application Discord", "Discord application") : "Kami Launcher")}
+            </div>
             <div className="mt-1 truncate text-sm leading-snug text-white/90" title={details}>{details}</div>
             <div className="mt-0.5 truncate text-sm leading-snug text-white/90" title={state}>{state}</div>
             {showElapsed && (
@@ -125,9 +163,13 @@ export function DiscordRpcPreview({
           </div>
         </div>
       </div>
-      {customProfile?.application_id && (
+      {customProfile && effectiveApplicationId && (
         <p className="text-[10px] leading-relaxed text-white/35">
-          {pick("Le nom de l’application affiché par Discord dépend de l’Application ID renseigné.", "The app name shown by Discord depends on the configured Application ID.", "El nombre de la aplicación que muestra Discord depende del Application ID configurado.", "Der von Discord angezeigte App-Name hängt von der angegebenen Application ID ab.")}
+          {applicationNameLoading
+            ? pick("Recherche du nom de l’application Discord…", "Looking up the Discord application name…")
+            : applicationName
+              ? pick(`Application Discord : ${applicationName}`, `Discord application: ${applicationName}`)
+              : pick("Nom d’application Discord indisponible pour cet ID.", "The Discord application name could not be resolved for this ID.")}
         </p>
       )}
     </div>

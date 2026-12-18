@@ -2201,6 +2201,64 @@ pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: Ga
 }
 
 #[tauri::command]
+pub async fn get_discord_application_name(application_id: String) -> Result<Option<String>, String> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+
+    let clean_id = application_id.trim();
+    if clean_id.len() < 15
+        || clean_id.len() > 24
+        || !clean_id.chars().all(|character| character.is_ascii_digit())
+    {
+        return Err("Application ID Discord invalide.".to_string());
+    }
+
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(entries) = cache.lock() {
+        if let Some(cached_name) = entries.get(clean_id) {
+            return Ok(cached_name.clone());
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .user_agent("Kami-Launcher")
+        .build()
+        .map_err(|error| format!("Client HTTP Discord indisponible : {error}"))?;
+    let response = client
+        .get(format!("https://discord.com/api/v10/applications/{clean_id}/rpc"))
+        .send()
+        .await
+        .map_err(|error| format!("Impossible de contacter Discord : {error}"))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        if let Ok(mut entries) = cache.lock() {
+            entries.insert(clean_id.to_string(), None);
+        }
+        return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(format!("Discord a répondu avec le statut HTTP {status}."));
+    }
+
+    let payload = response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| format!("Réponse Discord invalide : {error}"))?;
+    let name = payload
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+
+    if let Ok(mut entries) = cache.lock() {
+        entries.insert(clean_id.to_string(), name.clone());
+    }
+    Ok(name)
+}
+
+#[tauri::command]
 pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String> {
     let mut settings = load_settings(&app);
     settings.custom_games.retain(|g| g.id != game_id);

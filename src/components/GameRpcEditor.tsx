@@ -23,6 +23,7 @@ export function GameRpcEditor({
   onSave,
   launcherTheme,
   smallImageTheme,
+  fallbackApplicationId = "",
 }: {
   game: Game;
   profile?: GameDiscordRpcProfile;
@@ -30,6 +31,7 @@ export function GameRpcEditor({
   onSave: (profile: GameDiscordRpcProfile) => Promise<void>;
   launcherTheme: "dark" | "light";
   smallImageTheme: "dark" | "light";
+  fallbackApplicationId?: string;
 }) {
   const { pick } = useI18n();
   const [draft, setDraft] = useState<GameDiscordRpcProfile>(() => ({
@@ -88,6 +90,7 @@ export function GameRpcEditor({
               mode="custom"
               launcherTheme={launcherTheme}
               smallImageTheme={smallImageTheme}
+              fallbackApplicationId={fallbackApplicationId}
               previewDraft
             />
           </div>
