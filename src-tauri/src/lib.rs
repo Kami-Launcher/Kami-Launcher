@@ -1,3 +1,4 @@
+mod secure_store;
 mod auth;
 mod desktop_shortcut;
 mod igdb;
