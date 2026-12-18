@@ -112,7 +112,8 @@ pub fn set(key: &str, value: &str, legacy: &[(&str, &str)]) -> Result<(), String
 
 pub fn delete(key: &str, legacy: &[(&str, &str)]) -> Result<(), String> {
     let mut values = load(legacy)?;
-    // Keep an empty tombstone so a still-present legacy item cannot resurrect it.\n    values.insert(key.to_string(), String::new());
+    // Keep an empty tombstone so a still-present legacy item cannot resurrect it.
+    values.insert(key.to_string(), String::new());
     persist(&values)?;
     *cache().lock().map_err(|_| "Cache du coffre sécurisé indisponible.".to_string())? = Some(values);
     Ok(())
