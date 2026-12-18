@@ -43,21 +43,24 @@ fn session() -> &'static Mutex<Option<AuthSession>> {
     SESSION.get_or_init(|| Mutex::new(None))
 }
 
-fn refresh_token_entry(app: &tauri::AppHandle) -> Result<keyring::Entry, String> {
-    let (base, _) = config(app)?;
-    keyring::Entry::new("com.gamelauncher.supabase", &base)
-        .map_err(|e| format!("Coffre sécurisé indisponible : {e}"))
-}
-
 fn persist_refresh_token(app: &tauri::AppHandle, token: &str) -> Result<(), String> {
-    // Persist every rotated refresh token, but never read it back while the
-    // process is running. Supabase refresh tokens are single-use/rotating.
-    refresh_token_entry(app)?.set_password(token)
-        .map_err(|e| format!("Impossible de protéger la session dans le coffre système : {e}"))
+    // Persist every rotated refresh token in the shared item. Never read it
+    // back while the process is running: Supabase refresh tokens rotate.
+    let (base, _) = config(app)?;
+    crate::secure_store::set(
+        "supabase.refresh_token",
+        token,
+        &[("com.gamelauncher.supabase", base.as_str())],
+    )
 }
 
 fn remove_persisted_refresh_token(app: &tauri::AppHandle) {
-    if let Ok(entry) = refresh_token_entry(app) { let _ = entry.delete_credential(); }
+    if let Ok((base, _)) = config(app) {
+        let _ = crate::secure_store::delete(
+            "supabase.refresh_token",
+            &[("com.gamelauncher.supabase", base.as_str())],
+        );
+    }
 }
 
 fn now_unix() -> u64 {
@@ -91,13 +94,14 @@ pub async fn restore_session(app: tauri::AppHandle) -> Result<AuthStatus, String
     })) {
         return Ok(status);
     }
-    let entry = refresh_token_entry(&app)?;
-    let refresh = match entry.get_password() {
-        Ok(value) => value,
-        Err(keyring::Error::NoEntry) => return Ok(game_launcher_auth_status()),
-        Err(error) => return Err(format!("Lecture du coffre sécurisé impossible : {error}")),
-    };
     let (base, key) = config(&app)?;
+    let refresh = match crate::secure_store::get(
+        "supabase.refresh_token",
+        &[("com.gamelauncher.supabase", base.as_str())],
+    )? {
+        Some(value) => value,
+        None => return Ok(game_launcher_auth_status()),
+    };
     let response = reqwest::Client::new()
         .post(format!("{base}/auth/v1/token?grant_type=refresh_token"))
         .header("apikey", &key)
