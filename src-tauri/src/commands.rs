@@ -158,8 +158,6 @@ fn debug_log_path(app: &AppHandle) -> Option<PathBuf> {
 #[tauri::command]
 pub fn debug_log(app: AppHandle, line: String) {
     use std::io::Write;
-    // Mirror frontend diagnostics to the `cargo tauri dev` terminal.
-    println!("{line}");
     let Some(path) = debug_log_path(&app) else {
         return;
     };
@@ -168,73 +166,6 @@ pub fn debug_log(app: AppHandle, line: String) {
     }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{line}");
-    }
-}
-
-/// Starts a macOS window drag using a fresh AppKit mouse-down event.
-///
-/// Tao currently forwards NSApp.currentEvent to performWindowDragWithEvent.
-/// With WKWebView/IPC this can be an unrelated AppKitDefined event whose
-/// location is the window origin, causing AppKit to reject the drag. Rebuild
-/// the event at the actual pointer location while the physical left button
-/// is still down instead.
-#[tauri::command]
-pub fn start_native_window_drag(app: AppHandle) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSWindow};
-        use objc2_foundation::NSProcessInfo;
-
-        let window = app
-            .get_webview_window("main")
-            .ok_or_else(|| "Fenêtre principale introuvable".to_string())?;
-
-        app.run_on_main_thread(move || {
-            let result = (|| -> Result<(), String> {
-                let native_ptr = window.ns_window().map_err(|error| error.to_string())?;
-                let native_window = unsafe { (native_ptr as *mut NSWindow).as_ref() }
-                    .ok_or_else(|| "NSWindow indisponible".to_string())?;
-
-                // The command is delivered over IPC. If the user has already
-                // released the mouse, don't start a stale or synthetic drag.
-                if NSEvent::pressedMouseButtons() & 1 == 0 {
-                    println!("[window-drag] macOS drag skipped: left mouse button is no longer pressed");
-                    return Ok(());
-                }
-
-                let location = native_window.convertPointFromScreen(NSEvent::mouseLocation());
-                let timestamp = NSProcessInfo::processInfo().systemUptime();
-                let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-                    NSEventType::LeftMouseDown,
-                    location,
-                    NSEventModifierFlags::empty(),
-                    timestamp,
-                    native_window.windowNumber(),
-                    None,
-                    0,
-                    1,
-                    1.0,
-                )
-                .ok_or_else(|| "Impossible de créer l'événement AppKit de déplacement".to_string())?;
-
-                native_window.performWindowDragWithEvent(&event);
-                println!("[window-drag] macOS native AppKit drag started");
-                Ok(())
-            })();
-
-            if let Err(error) = result {
-                eprintln!("[window-drag] macOS native drag failed: {error}");
-            }
-        })
-        .map_err(|error| format!("Impossible d'exécuter le déplacement sur le thread principal : {error}"))?;
-
-        Ok(())
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = app;
-        Err("Le déplacement natif personnalisé est réservé à macOS".to_string())
     }
 }
 

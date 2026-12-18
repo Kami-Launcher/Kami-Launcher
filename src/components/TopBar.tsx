@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, motion } from "framer-motion";
@@ -32,7 +31,6 @@ import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
 import { DockMenu, menuItemClass, useDockMenu } from "./DockMenu";
 import { getActiveLanguage, pickText, useI18n, tr } from "../lib/i18n";
-import { dlog } from "../lib/debug";
 
 interface TopBarProps {
   quickGames: Game[];
