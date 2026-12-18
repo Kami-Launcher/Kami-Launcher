@@ -86,7 +86,6 @@ export function GameRpcEditor({
               game={game}
               profile={draft}
               mode="custom"
-              useGameCover={false}
               launcherTheme={launcherTheme}
               smallImageTheme={smallImageTheme}
               previewDraft
