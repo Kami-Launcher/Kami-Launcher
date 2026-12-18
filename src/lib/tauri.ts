@@ -161,13 +161,15 @@ export const api = {
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
     invoke<AppSettings>("update_discord_settings", { enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds }),
-  updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", useGameCover: boolean) =>
-    invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, useGameCover }),
+  updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", artwork: GameDiscordRpcKamiArtwork) =>
+    invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, artwork }),
   getDiscordApplicationName: (applicationId: string) => invoke<string | null>("get_discord_application_name", { applicationId }),
   syncDiscordRpcCoverUrls: (coverUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_cover_urls", { coverUrls }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
   setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),
+  removeGameDiscordRpcAppearanceOverride: (gameId: string) => invoke<AppSettings>("remove_game_discord_rpc_appearance_override", { gameId }),
+  resetAllDiscordRpcAppearanceOverrides: () => invoke<AppSettings>("reset_all_discord_rpc_appearance_overrides"),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
   sendCaptureToDiscordWebhook: (path: string) =>
     invoke<string>("send_capture_to_discord_webhook", { path }),
