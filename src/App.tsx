@@ -2078,6 +2078,7 @@ export default function App() {
               settingsTabMemorySeconds={settingsTabMemorySeconds}
               onSettingsTabMemorySecondsChange={handleSettingsTabMemoryChange}
               games={games}
+              selectedGame={selectedGame}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
               epicPath={epicPath}
