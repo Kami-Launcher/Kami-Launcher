@@ -471,19 +471,9 @@ pub fn run() {
             }
 
             let _ = capture::sync_global_shortcuts(&handle, &settings.capture);
-            // Restore the saved Supabase refresh token on every launch. The
-            // refresh lock in auth.rs prevents races with the background watcher.
-            if settings.sync_mode == "custom"
-                && !settings.supabase_url.trim().is_empty()
-                && !settings.supabase_anon_key.trim().is_empty()
-            {
-                let auth_app = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = auth::restore_session(auth_app).await {
-                        eprintln!("Kami Launcher account restore failed: {error}");
-                    }
-                });
-            }
+            // Do not touch the Keychain during startup. The account session is
+            // restored lazily when an account operation actually needs it; this
+            // avoids an unsolicited macOS authorization prompt on first launch.
             if settings.capture.auto_start_replay {
                 let bg = handle.clone();
                 std::thread::spawn(move || {
