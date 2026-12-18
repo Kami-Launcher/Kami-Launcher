@@ -137,6 +137,12 @@ pub fn get_sgdb_status() -> Result<SgdbStatus, String> {
     Ok(SgdbStatus { configured: read_key()?.is_some() })
 }
 
+/// Returns the cached key when available; otherwise reads it from the system Keychain.
+#[tauri::command]
+pub fn get_sgdb_key() -> Result<Option<String>, String> {
+    read_key()
+}
+
 #[tauri::command]
 pub async fn set_sgdb_key(key: String) -> Result<SgdbStatus, String> {
     let key = key.trim().to_string();
