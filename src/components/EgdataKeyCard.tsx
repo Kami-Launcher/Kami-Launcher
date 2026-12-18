@@ -14,6 +14,21 @@ export function EgdataKeyCard({ onSaved, showApiKey = false, onToggleShow }: { o
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [revealedKey, setRevealedKey] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!showApiKey || !configured || editing) {
+      setRevealedKey("");
+      return;
+    }
+    void api.getEgdataKey().then((value) => {
+      if (active) setRevealedKey(value ?? "");
+    }).catch((error) => {
+      if (active) setNotice({ text: String(error), error: true });
+    });
+    return () => { active = false; };
+  }, [showApiKey, configured, editing]);
 
   useEffect(() => {
     let active = true;
@@ -82,6 +97,10 @@ export function EgdataKeyCard({ onSaved, showApiKey = false, onToggleShow }: { o
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
             <div className="text-xs font-semibold text-white">{pick("Clé enregistrée de manière sécurisée", "Key securely stored")}</div>
           </div>
+          {showApiKey && <div className="w-full rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">Clé enregistrée</div>
+            <code className="block break-all text-xs text-white/85">{revealedKey || "Aucune clé enregistrée"}</code>
+          </div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setEditing(true)} className="rounded-full bg-white/[0.08] px-3.5 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14]">
               {pick("Modifier", "Edit key")}
