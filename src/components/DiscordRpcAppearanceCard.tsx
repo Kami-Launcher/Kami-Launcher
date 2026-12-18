@@ -17,11 +17,12 @@ const SMALL_ARTWORK: Record<RpcArtworkTheme, ArtworkVariant> = {
   light: { file: "small-light.png", size: 256, style: { shape: "transparent", cat: "black" }, label: "Chat noir · yeux blancs", background: "transparent" },
 };
 
-export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onSave }: {
+export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onNavigateDiscordRpc, onSave }: {
   settings: AppSettings;
   game: Game | null;
   games: Game[];
   enabled: boolean;
+  onNavigateDiscordRpc: () => void;
   onSave: (launcherTheme: RpcArtworkTheme, smallImageTheme: RpcArtworkTheme, artwork: GameDiscordRpcKamiArtwork) => Promise<void>;
 }) {
   const { pick } = useI18n();
@@ -107,7 +108,7 @@ export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onSav
             <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => {})}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => {})}</div></div>
             <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => {})}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => {})}<p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div></div>
             {game && <div className="opacity-40 pointer-events-none rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
-            <a href="#discord-rpc-toggle" className="w-fit text-xs text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</a>
+            <button type="button" onClick={onNavigateDiscordRpc} className="w-fit text-xs text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
           </div>}
         </div>
       ) : <> 
