@@ -56,6 +56,7 @@ interface GameDossierProps {
   onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   discordRpcEnabled: boolean;
+  onNavigateDiscordRpc: () => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
@@ -123,6 +124,7 @@ export function GameDossier({
   onRefreshEpicMetadata,
   onCustomizeRpc,
   discordRpcEnabled,
+  onNavigateDiscordRpc,
   rpcProfile,
   rpcGameCoverUrl,
   rpcMode,
@@ -1192,8 +1194,11 @@ export function GameDossier({
         )}
 
         {/* Discord Rich Presence controls stay visible but unavailable when the integration is off. */}
+        {!discordRpcEnabled && <div className="mb-3 flex flex-col items-start gap-1">
+          <p className="text-[10px] text-white/40">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>
+          <button type="button" onClick={onNavigateDiscordRpc} className="text-[10px] font-medium text-white/70 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
+        </div>}
         <fieldset disabled={!discordRpcEnabled} className={`min-w-0 space-y-4 border-0 p-0 ${discordRpcEnabled ? "" : "opacity-40"}`}>
-        {!discordRpcEnabled && <p className="text-[10px] text-white/40">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
