@@ -4827,9 +4827,22 @@ export function SettingsView({
                         <span>{pick("Options indisponibles", "Unavailable options", "Opciones no disponibles", "Nicht verfügbare Optionen")}</span>
                         <span>{discordUnavailableOpen ? "−" : "+"}</span>
                       </button>
-                      {discordUnavailableOpen && <p className="mt-3 text-xs text-white/45">
-                        {pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.", "No disponible mientras Discord Rich Presence esté desactivado.", "Nicht verfügbar, solange Discord Rich Presence deaktiviert ist.")}
-                      </p>}
+                      {discordUnavailableOpen && <div className="mt-3 flex flex-col gap-4 opacity-40">
+                        <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+                          <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
+                          <CorbelSwitch on={discordShowIdle} disabled label={pick("RPC au repos", "Idle Rich Presence")} onChange={() => {}} />
+                        </div>
+                        <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+                          <div><div className="text-sm font-semibold text-white">{pick("Limiter le RPC à certains jeux", "Only show Rich Presence for selected games")}</div><div className="text-xs text-white/45">{pick("Les autres jeux ne publieront aucune présence Discord.", "Other games will not publish a Discord presence.")}</div></div>
+                          <CorbelSwitch on={discordOnlySelected} disabled label={pick("Jeux sélectionnés uniquement", "Selected games only")} onChange={() => {}} />
+                        </div>
+                        {discordOnlySelected && <div className="grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-black/15 p-3 sm:grid-cols-2">{games.map(game => <label key={game.id} className="flex min-w-0 items-center gap-2 text-xs text-white/70"><input type="checkbox" checked={discordSelectedGames.includes(game.id)} disabled readOnly className="accent-white" /><span className="truncate">{game.name}</span></label>)}</div>}
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-xs font-medium text-white/75">{pick("URL Webhook Discord (envoi clips 1 clic)", "Discord Webhook URL (1-click clip sharing)")}</label>
+                          <input type="url" value={webhookUrl} disabled readOnly placeholder="https://discord.com/api/webhooks/..." className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30" />
+                        </div>
+                        <p className="text-[10px] text-white/45">{pick("Ces fonctions seront accessibles lorsque Discord Rich Presence sera activé.", "These features will be available when Discord Rich Presence is enabled.")}</p>
+                      </div>}
                     </div>
                   )}
 
