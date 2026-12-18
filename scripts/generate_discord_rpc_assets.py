@@ -20,5 +20,6 @@ for name, size in SIZES.items():
         write_to=str(target),
         output_width=size,
         output_height=size,
+        background_color=None,  # Keep the transparent variants fully alpha-backed.
     )
     print(f"Generated {target.relative_to(ROOT)} ({size}x{size})")

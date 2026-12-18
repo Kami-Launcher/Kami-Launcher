@@ -9,6 +9,10 @@ The four Discord Rich Presence images are based on the original Kami SVG paths.
 | `small-dark.png` | Transparent background, white cat, black eyes. | 256×256 |
 | `small-light.png` | Transparent background, black cat, white eyes. | 256×256 |
 
+The small logo artwork is intentionally padded: the cat occupies about 55% of
+the transparent canvas so Discord's compact badge does not make it look oversized.
+The visible badge backing around the image can still be drawn by Discord itself.
+
 The matching `.svg` files are the editable vector sources. The launcher variants include
 a solid square background; the small variants retain transparency.
 
