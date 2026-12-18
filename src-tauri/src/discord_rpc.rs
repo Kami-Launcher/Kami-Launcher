@@ -194,15 +194,13 @@ fn discord_compatible_image_url(url: &str) -> String {
         return trimmed.to_string();
     }
 
-    // weserv accepts a URL without its scheme and can return a PNG rendition.
+    // Pass the source URL as a normal query parameter. Keep its path separators
+    // intact: encoding every slash makes Discord's media proxy double-encode
+    // the nested URL and can produce an invalid weserv request.
     let source = trimmed
         .strip_prefix("https://")
-        .unwrap_or(trimmed)
-        .replace('%', "%25")
-        .replace('?', "%3F")
-        .replace('#', "%23")
-        .replace('&', "%26");
-    let converted = format!("https://images.weserv.nl/?url={}&output=png", source.replace('/', "%2F"));
+        .unwrap_or(trimmed);
+    let converted = format!("https://images.weserv.nl/?url={}&output=png", source);
     eprintln!(
         "[Discord RPC][image] ICO détecté, conversion demandée: source={} proxy={}",
         trimmed, converted
@@ -351,31 +349,43 @@ fn send_activity_payload(
             format!("Écriture IPC Discord échouée: {e}")
         })?;
 
-    if let Some((opcode, body)) = read_ipc_frame(pipe) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
-            if v.get("evt").and_then(|e| e.as_str()) == Some("ERROR") {
-                let msg = v
-                    .get("data")
-                    .and_then(|d| d.get("message"))
-                    .and_then(|m| m.as_str())
-                    .unwrap_or("Erreur IPC Discord");
-                eprintln!("[Discord RPC][ipc] Discord ERROR seq={seq}: {msg}");
-                return Err(format!("Discord: {msg}"));
-            }
-            eprintln!(
-                "[Discord RPC][ipc] réponse complète seq={} opcode={} cmd={:?} evt={:?} nonce={:?} data={}",
-                seq,
-                opcode,
-                v.get("cmd").and_then(serde_json::Value::as_str).unwrap_or("<absent>"),
-                v.get("evt").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
-                v.get("nonce").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
-                v.get("data").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
-            );
-        } else {
-            eprintln!("[Discord RPC][ipc] réponse non JSON opcode={} seq={} bytes={}", opcode, seq, body.len());
-        }
-    } else {
+    let Some((opcode, body)) = read_ipc_frame(pipe) else {
         eprintln!("[Discord RPC][ipc] aucune réponse IPC pour SET_ACTIVITY seq={seq}");
+        return Err(format!("Aucune réponse IPC Discord pour SET_ACTIVITY seq={seq}"));
+    };
+
+    let v: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("Réponse IPC Discord invalide pour seq={seq}: {e}"))?;
+    let response_cmd = v.get("cmd").and_then(serde_json::Value::as_str);
+    let response_evt = v.get("evt").and_then(serde_json::Value::as_str);
+    let response_nonce = v.get("nonce").and_then(serde_json::Value::as_str);
+    eprintln!(
+        "[Discord RPC][ipc] réponse complète seq={} opcode={} cmd={:?} evt={:?} nonce={:?} data={}",
+        seq,
+        opcode,
+        response_cmd.unwrap_or("<absent>"),
+        v.get("evt").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+        v.get("nonce").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+        v.get("data").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+    );
+
+    if response_evt == Some("ERROR") {
+        let msg = v
+            .get("data")
+            .and_then(|d| d.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Erreur IPC Discord");
+        eprintln!("[Discord RPC][ipc] Discord ERROR seq={seq}: {msg}");
+        return Err(format!("Discord: {msg}"));
+    }
+
+    let expected_nonce = format!("sl-{seq}");
+    if opcode != 1 || response_cmd != Some("SET_ACTIVITY") || response_nonce != Some(expected_nonce.as_str()) {
+        return Err(format!(
+            "Réponse IPC Discord inattendue pour seq={seq}: opcode={opcode}, cmd={}, nonce={}",
+            response_cmd.unwrap_or("<absent>"),
+            response_nonce.unwrap_or("<absent>")
+        ));
     }
     Ok(())
 }
