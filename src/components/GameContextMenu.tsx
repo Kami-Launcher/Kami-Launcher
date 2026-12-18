@@ -141,7 +141,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
               onCustomizeRpc(game);
               setMenu(null);
             }}
-            className={`${itemClass} ${discordRpcEnabled ? "" : "cursor-not-allowed opacity-40"}`}
+            className={`${itemClass} ${discordRpcEnabled ? "" : "cursor-pointer opacity-40"}`}
           >
             ✧ Personnaliser Discord RPC
           </button>
