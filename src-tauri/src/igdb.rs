@@ -2,7 +2,7 @@ use keyring::{Entry, Error as KeyringError};
 use reqwest::Client;
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
 
