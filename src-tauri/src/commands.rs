@@ -158,6 +158,8 @@ fn debug_log_path(app: &AppHandle) -> Option<PathBuf> {
 #[tauri::command]
 pub fn debug_log(app: AppHandle, line: String) {
     use std::io::Write;
+    // Mirror frontend diagnostics to the `cargo tauri dev` terminal.
+    println!("{line}");
     let Some(path) = debug_log_path(&app) else {
         return;
     };
