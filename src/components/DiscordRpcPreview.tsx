@@ -17,6 +17,7 @@ export function DiscordRpcPreview({
   smallImageTheme,
   fallbackApplicationId = "",
   previewDraft = false,
+  example = false,
 }: {
   game: Game;
   profile?: GameDiscordRpcProfile;
@@ -28,6 +29,8 @@ export function DiscordRpcPreview({
   fallbackApplicationId?: string;
   /** Show the unsaved custom profile while it is being edited, even if it is not enabled yet. */
   previewDraft?: boolean;
+  /** Marks a non-persistent illustrative preview with example-only text. */
+  example?: boolean;
 }) {
   const { pick } = useI18n();
   const customProfile = mode === "custom" && profile ? profile : undefined;
@@ -52,11 +55,11 @@ export function DiscordRpcPreview({
     : null;
   const smallImageUrl = customSmallImage
     ?? (selectedGameArt ? `${DISCORD_RPC_ART_BASE}/small-${smallImageTheme}.png` : null);
-  const largeText = customProfile?.large_text.trim()
+  const largeText = example ? "Exemple · Image principale" : customProfile?.large_text.trim()
     || (selectedGameArt ? game.name : "Kami Launcher");
-  const smallText = customProfile?.small_text.trim() || "Kami Launcher";
-  const details = customProfile?.details.trim() || `Joue à ${game.name}`;
-  const state = customProfile?.state.trim() || "Session en cours";
+  const smallText = example ? "Exemple · Petite image" : customProfile?.small_text.trim() || "Kami Launcher";
+  const details = example ? "Exemple · Activité en cours" : customProfile?.details.trim() || `Joue à ${game.name}`;
+  const state = example ? "Exemple · État de la session" : customProfile?.state.trim() || "Session en cours";
   const showElapsed = customProfile?.show_elapsed_time ?? true;
   const effectiveApplicationId = customProfile
     ? (customProfile.application_id.trim() || fallbackApplicationId.trim())
@@ -121,7 +124,7 @@ export function DiscordRpcPreview({
       </div>
       <div className="overflow-hidden rounded-[24px] border border-white/[0.08] bg-[linear-gradient(135deg,rgba(40,40,43,0.96),rgba(22,22,24,0.98))] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.18)] sm:p-5">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-white/90">{pick("Joue à", "Playing", "Jugando a", "Spielt")}</span>
+          <span className="text-sm font-semibold text-white/90">{example ? pick("EXEMPLE", "EXAMPLE") : pick("Joue à", "Playing", "Jugando a", "Spielt")}</span>
           <MoreHorizontal className="h-5 w-5 text-white/65" />
         </div>
         <div className="mt-3 flex items-center gap-3.5 sm:gap-4">
@@ -153,7 +156,7 @@ export function DiscordRpcPreview({
             <div className="truncate text-base font-bold leading-tight text-white sm:text-lg" title={applicationName ?? "Kami Launcher"}>
               {applicationNameLoading
                 ? pick("Recherche de l’application…", "Looking up application…")
-                : applicationName ?? (effectiveApplicationId ? pick("Application Discord", "Discord application") : "Kami Launcher")}
+                : (example ? "Exemple · Kami Launcher" : applicationName ?? (effectiveApplicationId ? pick("Application Discord", "Discord application") : "Kami Launcher"))}
             </div>
             <div className="mt-1 truncate text-sm leading-snug text-white/90" title={details}>{details}</div>
             <div className="mt-0.5 truncate text-sm leading-snug text-white/90" title={state}>{state}</div>
