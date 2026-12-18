@@ -157,6 +157,23 @@ export default function App() {
     () => applyGameIdentities(rawGames, gameIdentities, { cover: settings.custom_covers ?? {}, logo: settings.custom_logos ?? {}, hero: settings.custom_heroes ?? {} }),
     [rawGames, gameIdentities, settings.custom_covers, settings.custom_logos, settings.custom_heroes]
   );
+  const discordRpcCoverUrls = useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const game of games) {
+      // SteamGridDB/user-picked artwork is kept as its original URL in settings;
+      // IGDB identities are merged into game.cover_url in the frontend.
+      const candidate = settings.custom_covers?.[game.id]?.trim() || game.cover_url?.trim() || "";
+      if (/^https:\/\/\S+$/i.test(candidate)) urls[game.id] = candidate;
+    }
+    return urls;
+  }, [games, settings.custom_covers]);
+
+  useEffect(() => {
+    if (!settingsReady || games.length === 0) return;
+    void api.syncDiscordRpcCoverUrls(discordRpcCoverUrls).catch(() => {
+      // RPC art synchronization is best-effort; library and launch behavior stay independent.
+    });
+  }, [settingsReady, games.length, discordRpcCoverUrls]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -1942,6 +1959,7 @@ export default function App() {
               onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
+              rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
               rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover"}

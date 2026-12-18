@@ -164,6 +164,7 @@ export const api = {
   updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", useGameCover: boolean) =>
     invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, useGameCover }),
   getDiscordApplicationName: (applicationId: string) => invoke<string | null>("get_discord_application_name", { applicationId }),
+  syncDiscordRpcCoverUrls: (coverUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_cover_urls", { coverUrls }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
   setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),

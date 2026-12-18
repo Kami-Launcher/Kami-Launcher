@@ -415,6 +415,9 @@ pub struct AppSettings {
     pub game_discord_rpc_launcher_themes: HashMap<String, String>,
     #[serde(default)]
     pub game_discord_rpc_small_image_themes: HashMap<String, String>,
+    /// Resolved public game cover URLs supplied by the frontend after provider/identity merging.
+    #[serde(default)]
+    pub game_discord_rpc_cover_urls: HashMap<String, String>,
     /// Optional launcher plugins selected by the user. Prism is enabled by default.
     #[serde(default = "default_enabled_plugins")]
     pub enabled_plugins: Vec<String>,
@@ -487,6 +490,7 @@ impl Default for AppSettings {
             game_discord_rpc_kami_artwork_modes: HashMap::new(),
             game_discord_rpc_launcher_themes: HashMap::new(),
             game_discord_rpc_small_image_themes: HashMap::new(),
+            game_discord_rpc_cover_urls: HashMap::new(),
             enabled_plugins: default_enabled_plugins(),
             plugins_initialized: true,
         }

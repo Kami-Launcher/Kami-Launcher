@@ -1450,19 +1450,18 @@ pub fn start_background_watcher(app: AppHandle) {
                 } else {
                     crate::discord_rpc::small_image_url(small_image_theme)
                 };
-                let game_art_url = active_game_obj.and_then(|game| match kami_artwork {
-                    "cover" => Some(game.cover_url.as_str()),
-                    "icon" => {
-                        if game.icon_url.trim().starts_with("https://") {
-                            Some(game.icon_url.as_str())
-                        } else if game.cover_url.trim().starts_with("https://") {
-                            Some(game.cover_url.as_str())
-                        } else {
-                            None
-                        }
-                    }
-                    _ => None,
-                });
+                let synchronized_cover_url = selected_game_id
+                    .and_then(|id| settings.game_discord_rpc_cover_urls.get(id))
+                    .map(String::as_str);
+                let game_art_url = active_game_obj
+                    .and_then(|game| match kami_artwork {
+                        "cover" => synchronized_cover_url.or(Some(game.cover_url.as_str())),
+                        "icon" if game.icon_url.trim().starts_with("https://") => Some(game.icon_url.as_str()),
+                        "icon" => synchronized_cover_url.or(Some(game.cover_url.as_str())),
+                        _ => None,
+                    })
+                    .map(remote_art_url)
+                    .filter(|url| url.starts_with("https://"));
                 let use_game_art = effective_mode == "kami" && matches!(kami_artwork, "cover" | "icon");
                 crate::discord_rpc::sync_discord_presence_with_assets(
                     settings.discord_rpc_enabled,
@@ -1471,7 +1470,7 @@ pub fn start_background_watcher(app: AppHandle) {
                     effective_profile,
                     launcher_image,
                     small_image,
-                    game_art_url,
+                    game_art_url.as_deref(),
                     use_game_art,
                 );
             } else {

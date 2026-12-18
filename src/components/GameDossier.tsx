@@ -56,6 +56,7 @@ interface GameDossierProps {
   onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
+  rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
   rpcKamiArtwork: GameDiscordRpcKamiArtwork;
   rpcLauncherTheme: "dark" | "light";
@@ -121,6 +122,7 @@ export function GameDossier({
   onRefreshEpicMetadata,
   onCustomizeRpc,
   rpcProfile,
+  rpcGameCoverUrl,
   rpcMode,
   rpcKamiArtwork,
   rpcLauncherTheme,
@@ -1313,6 +1315,7 @@ export function GameDossier({
           <DiscordRpcPreview
             game={game}
             profile={rpcProfile}
+            gameCoverUrl={rpcGameCoverUrl}
             mode={rpcMode}
             kamiArtwork={rpcKamiArtwork}
             launcherTheme={rpcLauncherTheme}

@@ -299,6 +299,8 @@ export interface AppSettings {
   game_discord_rpc_kami_artwork_modes?: Record<string, GameDiscordRpcKamiArtwork>;
   game_discord_rpc_launcher_themes?: Record<string, "dark" | "light">;
   game_discord_rpc_small_image_themes?: Record<string, "dark" | "light">;
+  /** Final public game-cover URLs after Steam, SteamGridDB, IGDB and EGData artwork selection. */
+  game_discord_rpc_cover_urls?: Record<string, string>;
   enabled_plugins?: string[];
   plugins_initialized?: boolean;
 }
