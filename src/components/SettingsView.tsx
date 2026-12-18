@@ -4018,7 +4018,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
