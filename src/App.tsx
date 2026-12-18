@@ -388,6 +388,17 @@ export default function App() {
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
           document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          const row = document.getElementById("discord-rpc-integration-row");
+          if (!row) return;
+          const highlightClasses = [
+            "border-indigo-300/80",
+            "bg-indigo-400/15",
+            "shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)]",
+            "ring-2",
+            "ring-indigo-300/40",
+          ];
+          row.classList.add(...highlightClasses);
+          window.setTimeout(() => row.classList.remove(...highlightClasses), 3500);
         });
       });
     }, 650);
