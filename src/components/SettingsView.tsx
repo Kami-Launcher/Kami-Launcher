@@ -449,6 +449,7 @@ export function SettingsView({
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
+  const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
   const [runningBoost, setRunningBoost] = useState(false);
   const [applyingBaseline, setApplyingBaseline] = useState(false);
@@ -4821,8 +4822,14 @@ export function SettingsView({
                   </div>
                     </>
                   ) : (
-                    <div className="rounded-xl border border-white/10 bg-black/15 px-4 py-3 text-xs text-white/45">
-                      {pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.", "No disponible mientras Discord Rich Presence esté desactivado.", "Nicht verfügbar, solange Discord Rich Presence deaktiviert ist.")}
+                    <div className="rounded-xl border border-white/10 bg-black/15 p-3">
+                      <button type="button" onClick={() => setDiscordUnavailableOpen(v => !v)} aria-expanded={discordUnavailableOpen} className="flex w-full items-center justify-between text-left text-xs font-semibold text-white/65">
+                        <span>{pick("Options indisponibles", "Unavailable options", "Opciones no disponibles", "Nicht verfügbare Optionen")}</span>
+                        <span>{discordUnavailableOpen ? "−" : "+"}</span>
+                      </button>
+                      {discordUnavailableOpen && <p className="mt-3 text-xs text-white/45">
+                        {pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.", "No disponible mientras Discord Rich Presence esté desactivado.", "Nicht verfügbar, solange Discord Rich Presence deaktiviert ist.")}
+                      </p>}
                     </div>
                   )}
 
