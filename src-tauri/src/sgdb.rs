@@ -3,10 +3,12 @@
 use keyring::{Entry, Error as KeyringError};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 const KEYRING_SERVICE: &str = "com.gamelauncher.steamgriddb";
 const KEY_ACCOUNT: &str = "api-key";
+static API_KEY_CACHE: OnceLock<Mutex<Option<Option<String>>>> = OnceLock::new();
 const API_URL: &str = "https://www.steamgriddb.com/api/v2";
 const MAX_IMAGES: usize = 60;
 const NOT_CONFIGURED: &str = "SteamGridDB n'est pas configuré. Ajoutez votre clé d'API dans Paramètres > Jeux locaux.";
@@ -61,12 +63,27 @@ fn entry() -> Result<Entry, String> {
     Entry::new(KEYRING_SERVICE, KEY_ACCOUNT).map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
 }
 
+fn api_key_cache() -> &'static Mutex<Option<Option<String>>> {
+    API_KEY_CACHE.get_or_init(|| Mutex::new(None))
+}
+
 fn read_key() -> Result<Option<String>, String> {
-    match entry()?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    let mut cache = api_key_cache().lock().map_err(|_| "Cache SteamGridDB indisponible.".to_string())?;
+    if let Some(value) = cache.as_ref() {
+        return Ok(value.clone());
     }
+    let value = match entry()?.get_password() {
+        Ok(value) if !value.trim().is_empty() => Some(value),
+        Ok(_) | Err(KeyringError::NoEntry) => None,
+        Err(error) => return Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    };
+    *cache = Some(value.clone());
+    Ok(value)
+}
+
+fn update_cached_key(value: Option<String>) -> Result<(), String> {
+    *api_key_cache().lock().map_err(|_| "Cache SteamGridDB indisponible.".to_string())? = Some(value);
+    Ok(())
 }
 
 fn http_client() -> Result<Client, String> {
@@ -157,13 +174,17 @@ pub async fn set_sgdb_key(key: String) -> Result<SgdbStatus, String> {
     entry()?
         .set_password(&key)
         .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))?;
+    update_cached_key(Some(key.clone()))?;
     Ok(SgdbStatus { configured: true })
 }
 
 #[tauri::command]
 pub fn clear_sgdb_key() -> Result<SgdbStatus, String> {
     match entry()?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(SgdbStatus { configured: false }),
+        Ok(()) | Err(KeyringError::NoEntry) => {
+            update_cached_key(None)?;
+            Ok(SgdbStatus { configured: false })
+        }
         Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
     }
 }
