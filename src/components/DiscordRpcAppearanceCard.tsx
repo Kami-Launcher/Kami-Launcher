@@ -115,48 +115,32 @@ export function DiscordRpcAppearanceCard({
   };
 
   const artworkTile = (variant: ArtworkVariant, selected: boolean, choose: () => void) => (
-    <div key={variant.file} className={`min-w-0 rounded-xl border p-3 transition ${selected ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15"}`}>
-      <button type="button" onClick={choose} aria-pressed={selected} className="block w-full text-left">
-        <div className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border ${variant.background === "solid"
+    <div key={variant.file} className={`flex min-w-0 items-center gap-2 rounded-xl border p-2 transition ${selected ? "border-white/45 bg-white/[0.09]" : "border-white/10 bg-black/15"}`}>
+      <button type="button" onClick={choose} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border ${variant.background === "solid"
           ? (variant.style.cat === "white" ? "border-white/15 bg-black" : "border-black/15 bg-white")
-          : "border-white/15 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:14px_14px]"}`}>
-          <img
-            src={previews[variant.file]}
-            alt={variant.label}
-            className={variant.background === "solid" ? "h-full w-full object-contain" : "h-[88%] w-[88%] object-contain"}
-          />
-        </div>
-        <span className="mt-2 block text-[11px] font-semibold text-white/85">{variant.label}</span>
-        <span className="mt-0.5 block truncate text-[9px] text-white/40">{variant.file} · {variant.size}×{variant.size}</span>
-        <span className="mt-1 block text-[9px] text-white/45">
-          {selected ? pick("Sélectionné", "Selected") : pick("Cliquer pour choisir", "Click to select")}
+          : "border-white/15 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:10px_10px]"}`}>
+          <img src={previews[variant.file]} alt={variant.label} className={variant.background === "solid" ? "h-full w-full object-contain" : "h-[88%] w-[88%] object-contain"} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[11px] font-semibold text-white/85">{variant.label}</span>
+          <span className="mt-0.5 block truncate text-[9px] text-white/40">{variant.file}</span>
+          <span className="mt-0.5 block text-[9px] text-white/45">{selected ? pick("Sélectionné", "Selected") : pick("Choisir", "Select")}</span>
         </span>
       </button>
-      <button
-        type="button"
-        onClick={() => void exportPng(variant)}
-        disabled={exportingFile !== null}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[10px] font-semibold text-white/75 hover:bg-white/10 disabled:opacity-40"
-      >
-        <Download className="h-3 w-3" />
-        {exportingFile === variant.file ? pick("Génération…", "Generating…") : pick("Exporter le PNG", "Export PNG")}
+      <button type="button" onClick={() => void exportPng(variant)} disabled={exportingFile !== null} title={pick("Exporter le PNG", "Export PNG")} aria-label={`${pick("Exporter", "Export")} ${variant.file}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-white/55 hover:bg-white/10 hover:text-white disabled:opacity-40">
+        <Download className="h-3.5 w-3.5" />
       </button>
     </div>
   );
 
   return (
-    <section className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
+    <section className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-3">
       <div>
         <div className="flex items-center gap-2 text-xs font-medium text-white/55 uppercase tracking-wider">
           <ImageIcon className="h-3.5 w-3.5" />
-          {pick("Images Discord RPC", "Discord RPC artwork")}
+          {pick("Image Kami RPC par défaut", "Default Kami RPC image")}
         </div>
-        <p className="mt-1 text-xs text-white/45">
-          {pick(
-            "Les quatre variantes sont dessinées directement par Kami à partir de son logo vectoriel. Les aperçus et les exports PNG utilisent le même tracé.",
-            "All four variants are drawn directly by Kami from its vector logo. Previews and PNG exports use the same path."
-          )}
-        </p>
       </div>
 
       <label className="flex items-start gap-3 rounded-xl bg-black/15 p-3">
@@ -168,7 +152,7 @@ export function DiscordRpcAppearanceCard({
       </label>
 
       <div className="flex flex-col gap-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Grande image du launcher", "Launcher large image")}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div>
         <div className="grid gap-3 sm:grid-cols-2">
           {artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => setLauncherTheme("dark"))}
           {artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => setLauncherTheme("light"))}
