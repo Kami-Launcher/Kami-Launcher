@@ -180,7 +180,27 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
 }
 
 /// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
-pub fn build_activity_json_with_assets(
+pub /// Discord's media proxy may not decode ICO files. Convert only ICO URLs through
+/// an image proxy; keep all other public image URLs unchanged.
+fn discord_compatible_image_url(url: &str) -> String {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let path = lower.split(['?', '#']).next().unwrap_or(&lower);
+    if !path.ends_with(".ico") {
+        return trimmed.to_string();
+    }
+
+    // weserv accepts a URL without its scheme and can return a PNG rendition.
+    let source = trimmed
+        .strip_prefix("https://")
+        .unwrap_or(trimmed)
+        .replace('%', "%25")
+        .replace('?', "%3F")
+        .replace('#', "%23")
+        .replace('&', "%26");
+    format!("https://images.weserv.nl/?url={}&output=png", source.replace('/', "%2F"))
+}
+fn build_activity_json_with_assets(
     active_game: Option<&str>,
     start_unix: Option<u64>,
     clear: bool,
@@ -221,7 +241,8 @@ pub fn build_activity_json_with_assets(
                 .filter(|s| is_public_image(s))
                 .or(configured_small);
             let mut assets = serde_json::Map::new();
-            assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
+            let discord_large_url = large_url.map(discord_compatible_image_url);
+            assets.insert("large_image".into(), json!(discord_large_url.as_deref().unwrap_or("logo")));
             let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
             let large_text = custom_large_text.unwrap_or_else(|| if selected_art.is_some() { game_name } else { "Kami Launcher" });
             assets.insert("large_text".into(), json!(large_text));
