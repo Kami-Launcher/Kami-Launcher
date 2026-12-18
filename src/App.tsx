@@ -1254,10 +1254,10 @@ export default function App() {
   const handleUpdateDiscordRpcAssets = async (
     launcherTheme: "dark" | "light",
     smallImageTheme: "dark" | "light",
-    useGameCover: boolean
+    artwork: GameDiscordRpcKamiArtwork
   ) => {
     try {
-      const updated = await api.updateDiscordRpcAssets(launcherTheme, smallImageTheme, useGameCover);
+      const updated = await api.updateDiscordRpcAssets(launcherTheme, smallImageTheme, artwork);
       setSettings(updated);
       showToast(pick("Apparence RPC enregistrée", "RPC appearance saved"));
     } catch (error) {
@@ -1965,7 +1965,7 @@ export default function App() {
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
-              rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover"}
+              rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover")) : (settings.discord_rpc_kami_artwork ?? "cover")}
               rpcLauncherTheme={selectedGame ? settings.game_discord_rpc_launcher_themes?.[selectedGame.id] ?? settings.discord_rpc_launcher_theme ?? "dark" : settings.discord_rpc_launcher_theme ?? "dark"}
               rpcSmallImageTheme={selectedGame ? settings.game_discord_rpc_small_image_themes?.[selectedGame.id] ?? settings.discord_rpc_small_image_theme ?? "dark" : settings.discord_rpc_small_image_theme ?? "dark"}
               onRpcKamiOptionChange={async (option: GameDiscordRpcKamiOption, value: string) => {
