@@ -795,6 +795,24 @@ export function SettingsView({
   const perGameChartRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
+    const visible = showApiKeys || showIgdbSecret;
+    if (!visible || !igdbConfigured || igdbCredentialsEditing) {
+      if (!visible && !igdbCredentialsEditing) setIgdbClientSecret("");
+      return;
+    }
+    void api.getIgdbClientSecret().then((secret) => {
+      if (active) setIgdbClientSecret(secret ?? "");
+    }).catch((error) => {
+      if (active) {
+        setIgdbCredentialsError(true);
+        setIgdbCredentialsNotice(String(error));
+      }
+    });
+    return () => { active = false; };
+  }, [showApiKeys, showIgdbSecret, igdbConfigured, igdbCredentialsEditing]);
+
+  useEffect(() => {
     if (tab !== "local") return;
     let active = true;
     void api.getIgdbStatus()
