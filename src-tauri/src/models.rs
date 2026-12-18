@@ -5,6 +5,8 @@ fn default_palette() -> String {
     "mono".to_string()
 }
 
+fn default_discord_rpc_artwork() -> String { "cover".to_string() }
+
 fn default_discord_rpc_theme() -> String {
     "dark".to_string()
 }
@@ -348,6 +350,8 @@ pub struct AppSettings {
     pub discord_rpc_shortcut_image_url: String,
     #[serde(default = "default_true")]
     pub discord_rpc_use_game_cover: bool,
+    #[serde(default = "default_discord_rpc_artwork")]
+    pub discord_rpc_kami_artwork: String,
     /// Selects the black-background/white-cat or white-background/black-cat launcher artwork.
     #[serde(default = "default_discord_rpc_theme")]
     pub discord_rpc_launcher_theme: String,
@@ -461,6 +465,7 @@ impl Default for AppSettings {
             discord_rpc_launcher_image_url: String::new(),
             discord_rpc_shortcut_image_url: String::new(),
             discord_rpc_use_game_cover: true,
+            discord_rpc_kami_artwork: default_discord_rpc_artwork(),
             discord_rpc_launcher_theme: default_discord_rpc_theme(),
             discord_rpc_small_image_theme: default_discord_rpc_theme(),
             discord_webhook_url: String::new(),
