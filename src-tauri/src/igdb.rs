@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::Mutex;
+use tokio::sync::Mutex as AsyncMutex;
 
 const KEYRING_SERVICE: &str = "com.gamelauncher.igdb";
 const CLIENT_ID_ACCOUNT: &str = "twitch-client-id";
@@ -146,10 +146,10 @@ struct CachedToken {
     expires_at: u64,
 }
 
-static TOKEN_CACHE: OnceLock<Mutex<Option<CachedToken>>> = OnceLock::new();
+static TOKEN_CACHE: OnceLock<AsyncMutex<Option<CachedToken>>> = OnceLock::new();
 
-fn token_cache() -> &'static Mutex<Option<CachedToken>> {
-    TOKEN_CACHE.get_or_init(|| Mutex::new(None))
+fn token_cache() -> &'static AsyncMutex<Option<CachedToken>> {
+    TOKEN_CACHE.get_or_init(|| AsyncMutex::new(None))
 }
 
 fn now_unix() -> u64 {
