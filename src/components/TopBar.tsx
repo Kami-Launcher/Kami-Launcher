@@ -383,50 +383,9 @@ export function TopBar({
 
   return (
     <>
-      {/* Native AppKit drag workaround for macOS WKWebView/Tao */}
+      {/* Transparent Frameless Window Drag Strip */}
       <div
-        onMouseDownCapture={(event) => dlog("window-drag", "TopBar drag surface mousedown", {
-          button: event.button,
-          detail: event.detail,
-          x: event.screenX,
-          y: event.screenY,
-          target: (event.target as HTMLElement)?.tagName,
-          trusted: event.nativeEvent.isTrusted,
-        })}
-        onMouseDown={(event) => {
-          if (event.button !== 0 || event.detail > 2) return;
-          event.preventDefault();
-          event.stopPropagation();
-          dlog("window-drag", "Requesting native window drag", {
-            platform: navigator.platform,
-            x: event.screenX,
-            y: event.screenY,
-          });
-
-          if (navigator.userAgent.includes("Macintosh")) {
-            void invoke("start_native_window_drag").then(() => {
-              dlog("window-drag", "Native macOS drag command dispatched");
-            }).catch((error) => {
-              dlog("window-drag", "Native macOS drag command failed", { error: String(error) });
-            });
-          } else {
-            void getCurrentWindow().startDragging().catch((error) => {
-              dlog("window-drag", "Standard window drag failed", { error: String(error) });
-            });
-          }
-        }}
-        onPointerDownCapture={(event) => dlog("window-drag", "TopBar drag surface pointerdown", {
-          button: event.button,
-          pointerType: event.pointerType,
-          x: event.screenX,
-          y: event.screenY,
-          trusted: event.nativeEvent.isTrusted,
-        })}
-        onMouseUpCapture={(event) => dlog("window-drag", "TopBar drag surface mouseup", {
-          button: event.button,
-          x: event.screenX,
-          y: event.screenY,
-        })}
+        data-tauri-drag-region
         className="fixed top-0 inset-x-0 h-14 z-30 select-none"
       />
 
