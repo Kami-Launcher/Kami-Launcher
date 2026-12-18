@@ -33,7 +33,7 @@ export function DiscordRpcPreview({
     : kamiArtwork === "icon"
       ? (isPublicRpcImage(game.icon_url) ? game.icon_url : game.cover_url)
       : null;
-  const selectedGameArt = mode === "kami" && isPublicRpcImage(selectedGameArtUrl)
+  const selectedGameArt = mode === "kami" && selectedGameArtUrl && isPublicRpcImage(selectedGameArtUrl)
     ? selectedGameArtUrl.trim()
     : null;
   const customLargeImage = customProfile && isPublicRpcImage(customProfile.large_image_url)
