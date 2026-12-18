@@ -1193,6 +1193,7 @@ export function GameDossier({
 
         {/* Discord Rich Presence controls stay visible but unavailable when the integration is off. */}
         <fieldset disabled={!discordRpcEnabled} className={`min-w-0 space-y-4 border-0 p-0 ${discordRpcEnabled ? "" : "opacity-40"}`}>
+        {!discordRpcEnabled && <p className="text-[10px] text-white/40">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>}
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
