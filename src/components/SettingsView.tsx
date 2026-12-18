@@ -4774,17 +4774,18 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <label className="inline-flex items-center gap-2 text-xs text-white/75 shrink-0 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={discordEnabled}
-                        onChange={(e) => setDiscordEnabled(e.target.checked)}
-                        className="accent-white"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-white/75">
+                        {discordEnabled
+                          ? pick("Activé", "Enabled", "Activado", "Aktiviert")
+                          : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}
+                      </span>
+                      <CorbelSwitch
+                        on={discordEnabled}
+                        onChange={setDiscordEnabled}
+                        label={pick("Discord Rich Presence intégré", "Built-in Discord Rich Presence")}
                       />
-                      {discordEnabled
-                        ? pick("Activé", "Enabled", "Activado", "Aktiviert")
-                        : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}
-                    </label>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
