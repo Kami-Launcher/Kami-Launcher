@@ -62,7 +62,7 @@ export function DiscordRpcAppearanceCard({
   const { pick } = useI18n();
   const [launcherTheme, setLauncherTheme] = useState<RpcArtworkTheme>(settings.discord_rpc_launcher_theme ?? "dark");
   const [smallImageTheme, setSmallImageTheme] = useState<RpcArtworkTheme>(settings.discord_rpc_small_image_theme ?? "dark");
-  const [artwork, setArtwork] = useState<GameDiscordRpcKamiArtwork>(game ? (settings.game_discord_rpc_kami_artwork_modes?.[game.id] as GameDiscordRpcKamiArtwork | undefined) ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover");
+  const [artwork, setArtwork] = useState<GameDiscordRpcKamiArtwork>(settings.discord_rpc_use_game_cover === false ? "launcher" : "cover");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -81,15 +81,14 @@ export function DiscordRpcAppearanceCard({
   useEffect(() => {
     setLauncherTheme(settings.discord_rpc_launcher_theme ?? "dark");
     setSmallImageTheme(settings.discord_rpc_small_image_theme ?? "dark");
-    setArtwork(game ? (settings.game_discord_rpc_kami_artwork_modes?.[game.id] as GameDiscordRpcKamiArtwork | undefined) ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover");
-  }, [settings.discord_rpc_launcher_theme, settings.discord_rpc_small_image_theme, settings.discord_rpc_use_game_cover, settings.game_discord_rpc_kami_artwork_modes, game?.id]);
+    setArtwork(settings.discord_rpc_use_game_cover === false ? "launcher" : "cover");
+  }, [settings.discord_rpc_launcher_theme, settings.discord_rpc_small_image_theme, settings.discord_rpc_use_game_cover]);
 
   const save = async () => {
     setSaving(true);
     setNotice(null);
     try {
-      await onSave(launcherTheme, smallImageTheme, artwork !== "launcher");
-      if (game) await api.setGameDiscordRpcKamiOption(game.id, "artwork", artwork);
+      await onSave(launcherTheme, smallImageTheme, artwork === "cover");
       setNotice(pick("Apparence Discord RPC enregistrée.", "Discord RPC appearance saved."));
     } catch (error) {
       setNotice(String(error));
@@ -139,7 +138,7 @@ export function DiscordRpcAppearanceCard({
             </button>
           ))}
         </div>
-        <p className="text-[10px] text-white/45">{game ? pick(`Aperçu basé sur « ${game.name} », le jeu sélectionné sur l’accueil.`, `Preview based on “${game.name}”, the game selected on the home screen.`) : pick("Sélectionnez un jeu sur l’accueil pour afficher son aperçu.", "Select a game on the home screen to show its preview.")}</p>
+        <p className="text-[10px] text-white/45">{game ? pick(`Exemple visuel basé sur « ${game.name} » : cela ne modifie aucun réglage de ce jeu.`, `Example artwork based on “${game.name}”. This does not change that game’s settings.`) : pick("Sélectionnez un jeu sur l’accueil pour afficher son aperçu.", "Select a game on the home screen to show its preview.")}</p>
       </div>
 
 
@@ -161,7 +160,7 @@ export function DiscordRpcAppearanceCard({
       </div>
 
       {game && <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-        <div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord", "Discord preview")}</div>
+        <div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div>
         <DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} />
       </div>}
 
