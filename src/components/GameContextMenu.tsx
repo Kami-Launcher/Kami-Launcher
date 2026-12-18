@@ -14,13 +14,14 @@ interface GameContextMenuProps {
   trayPinnedIds: string[];
   onToggleTrayPin: (game: Game) => void;
   onCustomizeRpc: (game: Game) => void;
+  discordRpcEnabled: boolean;
   onRefreshEpicMetadata: (game: Game) => void;
   /** Game whose wallpaper is on screen right now (home page); the vignette can only be changed for it. */
   vignetteGameId?: string | null;
 }
 
 /** Right-click menu for any element carrying data-game-id. */
-export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, onRefreshEpicMetadata, vignetteGameId = null }: GameContextMenuProps) {
+export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameVisibility, games, favoriteIds, trayPinnedIds, onToggleTrayPin, onCustomizeRpc, discordRpcEnabled, onRefreshEpicMetadata, vignetteGameId = null }: GameContextMenuProps) {
   const { pick } = useI18n();
   const vignetteStore = useVignetteStore();
   const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
@@ -121,7 +122,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
           </button>
         )}
         {game && (
-          <button type="button" role="menuitem" onClick={() => { onCustomizeRpc(game); setMenu(null); }} className={itemClass}>
+          <button type="button" role="menuitem" disabled={!discordRpcEnabled} title={!discordRpcEnabled ? pick("Activez Discord Rich Presence pour utiliser cette fonction.", "Enable Discord Rich Presence to use this feature.") : undefined} onClick={() => { onCustomizeRpc(game); setMenu(null); }} className={`${itemClass} disabled:cursor-not-allowed disabled:opacity-40`}>
             ✧ Personnaliser Discord RPC
           </button>
         )}
