@@ -450,6 +450,7 @@ export function SettingsView({
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
   const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
+  const [discordRpcHighlight, setDiscordRpcHighlight] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
   const [runningBoost, setRunningBoost] = useState(false);
   const [applyingBaseline, setApplyingBaseline] = useState(false);
@@ -4019,7 +4020,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={() => { setTab("system"); onTabChange?.("system"); window.setTimeout(() => { window.requestAnimationFrame(() => { window.requestAnimationFrame(() => document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" })); }); }, 450); }} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={() => { setTab("system"); onTabChange?.("system"); window.setTimeout(() => { window.requestAnimationFrame(() => { window.requestAnimationFrame(() => { const target = document.getElementById("discord-rpc-toggle"); target?.scrollIntoView({ behavior: "smooth", block: "center" }); setDiscordRpcHighlight(true); window.setTimeout(() => setDiscordRpcHighlight(false), 3500); }); }); }, 450); }} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
@@ -4756,7 +4757,7 @@ export function SettingsView({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-4">
+                  <div className={`flex items-center justify-between gap-4 rounded-xl border px-3 py-3 transition-all duration-500 ${discordRpcHighlight ? "border-indigo-300/80 bg-indigo-400/15 shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)] ring-2 ring-indigo-300/40" : "border-transparent bg-transparent"}`}>
                     <div>
                       <div className="text-sm font-semibold text-white">
                         {pick(
