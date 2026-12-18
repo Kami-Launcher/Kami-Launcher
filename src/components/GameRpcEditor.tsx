@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Sparkles, X } from "lucide-react";
 import type { Game, GameDiscordRpcProfile } from "../types";
 import { useI18n } from "../lib/i18n";
+import { DiscordRpcPreview } from "./DiscordRpcPreview";
 
 const EMPTY_PROFILE: GameDiscordRpcProfile = {
   enabled: false,
@@ -20,11 +21,15 @@ export function GameRpcEditor({
   profile,
   onClose,
   onSave,
+  launcherTheme,
+  smallImageTheme,
 }: {
   game: Game;
   profile?: GameDiscordRpcProfile;
   onClose: () => void;
   onSave: (profile: GameDiscordRpcProfile) => Promise<void>;
+  launcherTheme: "dark" | "light";
+  smallImageTheme: "dark" | "light";
 }) {
   const { pick } = useI18n();
   const [draft, setDraft] = useState<GameDiscordRpcProfile>(() => ({
@@ -77,6 +82,17 @@ export function GameRpcEditor({
           </div>
           <label className="flex items-center gap-2 text-xs text-white/65"><input type="checkbox" checked={draft.show_elapsed_time} onChange={(e) => update("show_elapsed_time", e.target.checked)} />{pick("Afficher le temps écoulé", "Show elapsed time")}</label>
           <p className="text-[10px] leading-relaxed text-white/35">{pick("Utilisez des URL HTTPS publiques. Les images doivent être accessibles par Discord.", "Use public HTTPS image URLs. Images must be accessible to Discord.")}</p>
+          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-3">
+            <DiscordRpcPreview
+              game={game}
+              profile={draft}
+              mode="custom"
+              useGameCover={false}
+              launcherTheme={launcherTheme}
+              smallImageTheme={smallImageTheme}
+              previewDraft
+            />
+          </div>
           {notice && <p className="break-all text-xs text-emerald-200/80">{notice}</p>}
         </div>
         <footer className="mt-6 flex justify-end gap-2">
