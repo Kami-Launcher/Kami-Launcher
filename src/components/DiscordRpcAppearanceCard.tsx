@@ -42,15 +42,26 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
     setArtwork(settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover"));
   }, [settings.discord_rpc_launcher_theme, settings.discord_rpc_small_image_theme, settings.discord_rpc_use_game_cover, settings.discord_rpc_kami_artwork]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(async () => {
-      setSaving(true); setNotice(null);
-      try { await onSave(launcherTheme, smallImageTheme, artwork); setNotice(pick("Réglages appliqués automatiquement.", "Settings applied automatically.")); }
-      catch (error) { setNotice(String(error)); }
-      finally { setSaving(false); }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [launcherTheme, smallImageTheme, artwork]);
+  const applyAppearance = async (
+    nextLauncherTheme: RpcArtworkTheme,
+    nextSmallImageTheme: RpcArtworkTheme,
+    nextArtwork: GameDiscordRpcKamiArtwork
+  ) => {
+    if (nextLauncherTheme === launcherTheme && nextSmallImageTheme === smallImageTheme && nextArtwork === artwork) return;
+    setLauncherTheme(nextLauncherTheme);
+    setSmallImageTheme(nextSmallImageTheme);
+    setArtwork(nextArtwork);
+    setSaving(true);
+    setNotice(null);
+    try {
+      await onSave(nextLauncherTheme, nextSmallImageTheme, nextArtwork);
+      setNotice(pick("Réglage appliqué.", "Setting applied."));
+    } catch (error) {
+      setNotice(String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const overrideIds = useMemo(() => [...new Set([
     ...Object.keys(overrideSettings.game_discord_rpc_kami_artwork_modes ?? {}),
@@ -81,11 +92,11 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
       <div className="flex items-center gap-2 text-xs font-medium text-white/55 uppercase tracking-wider"><ImageIcon className="h-3.5 w-3.5" />{pick("Apparence Discord RPC", "Discord RPC appearance")}</div>
       <div className="flex flex-col gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image Discord", "Discord large image")}</div>
-        <div className="relative grid grid-cols-3 gap-1 rounded-full bg-white/[0.06] p-1">{([["launcher", pick("Logo du lanceur", "Launcher logo")], ["cover", pick("Jaquette du jeu", "Game cover")], ["icon", pick("Icône du jeu", "Game icon")]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setArtwork(value)} aria-pressed={artwork === value} className={`relative z-[1] min-h-9 rounded-full px-2 py-2 text-[10px] font-semibold transition-colors ${artwork === value ? "bg-white text-zinc-950 shadow-sm" : "text-white/60 hover:text-white"}`}>{label}</button>)}</div>
+        <div className="relative grid grid-cols-3 gap-1 rounded-full bg-white/[0.06] p-1">{([["launcher", pick("Logo du lanceur", "Launcher logo")], ["cover", pick("Jaquette du jeu", "Game cover")], ["icon", pick("Icône du jeu", "Game icon")]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => void applyAppearance(launcherTheme, smallImageTheme, value)} aria-pressed={artwork === value} className={`relative z-[1] min-h-9 rounded-full px-2 py-2 text-[10px] font-semibold transition-colors ${artwork === value ? "bg-white text-zinc-950 shadow-sm" : "text-white/60 hover:text-white"}`}>{label}</button>)}</div>
         <p className="text-[10px] text-white/45">{game ? pick(`Exemple visuel basé sur « ${game.name} » : cela ne modifie aucun réglage de ce jeu.`, `Example artwork based on “${game.name}”. This does not change that game’s settings.`) : pick("Sélectionnez un jeu sur l’accueil pour afficher son aperçu.", "Select a game on the home screen to show its preview.")}</p>
       </div>
-      <div className="flex flex-col gap-2"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => setLauncherTheme("dark"))}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => setLauncherTheme("light"))}</div></div>
-      <div className="flex flex-col gap-2"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => setSmallImageTheme("dark"))}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => setSmallImageTheme("light"))}</div><p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div>
+      <div className="flex flex-col gap-2"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => void applyAppearance("dark", smallImageTheme, artwork))}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => void applyAppearance("light", smallImageTheme, artwork))}</div></div>
+      <div className="flex flex-col gap-2"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => void applyAppearance(launcherTheme, "dark", artwork))}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => void applyAppearance(launcherTheme, "light", artwork))}</div><p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div>
       {game && <div className="rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
       {notice && <p className="text-xs text-white/70">{notice}</p>}
       <div className="rounded-xl border border-white/10 bg-black/15 p-3">
