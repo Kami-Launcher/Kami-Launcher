@@ -1152,6 +1152,7 @@ export function SettingsView({
   const [friendsOnlineOnly, setFriendsOnlineOnly] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
   const [otherDock, setOtherDock] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
   const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
   const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
   const [confirmVignetteAll, setConfirmVignetteAll] = useState(false);
   const customVignetteCount = Object.keys(vignetteStore.games).length;
@@ -4188,6 +4189,25 @@ export function SettingsView({
                         <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
                       </div>
                       <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Nombre de jeux dans le dock des autres pages", "Games count in the dock on other pages")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Réglage indépendant du dock de l'accueil. Les favoris restent prioritaires.", "Independent from the home page dock. Favorites remain prioritized.")}</div>
+                      </div>
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                        {[4, 6, 8, 10, 12, 16].map((count) => (
+                          <button
+                            key={count}
+                            type="button"
+                            onClick={() => setOtherDockCount(count)}
+                            aria-pressed={otherDockCount === count}
+                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${otherDockCount === count ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}
+                          >
+                            {count}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
                       <div>
