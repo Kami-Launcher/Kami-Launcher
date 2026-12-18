@@ -7,7 +7,7 @@ import { useI18n } from "../lib/i18n";
 export const SGDB_KEY_PAGE = "https://www.steamgriddb.com/profile/preferences/api";
 
 /** Settings card where the SteamGridDB API key is entered (kept in the system keychain, like the IGDB credentials). */
-export function SgdbKeyCard({ showApiKey = false }: { showApiKey?: boolean }) {
+export function SgdbKeyCard({ showApiKey = false, onToggleShow }: { showApiKey?: boolean; onToggleShow?: () => void }) {
   const { pick } = useI18n();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [editing, setEditing] = useState(false);
@@ -92,14 +92,17 @@ export function SgdbKeyCard({ showApiKey = false }: { showApiKey?: boolean }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <input
-            type={showApiKey ? "text" : "password"}
-            autoComplete="new-password"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            placeholder={pick("Clé d'API SteamGridDB", "SteamGridDB API key")}
-            className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-          />
+          <div className="flex gap-2">
+            <input
+              type={showApiKey ? "text" : "password"}
+              autoComplete="new-password"
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+              placeholder={pick("Clé d'API SteamGridDB", "SteamGridDB API key")}
+              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+            />
+            {onToggleShow && <button type="button" onClick={onToggleShow} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKey ? "Masquer" : "Afficher"}</button>}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="button" onClick={() => void openUrl(SGDB_KEY_PAGE)} className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 transition hover:text-white">
               {pick("Obtenir ma clé d'API", "Get my API key")}
