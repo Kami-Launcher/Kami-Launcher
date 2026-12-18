@@ -459,7 +459,7 @@ export function SettingsView({
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [syncMode, setSyncMode] = useState<"local" | "custom">(settings.sync_mode ?? "local");
   const [steamApiKey, setSteamApiKey] = useState(settings.steam_api_key ?? "");
-  const [showSteamApiKey, setShowSteamApiKey] = useState(false);
+  const [showApiKeys, setShowApiKeys] = useState(false);
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
@@ -1595,7 +1595,7 @@ export function SettingsView({
                           <input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://xxxx.supabase.co" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                         </label>
                         <label className="text-xs text-white/65 flex flex-col gap-1">Clé publique (publishable / anon)
-                          <input value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                          <input type={showApiKeys ? "text" : "password"} value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                         </label>
                       </div>
                     )}
@@ -1655,6 +1655,11 @@ export function SettingsView({
                   <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Clés API", "API keys")}
                   </div>
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => setShowApiKeys((visible) => !visible)} aria-pressed={showApiKeys} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/10">
+                      {showApiKeys ? pick("Masquer toutes les clés", "Hide all keys") : pick("Afficher toutes les clés", "Show all keys")}
+                    </button>
+                  </div>
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">Steam Web API</div>
@@ -1663,8 +1668,8 @@ export function SettingsView({
                     </div>
                     <label className="text-xs text-white/65 flex flex-col gap-1">{tr("Clé API Steam")}
                       <div className="flex gap-2">
-                        <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder={tr("Votre clé Steam Web API")} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                        <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
+                        <input type={showApiKeys ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder={tr("Votre clé Steam Web API")} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        <button type="button" onClick={() => setShowApiKeys((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys ? "Masquer" : "Afficher"}</button>
                       </div>
                     </label>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1736,7 +1741,7 @@ export function SettingsView({
                           <label className="flex flex-col gap-1.5">
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client Secret</span>
                             <input
-                              type="password"
+                              type={showApiKeys ? "text" : "password"}
                               autoComplete="new-password"
                               value={igdbClientSecret}
                               onChange={(event) => setIgdbClientSecret(event.target.value)}
@@ -1779,8 +1784,8 @@ export function SettingsView({
                       )}
                     </p>
                   </section>
-                  <SgdbKeyCard />
-                  <EgdataKeyCard onSaved={onRescanSteam} />
+                  <SgdbKeyCard showApiKey={showApiKeys} />
+                  <EgdataKeyCard onSaved={onRescanSteam} showApiKey={showApiKeys} />
                 </div>
               </div>
             )}
