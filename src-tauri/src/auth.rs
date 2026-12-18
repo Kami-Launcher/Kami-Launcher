@@ -258,7 +258,6 @@ pub async fn handle_deep_link(app: tauri::AppHandle, raw_url: String) {
     let Some(token) = params.get("access_token").cloned() else { return; };
     let refresh_token = params.get("refresh_token").cloned().unwrap_or_default();
     let expires_in = params.get("expires_in").and_then(|v| v.parse::<u64>().ok()).unwrap_or(3600);
-    if !refresh_token.is_empty() { let _ = persist_refresh_token(&app, &refresh_token); }
     let Ok((base, key)) = config(&app) else { return; };
     let response = reqwest::Client::new()
         .get(format!("{base}/auth/v1/user"))
@@ -268,6 +267,12 @@ pub async fn handle_deep_link(app: tauri::AppHandle, raw_url: String) {
     let Ok(response) = response else { return; };
     if !response.status().is_success() { return; }
     let Ok(user) = response.json::<AuthUser>().await else { return; };
+    if !refresh_token.is_empty() {
+        if let Err(error) = persist_refresh_token(&app, &refresh_token) {
+            eprintln!("Could not securely persist the account refresh token: {error}");
+            return;
+        }
+    }
     if let Ok(mut guard) = session().lock() {
         *guard = Some(AuthSession {
             access_token: token,
