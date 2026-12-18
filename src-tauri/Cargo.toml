@@ -45,8 +45,8 @@ windows = { version = "0.58", features = ["Foundation", "Foundation_Collections"
 libc = "0.2"
 cpal = "0.17.3"
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSEvent", "NSWindow"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSProcessInfo", "NSGeometry"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSEvent", "NSGraphicsContext", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDate", "NSProcessInfo", "NSGeometry"] }
 screencapturekit = { version = "12.0.2", features = ["macos_13_0"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
