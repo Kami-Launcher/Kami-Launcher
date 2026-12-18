@@ -337,10 +337,19 @@ fn send_activity_payload(
     })
     .to_string();
 
+    eprintln!(
+        "[Discord RPC][ipc] payload envoyé seq={} game={} activité={}",
+        seq,
+        active_game.unwrap_or("<idle>"),
+        activity
+    );
     let frame = encode_ipc_frame(1, &cmd);
     pipe.write_all(&frame)
         .and_then(|_| pipe.flush())
-        .map_err(|e| format!("Écriture IPC Discord échouée: {e}"))?;
+        .map_err(|e| {
+            eprintln!("[Discord RPC][ipc] échec écriture seq={}: {}", seq, e);
+            format!("Écriture IPC Discord échouée: {e}")
+        })?;
 
     if let Some((opcode, body)) = read_ipc_frame(pipe) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
@@ -354,10 +363,13 @@ fn send_activity_payload(
                 return Err(format!("Discord: {msg}"));
             }
             eprintln!(
-                "[Discord RPC][ipc] réponse opcode={} seq={} keys={:?}",
-                opcode,
+                "[Discord RPC][ipc] réponse complète seq={} opcode={} cmd={:?} evt={:?} nonce={:?} data={}",
                 seq,
-                v.as_object().map(|object| object.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+                opcode,
+                v.get("cmd").and_then(serde_json::Value::as_str).unwrap_or("<absent>"),
+                v.get("evt").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+                v.get("nonce").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+                v.get("data").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
             );
         } else {
             eprintln!("[Discord RPC][ipc] réponse non JSON opcode={} seq={} bytes={}", opcode, seq, body.len());
