@@ -4774,7 +4774,7 @@ export function SettingsView({
                     )}
                   </div>
 
-                  <div id="discord-rpc-integration-row" className={`flex items-center justify-between gap-4 rounded-xl border px-3 py-3 transition-all duration-500 ${discordRpcHighlight ? "border-indigo-300/80 bg-indigo-400/15 shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)] ring-2 ring-indigo-300/40" : "border-transparent bg-transparent"}`}>
+                  <div id="discord-rpc-integration-row" id="discord-rpc-integration-row" className={`flex items-center justify-between gap-4 rounded-xl border px-3 py-3 transition-all duration-500 ${discordRpcHighlight ? "border-indigo-300/80 bg-indigo-400/15 shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)] ring-2 ring-indigo-300/40" : "border-transparent bg-transparent"}`}>
                     <div>
                       <div className="text-sm font-semibold text-white">
                         {pick(
