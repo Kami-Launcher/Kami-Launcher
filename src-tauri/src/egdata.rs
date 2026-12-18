@@ -87,6 +87,12 @@ pub fn get_egdata_status() -> Result<EgdataStatus, String> {
     Ok(EgdataStatus { configured: read_key()?.is_some() })
 }
 
+/// Returns the cached key when available; otherwise reads it from the system Keychain.
+#[tauri::command]
+pub fn get_egdata_key() -> Result<Option<String>, String> {
+    read_key()
+}
+
 #[tauri::command]
 pub async fn set_egdata_key(key: String) -> Result<EgdataStatus, String> {
     let key = key.trim().to_string();
