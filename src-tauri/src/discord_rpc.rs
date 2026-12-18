@@ -179,9 +179,8 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
     build_activity_json_with_assets(active_game, start_unix, clear, profile, "", "", None, false)
 }
 
-/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
-pub /// Discord's media proxy may not decode ICO files. Convert only ICO URLs through
-/// an image proxy; keep all other public image URLs unchanged.
+// Discord's media proxy may not decode ICO files. Convert only ICO URLs through
+// an image proxy; keep all other public image URLs unchanged.
 fn discord_compatible_image_url(url: &str) -> String {
     let trimmed = url.trim();
     let lower = trimmed.to_ascii_lowercase();
@@ -200,6 +199,7 @@ fn discord_compatible_image_url(url: &str) -> String {
         .replace('&', "%26");
     format!("https://images.weserv.nl/?url={}&output=png", source.replace('/', "%2F"))
 }
+/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
 fn build_activity_json_with_assets(
     active_game: Option<&str>,
     start_unix: Option<u64>,
