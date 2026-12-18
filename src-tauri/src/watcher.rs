@@ -1434,7 +1434,7 @@ pub fn start_background_watcher(app: AppHandle) {
                     selected_game_id
                         .and_then(|id| settings.game_discord_rpc_kami_artwork_modes.get(id))
                         .map(String::as_str)
-                        .unwrap_or(if settings.discord_rpc_use_game_cover { "cover" } else { "launcher" })
+                        .unwrap_or(settings.discord_rpc_kami_artwork.as_str())
                 } else {
                     "launcher"
                 };
