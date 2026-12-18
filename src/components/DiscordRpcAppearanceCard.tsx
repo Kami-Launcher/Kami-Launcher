@@ -98,9 +98,16 @@ export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onSav
             <span>{pick("Kami RPC indisponible", "Kami RPC unavailable")}</span>
             <span>{unavailableOpen ? "−" : "+"}</span>
           </button>
-          {unavailableOpen && <div className="mt-3 flex flex-col gap-2 text-xs text-white/45">
-            <p>{pick("Les réglages d’apparence Kami RPC sont indisponibles tant que Discord Rich Presence est désactivé.", "Kami RPC appearance settings are unavailable while Discord Rich Presence is disabled.")}</p>
-            <a href="#discord-rpc-toggle" className="w-fit text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</a>
+          {unavailableOpen && <div className="mt-3 flex flex-col gap-4">
+            <div className="flex flex-col gap-2 opacity-40 pointer-events-none">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image Discord", "Discord large image")}</div>
+              <div className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.06] p-1">{([["launcher", pick("Logo du lanceur", "Launcher logo")], ["cover", pick("Jaquette du jeu", "Game cover")], ["icon", pick("Icône du jeu", "Game icon")]] as const).map(([value, label]) => <button key={value} type="button" disabled aria-pressed={artwork === value} className={`min-h-9 rounded-full px-2 py-2 text-[10px] font-semibold ${artwork === value ? "bg-white text-zinc-950" : "text-white/60"}`}>{label}</button>)}</div>
+              <p className="text-[10px] text-white/45">{game ? pick(`Exemple visuel basé sur « ${game.name} » : cela ne modifie aucun réglage de ce jeu.`, `Example artwork based on “${game.name}”. This does not change that game’s settings.`) : pick("Sélectionnez un jeu sur l’accueil pour afficher son aperçu.", "Select a game on the home screen to show its preview.")}</p>
+            </div>
+            <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => {})}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => {})}</div></div>
+            <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => {})}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => {})}<p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div></div>
+            {game && <div className="opacity-40 pointer-events-none rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
+            <a href="#discord-rpc-toggle" className="w-fit text-xs text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</a>
           </div>}
         </div>
       ) : <> 
