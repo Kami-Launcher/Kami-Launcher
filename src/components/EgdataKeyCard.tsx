@@ -7,7 +7,7 @@ import { useI18n } from "../lib/i18n";
 export const EGDATA_KEY_PAGE = "https://devs.egdata.app/";
 
 /** Settings card where the EGData API key is entered (kept in the system keychain, like the IGDB credentials). */
-export function EgdataKeyCard({ onSaved }: { onSaved: () => void }) {
+export function EgdataKeyCard({ onSaved, showApiKey = false }: { onSaved: () => void; showApiKey?: boolean }) {
   const { pick } = useI18n();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [editing, setEditing] = useState(false);
@@ -94,7 +94,7 @@ export function EgdataKeyCard({ onSaved }: { onSaved: () => void }) {
       ) : (
         <div className="flex flex-col gap-3">
           <input
-            type="password"
+            type={showApiKey ? "text" : "password"}
             autoComplete="new-password"
             value={key}
             onChange={(event) => setKey(event.target.value)}
