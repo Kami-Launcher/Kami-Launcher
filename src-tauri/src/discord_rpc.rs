@@ -186,6 +186,11 @@ fn discord_compatible_image_url(url: &str) -> String {
     let lower = trimmed.to_ascii_lowercase();
     let path = lower.split(['?', '#']).next().unwrap_or(&lower);
     if !path.ends_with(".ico") {
+        eprintln!(
+            "[Discord RPC][image] URL conservée sans conversion: format={} host={}",
+            path.rsplit('.').next().unwrap_or("inconnu"),
+            reqwest::Url::parse(trimmed).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| "<inconnu>".to_string())
+        );
         return trimmed.to_string();
     }
 
@@ -197,7 +202,12 @@ fn discord_compatible_image_url(url: &str) -> String {
         .replace('?', "%3F")
         .replace('#', "%23")
         .replace('&', "%26");
-    format!("https://images.weserv.nl/?url={}&output=png", source.replace('/', "%2F"))
+    let converted = format!("https://images.weserv.nl/?url={}&output=png", source.replace('/', "%2F"));
+    eprintln!(
+        "[Discord RPC][image] ICO détecté, conversion demandée: source={} proxy={}",
+        trimmed, converted
+    );
+    converted
 }
 /// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
 fn build_activity_json_with_assets(
@@ -241,7 +251,17 @@ fn build_activity_json_with_assets(
                 .filter(|s| is_public_image(s))
                 .or(configured_small);
             let mut assets = serde_json::Map::new();
+            eprintln!(
+                "[Discord RPC][image] sélection artwork: jeu={} source={} source_host={}",
+                game_name,
+                large_url.unwrap_or("<logo Discord>"),
+                large_url.and_then(|url| reqwest::Url::parse(url).ok()).and_then(|url| url.host_str().map(str::to_string)).unwrap_or_else(|| "<aucun>".to_string())
+            );
             let discord_large_url = large_url.map(discord_compatible_image_url);
+            eprintln!(
+                "[Discord RPC][image] artwork envoyé à Discord: {}",
+                discord_large_url.as_deref().unwrap_or("logo")
+            );
             assets.insert("large_image".into(), json!(discord_large_url.as_deref().unwrap_or("logo")));
             let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
             let large_text = custom_large_text.unwrap_or_else(|| if selected_art.is_some() { game_name } else { "Kami Launcher" });
