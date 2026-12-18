@@ -102,6 +102,7 @@ export function EgdataKeyCard({ onSaved, showApiKey = false, onToggleShow }: { o
             <code className="block break-all text-xs text-white/85">{revealedKey || "Aucune clé enregistrée"}</code>
           </div>}
           <div className="flex flex-wrap gap-2">
+            {onToggleShow && <button type="button" onClick={onToggleShow} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-[11px] font-semibold text-white/75 hover:bg-white/10">{showApiKey ? "Masquer" : "Afficher"}</button>}
             <button type="button" onClick={() => setEditing(true)} className="rounded-full bg-white/[0.08] px-3.5 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14]">
               {pick("Modifier", "Edit key")}
             </button>
