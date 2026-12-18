@@ -1,4 +1,3 @@
-use keyring::{Entry, Error as KeyringError};
 use reqwest::Client;
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -6,9 +5,12 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex as AsyncMutex;
 
-const KEYRING_SERVICE: &str = "com.gamelauncher.igdb";
 const CLIENT_ID_ACCOUNT: &str = "twitch-client-id";
 const CLIENT_SECRET_ACCOUNT: &str = "twitch-client-secret";
+const IGDB_LEGACY: &[(&str, &str)] = &[
+    ("com.gamelauncher.igdb", CLIENT_ID_ACCOUNT),
+    ("com.gamelauncher.igdb", CLIENT_SECRET_ACCOUNT),
+];
 const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
 const GAMES_URL: &str = "https://api.igdb.com/v4/games";
 const LOGOS_URL: &str = "https://api.igdb.com/v4/logos";
@@ -159,11 +161,6 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-fn credential_entry(account: &str) -> Result<Entry, String> {
-    Entry::new(KEYRING_SERVICE, account)
-        .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
-}
-
 static CREDENTIAL_CACHE: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new();
 
 fn credential_cache() -> &'static Mutex<Option<(String, String)>> {
@@ -184,16 +181,9 @@ fn read_credential(account: &str) -> Result<Option<String>, String> {
         return Ok((!value.trim().is_empty()).then(|| value.clone()));
     }
 
-    // Read the Twitch credential pair during one initialization of this cache.
-    let read = |key: &str| -> Result<String, String> {
-        match credential_entry(key)?.get_password() {
-            Ok(value) => Ok(value),
-            Err(KeyringError::NoEntry) => Ok(String::new()),
-            Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
-        }
-    };
-    let client_id = read(CLIENT_ID_ACCOUNT)?;
-    let client_secret = read(CLIENT_SECRET_ACCOUNT)?;
+    // Both Twitch values are read from the same centralized Keychain item.
+    let client_id = crate::secure_store::get("igdb.client_id", IGDB_LEGACY)?.unwrap_or_default();
+    let client_secret = crate::secure_store::get("igdb.client_secret", IGDB_LEGACY)?.unwrap_or_default();
     *cache = Some((client_id.clone(), client_secret.clone()));
     let value = if slot == 0 { client_id } else { client_secret };
     Ok((!value.trim().is_empty()).then_some(value))
@@ -208,16 +198,21 @@ fn update_credential_cache(client_id: &str, client_secret: &str) -> Result<(), S
 }
 
 fn save_credential(account: &str, value: &str) -> Result<(), String> {
-    credential_entry(account)?
-        .set_password(value)
-        .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))
+    let key = match account {
+        CLIENT_ID_ACCOUNT => "igdb.client_id",
+        CLIENT_SECRET_ACCOUNT => "igdb.client_secret",
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    crate::secure_store::set(key, value, IGDB_LEGACY)
 }
 
 fn delete_credential(account: &str) -> Result<(), String> {
-    match credential_entry(account)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
-    }
+    let key = match account {
+        CLIENT_ID_ACCOUNT => "igdb.client_id",
+        CLIENT_SECRET_ACCOUNT => "igdb.client_secret",
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    crate::secure_store::delete(key, IGDB_LEGACY)
 }
 
 fn credentials() -> Result<(String, String), String> {
