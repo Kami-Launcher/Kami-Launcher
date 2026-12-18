@@ -2141,6 +2141,8 @@ export default function App() {
           {initialLoading && (
             <motion.div
               data-tauri-drag-region
+              onMouseDownCapture={(event) => dlog("window-drag", "Startup screen mousedown", { button: event.button, x: event.screenX, y: event.screenY, target: (event.target as HTMLElement)?.tagName, trusted: event.nativeEvent.isTrusted })}
+              onPointerDownCapture={(event) => dlog("window-drag", "Startup screen pointerdown", { button: event.button, pointerType: event.pointerType, x: event.screenX, y: event.screenY, trusted: event.nativeEvent.isTrusted })}
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
