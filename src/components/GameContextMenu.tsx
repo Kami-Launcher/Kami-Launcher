@@ -27,6 +27,12 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
   const vignetteStore = useVignetteStore();
   const [vignetteFor, setVignetteFor] = useState<{ id: string; name: string } | null>(null);
   const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  const [rpcUnavailableOpen, setRpcUnavailableOpen] = useState(false);
+  const [rpcContextActionHidden, setRpcContextActionHidden] = useState(false);
+
+  useEffect(() => {
+    if (discordRpcEnabled) setRpcContextActionHidden(false);
+  }, [discordRpcEnabled]);
 
   useEffect(() => {
     const open = (event: MouseEvent) => {
@@ -122,15 +128,24 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
             {trayPinnedIds.includes(game.id) ? tr("Désépingler du menu tray") : tr("Épingler au menu tray")}
           </button>
         )}
-        {game && (
-          <>
-            <button type="button" role="menuitem" disabled={!discordRpcEnabled} title={!discordRpcEnabled ? pick("Activez Discord Rich Presence pour utiliser cette fonction.", "Enable Discord Rich Presence to use this feature.") : undefined} onClick={() => { onCustomizeRpc(game); setMenu(null); }} className={`${itemClass} disabled:cursor-not-allowed disabled:opacity-40`}>
-              ✧ Personnaliser Discord RPC
-            </button>
-            {!discordRpcEnabled && <button type="button" role="menuitem" onClick={() => { setMenu(null); onNavigateDiscordRpc(); }} className={`${itemClass} text-white/65 underline underline-offset-2`}>
-              {pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}
-            </button>}
-          </>
+        {game && !rpcContextActionHidden && (
+          <button
+            type="button"
+            role="menuitem"
+            aria-disabled={!discordRpcEnabled}
+            onClick={() => {
+              if (!discordRpcEnabled) {
+                setMenu(null);
+                setRpcUnavailableOpen(true);
+                return;
+              }
+              onCustomizeRpc(game);
+              setMenu(null);
+            }}
+            className={`${itemClass} ${discordRpcEnabled ? "" : "cursor-not-allowed opacity-40"}`}
+          >
+            ✧ Personnaliser Discord RPC
+          </button>
         )}
         {game?.source === "epic" && game.appid && (
           <button type="button" role="menuitem" onClick={() => { onRefreshEpicMetadata(game); setMenu(null); }} className={itemClass}>
@@ -177,6 +192,30 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
           </button>
         )}
       </div>
+      {rpcUnavailableOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setRpcUnavailableOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="rpc-unavailable-title" className="w-full max-w-md rounded-2xl border border-white/15 bg-[#171717] p-5 shadow-2xl">
+            <h2 id="rpc-unavailable-title" className="text-sm font-semibold text-white">{pick("Discord RPC indisponible", "Discord RPC unavailable")}</h2>
+            <p className="mt-2 text-xs leading-relaxed text-white/55">
+              {pick(
+                "La personnalisation Discord RPC nécessite que Discord Rich Presence soit activé. Activez l’intégration dans Paramètres → Système pour utiliser cette fonction.",
+                "Discord RPC customization requires Discord Rich Presence to be enabled. Turn on the integration in Settings → System to use this feature."
+              )}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setRpcUnavailableOpen(false)} className="rounded-full border border-white/15 px-3.5 py-2 text-[11px] font-semibold text-white/75 hover:bg-white/10">
+                {pick("Compris", "Got it")}
+              </button>
+              <button type="button" onClick={() => { setRpcContextActionHidden(true); setRpcUnavailableOpen(false); }} className="rounded-full border border-white/15 px-3.5 py-2 text-[11px] font-semibold text-white/75 hover:bg-white/10">
+                {pick("Compris, cacher la fonction", "Got it, hide this option")}
+              </button>
+              <button type="button" onClick={() => { setRpcUnavailableOpen(false); onNavigateDiscordRpc(); }} className="rounded-full bg-white px-3.5 py-2 text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200">
+                {pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }
