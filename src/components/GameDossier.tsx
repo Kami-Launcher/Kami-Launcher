@@ -55,6 +55,7 @@ interface GameDossierProps {
   epicMetadataVersion: number;
   onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
+  discordRpcEnabled: boolean;
   rpcProfile?: GameDiscordRpcProfile;
   rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
@@ -121,6 +122,7 @@ export function GameDossier({
   epicMetadataVersion,
   onRefreshEpicMetadata,
   onCustomizeRpc,
+  discordRpcEnabled,
   rpcProfile,
   rpcGameCoverUrl,
   rpcMode,
@@ -1189,7 +1191,8 @@ export function GameDossier({
           </div>
         )}
 
-        {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
+        {/* Discord Rich Presence controls stay visible but unavailable when the integration is off. */}
+        <fieldset disabled={!discordRpcEnabled} className={`min-w-0 space-y-4 border-0 p-0 ${discordRpcEnabled ? "" : "opacity-40"}`}>
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
@@ -1323,6 +1326,7 @@ export function GameDossier({
             fallbackApplicationId={rpcFallbackApplicationId}
           />
         </div>
+        </fieldset>
       </div>
     </section>
   );
