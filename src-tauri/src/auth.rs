@@ -114,6 +114,9 @@ pub async fn restore_session(app: tauri::AppHandle) -> Result<AuthStatus, String
         // only when Supabase explicitly rejects the refresh token.
         if status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED {
             remove_persisted_refresh_token(&app);
+            if let Ok(mut guard) = session().lock() {
+                *guard = None;
+            }
         }
         return Err(parse_error(status, &body));
     }
