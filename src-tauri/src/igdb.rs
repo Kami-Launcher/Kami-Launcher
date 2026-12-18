@@ -164,12 +164,47 @@ fn credential_entry(account: &str) -> Result<Entry, String> {
         .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
 }
 
+static CREDENTIAL_CACHE: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new();
+
+fn credential_cache() -> &'static Mutex<Option<(String, String)>> {
+    CREDENTIAL_CACHE.get_or_init(|| Mutex::new(None))
+}
+
 fn read_credential(account: &str) -> Result<Option<String>, String> {
-    match credential_entry(account)?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    let slot = match account {
+        CLIENT_ID_ACCOUNT => 0,
+        CLIENT_SECRET_ACCOUNT => 1,
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    let mut cache = credential_cache()
+        .lock()
+        .map_err(|_| "Cache IGDB indisponible.".to_string())?;
+    if let Some((client_id, client_secret)) = cache.as_ref() {
+        let value = if slot == 0 { client_id } else { client_secret };
+        return Ok((!value.trim().is_empty()).then(|| value.clone()));
     }
+
+    // Read the Twitch credential pair during one initialization of this cache.
+    let read = |key: &str| -> Result<String, String> {
+        match credential_entry(key)?.get_password() {
+            Ok(value) => Ok(value),
+            Err(KeyringError::NoEntry) => Ok(String::new()),
+            Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+        }
+    };
+    let client_id = read(CLIENT_ID_ACCOUNT)?;
+    let client_secret = read(CLIENT_SECRET_ACCOUNT)?;
+    *cache = Some((client_id.clone(), client_secret.clone()));
+    let value = if slot == 0 { client_id } else { client_secret };
+    Ok((!value.trim().is_empty()).then_some(value))
+}
+
+fn update_credential_cache(client_id: &str, client_secret: &str) -> Result<(), String> {
+    *credential_cache()
+        .lock()
+        .map_err(|_| "Cache IGDB indisponible.".to_string())? =
+        Some((client_id.to_string(), client_secret.to_string()));
+    Ok(())
 }
 
 fn save_credential(account: &str, value: &str) -> Result<(), String> {
@@ -480,6 +515,7 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
         return Err(error);
     }
 
+    update_credential_cache(&client_id, &client_secret)?;
     *token_cache().lock().await = Some(validated_token);
     Ok(IgdbStatus { configured: true })
 }
@@ -488,6 +524,7 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
 pub async fn clear_igdb_credentials() -> Result<IgdbStatus, String> {
     delete_credential(CLIENT_ID_ACCOUNT)?;
     delete_credential(CLIENT_SECRET_ACCOUNT)?;
+    update_credential_cache("", "")?;
     *token_cache().lock().await = None;
     Ok(IgdbStatus { configured: false })
 }
