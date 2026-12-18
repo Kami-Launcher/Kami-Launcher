@@ -1941,6 +1941,9 @@ export default function App() {
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
+              rpcUseGameCover={Boolean(settings.discord_rpc_use_game_cover)}
+              rpcLauncherTheme={settings.discord_rpc_launcher_theme ?? "dark"}
+              rpcSmallImageTheme={settings.discord_rpc_small_image_theme ?? "dark"}
               onRpcModeChange={async (mode) => {
                 if (!selectedGame) return;
                 const gameId = selectedGame.id;
