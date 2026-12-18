@@ -2828,9 +2828,24 @@ pub fn set_custom_art(
         if clean.is_empty() {
             map.remove(&game_id);
         } else {
-            map.insert(game_id, clean);
+            map.insert(game_id.clone(), clean.clone());
         }
     }
+
+    // Keep the Discord watcher in sync at the same time as a custom cover is saved.
+    // SteamGridDB image URLs are already public CDN URLs; preserve the exact selected URL.
+    if kind == "cover" {
+        let public_url = reqwest::Url::parse(&clean)
+            .ok()
+            .filter(|url| url.scheme() == "https" && url.host_str().is_some())
+            .map(|_| clean.clone());
+        if let Some(url) = public_url {
+            settings.game_discord_rpc_cover_urls.insert(game_id, url);
+        } else {
+            settings.game_discord_rpc_cover_urls.remove(&game_id);
+        }
+    }
+
     save_settings_to_disk(&app, &settings)?;
     Ok(settings)
 }
