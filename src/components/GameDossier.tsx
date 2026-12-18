@@ -30,7 +30,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -57,10 +57,11 @@ interface GameDossierProps {
   onCustomizeRpc: (game: Game) => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcMode: GameDiscordRpcMode;
-  rpcUseGameCover: boolean;
+  rpcKamiArtwork: GameDiscordRpcKamiArtwork;
   rpcLauncherTheme: "dark" | "light";
   rpcSmallImageTheme: "dark" | "light";
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
+  onRpcKamiOptionChange: (option: GameDiscordRpcKamiOption, value: string) => Promise<void>;
 }
 
 const NO_WALLPAPERS: Record<string, string[]> = {};
@@ -120,10 +121,11 @@ export function GameDossier({
   onCustomizeRpc,
   rpcProfile,
   rpcMode,
-  rpcUseGameCover,
+  rpcKamiArtwork,
   rpcLauncherTheme,
   rpcSmallImageTheme,
   onRpcModeChange,
+  onRpcKamiOptionChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
@@ -157,7 +159,18 @@ export function GameDossier({
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const [savingRpcKamiOption, setSavingRpcKamiOption] = useState(false);
   const rpcModeSaveRef = useRef(false);
+
+  const handleRpcKamiOptionChange = async (option: GameDiscordRpcKamiOption, value: string) => {
+    if (savingRpcKamiOption) return;
+    setSavingRpcKamiOption(true);
+    try {
+      await onRpcKamiOptionChange(option, value);
+    } finally {
+      setSavingRpcKamiOption(false);
+    }
+  };
 
   const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
     if (rpcModeSaveRef.current || mode === rpcMode) return;
@@ -1218,6 +1231,59 @@ export function GameDossier({
           </div>
           {rpcMode === "native" && <p className="text-xs text-white/45">{pick("Kami n’envoie aucune présence pour ce jeu et laisse Discord afficher celle du jeu, si elle existe.", "Kami sends no presence for this game and lets Discord show the game’s own activity, if available.", "Kami no envía presencia para este juego y deja que Discord muestre la actividad propia del juego, si existe.", "Kami sendet für dieses Spiel keine Präsenz und überlässt Discord die Spielaktivität, falls vorhanden.")}</p>}
           {rpcMode === "custom" && !rpcProfile?.enabled && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+          {rpcMode === "kami" && (
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/75">{pick("Image principale affichée sur Discord", "Main image shown on Discord")}</div>
+                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={pick("Image principale Discord", "Discord main image")}>
+                  {([
+                    ["launcher", pick("Logo du lanceur", "Launcher logo")],
+                    ["cover", pick("Jaquette du jeu", "Game cover")],
+                    ["icon", pick("Icône du jeu", "Game icon")],
+                  ] as const).map(([artwork, label]) => (
+                    <button
+                      key={artwork}
+                      type="button"
+                      disabled={savingRpcKamiOption}
+                      aria-pressed={rpcKamiArtwork === artwork}
+                      onClick={() => void handleRpcKamiOptionChange("artwork", artwork)}
+                      className={`min-w-0 rounded-xl border px-2 py-2 text-[10px] font-semibold transition ${rpcKamiArtwork === artwork ? "border-white/35 bg-white text-zinc-950" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.09]"} disabled:cursor-wait disabled:opacity-60`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white/75">{rpcKamiArtwork === "launcher" ? pick("Couleur du logo du lanceur", "Launcher logo colour") : pick("Couleur du petit logo Kami", "Small Kami logo colour")}</div>
+                  <p className="mt-0.5 text-[10px] text-white/35">{pick("Ce choix remplace le réglage général pour ce jeu.", "This choice overrides the global setting for this game.")}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.06] p-1">
+                  {([
+                    ["dark", pick("Logo blanc", "White logo")],
+                    ["light", pick("Logo noir", "Black logo")],
+                  ] as const).map(([theme, label]) => {
+                    const selectedTheme = rpcKamiArtwork === "launcher" ? rpcLauncherTheme : rpcSmallImageTheme;
+                    const option = rpcKamiArtwork === "launcher" ? "launcher_theme" : "small_image_theme";
+                    return (
+                      <button
+                        key={theme}
+                        type="button"
+                        disabled={savingRpcKamiOption}
+                        aria-pressed={selectedTheme === theme}
+                        onClick={() => void handleRpcKamiOptionChange(option, theme)}
+                        className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition ${selectedTheme === theme ? "bg-white text-zinc-950" : "text-white/60 hover:text-white"} disabled:cursor-wait disabled:opacity-60`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {savingRpcKamiOption && <p className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…")}</p>}
+            </div>
+          )}
         </div>
 
         {/* Discord Rich Presence customization */}
@@ -1265,7 +1331,7 @@ export function GameDossier({
             game={game}
             profile={rpcProfile}
             mode={rpcMode}
-            useGameCover={rpcUseGameCover}
+            kamiArtwork={rpcKamiArtwork}
             launcherTheme={rpcLauncherTheme}
             smallImageTheme={rpcSmallImageTheme}
           />

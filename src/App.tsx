@@ -13,6 +13,8 @@ import type {
   CaptureSettings,
   Game,
   GameDiscordRpcProfile,
+  GameDiscordRpcKamiArtwork,
+  GameDiscordRpcKamiOption,
   LauncherPreferences,
   PlaytimeAnalytics,
   ProfileCustomization,
@@ -1941,9 +1943,27 @@ export default function App() {
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
-              rpcUseGameCover={Boolean(settings.discord_rpc_use_game_cover)}
-              rpcLauncherTheme={settings.discord_rpc_launcher_theme ?? "dark"}
-              rpcSmallImageTheme={settings.discord_rpc_small_image_theme ?? "dark"}
+              rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover"}
+              rpcLauncherTheme={selectedGame ? settings.game_discord_rpc_launcher_themes?.[selectedGame.id] ?? settings.discord_rpc_launcher_theme ?? "dark" : settings.discord_rpc_launcher_theme ?? "dark"}
+              rpcSmallImageTheme={selectedGame ? settings.game_discord_rpc_small_image_themes?.[selectedGame.id] ?? settings.discord_rpc_small_image_theme ?? "dark" : settings.discord_rpc_small_image_theme ?? "dark"}
+              onRpcKamiOptionChange={async (option: GameDiscordRpcKamiOption, value: string) => {
+                if (!selectedGame) return;
+                const gameId = selectedGame.id;
+                try {
+                  await api.setGameDiscordRpcKamiOption(gameId, option, value);
+                  setSettings((current) => {
+                    if (option === "artwork") {
+                      return { ...current, game_discord_rpc_kami_artwork_modes: { ...(current.game_discord_rpc_kami_artwork_modes ?? {}), [gameId]: value as GameDiscordRpcKamiArtwork } };
+                    }
+                    if (option === "launcher_theme") {
+                      return { ...current, game_discord_rpc_launcher_themes: { ...(current.game_discord_rpc_launcher_themes ?? {}), [gameId]: value as "dark" | "light" } };
+                    }
+                    return { ...current, game_discord_rpc_small_image_themes: { ...(current.game_discord_rpc_small_image_themes ?? {}), [gameId]: value as "dark" | "light" } };
+                  });
+                } catch (error) {
+                  showToast(tr("Erreur de configuration RPC : ") + String(error));
+                }
+              }}
               onRpcModeChange={async (mode) => {
                 if (!selectedGame) return;
                 const gameId = selectedGame.id;

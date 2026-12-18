@@ -11,6 +11,7 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameDiscordRpcMode,
+  GameDiscordRpcKamiOption,
   GameAchievementsSummary,
   GameDetails,
   GameSource,
@@ -164,6 +165,7 @@ export const api = {
     invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, useGameCover }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
+  setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
   sendCaptureToDiscordWebhook: (path: string) =>
     invoke<string>("send_capture_to_discord_webhook", { path }),

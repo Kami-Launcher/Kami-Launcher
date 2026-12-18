@@ -237,6 +237,8 @@ export interface CloudSyncSettings {
 }
 
 export type GameDiscordRpcMode = "native" | "kami" | "custom";
+export type GameDiscordRpcKamiArtwork = "launcher" | "cover" | "icon";
+export type GameDiscordRpcKamiOption = "artwork" | "launcher_theme" | "small_image_theme";
 
 export interface GameDiscordRpcProfile { enabled: boolean; application_id: string; details: string; state: string; large_image_url: string; large_text: string; small_image_url: string; small_text: string; show_elapsed_time: boolean; }
 
@@ -294,6 +296,9 @@ export interface AppSettings {
   game_launch_args?: Record<string, string>;
   game_discord_rpc_profiles?: Record<string, GameDiscordRpcProfile>;
   game_discord_rpc_modes?: Record<string, GameDiscordRpcMode>;
+  game_discord_rpc_kami_artwork_modes?: Record<string, GameDiscordRpcKamiArtwork>;
+  game_discord_rpc_launcher_themes?: Record<string, "dark" | "light">;
+  game_discord_rpc_small_image_themes?: Record<string, "dark" | "light">;
   enabled_plugins?: string[];
   plugins_initialized?: boolean;
 }

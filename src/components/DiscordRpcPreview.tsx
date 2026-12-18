@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Gamepad2, MoreHorizontal, Sparkles } from "lucide-react";
-import type { Game, GameDiscordRpcMode, GameDiscordRpcProfile } from "../types";
+import type { Game, GameDiscordRpcKamiArtwork, GameDiscordRpcMode, GameDiscordRpcProfile } from "../types";
 import { resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 
@@ -11,7 +11,7 @@ export function DiscordRpcPreview({
   game,
   profile,
   mode,
-  useGameCover,
+  kamiArtwork = "cover",
   launcherTheme,
   smallImageTheme,
   previewDraft = false,
@@ -19,7 +19,7 @@ export function DiscordRpcPreview({
   game: Game;
   profile?: GameDiscordRpcProfile;
   mode: GameDiscordRpcMode;
-  useGameCover: boolean;
+  kamiArtwork?: GameDiscordRpcKamiArtwork;
   launcherTheme: "dark" | "light";
   smallImageTheme: "dark" | "light";
   /** Show the unsaved custom profile while it is being edited, even if it is not enabled yet. */
@@ -28,22 +28,27 @@ export function DiscordRpcPreview({
   const { pick } = useI18n();
   const customProfile = mode === "custom" && profile ? profile : undefined;
   const hasPresence = mode === "kami" || Boolean(customProfile);
-  const selectedCover = mode === "kami" && useGameCover && isPublicRpcImage(game.cover_url)
-    ? game.cover_url.trim()
+  const selectedGameArtUrl = kamiArtwork === "cover"
+    ? game.cover_url
+    : kamiArtwork === "icon"
+      ? (isPublicRpcImage(game.icon_url) ? game.icon_url : game.cover_url)
+      : null;
+  const selectedGameArt = mode === "kami" && isPublicRpcImage(selectedGameArtUrl)
+    ? selectedGameArtUrl.trim()
     : null;
   const customLargeImage = customProfile && isPublicRpcImage(customProfile.large_image_url)
     ? customProfile.large_image_url.trim()
     : null;
   const largeImageUrl = customLargeImage
-    ?? selectedCover
+    ?? selectedGameArt
     ?? `${DISCORD_RPC_ART_BASE}/launcher-${launcherTheme}.png`;
   const customSmallImage = customProfile && isPublicRpcImage(customProfile.small_image_url)
     ? customProfile.small_image_url.trim()
     : null;
   const smallImageUrl = customSmallImage
-    ?? (selectedCover ? `${DISCORD_RPC_ART_BASE}/small-${smallImageTheme}.png` : null);
+    ?? (selectedGameArt ? `${DISCORD_RPC_ART_BASE}/small-${smallImageTheme}.png` : null);
   const largeText = customProfile?.large_text.trim()
-    || (selectedCover ? game.name : "Kami Launcher");
+    || (selectedGameArt ? game.name : "Kami Launcher");
   const smallText = customProfile?.small_text.trim() || "Kami Launcher";
   const details = customProfile?.details.trim() || `Joue à ${game.name}`;
   const state = customProfile?.state.trim() || "Session en cours";
