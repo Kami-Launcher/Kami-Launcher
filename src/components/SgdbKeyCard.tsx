@@ -7,7 +7,7 @@ import { useI18n } from "../lib/i18n";
 export const SGDB_KEY_PAGE = "https://www.steamgriddb.com/profile/preferences/api";
 
 /** Settings card where the SteamGridDB API key is entered (kept in the system keychain, like the IGDB credentials). */
-export function SgdbKeyCard() {
+export function SgdbKeyCard({ showApiKey = false }: { showApiKey?: boolean }) {
   const { pick } = useI18n();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [editing, setEditing] = useState(false);
@@ -93,7 +93,7 @@ export function SgdbKeyCard() {
       ) : (
         <div className="flex flex-col gap-3">
           <input
-            type="password"
+            type={showApiKey ? "text" : "password"}
             autoComplete="new-password"
             value={key}
             onChange={(event) => setKey(event.target.value)}
