@@ -1808,6 +1808,7 @@ export default function App() {
           trayPinnedIds={settings.tray_pinned_favorites ?? []}
           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
           onCustomizeRpc={setRpcEditorGame}
+          discordRpcEnabled={settings.discord_rpc_enabled ?? false}
           onRefreshEpicMetadata={(g) => void handleRefreshEpicMetadata(g)}
           vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
         />
@@ -1961,6 +1962,7 @@ export default function App() {
               epicMetadataVersion={epicMetadataVersion}
               onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
+              discordRpcEnabled={settings.discord_rpc_enabled ?? false}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
