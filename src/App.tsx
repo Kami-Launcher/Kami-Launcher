@@ -2209,7 +2209,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        <Suspense fallback={null}>{rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} fallbackApplicationId={settings.discord_client_id ?? ""} launcherTheme={settings.discord_rpc_launcher_theme ?? "dark"} smallImageTheme={settings.discord_rpc_small_image_theme ?? "dark"} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
+        <Suspense fallback={null}>{rpcEditorGame && settings.discord_rpc_enabled && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} fallbackApplicationId={settings.discord_client_id ?? ""} launcherTheme={settings.discord_rpc_launcher_theme ?? "dark"} smallImageTheme={settings.discord_rpc_small_image_theme ?? "dark"} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
 
         {/* Visible progress indicator while the library is rescanned after startup. */}
         <AnimatePresence>
