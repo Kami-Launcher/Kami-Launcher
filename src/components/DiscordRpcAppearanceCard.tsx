@@ -31,6 +31,8 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
   const [notice, setNotice] = useState<string | null>(null);
   const [overridesOpen, setOverridesOpen] = useState(false);
   const [savingOverride, setSavingOverride] = useState<string | null>(null);
+  const [overrideSettings, setOverrideSettings] = useState(settings);
+  useEffect(() => setOverrideSettings(settings), [settings]);
   const variants = useMemo(() => [...Object.values(LAUNCHER_ARTWORK), ...Object.values(SMALL_ARTWORK)], []);
   const previews = useMemo(() => Object.fromEntries(variants.map(v => [v.file, shortcutPreviewUrl(v.style, v.size)])) as Record<string, string>, [variants]);
 
@@ -51,18 +53,18 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
   }, [launcherTheme, smallImageTheme, artwork]);
 
   const overrideIds = useMemo(() => [...new Set([
-    ...Object.keys(settings.game_discord_rpc_kami_artwork_modes ?? {}),
-    ...Object.keys(settings.game_discord_rpc_launcher_themes ?? {}),
-    ...Object.keys(settings.game_discord_rpc_small_image_themes ?? {}),
-  ])].sort((a, b) => (games.find(g => g.id === a)?.name ?? a).localeCompare(games.find(g => g.id === b)?.name ?? b)), [settings.game_discord_rpc_kami_artwork_modes, settings.game_discord_rpc_launcher_themes, settings.game_discord_rpc_small_image_themes, games]);
+    ...Object.keys(overrideSettings.game_discord_rpc_kami_artwork_modes ?? {}),
+    ...Object.keys(overrideSettings.game_discord_rpc_launcher_themes ?? {}),
+    ...Object.keys(overrideSettings.game_discord_rpc_small_image_themes ?? {}),
+  ])].sort((a, b) => (games.find(g => g.id === a)?.name ?? a).localeCompare(games.find(g => g.id === b)?.name ?? b)), [overrideSettings.game_discord_rpc_kami_artwork_modes, overrideSettings.game_discord_rpc_launcher_themes, overrideSettings.game_discord_rpc_small_image_themes, games]);
   const removeOverride = async (id: string) => {
     setSavingOverride(id);
-    try { await api.removeGameDiscordRpcAppearanceOverride(id); } catch (error) { setNotice(String(error)); } finally { setSavingOverride(null); }
+    try { setOverrideSettings(await api.removeGameDiscordRpcAppearanceOverride(id)); } catch (error) { setNotice(String(error)); } finally { setSavingOverride(null); }
   };
   const resetOverrides = async () => {
     if (!window.confirm(pick("Réinitialiser les overrides d’apparence Discord RPC de tous les jeux ? Les profils RPC personnalisés seront conservés.", "Reset appearance overrides for every game? Custom RPC profiles will be kept."))) return;
     setSavingOverride("all");
-    try { await api.resetAllDiscordRpcAppearanceOverrides(); } catch (error) { setNotice(String(error)); } finally { setSavingOverride(null); }
+    try { setOverrideSettings(await api.resetAllDiscordRpcAppearanceOverrides()); } catch (error) { setNotice(String(error)); } finally { setSavingOverride(null); }
   };
   const artworkTile = (variant: ArtworkVariant, selected: boolean, choose: () => void) => (
     <div key={variant.file} className={`flex min-w-0 items-center gap-2 rounded-xl border p-2 transition ${selected ? "border-white/50 bg-white/15 ring-1 ring-white/70 text-white" : "border-white/10 bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
