@@ -481,6 +481,12 @@ pub fn get_igdb_status() -> Result<IgdbStatus, String> {
     })
 }
 
+/// Returns the Twitch Client Secret from memory when cached, reading Keychain only when necessary.
+#[tauri::command]
+pub fn get_igdb_client_secret() -> Result<Option<String>, String> {
+    read_credential(CLIENT_SECRET_ACCOUNT)
+}
+
 #[tauri::command]
 pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> Result<IgdbStatus, String> {
     let client_id = client_id.trim().to_string();
