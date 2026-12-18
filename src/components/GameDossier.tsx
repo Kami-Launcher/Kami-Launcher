@@ -1235,51 +1235,32 @@ export function GameDossier({
             <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
               <div>
                 <div className="mb-2 text-xs font-medium text-white/75">{pick("Image principale affichée sur Discord", "Main image shown on Discord")}</div>
-                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={pick("Image principale Discord", "Discord main image")}>
-                  {([
-                    ["launcher", pick("Logo du lanceur", "Launcher logo")],
-                    ["cover", pick("Jaquette du jeu", "Game cover")],
-                    ["icon", pick("Icône du jeu", "Game icon")],
-                  ] as const).map(([artwork, label]) => (
-                    <button
-                      key={artwork}
-                      type="button"
-                      disabled={savingRpcKamiOption}
-                      aria-pressed={rpcKamiArtwork === artwork}
-                      onClick={() => void handleRpcKamiOptionChange("artwork", artwork)}
-                      className={`min-w-0 rounded-xl border px-2 py-2 text-[10px] font-semibold transition ${rpcKamiArtwork === artwork ? "border-white/35 bg-white text-zinc-950" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.09]"} disabled:cursor-wait disabled:opacity-60`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SlidingChoice<GameDiscordRpcKamiArtwork>
+                  value={rpcKamiArtwork}
+                  options={[
+                    { value: "launcher", label: pick("Logo du lanceur", "Launcher logo") },
+                    { value: "cover", label: pick("Jaquette du jeu", "Game cover") },
+                    { value: "icon", label: pick("Icône du jeu", "Game icon") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange("artwork", next)}
+                />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white/75">{rpcKamiArtwork === "launcher" ? pick("Couleur du logo du lanceur", "Launcher logo colour") : pick("Couleur du petit logo Kami", "Small Kami logo colour")}</div>
                   <p className="mt-0.5 text-[10px] text-white/35">{pick("Ce choix remplace le réglage général pour ce jeu.", "This choice overrides the global setting for this game.")}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.06] p-1">
-                  {([
-                    ["dark", pick("Logo blanc", "White logo")],
-                    ["light", pick("Logo noir", "Black logo")],
-                  ] as const).map(([theme, label]) => {
-                    const selectedTheme = rpcKamiArtwork === "launcher" ? rpcLauncherTheme : rpcSmallImageTheme;
-                    const option = rpcKamiArtwork === "launcher" ? "launcher_theme" : "small_image_theme";
-                    return (
-                      <button
-                        key={theme}
-                        type="button"
-                        disabled={savingRpcKamiOption}
-                        aria-pressed={selectedTheme === theme}
-                        onClick={() => void handleRpcKamiOptionChange(option, theme)}
-                        className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition ${selectedTheme === theme ? "bg-white text-zinc-950" : "text-white/60 hover:text-white"} disabled:cursor-wait disabled:opacity-60`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SlidingChoice<"dark" | "light">
+                  value={rpcKamiArtwork === "launcher" ? rpcLauncherTheme : rpcSmallImageTheme}
+                  options={[
+                    { value: "dark", label: pick("Logo blanc", "White logo") },
+                    { value: "light", label: pick("Logo noir", "Black logo") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange(
+                    rpcKamiArtwork === "launcher" ? "launcher_theme" : "small_image_theme",
+                    next,
+                  )}
+                />
               </div>
               {savingRpcKamiOption && <p className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…")}</p>}
             </div>
