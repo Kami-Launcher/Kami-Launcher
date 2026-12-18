@@ -17,10 +17,11 @@ const SMALL_ARTWORK: Record<RpcArtworkTheme, ArtworkVariant> = {
   light: { file: "small-light.png", size: 256, style: { shape: "transparent", cat: "black" }, label: "Chat noir · yeux blancs", background: "transparent" },
 };
 
-export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
+export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onSave }: {
   settings: AppSettings;
   game: Game | null;
   games: Game[];
+  enabled: boolean;
   onSave: (launcherTheme: RpcArtworkTheme, smallImageTheme: RpcArtworkTheme, artwork: GameDiscordRpcKamiArtwork) => Promise<void>;
 }) {
   const { pick } = useI18n();
@@ -30,6 +31,7 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [overridesOpen, setOverridesOpen] = useState(false);
+  const [unavailableOpen, setUnavailableOpen] = useState(false);
   const [savingOverride, setSavingOverride] = useState<string | null>(null);
   const [overrideSettings, setOverrideSettings] = useState(settings);
   useEffect(() => setOverrideSettings(settings), [settings]);
@@ -90,6 +92,18 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
   return (
     <section className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-3">
       <div className="flex items-center gap-2 text-xs font-medium text-white/55 uppercase tracking-wider"><ImageIcon className="h-3.5 w-3.5" />{pick("Apparence Discord RPC", "Discord RPC appearance")}</div>
+      {!enabled ? (
+        <div className="rounded-xl border border-white/10 bg-black/15 p-3">
+          <button type="button" onClick={() => setUnavailableOpen(v => !v)} aria-expanded={unavailableOpen} className="flex w-full items-center justify-between text-left text-xs font-semibold text-white/65">
+            <span>{pick("Kami RPC indisponible", "Kami RPC unavailable")}</span>
+            <span>{unavailableOpen ? "−" : "+"}</span>
+          </button>
+          {unavailableOpen && <div className="mt-3 flex flex-col gap-2 text-xs text-white/45">
+            <p>{pick("Les réglages d’apparence Kami RPC sont indisponibles tant que Discord Rich Presence est désactivé.", "Kami RPC appearance settings are unavailable while Discord Rich Presence is disabled.")}</p>
+            <a href="#discord-rpc-toggle" className="w-fit text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</a>
+          </div>}
+        </div>
+      ) : <> 
       <div className="flex flex-col gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image Discord", "Discord large image")}</div>
         <div className="relative grid grid-cols-3 gap-1 rounded-full bg-white/[0.06] p-1">{([["launcher", pick("Logo du lanceur", "Launcher logo")], ["cover", pick("Jaquette du jeu", "Game cover")], ["icon", pick("Icône du jeu", "Game icon")]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => void applyAppearance(launcherTheme, smallImageTheme, value)} aria-pressed={artwork === value} className={`relative z-[1] min-h-9 rounded-full px-2 py-2 text-[10px] font-semibold transition-colors ${artwork === value ? "bg-white text-zinc-950 shadow-sm" : "text-white/60 hover:text-white"}`}>{label}</button>)}</div>
@@ -104,6 +118,7 @@ export function DiscordRpcAppearanceCard({ settings, game, games, onSave }: {
         {overridesOpen && <div className="mt-3 flex flex-col gap-2">{overrideIds.length === 0 ? <p className="text-[11px] text-white/40">{pick("Aucun override d’apparence.", "No appearance overrides.")}</p> : overrideIds.map(id => <div key={id} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.04] px-3 py-2"><span className="min-w-0 truncate text-xs text-white/75">{games.find(g => g.id === id)?.name ?? id}</span><button type="button" disabled={savingOverride !== null} onClick={() => void removeOverride(id)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[10px] text-white/70 hover:bg-white/20 disabled:opacity-40">{savingOverride === id ? "…" : pick("Retirer", "Remove")}</button></div>)}{overrideIds.length > 0 && <button type="button" disabled={savingOverride !== null} onClick={() => void resetOverrides()} className="mt-1 self-start rounded-full border border-red-300/20 px-3 py-2 text-[10px] font-semibold text-red-200/80 hover:bg-red-400/10 disabled:opacity-40">{savingOverride === "all" ? "…" : pick("Réinitialiser les overrides de tous les jeux", "Reset all game overrides")}</button>}</div>}
       </div>
       {saving && <p className="text-[10px] text-white/40">{pick("Application…", "Applying…")}</p>}
+      </>}
     </section>
   );
 }
