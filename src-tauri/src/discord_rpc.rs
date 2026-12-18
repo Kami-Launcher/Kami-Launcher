@@ -169,7 +169,7 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
     build_activity_json_with_assets(active_game, start_unix, clear, profile, "", "", None, false)
 }
 
-/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and game cover.
+/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
 pub fn build_activity_json_with_assets(
     active_game: Option<&str>,
     start_unix: Option<u64>,
@@ -177,8 +177,8 @@ pub fn build_activity_json_with_assets(
     profile: Option<&GameDiscordRpcProfile>,
     launcher_image_url: &str,
     shortcut_image_url: &str,
-    game_cover_url: Option<&str>,
-    use_game_cover: bool,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
 ) -> serde_json::Value {
     if clear {
         return serde_json::Value::Null;
@@ -195,13 +195,13 @@ pub fn build_activity_json_with_assets(
             let custom = profile;
             let details = custom.map(|p| p.details.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Joue à {game_name}"));
             let state = custom.map(|p| p.state.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| "Session en cours".to_string());
-            let selected_cover = if use_game_cover { game_cover_url.filter(|url| is_public_image(url)) } else { None };
-            let configured_large = selected_cover
+            let selected_art = if use_game_art { game_art_url.filter(|url| is_public_image(url)) } else { None };
+            let configured_large = selected_art
                 .or_else(|| if is_public_image(launcher_image_url) { Some(launcher_image_url.trim()) } else { None });
             let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| is_public_image(s)).or(configured_large);
-            // The secondary logo is only used alongside an automatically selected game cover.
+            // The secondary logo is only used alongside automatically selected game artwork.
             // A custom per-game profile can still provide its own small image independently.
-            let configured_small = if selected_cover.is_some() && is_public_image(shortcut_image_url) {
+            let configured_small = if selected_art.is_some() && is_public_image(shortcut_image_url) {
                 Some(shortcut_image_url.trim())
             } else {
                 None
@@ -213,7 +213,7 @@ pub fn build_activity_json_with_assets(
             let mut assets = serde_json::Map::new();
             assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
             let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
-            let large_text = custom_large_text.unwrap_or_else(|| if selected_cover.is_some() { game_name } else { "Kami Launcher" });
+            let large_text = custom_large_text.unwrap_or_else(|| if selected_art.is_some() { game_name } else { "Kami Launcher" });
             assets.insert("large_text".into(), json!(large_text));
             if let Some(small_url) = small_url {
                 assets.insert("small_image".into(), json!(small_url));
@@ -253,13 +253,13 @@ fn send_activity_payload(
     profile: Option<&GameDiscordRpcProfile>,
     launcher_image_url: &str,
     shortcut_image_url: &str,
-    game_cover_url: Option<&str>,
-    use_game_cover: bool,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
 ) -> Result<(), String> {
     let pid = std::process::id();
     let activity = build_activity_json_with_assets(
         active_game, start_unix, clear, profile,
-        launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
+        launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
     );
 
     let cmd = json!({
@@ -307,8 +307,8 @@ pub fn sync_discord_presence_with_assets(
     profile: Option<&GameDiscordRpcProfile>,
     launcher_image_url: &str,
     shortcut_image_url: &str,
-    game_cover_url: Option<&str>,
-    use_game_cover: bool,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
 ) {
     if !enabled {
         disconnect_discord_rpc();
@@ -380,7 +380,7 @@ pub fn sync_discord_presence_with_assets(
                 start_ts,
                 false,
                 effective_profile.as_ref(),
-                launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
+                launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
             );
             match res {
                 Ok(()) => {
@@ -397,7 +397,7 @@ pub fn sync_discord_presence_with_assets(
                             start_ts,
                             false,
                             effective_profile.as_ref(),
-                            launcher_image_url, shortcut_image_url, game_cover_url, use_game_cover,
+                            launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
                         ) {
                             Ok(()) => {
                                 guard.seq += 1;

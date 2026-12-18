@@ -2149,6 +2149,41 @@ pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) 
 }
 
 #[tauri::command]
+pub fn set_game_discord_rpc_kami_option(
+    app: AppHandle,
+    game_id: String,
+    option: String,
+    value: String,
+) -> Result<(), String> {
+    let clean_id = game_id.trim();
+    if clean_id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let clean_value = value.trim().to_ascii_lowercase();
+    let mut settings = load_settings(&app);
+    match option.trim() {
+        "artwork" => {
+            if !matches!(clean_value.as_str(), "launcher" | "cover" | "icon") {
+                return Err("Type d’image Discord RPC invalide.".to_string());
+            }
+            settings.game_discord_rpc_kami_artwork_modes.insert(clean_id.to_string(), clean_value);
+        }
+        "launcher_theme" => {
+            if !matches!(clean_value.as_str(), "dark" | "light") {
+                return Err("Thème du logo du lanceur invalide.".to_string());
+            }
+            settings.game_discord_rpc_launcher_themes.insert(clean_id.to_string(), clean_value);
+        }
+        "small_image_theme" => {
+            if !matches!(clean_value.as_str(), "dark" | "light") {
+                return Err("Thème du petit logo Discord invalide.".to_string());
+            }
+            settings.game_discord_rpc_small_image_themes.insert(clean_id.to_string(), clean_value);
+        }
+        _ => return Err("Option Discord RPC inconnue.".to_string()),
+    }
+    save_settings_to_disk(&app, &settings)
+}
+
+#[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
     if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
@@ -2171,6 +2206,9 @@ pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String>
     settings.custom_games.retain(|g| g.id != game_id);
     settings.game_discord_rpc_profiles.remove(&game_id);
     settings.game_discord_rpc_modes.remove(&game_id);
+    settings.game_discord_rpc_kami_artwork_modes.remove(&game_id);
+    settings.game_discord_rpc_launcher_themes.remove(&game_id);
+    settings.game_discord_rpc_small_image_themes.remove(&game_id);
     settings.favorites.retain(|id| id != &game_id);
     save_settings_to_disk(&app, &settings)
 }

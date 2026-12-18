@@ -1418,8 +1418,52 @@ pub fn start_background_watcher(app: AppHandle) {
             } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
             } else if rpc_game_allowed {
-                let launcher_image = crate::discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme);
-                let small_image = crate::discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme);
+                let selected_game_id = active_game_obj.map(|game| game.id.as_str());
+                let kami_artwork = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_kami_artwork_modes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(if settings.discord_rpc_use_game_cover { "cover" } else { "launcher" })
+                } else {
+                    "launcher"
+                };
+                let launcher_theme = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_launcher_themes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(settings.discord_rpc_launcher_theme.as_str())
+                } else {
+                    settings.discord_rpc_launcher_theme.as_str()
+                };
+                let small_image_theme = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_small_image_themes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(settings.discord_rpc_small_image_theme.as_str())
+                } else {
+                    settings.discord_rpc_small_image_theme.as_str()
+                };
+                let launcher_image = crate::discord_rpc::launcher_image_url(launcher_theme);
+                // The launcher logo is the main artwork itself, so no small Kami logo is shown.
+                let small_image = if effective_mode == "kami" && kami_artwork == "launcher" {
+                    ""
+                } else {
+                    crate::discord_rpc::small_image_url(small_image_theme)
+                };
+                let game_art_url = active_game_obj.and_then(|game| match kami_artwork {
+                    "cover" => Some(game.cover_url.as_str()),
+                    "icon" => {
+                        if game.icon_url.trim().starts_with("https://") {
+                            Some(game.icon_url.as_str())
+                        } else if game.cover_url.trim().starts_with("https://") {
+                            Some(game.cover_url.as_str())
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                });
+                let use_game_art = effective_mode == "kami" && matches!(kami_artwork, "cover" | "icon");
                 crate::discord_rpc::sync_discord_presence_with_assets(
                     settings.discord_rpc_enabled,
                     &settings.discord_client_id,
@@ -1427,8 +1471,8 @@ pub fn start_background_watcher(app: AppHandle) {
                     effective_profile,
                     launcher_image,
                     small_image,
-                    active_game_obj.map(|game| game.cover_url.as_str()),
-                    settings.discord_rpc_use_game_cover && effective_mode == "kami",
+                    game_art_url,
+                    use_game_art,
                 );
             } else {
                 crate::discord_rpc::disconnect_discord_rpc();
