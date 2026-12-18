@@ -271,6 +271,20 @@ fn send_activity_payload(
         active_game, start_unix, clear, profile,
         launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
     );
+    eprintln!(
+        "[Discord RPC][ipc] SET_ACTIVITY game={} clear={} use_game_art={} artwork_present={} artwork_host={} profile={} large_image_field={} small_image_field={}",
+        active_game.unwrap_or("<idle>"),
+        clear,
+        use_game_art,
+        game_art_url.is_some(),
+        game_art_url
+            .and_then(|url| reqwest::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_string))
+            .unwrap_or_else(|| "<none>".to_string()),
+        profile.is_some(),
+        activity.pointer("/assets/large_image").and_then(serde_json::Value::as_str).is_some(),
+        activity.pointer("/assets/small_image").and_then(serde_json::Value::as_str).is_some(),
+    );
 
     let cmd = json!({
         "cmd": "SET_ACTIVITY",
@@ -295,7 +309,13 @@ fn send_activity_payload(
                     .and_then(|d| d.get("message"))
                     .and_then(|m| m.as_str())
                     .unwrap_or("Erreur IPC Discord");
+                eprintln!("[Discord RPC][ipc] Discord ERROR seq={seq}: {msg}");
                 return Err(format!("Discord: {msg}"));
+            }
+            if v.get("evt").and_then(|e| e.as_str()) == Some("ACTIVITY_JOIN")
+                || v.get("cmd").and_then(|v| v.as_str()) == Some("SET_ACTIVITY")
+            {
+                eprintln!("[Discord RPC][ipc] réponse Discord reçue pour SET_ACTIVITY seq={seq}");
             }
         }
     }
@@ -362,6 +382,20 @@ pub fn sync_discord_presence_with_assets(
     let activity_changed = game_changed || profile_changed || assets_changed;
     let needs_connect = client_changed || guard.pipe.is_none();
 
+    if activity_changed || needs_connect {
+        eprintln!(
+            "[Discord RPC][sync] publish game={} client_changed={} needs_connect={} game_changed={} profile_changed={} assets_changed={} use_game_art={} artwork_present={}",
+            next_game_opt.as_deref().unwrap_or("<idle>"),
+            client_changed,
+            needs_connect,
+            game_changed,
+            profile_changed,
+            assets_changed,
+            use_game_art,
+            game_art_url.is_some(),
+        );
+    }
+
     if needs_connect {
         guard.pipe = None;
         match try_connect_pipe(clean_id) {
@@ -371,6 +405,7 @@ pub fn sync_discord_presence_with_assets(
                 guard.connected = true;
             }
             Err(err) => {
+                eprintln!("[Discord RPC][sync] connexion IPC échouée: {err}");
                 guard.connected = false;
                 guard.status = err;
                 return;
@@ -405,7 +440,8 @@ pub fn sync_discord_presence_with_assets(
                     guard.pipe = Some(pipe);
                     guard.connected = true;
                 }
-                Err(_) => {
+                Err(err) => {
+                    eprintln!("[Discord RPC][sync] première publication échouée: {err}");
                     // Attempt one immediate reconnect in case Discord restarted
                     if let Ok(mut reconnected) = try_connect_pipe(clean_id) {
                         match send_activity_payload(
