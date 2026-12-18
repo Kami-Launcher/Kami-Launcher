@@ -7,13 +7,28 @@ import { useI18n } from "../lib/i18n";
 export const EGDATA_KEY_PAGE = "https://devs.egdata.app/";
 
 /** Settings card where the EGData API key is entered (kept in the system keychain, like the IGDB credentials). */
-export function EgdataKeyCard({ onSaved }: { onSaved: () => void }) {
+export function EgdataKeyCard({ onSaved, showApiKey = false, onToggleShow }: { onSaved: () => void; showApiKey?: boolean; onToggleShow?: () => void }) {
   const { pick } = useI18n();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [editing, setEditing] = useState(false);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [revealedKey, setRevealedKey] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!showApiKey || !configured || editing) {
+      setRevealedKey("");
+      return;
+    }
+    void api.getEgdataKey().then((value) => {
+      if (active) setRevealedKey(value ?? "");
+    }).catch((error) => {
+      if (active) setNotice({ text: String(error), error: true });
+    });
+    return () => { active = false; };
+  }, [showApiKey, configured, editing]);
 
   useEffect(() => {
     let active = true;
@@ -82,7 +97,12 @@ export function EgdataKeyCard({ onSaved }: { onSaved: () => void }) {
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
             <div className="text-xs font-semibold text-white">{pick("Clé enregistrée de manière sécurisée", "Key securely stored")}</div>
           </div>
+          {showApiKey && <div className="w-full rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">Clé enregistrée</div>
+            <code className="block break-all text-xs text-white/85">{revealedKey || "Aucune clé enregistrée"}</code>
+          </div>}
           <div className="flex flex-wrap gap-2">
+            {onToggleShow && <button type="button" onClick={onToggleShow} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-[11px] font-semibold text-white/75 hover:bg-white/10">{showApiKey ? "Masquer" : "Afficher"}</button>}
             <button type="button" onClick={() => setEditing(true)} className="rounded-full bg-white/[0.08] px-3.5 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14]">
               {pick("Modifier", "Edit key")}
             </button>
@@ -93,14 +113,17 @@ export function EgdataKeyCard({ onSaved }: { onSaved: () => void }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            placeholder={pick("Clé d'API EGData", "EGData API key")}
-            className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-          />
+          <div className="flex gap-2">
+            <input
+              type={showApiKey ? "text" : "password"}
+              autoComplete="new-password"
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+              placeholder={pick("Clé d'API EGData", "EGData API key")}
+              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+            />
+            {onToggleShow && <button type="button" onClick={onToggleShow} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKey ? "Masquer" : "Afficher"}</button>}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="button" onClick={() => void openUrl(EGDATA_KEY_PAGE)} className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 transition hover:text-white">
               {pick("Obtenir ma clé d'API", "Get my API key")}

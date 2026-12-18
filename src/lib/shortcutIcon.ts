@@ -60,9 +60,9 @@ export function shortcutPreviewUrl(style: ShortcutStyle, size = 96): string {
   return canvas.toDataURL("image/png");
 }
 
-export async function shortcutPngBytes(style: ShortcutStyle): Promise<number[]> {
+export async function shortcutPngBytes(style: ShortcutStyle, size = 256): Promise<number[]> {
   const canvas = document.createElement("canvas");
-  drawShortcutIcon(canvas, style, 256);
+  drawShortcutIcon(canvas, style, size);
   const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("PNG");
   return Array.from(new Uint8Array(await blob.arrayBuffer()));

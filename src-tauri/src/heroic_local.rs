@@ -77,6 +77,7 @@ fn build_game(
         hero_url: lib.cover.clone(),
         logo_url: String::new(),
         cover_url: if lib.cover.is_empty() { lib.square.clone() } else { lib.cover.clone() },
+        cover_source_url: None,
         icon_url: if lib.square.is_empty() { lib.cover.clone() } else { lib.square.clone() },
         is_favorite: false,
         tag: tag.to_string(),

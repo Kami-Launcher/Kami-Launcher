@@ -1147,6 +1147,7 @@ pub fn start_background_watcher(app: AppHandle) {
         let mut auto_started_replay = false;
         let mut was_game_running = false;
         let mut cached_games: Vec<Game> = Vec::new();
+        let mut last_rpc_debug_signature: Option<String> = None;
         let mut cached_games_at: Option<Instant> = None;
         let mut last_cloud_sync = Instant::now() - Duration::from_secs(60);
         // Match bracketing for the end-of-match recap.
@@ -1162,8 +1163,18 @@ pub fn start_background_watcher(app: AppHandle) {
             let (running_ids, running_pids) = collect_running_games_and_pids(&app);
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
-
             let mut settings = load_settings(&app);
+            if !settings.discord_rpc_enabled {
+                if last_rpc_debug_signature.as_deref() != Some("disabled") {
+                    record_engine_event("[Discord RPC][watcher] RPC désactivé dans les réglages.".to_string());
+                    last_rpc_debug_signature = Some("disabled".to_string());
+                }
+            } else if !any_game_running {
+                if last_rpc_debug_signature.as_deref() != Some("idle") {
+                    record_engine_event("[Discord RPC][watcher] Aucun jeu détecté, passage en présence idle.".to_string());
+                    last_rpc_debug_signature = Some("idle".to_string());
+                }
+            }
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the
@@ -1316,10 +1327,17 @@ pub fn start_background_watcher(app: AppHandle) {
                 }
                 set_active_game_telemetry(None);
                 if settings.discord_rpc_show_idle && !settings.discord_rpc_only_selected_games {
-                    crate::discord_rpc::sync_discord_presence(
+                    let launcher_image = crate::discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme);
+                    let small_image = crate::discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme);
+                    crate::discord_rpc::sync_discord_presence_with_assets(
                         settings.discord_rpc_enabled,
                         &settings.discord_client_id,
                         None,
+                        None,
+                        launcher_image,
+                        small_image,
+                        None,
+                        false,
                     );
                 } else {
                     crate::discord_rpc::disconnect_discord_rpc();
@@ -1393,7 +1411,7 @@ pub fn start_background_watcher(app: AppHandle) {
                 if rpc_profile.is_some_and(|profile| profile.enabled) { "custom" } else { "kami" }
             });
             let effective_profile = if effective_mode == "custom" {
-                rpc_profile.filter(|profile| profile.enabled)
+                rpc_profile
             } else {
                 None
             };
@@ -1411,7 +1429,88 @@ pub fn start_background_watcher(app: AppHandle) {
             } else if native_rpc_components && settings.discord_rpc_enabled && rpc_game_allowed {
                 crate::discord_rpc::suppress_for_native_rpc(active_game_name.as_deref().unwrap_or("Jeu"));
             } else if rpc_game_allowed {
-                crate::discord_rpc::sync_discord_presence_with_profile(settings.discord_rpc_enabled, &settings.discord_client_id, active_game_name.as_deref(), effective_profile);
+                let selected_game_id = active_game_obj.map(|game| game.id.as_str());
+                let kami_artwork = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_kami_artwork_modes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(settings.discord_rpc_kami_artwork.as_str())
+                } else {
+                    "launcher"
+                };
+                let launcher_theme = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_launcher_themes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(settings.discord_rpc_launcher_theme.as_str())
+                } else {
+                    settings.discord_rpc_launcher_theme.as_str()
+                };
+                let small_image_theme = if effective_mode == "kami" {
+                    selected_game_id
+                        .and_then(|id| settings.game_discord_rpc_small_image_themes.get(id))
+                        .map(String::as_str)
+                        .unwrap_or(settings.discord_rpc_small_image_theme.as_str())
+                } else {
+                    settings.discord_rpc_small_image_theme.as_str()
+                };
+                let launcher_image = crate::discord_rpc::launcher_image_url(launcher_theme);
+                // The launcher logo is the main artwork itself, so no small Kami logo is shown.
+                let small_image = if effective_mode == "kami" && kami_artwork == "launcher" {
+                    ""
+                } else {
+                    crate::discord_rpc::small_image_url(small_image_theme)
+                };
+                let synchronized_cover_url = selected_game_id
+                    .and_then(|id| settings.game_discord_rpc_cover_urls.get(id))
+                    .map(String::as_str);
+                let game_art_candidate = active_game_obj
+                    .and_then(|game| match kami_artwork {
+                        "cover" => synchronized_cover_url
+                            .or(game.cover_source_url.as_deref())
+                            .or(Some(game.cover_url.as_str())),
+                        "icon" if game.icon_url.trim().starts_with("https://") => Some(game.icon_url.as_str()),
+                        "icon" => synchronized_cover_url
+                            .or(game.cover_source_url.as_deref())
+                            .or(Some(game.cover_url.as_str())),
+                        _ => None,
+                    });
+                let game_art_url = game_art_candidate
+                    .map(remote_art_url)
+                    .filter(|url| url.starts_with("https://"));
+                let rpc_debug_signature = format!(
+                    "game={};id={};mode={};artwork={};enabled={};allowed={};candidate_present={};https_art={};cover_sync={}",
+                    active_game_name.as_deref().unwrap_or("<none>"),
+                    selected_game_id.unwrap_or("<none>"),
+                    effective_mode,
+                    kami_artwork,
+                    settings.discord_rpc_enabled,
+                    rpc_game_allowed,
+                    game_art_candidate.is_some(),
+                    game_art_url.is_some(),
+                    synchronized_cover_url.is_some(),
+                );
+                if last_rpc_debug_signature.as_deref() != Some(rpc_debug_signature.as_str()) {
+                    record_engine_event(format!("[Discord RPC][watcher] {rpc_debug_signature}"));
+                    last_rpc_debug_signature = Some(rpc_debug_signature);
+                }
+                let use_game_art = effective_mode == "kami" && matches!(kami_artwork, "cover" | "icon");
+                if use_game_art && game_art_url.is_none() {
+                    record_engine_event(format!(
+                        "[Discord RPC][watcher] Game artwork demandé mais aucune URL HTTPS exploitable pour {}.",
+                        active_game_name.as_deref().unwrap_or("<unknown>")
+                    ));
+                }
+                crate::discord_rpc::sync_discord_presence_with_assets(
+                    settings.discord_rpc_enabled,
+                    &settings.discord_client_id,
+                    active_game_name.as_deref(),
+                    effective_profile,
+                    launcher_image,
+                    small_image,
+                    game_art_url.as_deref(),
+                    use_game_art,
+                );
             } else {
                 crate::discord_rpc::disconnect_discord_rpc();
             }

@@ -1,12 +1,10 @@
 //! SteamGridDB gallery: pictures made by the community for a game (covers, wallpapers, logos, icons).
 //! The user's API key lives in the system keychain, like the IGDB credentials.
-use keyring::{Entry, Error as KeyringError};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const KEYRING_SERVICE: &str = "com.gamelauncher.steamgriddb";
-const KEY_ACCOUNT: &str = "api-key";
+const SGDB_LEGACY: &[(&str, &str)] = &[("com.gamelauncher.steamgriddb", "api-key")];
 const API_URL: &str = "https://www.steamgriddb.com/api/v2";
 const MAX_IMAGES: usize = 60;
 const NOT_CONFIGURED: &str = "SteamGridDB n'est pas configuré. Ajoutez votre clé d'API dans Paramètres > Jeux locaux.";
@@ -57,16 +55,9 @@ struct ApiImage {
     style: Option<String>,
 }
 
-fn entry() -> Result<Entry, String> {
-    Entry::new(KEYRING_SERVICE, KEY_ACCOUNT).map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
-}
-
 fn read_key() -> Result<Option<String>, String> {
-    match entry()?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
-    }
+    crate::secure_store::get("steamgriddb.api_key", SGDB_LEGACY)
+        .map(|value| value.filter(|secret| !secret.trim().is_empty()))
 }
 
 fn http_client() -> Result<Client, String> {
@@ -79,6 +70,11 @@ fn http_client() -> Result<Client, String> {
 
 /// Calls one SteamGridDB endpoint and returns its `data` list.
 async fn fetch_list<T: for<'de> Deserialize<'de>>(key: &str, path: &str, query: &[(&str, String)]) -> Result<Vec<T>, String> {
+    eprintln!(
+        "[SteamGridDB][http] GET {} query_keys={:?}",
+        path,
+        query.iter().map(|(key, _)| *key).collect::<Vec<_>>(),
+    );
     let response = http_client()?
         .get(format!("{API_URL}{path}"))
         .bearer_auth(key)
@@ -87,16 +83,23 @@ async fn fetch_list<T: for<'de> Deserialize<'de>>(key: &str, path: &str, query: 
         .await
         .map_err(|error| format!("Connexion à SteamGridDB impossible : {error}"))?;
     let status = response.status();
+    eprintln!("[SteamGridDB][http] status={} endpoint={}", status, path);
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        eprintln!("[SteamGridDB][http] authentification refusée (clé masquée).");
         return Err("SteamGridDB a refusé la clé d'API. Vérifiez-la dans Paramètres > Jeux locaux.".to_string());
     }
     if !status.is_success() {
+        eprintln!("[SteamGridDB][http] réponse HTTP inattendue: {} endpoint={}", status, path);
         return Err(format!("SteamGridDB a répondu une erreur (HTTP {status})."));
     }
     let list: ApiList<T> = response
         .json()
         .await
-        .map_err(|error| format!("Réponse SteamGridDB invalide : {error}"))?;
+        .map_err(|error| {
+            eprintln!("[SteamGridDB][http] JSON invalide endpoint={}: {}", path, error);
+            format!("Réponse SteamGridDB invalide : {error}")
+        })?;
+    eprintln!("[SteamGridDB][http] endpoint={} résultat_count={}", path, list.data.len());
     Ok(list.data)
 }
 
@@ -134,6 +137,12 @@ pub fn get_sgdb_status() -> Result<SgdbStatus, String> {
     Ok(SgdbStatus { configured: read_key()?.is_some() })
 }
 
+/// Returns the cached key when available; otherwise reads it from the system Keychain.
+#[tauri::command]
+pub fn get_sgdb_key() -> Result<Option<String>, String> {
+    read_key()
+}
+
 #[tauri::command]
 pub async fn set_sgdb_key(key: String) -> Result<SgdbStatus, String> {
     let key = key.trim().to_string();
@@ -142,18 +151,14 @@ pub async fn set_sgdb_key(key: String) -> Result<SgdbStatus, String> {
     }
     // Checked before saving, so a typo never replaces a working key.
     fetch_list::<ApiGame>(&key, "/search/autocomplete/portal", &[]).await?;
-    entry()?
-        .set_password(&key)
-        .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))?;
+    crate::secure_store::set("steamgriddb.api_key", &key, SGDB_LEGACY)?;
     Ok(SgdbStatus { configured: true })
 }
 
 #[tauri::command]
 pub fn clear_sgdb_key() -> Result<SgdbStatus, String> {
-    match entry()?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(SgdbStatus { configured: false }),
-        Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
-    }
+    crate::secure_store::delete("steamgriddb.api_key", SGDB_LEGACY)?;
+    Ok(SgdbStatus { configured: false })
 }
 
 #[tauri::command]
@@ -163,6 +168,7 @@ pub async fn search_sgdb_games(query: String) -> Result<Vec<SgdbGame>, String> {
         return Err("Nom de jeu invalide pour la recherche SteamGridDB.".to_string());
     }
     let key = read_key()?.ok_or_else(|| NOT_CONFIGURED.to_string())?;
+    eprintln!("[SteamGridDB][search] recherche lancée query_len={}", query.len());
     // The term is a path segment: the HTTP client percent-encodes it through `Url::path_segments_mut`.
     let mut url = reqwest::Url::parse(API_URL).map_err(|error| error.to_string())?;
     url.path_segments_mut()
@@ -170,6 +176,7 @@ pub async fn search_sgdb_games(query: String) -> Result<Vec<SgdbGame>, String> {
         .extend(["search", "autocomplete", query.as_str()]);
     let path = url.path().trim_start_matches("/api/v2").to_string();
     let games: Vec<ApiGame> = fetch_list(&key, &path, &[]).await?;
+    eprintln!("[SteamGridDB][search] correspondances={}", games.len());
     Ok(games.into_iter().take(8).map(map_game).collect())
 }
 
@@ -178,14 +185,17 @@ pub async fn get_sgdb_images(game_id: u64, kind: String) -> Result<Vec<SgdbImage
     let (endpoint, dimensions) = endpoint_for(&kind).ok_or_else(|| "Type d'image inconnu.".to_string())?;
     let key = read_key()?.ok_or_else(|| NOT_CONFIGURED.to_string())?;
     let path = format!("/{endpoint}/game/{game_id}");
+    eprintln!("[SteamGridDB][images] demande game_id={} kind={} endpoint={}", game_id, kind, path);
     let mut images: Vec<ApiImage> = match dimensions {
         Some(sizes) => fetch_list(&key, &path, &[("dimensions", sizes.to_string())]).await?,
         None => fetch_list(&key, &path, &[]).await?,
     };
     // A game with no portrait poster still shows whatever covers it has.
     if images.is_empty() && dimensions.is_some() {
+        eprintln!("[SteamGridDB][images] aucune image avec dimensions, nouvel essai sans filtre");
         images = fetch_list(&key, &path, &[]).await?;
     }
+    eprintln!("[SteamGridDB][images] game_id={} kind={} images_count={}", game_id, kind, images.len());
     Ok(images.into_iter().take(MAX_IMAGES).map(map_image).collect())
 }
 

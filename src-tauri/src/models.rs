@@ -5,6 +5,12 @@ fn default_palette() -> String {
     "mono".to_string()
 }
 
+fn default_discord_rpc_artwork() -> String { "cover".to_string() }
+
+fn default_discord_rpc_theme() -> String {
+    "dark".to_string()
+}
+
 fn default_language() -> String {
     String::new()
 }
@@ -60,6 +66,9 @@ pub struct Game {
     pub hero_url: String,
     pub logo_url: String,
     pub cover_url: String,
+    /// Original provider URL retained when cover_url becomes a local cached thumbnail.
+    #[serde(default)]
+    pub cover_source_url: Option<String>,
     pub icon_url: String,
     pub is_favorite: bool,
     pub tag: String,
@@ -333,6 +342,22 @@ pub struct AppSettings {
     pub discord_rpc_only_selected_games: bool,
     #[serde(default)]
     pub discord_rpc_selected_games: Vec<String>,
+    /// Optional public image used as the launcher artwork in Discord Rich Presence.
+    #[serde(default)]
+    pub discord_rpc_launcher_image_url: String,
+    /// Optional public transparent image used as the small launcher attribution in Discord.
+    #[serde(default)]
+    pub discord_rpc_shortcut_image_url: String,
+    #[serde(default = "default_true")]
+    pub discord_rpc_use_game_cover: bool,
+    #[serde(default = "default_discord_rpc_artwork")]
+    pub discord_rpc_kami_artwork: String,
+    /// Selects the black-background/white-cat or white-background/black-cat launcher artwork.
+    #[serde(default = "default_discord_rpc_theme")]
+    pub discord_rpc_launcher_theme: String,
+    /// Selects the transparent white-cat or black-cat secondary RPC artwork.
+    #[serde(default = "default_discord_rpc_theme")]
+    pub discord_rpc_small_image_theme: String,
     #[serde(default)]
     pub discord_webhook_url: String,
     #[serde(default = "default_palette")]
@@ -391,6 +416,15 @@ pub struct AppSettings {
     pub game_discord_rpc_profiles: HashMap<String, GameDiscordRpcProfile>,
     #[serde(default)]
     pub game_discord_rpc_modes: HashMap<String, String>,
+    #[serde(default)]
+    pub game_discord_rpc_kami_artwork_modes: HashMap<String, String>,
+    #[serde(default)]
+    pub game_discord_rpc_launcher_themes: HashMap<String, String>,
+    #[serde(default)]
+    pub game_discord_rpc_small_image_themes: HashMap<String, String>,
+    /// Resolved public game cover URLs supplied by the frontend after provider/identity merging.
+    #[serde(default)]
+    pub game_discord_rpc_cover_urls: HashMap<String, String>,
     /// Optional launcher plugins selected by the user. Prism is enabled by default.
     #[serde(default = "default_enabled_plugins")]
     pub enabled_plugins: Vec<String>,
@@ -428,6 +462,12 @@ impl Default for AppSettings {
             discord_rpc_show_idle: true,
             discord_rpc_only_selected_games: false,
             discord_rpc_selected_games: Vec::new(),
+            discord_rpc_launcher_image_url: String::new(),
+            discord_rpc_shortcut_image_url: String::new(),
+            discord_rpc_use_game_cover: true,
+            discord_rpc_kami_artwork: default_discord_rpc_artwork(),
+            discord_rpc_launcher_theme: default_discord_rpc_theme(),
+            discord_rpc_small_image_theme: default_discord_rpc_theme(),
             discord_webhook_url: String::new(),
             accent_palette: default_palette(),
             show_friends: true,
@@ -455,6 +495,10 @@ impl Default for AppSettings {
             game_launch_args: HashMap::new(),
             game_discord_rpc_profiles: HashMap::new(),
             game_discord_rpc_modes: HashMap::new(),
+            game_discord_rpc_kami_artwork_modes: HashMap::new(),
+            game_discord_rpc_launcher_themes: HashMap::new(),
+            game_discord_rpc_small_image_themes: HashMap::new(),
+            game_discord_rpc_cover_urls: HashMap::new(),
             enabled_plugins: default_enabled_plugins(),
             plugins_initialized: true,
         }

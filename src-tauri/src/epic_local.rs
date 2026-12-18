@@ -458,6 +458,7 @@ pub fn parse_epic_manifests(
             hero_url: cat_entry.map(|c| c.hero_url.clone()).unwrap_or_default(),
             logo_url: cat_entry.map(|c| c.logo_url.clone()).unwrap_or_default(),
             cover_url: cat_entry.map(|c| c.cover_url.clone()).unwrap_or_default(),
+            cover_source_url: None,
             icon_url: cat_entry.map(|c| c.icon_url.clone()).unwrap_or_default(),
             is_favorite: false,
             tag: "Epic".to_string(),
@@ -580,6 +581,7 @@ fn load_launcher_installed_fallback(
                 hero_url: cat_entry.map(|c| c.hero_url.clone()).unwrap_or_default(),
                 logo_url: cat_entry.map(|c| c.logo_url.clone()).unwrap_or_default(),
                 cover_url: cat_entry.map(|c| c.cover_url.clone()).unwrap_or_default(),
+                cover_source_url: None,
                 icon_url: cat_entry.map(|c| c.icon_url.clone()).unwrap_or_default(),
                 is_favorite: false,
                 tag: "Epic".to_string(),
@@ -783,6 +785,7 @@ fn scan_native_linux_games() -> Vec<Game> {
             Some(c) if !c.is_empty() => c.clone(),
             _ => fallback,
         };
+        let cover_url = pick(cat.map(|c| &c.cover_url), art_url("portraitUrl"));
         games.push(Game {
             id: format!("epic_{app}"),
             appid: Some(format!("{namespace}:{item_id}:{app}")),
@@ -796,7 +799,8 @@ fn scan_native_linux_games() -> Vec<Game> {
             install_dir: Some(install),
             hero_url: pick(cat.map(|c| &c.hero_url), art_url("landscapeUrl")),
             logo_url: pick(cat.map(|c| &c.logo_url), art_url("logoUrl")),
-            cover_url: pick(cat.map(|c| &c.cover_url), art_url("portraitUrl")),
+            cover_url,
+            cover_source_url: None,
             icon_url: pick(cat.map(|c| &c.icon_url), art_url("portraitUrl")),
             is_favorite: false,
             tag: "Epic".to_string(),
@@ -1146,6 +1150,7 @@ pub fn build_legendary_games(
             hero_url: cat.map(|c| c.hero_url.clone()).unwrap_or_default(),
             logo_url: cat.map(|c| c.logo_url.clone()).unwrap_or_default(),
             cover_url: cat.map(|c| c.cover_url.clone()).unwrap_or_default(),
+            cover_source_url: None,
             icon_url: cat.map(|c| c.icon_url.clone()).unwrap_or_default(),
             is_favorite: false,
             tag: "Epic".to_string(),

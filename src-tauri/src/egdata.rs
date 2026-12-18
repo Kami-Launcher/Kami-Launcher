@@ -1,6 +1,5 @@
 //! EGData (egdata.app): public catalogue of the Epic Games Store. Gives the ids needed to start a game, its official name,
 //! description and pictures. Results are stored on disk; the user's API key lives in the system keychain.
-use keyring::{Entry as KeyringEntry, Error as KeyringError};
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,13 +15,13 @@ use crate::epic_local::epic_launch_id;
 use crate::epic_log::log;
 use crate::models::{Game, GameDetails};
 
-const KEYRING_SERVICE: &str = "com.gamelauncher.egdata";
-const KEY_ACCOUNT: &str = "api-key";
 const API_URL: &str = "https://api.egdata.app/v1";
 const CACHE_FILE: &str = "egdata_epic_cache.json";
 const NOT_CONFIGURED: &str = "EGData n'est pas configuré. Ajoutez votre clé d'API dans Paramètres > Jeux locaux.";
 /// A game EGData could not describe is asked again after this delay.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// Remember confirmed catalogue misses across application restarts.
+const NEGATIVE_CACHE_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +60,8 @@ struct Record {
     images: Vec<EgdataImage>,
     /// Text shown on the game page, completed with IGDB; filled the first time the page is opened.
     details: Option<GameDetails>,
+    /// Unix timestamp until which a confirmed catalogue miss should not be requested again.
+    negative_cache_until_unix: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -73,21 +74,23 @@ pub struct EpicMetadata {
 
 // ---- API key ----
 
-fn key_entry() -> Result<KeyringEntry, String> {
-    KeyringEntry::new(KEYRING_SERVICE, KEY_ACCOUNT).map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
-}
+// EGData's API key is stored in the shared application Keychain item.
+const EGDATA_LEGACY: &[(&str, &str)] = &[("com.gamelauncher.egdata", "api-key")];
 
 fn read_key() -> Result<Option<String>, String> {
-    match key_entry()?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
-    }
+    crate::secure_store::get("egdata.api_key", EGDATA_LEGACY)
+        .map(|value| value.filter(|secret| !secret.trim().is_empty()))
 }
 
 #[tauri::command]
 pub fn get_egdata_status() -> Result<EgdataStatus, String> {
     Ok(EgdataStatus { configured: read_key()?.is_some() })
+}
+
+/// Returns the cached key when available; otherwise reads it from the system Keychain.
+#[tauri::command]
+pub fn get_egdata_key() -> Result<Option<String>, String> {
+    read_key()
 }
 
 #[tauri::command]
@@ -98,9 +101,7 @@ pub async fn set_egdata_key(key: String) -> Result<EgdataStatus, String> {
     }
     // Checked before saving, so a typo never replaces a working key.
     get_json(&http_client()?, &key, "/items?limit=1").await?;
-    key_entry()?
-        .set_password(&key)
-        .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))?;
+    crate::secure_store::set("egdata.api_key", &key, EGDATA_LEGACY)?;
     if let Ok(mut tried) = TRIED.lock() {
         *tried = None;
     }
@@ -109,10 +110,8 @@ pub async fn set_egdata_key(key: String) -> Result<EgdataStatus, String> {
 
 #[tauri::command]
 pub fn clear_egdata_key() -> Result<EgdataStatus, String> {
-    match key_entry()?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(EgdataStatus { configured: false }),
-        Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
-    }
+    crate::secure_store::delete("egdata.api_key", EGDATA_LEGACY)?;
+    Ok(EgdataStatus { configured: false })
 }
 
 // ---- Disk cache, keyed by the Epic app name ----
@@ -169,8 +168,11 @@ pub fn cached_launch_id(app: &AppHandle, launch_id: &str) -> String {
     }
     match read_cache(app).get(&launch_id.to_ascii_lowercase()) {
         Some(known) if !known.published.is_empty() => known.published.clone(),
-        Some(known) => epic_launch_id(&known.namespace, &known.item_id, launch_id),
-        None => launch_id.to_string(),
+        Some(known) if !known.namespace.is_empty() && !known.item_id.is_empty() => {
+            epic_launch_id(&known.namespace, &known.item_id, launch_id)
+        }
+        // Negative cache entries contain no launch identifiers and must never affect game launch.
+        _ => launch_id.to_string(),
     }
 }
 
@@ -348,7 +350,7 @@ async fn find_published(client: &Client, key: &str, namespace: &str, installed_a
         } else {
             vec![base_id]
         };
-        for item in items.iter().filter(|item| !item.is_empty()).take(8) {
+        for item in items.iter().filter(|item| !item.is_empty()).take(4) {
             let answer = get_json(client, key, &format!("/items/{}/assets", encode(item))).await;
             log(&format!("EGData, builds de {item} : {}", brief(&answer)));
             sold.extend(answer.ok().flatten().iter().flat_map(|answer| list(answer).to_vec()));
@@ -371,6 +373,10 @@ fn brief(answer: &Result<Option<Value>, String>) -> String {
     }
 }
 
+fn unix_now() -> u64 {
+    chrono::Utc::now().timestamp().max(0) as u64
+}
+
 async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: &str) -> Result<Option<Record>, String> {
     let (namespace, item_id, app_name) = split_launch_id(launch_id);
     let (mut namespace, mut item_id, mut size) = (namespace.to_string(), item_id.to_string(), 0);
@@ -388,14 +394,33 @@ async fn fetch_record(client: &Client, key: &str, launch_id: &str, folder_name: 
         }
     }
     let base = format!("/items/{}", encode(&item_id));
-    let (offer_path, assets_path) = (format!("{base}/offer"), format!("{base}/assets"));
-    let (item, offer, assets) = tokio::join!(
-        get_json(client, key, &base),
-        get_json(client, key, &offer_path),
-        get_json(client, key, &assets_path)
+    // Ask for the item first. Direct matches often already include artwork and description,
+    // so the separate offer/assets endpoints are unnecessary for those games.
+    let item = get_json(client, key, &base).await?.unwrap_or(Value::Null);
+    let item_matches = same_game(&text(&item, TITLE_FIELDS), folder_name);
+    let item_has_artwork = !images_of(&item).is_empty();
+    let embedded_offer = item.get("offer").filter(|value| !value.is_null()).cloned();
+    let need_offer = embedded_offer.is_none()
+        && (!item_matches || !item_has_artwork || text(&item, &["description"]).is_empty());
+    let need_assets = size == 0 && !item_matches;
+    let offer_path = format!("{base}/offer");
+    let assets_path = format!("{base}/assets");
+    let (offer, assets) = tokio::join!(
+        async {
+            if need_offer {
+                get_json(client, key, &offer_path).await
+            } else {
+                Ok(embedded_offer)
+            }
+        },
+        async {
+            if need_assets {
+                get_json(client, key, &assets_path).await
+            } else {
+                Ok(None)
+            }
+        }
     );
-    // The offer and the sizes are a bonus: without them the rest is still worth keeping.
-    let item = item?.unwrap_or(Value::Null);
     let offer = offer.ok().flatten().or_else(|| item.get("offer").cloned()).unwrap_or(Value::Null);
     if size == 0 {
         size = assets.ok().flatten().map(|list| installed_size(&list, app_name)).unwrap_or(0);
@@ -455,6 +480,9 @@ fn apply_record(game: &mut Game, record: &Record) {
             *slot = url;
         }
     }
+    if let Some(cover_url) = pick(images, &["DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall"], "cover") {
+        game.cover_source_url = Some(cover_url);
+    }
     if game.size_on_disk == 0 {
         game.size_on_disk = record.installed_size_bytes;
     }
@@ -473,27 +501,39 @@ static FETCHING: AtomicBool = AtomicBool::new(false);
 pub fn enrich_games(app: &AppHandle, games: &mut [Game]) {
     let cache = read_cache(app);
     let mut missing = Vec::new();
+    let now = unix_now();
     for game in games.iter_mut().filter(|game| game.source == "epic") {
         let Some(launch_id) = game.appid.clone() else {
             continue;
         };
-        match cache.get(&split_launch_id(&launch_id).2.to_ascii_lowercase()) {
-            Some(record) if record.version == RECORD_VERSION => apply_record(game, record),
+        let cache_key = split_launch_id(&launch_id).2.to_ascii_lowercase();
+        match cache.get(&cache_key) {
+            Some(record) if record.version == RECORD_VERSION && record.negative_cache_until_unix > now => {
+                // A confirmed miss is persisted; don't spend quota checking it on every launch.
+            }
+            Some(record) if record.version == RECORD_VERSION && record.negative_cache_until_unix == 0 => {
+                apply_record(game, record);
+            }
             _ => missing.push((launch_id, game.name.clone())),
         }
     }
     if let Ok(tried) = TRIED.lock() {
         missing.retain(|(id, _)| tried.as_ref().and_then(|map| map.get(id)).map_or(true, |at| at.elapsed() > RETRY_AFTER));
     }
+    // Spread first-time lookups over successive library refreshes rather than exhausting the
+    // account quota in one burst when a user has a large Epic library.
+    missing.truncate(3);
     if missing.is_empty() || FETCHING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if fetch_missing(&app, missing).await {
+        let processed = fetch_missing(&app, missing).await;
+        // Release the guard before asking the frontend for the next library pass.
+        FETCHING.store(false, Ordering::SeqCst);
+        if processed {
             let _ = app.emit("epic-metadata-updated", ());
         }
-        FETCHING.store(false, Ordering::SeqCst);
     });
 }
 
@@ -515,7 +555,17 @@ async fn fetch_missing(app: &AppHandle, missing: Vec<(String, String)>) -> bool 
                 store(app, split_launch_id(&launch_id).2, &record);
                 changed = true;
             }
-            Ok(None) => log(&format!("EGData ne connaît pas {launch_id}")),
+            Ok(None) => {
+                log(&format!("EGData ne connaît pas {launch_id}"));
+                let negative = Record {
+                    version: RECORD_VERSION,
+                    negative_cache_until_unix: unix_now() + NEGATIVE_CACHE_FOR.as_secs(),
+                    ..Record::default()
+                };
+                store(app, split_launch_id(&launch_id).2, &negative);
+                // Trigger another pass so the next batch of uncached games can be processed.
+                changed = true;
+            }
             Err(error) => log(&format!("EGData, {launch_id} : {error}")),
         }
     }

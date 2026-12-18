@@ -11,6 +11,8 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameDiscordRpcMode,
+  GameDiscordRpcKamiArtwork,
+  GameDiscordRpcKamiOption,
   GameAchievementsSummary,
   GameDetails,
   GameSource,
@@ -160,8 +162,15 @@ export const api = {
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
     invoke<AppSettings>("update_discord_settings", { enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds }),
+  updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", artwork: GameDiscordRpcKamiArtwork) =>
+    invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, artwork }),
+  getDiscordApplicationName: (applicationId: string) => invoke<string | null>("get_discord_application_name", { applicationId }),
+  syncDiscordRpcCoverUrls: (coverUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_cover_urls", { coverUrls }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
+  setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),
+  removeGameDiscordRpcAppearanceOverride: (gameId: string) => invoke<AppSettings>("remove_game_discord_rpc_appearance_override", { gameId }),
+  resetAllDiscordRpcAppearanceOverrides: () => invoke<AppSettings>("reset_all_discord_rpc_appearance_overrides"),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
   sendCaptureToDiscordWebhook: (path: string) =>
     invoke<string>("send_capture_to_discord_webhook", { path }),
@@ -189,6 +198,7 @@ export const api = {
   setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
     invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
+  getIgdbClientSecret: () => invoke<string | null>("get_igdb_client_secret"),
   setIgdbCredentials: (clientId: string, clientSecret: string) =>
     invoke<IgdbStatus>("set_igdb_credentials", { clientId, clientSecret }),
   clearIgdbCredentials: () => invoke<IgdbStatus>("clear_igdb_credentials"),
@@ -196,11 +206,13 @@ export const api = {
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
   getEgdataStatus: () => invoke<EgdataStatus>("get_egdata_status"),
+  getEgdataKey: () => invoke<string | null>("get_egdata_key"),
   setEgdataKey: (key: string) => invoke<EgdataStatus>("set_egdata_key", { key }),
   clearEgdataKey: () => invoke<EgdataStatus>("clear_egdata_key"),
   getEpicMetadata: (launchId: string, gameName: string, force = false) =>
     invoke<EpicMetadata>("get_epic_metadata", { launchId, gameName, force }),
   getSgdbStatus: () => invoke<SgdbStatus>("get_sgdb_status"),
+  getSgdbKey: () => invoke<string | null>("get_sgdb_key"),
   setSgdbKey: (key: string) => invoke<SgdbStatus>("set_sgdb_key", { key }),
   clearSgdbKey: () => invoke<SgdbStatus>("clear_sgdb_key"),
   searchSgdbGames: (query: string) => invoke<SgdbGame[]>("search_sgdb_games", { query }),

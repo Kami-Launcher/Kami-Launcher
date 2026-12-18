@@ -1,0 +1,39 @@
+name: Generate Discord RPC artwork
+
+on:
+  push:
+    paths:
+      - "assets/discord-rpc/*.svg"
+      - ".github/workflows/generate-discord-rpc-assets.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install SVG renderer
+        run: python -m pip install cairosvg
+      - name: Generate PNG files
+        run: python scripts/generate_discord_rpc_assets.py
+      - name: Commit generated artwork
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/discord-rpc/*.png
+          if git diff --cached --quiet; then
+            echo "Discord RPC PNGs are already up to date."
+            exit 0
+          fi
+          git commit -m "chore(discord): generate RPC artwork from Kami SVGs"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

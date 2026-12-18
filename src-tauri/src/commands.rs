@@ -533,6 +533,7 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
             hero_url: hero_url.clone(),
             logo_url,
             cover_url: cover_url.clone(),
+            cover_source_url: cover_url.trim().starts_with("https://").then(|| cover_url.clone()),
             icon_url: cover_url,
             is_favorite: false,
             tag: "Local".to_string(),
@@ -541,6 +542,12 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
 
     for g in &mut games {
         g.is_favorite = fav_set.contains(&g.id);
+        // Retain the provider URL before swapping a local cover for its cached thumbnail.
+        if g.cover_source_url.as_deref().is_none_or(|url| url.trim().is_empty())
+            && g.cover_url.trim().starts_with("https://")
+        {
+            g.cover_source_url = Some(g.cover_url.clone());
+        }
         // Library lists only need small art; swap in cached thumbnails (generated in the background)
         g.cover_url = crate::thumbs::cached_or_queue(&app, &g.cover_url, crate::thumbs::COVER_WIDTH);
         g.icon_url = crate::thumbs::cached_or_queue(&app, &g.icon_url, crate::thumbs::ICON_WIDTH);
@@ -599,6 +606,8 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         if let Some(custom_cover) = settings.custom_covers.get(&g.id) {
             let custom_cover = custom_cover.trim();
             if !custom_cover.is_empty() {
+                // A custom remote cover has its own provider URL. A local file has no public URL.
+                g.cover_source_url = custom_cover.starts_with("https://").then(|| custom_cover.to_string());
                 g.cover_url = crate::thumbs::cached_or_queue(&app, custom_cover, crate::thumbs::COVER_WIDTH);
             }
         }
@@ -2149,6 +2158,63 @@ pub fn set_game_discord_rpc_mode(app: AppHandle, game_id: String, mode: String) 
 }
 
 #[tauri::command]
+pub fn set_game_discord_rpc_kami_option(
+    app: AppHandle,
+    game_id: String,
+    option: String,
+    value: String,
+) -> Result<(), String> {
+    let clean_id = game_id.trim();
+    if clean_id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let clean_value = value.trim().to_ascii_lowercase();
+    let mut settings = load_settings(&app);
+    match option.trim() {
+        "artwork" => {
+            if !matches!(clean_value.as_str(), "launcher" | "cover" | "icon") {
+                return Err("Type d’image Discord RPC invalide.".to_string());
+            }
+            settings.game_discord_rpc_kami_artwork_modes.insert(clean_id.to_string(), clean_value);
+        }
+        "launcher_theme" => {
+            if !matches!(clean_value.as_str(), "dark" | "light") {
+                return Err("Thème du logo du lanceur invalide.".to_string());
+            }
+            settings.game_discord_rpc_launcher_themes.insert(clean_id.to_string(), clean_value);
+        }
+        "small_image_theme" => {
+            if !matches!(clean_value.as_str(), "dark" | "light") {
+                return Err("Thème du petit logo Discord invalide.".to_string());
+            }
+            settings.game_discord_rpc_small_image_themes.insert(clean_id.to_string(), clean_value);
+        }
+        _ => return Err("Option Discord RPC inconnue.".to_string()),
+    }
+    save_settings_to_disk(&app, &settings)
+}
+
+#[tauri::command]
+pub fn remove_game_discord_rpc_appearance_override(app: AppHandle, game_id: String) -> Result<AppSettings, String> {
+    let id = game_id.trim();
+    if id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_kami_artwork_modes.remove(id);
+    settings.game_discord_rpc_launcher_themes.remove(id);
+    settings.game_discord_rpc_small_image_themes.remove(id);
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn reset_all_discord_rpc_appearance_overrides(app: AppHandle) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_kami_artwork_modes.clear();
+    settings.game_discord_rpc_launcher_themes.clear();
+    settings.game_discord_rpc_small_image_themes.clear();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
     if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
@@ -2166,11 +2232,111 @@ pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: Ga
 }
 
 #[tauri::command]
+pub async fn get_discord_application_name(application_id: String) -> Result<Option<String>, String> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+
+    let clean_id = application_id.trim();
+    if clean_id.len() < 15
+        || clean_id.len() > 24
+        || !clean_id.chars().all(|character| character.is_ascii_digit())
+    {
+        return Err("Application ID Discord invalide.".to_string());
+    }
+
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(entries) = cache.lock() {
+        if let Some(cached_name) = entries.get(clean_id) {
+            return Ok(cached_name.clone());
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .user_agent("Kami-Launcher")
+        .build()
+        .map_err(|error| format!("Client HTTP Discord indisponible : {error}"))?;
+    let response = client
+        .get(format!("https://discord.com/api/v10/applications/{clean_id}/rpc"))
+        .send()
+        .await
+        .map_err(|error| format!("Impossible de contacter Discord : {error}"))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        if let Ok(mut entries) = cache.lock() {
+            entries.insert(clean_id.to_string(), None);
+        }
+        return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(format!("Discord a répondu avec le statut HTTP {status}."));
+    }
+
+    let payload = response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| format!("Réponse Discord invalide : {error}"))?;
+    let name = payload
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+
+    if let Ok(mut entries) = cache.lock() {
+        entries.insert(clean_id.to_string(), name.clone());
+    }
+    Ok(name)
+}
+
+#[tauri::command]
+pub fn sync_discord_rpc_cover_urls(
+    app: AppHandle,
+    cover_urls: HashMap<String, String>,
+) -> Result<(), String> {
+    if cover_urls.len() > 10_000 {
+        return Err("Trop de jaquettes Discord RPC à synchroniser.".to_string());
+    }
+
+    let mut resolved = HashMap::with_capacity(cover_urls.len());
+    for (game_id, url) in cover_urls {
+        let clean_id = game_id.trim();
+        let clean_url = url.trim();
+        if clean_id.is_empty() || clean_id.len() > 256 {
+            return Err("Identifiant de jeu invalide pour la jaquette Discord RPC.".to_string());
+        }
+        if clean_url.is_empty() {
+            continue;
+        }
+        if clean_url.len() > 2048 {
+            return Err("URL de jaquette Discord RPC trop longue.".to_string());
+        }
+        let parsed = reqwest::Url::parse(clean_url)
+            .map_err(|_| "URL de jaquette Discord RPC invalide.".to_string())?;
+        if parsed.scheme() != "https" || parsed.host_str().is_none() {
+            return Err("Les jaquettes Discord RPC doivent utiliser une URL HTTPS publique.".to_string());
+        }
+        resolved.insert(clean_id.to_string(), clean_url.to_string());
+    }
+
+    let mut settings = load_settings(&app);
+    if settings.game_discord_rpc_cover_urls == resolved {
+        return Ok(());
+    }
+    settings.game_discord_rpc_cover_urls = resolved;
+    save_settings_to_disk(&app, &settings)
+}
+
+#[tauri::command]
 pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String> {
     let mut settings = load_settings(&app);
     settings.custom_games.retain(|g| g.id != game_id);
     settings.game_discord_rpc_profiles.remove(&game_id);
     settings.game_discord_rpc_modes.remove(&game_id);
+    settings.game_discord_rpc_kami_artwork_modes.remove(&game_id);
+    settings.game_discord_rpc_launcher_themes.remove(&game_id);
+    settings.game_discord_rpc_small_image_themes.remove(&game_id);
+    settings.game_discord_rpc_cover_urls.remove(&game_id);
     settings.favorites.retain(|id| id != &game_id);
     save_settings_to_disk(&app, &settings)
 }
@@ -2530,6 +2696,43 @@ pub fn update_discord_settings(
     Ok(settings)
 }
 
+/// Updates the theme variants used by Kami's built-in Discord Rich Presence.
+#[tauri::command]
+pub fn update_discord_rpc_assets(
+    app: AppHandle,
+    launcher_theme: String,
+    small_image_theme: String,
+    artwork: String,
+) -> Result<AppSettings, String> {
+    let normalize_theme = |value: String, label: &str| -> Result<String, String> {
+        let theme = value.trim().to_ascii_lowercase();
+        if theme == "dark" || theme == "light" {
+            Ok(theme)
+        } else {
+            Err(format!("{label} doit être « dark » ou « light »."))
+        }
+    };
+
+    let launcher_theme = normalize_theme(launcher_theme, "Le thème de l'image principale")?;
+    let small_image_theme = normalize_theme(small_image_theme, "Le thème de la petite image")?;
+    let mut settings = load_settings(&app);
+    settings.discord_rpc_launcher_theme = launcher_theme;
+    settings.discord_rpc_small_image_theme = small_image_theme;
+    // Clear legacy custom URLs so the theme's GitHub-hosted artwork is used consistently.
+    settings.discord_rpc_launcher_image_url.clear();
+    settings.discord_rpc_shortcut_image_url.clear();
+    let artwork = artwork.trim().to_ascii_lowercase();
+    if !matches!(artwork.as_str(), "launcher" | "cover" | "icon") {
+        return Err("Type d’image Discord RPC invalide.".to_string());
+    }
+    settings.discord_rpc_kami_artwork = artwork.clone();
+    settings.discord_rpc_use_game_cover = artwork == "cover";
+    save_settings_to_disk(&app, &settings)?;
+    // The watcher will reconnect and publish the new assets on its next cycle.
+    discord_rpc::disconnect_discord_rpc();
+    Ok(settings)
+}
+
 #[tauri::command]
 pub fn get_boost_status() -> BoostStatus {
     optimizer::get_boost_status()
@@ -2652,9 +2855,24 @@ pub fn set_custom_art(
         if clean.is_empty() {
             map.remove(&game_id);
         } else {
-            map.insert(game_id, clean);
+            map.insert(game_id.clone(), clean.clone());
         }
     }
+
+    // Keep the Discord watcher in sync at the same time as a custom cover is saved.
+    // SteamGridDB image URLs are already public CDN URLs; preserve the exact selected URL.
+    if kind == "cover" {
+        let public_url = reqwest::Url::parse(&clean)
+            .ok()
+            .filter(|url| url.scheme() == "https" && url.host_str().is_some())
+            .map(|_| clean.clone());
+        if let Some(url) = public_url {
+            settings.game_discord_rpc_cover_urls.insert(game_id, url);
+        } else {
+            settings.game_discord_rpc_cover_urls.remove(&game_id);
+        }
+    }
+
     save_settings_to_disk(&app, &settings)?;
     Ok(settings)
 }

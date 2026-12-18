@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DiscordRpcPreview } from "./DiscordRpcPreview";
 import { motion } from "framer-motion";
 import { ColorDot } from "./ColorDot";
 import { IconCropper } from "./IconCropper";
@@ -30,7 +31,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -55,9 +56,17 @@ interface GameDossierProps {
   epicMetadataVersion: number;
   onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
+  discordRpcEnabled: boolean;
+  onNavigateDiscordRpc: () => void;
   rpcProfile?: GameDiscordRpcProfile;
+  rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
+  rpcKamiArtwork: GameDiscordRpcKamiArtwork;
+  rpcLauncherTheme: "dark" | "light";
+  rpcSmallImageTheme: "dark" | "light";
+  rpcFallbackApplicationId?: string;
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
+  onRpcKamiOptionChange: (option: GameDiscordRpcKamiOption, value: string) => Promise<void>;
 }
 
 const NO_WALLPAPERS: Record<string, string[]> = {};
@@ -115,9 +124,17 @@ export function GameDossier({
   epicMetadataVersion,
   onRefreshEpicMetadata,
   onCustomizeRpc,
+  discordRpcEnabled,
+  onNavigateDiscordRpc,
   rpcProfile,
+  rpcGameCoverUrl,
   rpcMode,
+  rpcKamiArtwork,
+  rpcLauncherTheme,
+  rpcSmallImageTheme,
+  rpcFallbackApplicationId,
   onRpcModeChange,
+  onRpcKamiOptionChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
@@ -151,7 +168,18 @@ export function GameDossier({
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const [savingRpcKamiOption, setSavingRpcKamiOption] = useState(false);
   const rpcModeSaveRef = useRef(false);
+
+  const handleRpcKamiOptionChange = async (option: GameDiscordRpcKamiOption, value: string) => {
+    if (savingRpcKamiOption) return;
+    setSavingRpcKamiOption(true);
+    try {
+      await onRpcKamiOptionChange(option, value);
+    } finally {
+      setSavingRpcKamiOption(false);
+    }
+  };
 
   const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
     if (rpcModeSaveRef.current || mode === rpcMode) return;
@@ -1167,7 +1195,12 @@ export function GameDossier({
           </div>
         )}
 
-        {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
+        {/* Discord Rich Presence controls stay visible but unavailable when the integration is off. */}
+        {!discordRpcEnabled && <div className="mb-3 flex flex-col items-start gap-1">
+          <p className="text-[10px] text-white/40">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>
+          <button type="button" onClick={onNavigateDiscordRpc} className="text-[10px] font-medium text-white/70 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
+        </div>}
+        <fieldset disabled={!discordRpcEnabled} className={`min-w-0 space-y-4 border-0 p-0 ${discordRpcEnabled ? "" : "opacity-40"}`}>
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
@@ -1212,7 +1245,41 @@ export function GameDossier({
             })}
           </div>
           {rpcMode === "native" && <p className="text-xs text-white/45">{pick("Kami n’envoie aucune présence pour ce jeu et laisse Discord afficher celle du jeu, si elle existe.", "Kami sends no presence for this game and lets Discord show the game’s own activity, if available.", "Kami no envía presencia para este juego y deja que Discord muestre la actividad propia del juego, si existe.", "Kami sendet für dieses Spiel keine Präsenz und überlässt Discord die Spielaktivität, falls vorhanden.")}</p>}
-          {rpcMode === "custom" && !rpcProfile?.enabled && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+          {rpcMode === "custom" && !rpcProfile && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+          {rpcMode === "kami" && (
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/75">{pick("Image principale affichée sur Discord", "Main image shown on Discord")}</div>
+                <SlidingChoice<GameDiscordRpcKamiArtwork>
+                  value={rpcKamiArtwork}
+                  options={[
+                    { value: "launcher", label: pick("Logo du lanceur", "Launcher logo") },
+                    { value: "cover", label: pick("Jaquette du jeu", "Game cover") },
+                    { value: "icon", label: pick("Icône du jeu", "Game icon") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange("artwork", next)}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white/75">{rpcKamiArtwork === "launcher" ? pick("Couleur du logo du lanceur", "Launcher logo colour") : pick("Couleur du petit logo Kami", "Small Kami logo colour")}</div>
+                  <p className="mt-0.5 text-[10px] text-white/35">{pick("Ce choix remplace le réglage général pour ce jeu.", "This choice overrides the global setting for this game.")}</p>
+                </div>
+                <SlidingChoice<"dark" | "light">
+                  value={rpcKamiArtwork === "launcher" ? rpcLauncherTheme : rpcSmallImageTheme}
+                  options={[
+                    { value: "dark", label: pick("Logo blanc", "White logo") },
+                    { value: "light", label: pick("Logo noir", "Black logo") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange(
+                    rpcKamiArtwork === "launcher" ? "launcher_theme" : "small_image_theme",
+                    next,
+                  )}
+                />
+              </div>
+              {savingRpcKamiOption && <p className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…")}</p>}
+            </div>
+          )}
         </div>
 
         {/* Discord Rich Presence customization */}
@@ -1223,7 +1290,6 @@ export function GameDossier({
               <h3 className="text-sm font-semibold text-white">
                 {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
               </h3>
-              {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
             </div>
             <button
               type="button"
@@ -1257,7 +1323,18 @@ export function GameDossier({
               {pick("Aucune configuration personnalisée. Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "No custom configuration yet. Customize the information and images shown on your Discord profile while playing this game.", "Aún no hay configuración personalizada. Personaliza la información e imágenes de tu perfil de Discord al jugar.", "Noch keine eigene Konfiguration. Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
             </p>
           )}
+          <DiscordRpcPreview
+            game={game}
+            profile={rpcProfile}
+            gameCoverUrl={rpcGameCoverUrl}
+            mode={rpcMode}
+            kamiArtwork={rpcKamiArtwork}
+            launcherTheme={rpcLauncherTheme}
+            smallImageTheme={rpcSmallImageTheme}
+            fallbackApplicationId={rpcFallbackApplicationId}
+          />
         </div>
+        </fieldset>
       </div>
     </section>
   );

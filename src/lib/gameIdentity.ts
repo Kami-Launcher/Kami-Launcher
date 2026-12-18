@@ -50,10 +50,12 @@ export function applyGameIdentities(games: Game[], identities: Record<string, Ga
       if (custom?.trim()) return own;
       return igdbFirst ? igdb || own : own || igdb || "";
     };
+    const coverUrl = merge(game.cover_url, identity.cover, custom.cover[game.id]);
     return {
       ...game,
       name: identity.manual || identity.renamed !== false ? identity.name || game.name : game.name,
-      cover_url: merge(game.cover_url, identity.cover, custom.cover[game.id]),
+      cover_url: coverUrl,
+      cover_source_url: /^https:\/\/\S+$/i.test(coverUrl.trim()) ? coverUrl.trim() : null,
       hero_url: merge(game.hero_url, identity.hero, custom.hero[game.id]),
       // The launcher's own logo is poor: a matched game always shows its IGDB logo (unless the user chose one).
       logo_url: merge(game.logo_url, identity.logo, custom.logo[game.id], true),

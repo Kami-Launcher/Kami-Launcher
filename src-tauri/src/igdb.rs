@@ -1,14 +1,16 @@
-use keyring::{Entry, Error as KeyringError};
 use reqwest::Client;
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::Mutex;
+use tokio::sync::Mutex as AsyncMutex;
 
-const KEYRING_SERVICE: &str = "com.gamelauncher.igdb";
 const CLIENT_ID_ACCOUNT: &str = "twitch-client-id";
 const CLIENT_SECRET_ACCOUNT: &str = "twitch-client-secret";
+const IGDB_LEGACY: &[(&str, &str)] = &[
+    ("com.gamelauncher.igdb", CLIENT_ID_ACCOUNT),
+    ("com.gamelauncher.igdb", CLIENT_SECRET_ACCOUNT),
+];
 const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
 const GAMES_URL: &str = "https://api.igdb.com/v4/games";
 const LOGOS_URL: &str = "https://api.igdb.com/v4/logos";
@@ -146,10 +148,10 @@ struct CachedToken {
     expires_at: u64,
 }
 
-static TOKEN_CACHE: OnceLock<Mutex<Option<CachedToken>>> = OnceLock::new();
+static TOKEN_CACHE: OnceLock<AsyncMutex<Option<CachedToken>>> = OnceLock::new();
 
-fn token_cache() -> &'static Mutex<Option<CachedToken>> {
-    TOKEN_CACHE.get_or_init(|| Mutex::new(None))
+fn token_cache() -> &'static AsyncMutex<Option<CachedToken>> {
+    TOKEN_CACHE.get_or_init(|| AsyncMutex::new(None))
 }
 
 fn now_unix() -> u64 {
@@ -159,30 +161,58 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-fn credential_entry(account: &str) -> Result<Entry, String> {
-    Entry::new(KEYRING_SERVICE, account)
-        .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
+static CREDENTIAL_CACHE: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new();
+
+fn credential_cache() -> &'static Mutex<Option<(String, String)>> {
+    CREDENTIAL_CACHE.get_or_init(|| Mutex::new(None))
 }
 
 fn read_credential(account: &str) -> Result<Option<String>, String> {
-    match credential_entry(account)?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    let slot = match account {
+        CLIENT_ID_ACCOUNT => 0,
+        CLIENT_SECRET_ACCOUNT => 1,
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    let mut cache = credential_cache()
+        .lock()
+        .map_err(|_| "Cache IGDB indisponible.".to_string())?;
+    if let Some((client_id, client_secret)) = cache.as_ref() {
+        let value = if slot == 0 { client_id } else { client_secret };
+        return Ok((!value.trim().is_empty()).then(|| value.clone()));
     }
+
+    // Both Twitch values are read from the same centralized Keychain item.
+    let client_id = crate::secure_store::get("igdb.client_id", IGDB_LEGACY)?.unwrap_or_default();
+    let client_secret = crate::secure_store::get("igdb.client_secret", IGDB_LEGACY)?.unwrap_or_default();
+    *cache = Some((client_id.clone(), client_secret.clone()));
+    let value = if slot == 0 { client_id } else { client_secret };
+    Ok((!value.trim().is_empty()).then_some(value))
+}
+
+fn update_credential_cache(client_id: &str, client_secret: &str) -> Result<(), String> {
+    *credential_cache()
+        .lock()
+        .map_err(|_| "Cache IGDB indisponible.".to_string())? =
+        Some((client_id.to_string(), client_secret.to_string()));
+    Ok(())
 }
 
 fn save_credential(account: &str, value: &str) -> Result<(), String> {
-    credential_entry(account)?
-        .set_password(value)
-        .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))
+    let key = match account {
+        CLIENT_ID_ACCOUNT => "igdb.client_id",
+        CLIENT_SECRET_ACCOUNT => "igdb.client_secret",
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    crate::secure_store::set(key, value, IGDB_LEGACY)
 }
 
 fn delete_credential(account: &str) -> Result<(), String> {
-    match credential_entry(account)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
-    }
+    let key = match account {
+        CLIENT_ID_ACCOUNT => "igdb.client_id",
+        CLIENT_SECRET_ACCOUNT => "igdb.client_secret",
+        _ => return Err("Identifiant de coffre IGDB inconnu.".to_string()),
+    };
+    crate::secure_store::delete(key, IGDB_LEGACY)
 }
 
 fn credentials() -> Result<(String, String), String> {
@@ -451,6 +481,12 @@ pub fn get_igdb_status() -> Result<IgdbStatus, String> {
     })
 }
 
+/// Returns the Twitch Client Secret from memory when cached, reading Keychain only when necessary.
+#[tauri::command]
+pub fn get_igdb_client_secret() -> Result<Option<String>, String> {
+    read_credential(CLIENT_SECRET_ACCOUNT)
+}
+
 #[tauri::command]
 pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> Result<IgdbStatus, String> {
     let client_id = client_id.trim().to_string();
@@ -468,7 +504,9 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
     let previous_client_id = read_credential(CLIENT_ID_ACCOUNT)?;
     let previous_client_secret = read_credential(CLIENT_SECRET_ACCOUNT)?;
 
-    save_credential(CLIENT_ID_ACCOUNT, &client_id)?;
+    if let Err(error) = save_credential(CLIENT_ID_ACCOUNT, &client_id) {
+        return Err(error);
+    }
     if let Err(error) = save_credential(CLIENT_SECRET_ACCOUNT, &client_secret) {
         let restore_id = restore_credential(CLIENT_ID_ACCOUNT, previous_client_id.as_deref());
         let restore_secret = restore_credential(CLIENT_SECRET_ACCOUNT, previous_client_secret.as_deref());
@@ -480,6 +518,7 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
         return Err(error);
     }
 
+    update_credential_cache(&client_id, &client_secret)?;
     *token_cache().lock().await = Some(validated_token);
     Ok(IgdbStatus { configured: true })
 }
@@ -488,6 +527,7 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
 pub async fn clear_igdb_credentials() -> Result<IgdbStatus, String> {
     delete_credential(CLIENT_ID_ACCOUNT)?;
     delete_credential(CLIENT_SECRET_ACCOUNT)?;
+    update_credential_cache("", "")?;
     *token_cache().lock().await = None;
     Ok(IgdbStatus { configured: false })
 }
