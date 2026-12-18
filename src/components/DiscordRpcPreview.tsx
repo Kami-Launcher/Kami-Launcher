@@ -119,7 +119,7 @@ export function DiscordRpcPreview({
       <div className="flex items-center justify-between gap-3">
         <span className="text-[11px] font-semibold text-white/65">{previewDraft ? pick("Aperçu en direct", "Live preview", "Vista previa en directo", "Live-Vorschau") : pick("Aperçu Discord", "Discord preview", "Vista previa de Discord", "Discord-Vorschau")}</span>
         <span className="rounded-full border border-emerald-300/15 bg-emerald-300/[0.07] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-emerald-200/75">
-          {mode === "kami" ? pick("RPC Kami", "Kami RPC", "RPC de Kami", "Kami-RPC") : pick("RPC personnalisé", "Custom RPC", "RPC personalizado", "Eigener RPC")}
+          {example ? pick("EXEMPLE", "EXAMPLE") : mode === "kami" ? pick("RPC Kami", "Kami RPC", "RPC de Kami", "Kami-RPC") : pick("RPC personnalisé", "Custom RPC", "RPC personalizado", "Eigener RPC")}
         </span>
       </div>
       <div className="overflow-hidden rounded-[24px] border border-white/[0.08] bg-[linear-gradient(135deg,rgba(40,40,43,0.96),rgba(22,22,24,0.98))] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.18)] sm:p-5">
@@ -154,9 +154,9 @@ export function DiscordRpcPreview({
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-base font-bold leading-tight text-white sm:text-lg" title={applicationName ?? "Kami Launcher"}>
-              {applicationNameLoading
+              {example ? "Exemple · Kami Launcher" : applicationNameLoading
                 ? pick("Recherche de l’application…", "Looking up application…")
-                : (example ? "Exemple · Kami Launcher" : applicationName ?? (effectiveApplicationId ? pick("Application Discord", "Discord application") : "Kami Launcher"))}
+                : applicationName ?? (effectiveApplicationId ? pick("Application Discord", "Discord application") : "Kami Launcher")}
             </div>
             <div className="mt-1 truncate text-sm leading-snug text-white/90" title={details}>{details}</div>
             <div className="mt-0.5 truncate text-sm leading-snug text-white/90" title={state}>{state}</div>
