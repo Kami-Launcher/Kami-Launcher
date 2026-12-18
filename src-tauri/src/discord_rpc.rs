@@ -192,7 +192,7 @@ pub fn build_activity_json_with_assets(
 
     let mut activity = match active_game {
         Some(game_name) => {
-            let custom = profile.filter(|p| p.enabled);
+            let custom = profile;
             let details = custom.map(|p| p.details.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Joue à {game_name}"));
             let state = custom.map(|p| p.state.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| "Session en cours".to_string());
             let selected_cover = if use_game_cover { game_cover_url.filter(|url| is_public_image(url)) } else { None };
@@ -317,7 +317,7 @@ pub fn sync_discord_presence_with_assets(
         return;
     }
 
-    let supplied_id = profile.filter(|p| p.enabled).map(|p| p.application_id.trim()).filter(|id| !id.is_empty()).unwrap_or(client_id.trim());
+    let supplied_id = profile.map(|p| p.application_id.trim()).filter(|id| !id.is_empty()).unwrap_or(client_id.trim());
     let clean_id = if supplied_id.is_empty() {
         DEFAULT_DISCORD_CLIENT_ID.trim()
     } else {
@@ -339,7 +339,7 @@ pub fn sync_discord_presence_with_assets(
         .map(|s| s.to_string());
 
     let client_changed = guard.connected_client_id != clean_id;
-    let effective_profile = profile.filter(|p| p.enabled).cloned();
+    let effective_profile = profile.cloned();
     let profile_changed = guard.last_profile != effective_profile;
     let game_changed = guard.last_game != next_game_opt;
     let activity_changed = game_changed || profile_changed;
@@ -484,7 +484,8 @@ mod tests {
     #[test]
     fn test_custom_game_rpc_profile_overrides_activity_and_images() {
         let profile = GameDiscordRpcProfile {
-            enabled: true,
+            // The selected per-game RPC mode now controls activation.
+            enabled: false,
             application_id: String::new(),
             details: "Boss run".to_string(),
             state: "Phase 2".to_string(),

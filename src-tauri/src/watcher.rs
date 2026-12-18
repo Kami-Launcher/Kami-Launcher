@@ -1400,7 +1400,7 @@ pub fn start_background_watcher(app: AppHandle) {
                 if rpc_profile.is_some_and(|profile| profile.enabled) { "custom" } else { "kami" }
             });
             let effective_profile = if effective_mode == "custom" {
-                rpc_profile.filter(|profile| profile.enabled)
+                rpc_profile
             } else {
                 None
             };

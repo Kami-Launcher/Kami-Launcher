@@ -26,7 +26,7 @@ export function DiscordRpcPreview({
   previewDraft?: boolean;
 }) {
   const { pick } = useI18n();
-  const customProfile = mode === "custom" && profile && (profile.enabled || previewDraft) ? profile : undefined;
+  const customProfile = mode === "custom" && profile ? profile : undefined;
   const hasPresence = mode === "kami" || Boolean(customProfile);
   const selectedCover = mode === "kami" && useGameCover && isPublicRpcImage(game.cover_url)
     ? game.cover_url.trim()

@@ -66,7 +66,6 @@ export function GameRpcEditor({
           <button type="button" onClick={onClose} aria-label={pick("Fermer", "Close")} className="rounded-full p-2 text-white/55 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
         </header>
         <div className="space-y-4">
-          <label className="flex items-center gap-2 text-xs text-white/80"><input type="checkbox" checked={draft.enabled} onChange={(e) => update("enabled", e.target.checked)} />{pick("Activer ce profil lorsque le jeu est lancé", "Use this profile while the game is running")}</label>
           <label className="block space-y-1.5 text-[11px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
             <input value={draft.application_id} onChange={(e) => update("application_id", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-300/40" />
           </label>

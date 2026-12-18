@@ -1228,7 +1228,6 @@ export function GameDossier({
               <h3 className="text-sm font-semibold text-white">
                 {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
               </h3>
-              {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
             </div>
             <button
               type="button"
