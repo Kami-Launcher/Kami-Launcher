@@ -1164,6 +1164,17 @@ pub fn start_background_watcher(app: AppHandle) {
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
+            if !settings.discord_rpc_enabled {
+                if last_rpc_debug_signature.as_deref() != Some("disabled") {
+                    record_engine_event("[Discord RPC][watcher] RPC désactivé dans les réglages.".to_string());
+                    last_rpc_debug_signature = Some("disabled".to_string());
+                }
+            } else if !any_game_running {
+                if last_rpc_debug_signature.as_deref() != Some("idle") {
+                    record_engine_event("[Discord RPC][watcher] Aucun jeu détecté, passage en présence idle.".to_string());
+                    last_rpc_debug_signature = Some("idle".to_string());
+                }
+            }
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the
