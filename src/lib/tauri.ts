@@ -11,6 +11,7 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameDiscordRpcMode,
+  GameDiscordRpcKamiArtwork,
   GameDiscordRpcKamiOption,
   GameAchievementsSummary,
   GameDetails,
