@@ -38,7 +38,19 @@ export function SgdbPicker({
   const [error, setError] = useState("");
   const [candidates, setCandidates] = useState<SgdbGame[]>([]);
   const [game, setGame] = useState<SgdbGame | null>(null);
-  const [images, setImages] = useState<SgdbImage[] | null>(null);
+  const [images, setImages] = useState<SgdbImage[] | null>(null);  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+
+  const copyImageUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      setCopyError(null);
+    } catch (reason) {
+      setCopyError(String(reason));
+      setCopiedUrl(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -130,21 +142,33 @@ export function SgdbPicker({
       {state === "ready" && game && images !== null && images.length > 0 && (
         <div className={`grid gap-2 ${kind === "cover" ? "grid-cols-3 sm:grid-cols-5" : kind === "icon" ? "grid-cols-4 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3"}`}>
           {images.map((image) => (
-            <button
-              key={image.url}
-              type="button"
-              onClick={() => void onPick(image.url)}
-              title={image.width && image.height ? `${image.width}×${image.height}` : undefined}
-              className="flex flex-col gap-1 rounded-xl border border-white/10 p-1.5 text-left transition hover:border-white/40"
-            >
-              <div className={`flex w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-800 ${kind === "cover" ? "aspect-[2/3]" : kind === "icon" ? "aspect-square" : kind === "logo" ? "aspect-[2/1]" : "aspect-video"}`}>
-                <img src={image.thumbUrl} alt="" loading="lazy" className={`h-full w-full ${kind === "cover" ? "object-cover" : "object-contain"} ${kind === "logo" ? "p-2" : ""}`} />
-              </div>
-              {image.width && image.height && <span className="truncate text-[10px] text-white/55">{image.width}×{image.height}</span>}
-            </button>
+            <div key={image.url} className="flex min-w-0 flex-col gap-1 rounded-xl border border-white/10 p-1.5">
+              <button
+                type="button"
+                onClick={() => void onPick(image.url)}
+                title={image.url}
+                className="flex min-w-0 flex-col gap-1 text-left"
+              >
+                <div className={`flex w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-800 ${kind === "cover" ? "aspect-[2/3]" : kind === "icon" ? "aspect-square" : kind === "logo" ? "aspect-[2/1]" : "aspect-video"}`}>
+                  <img src={image.thumbUrl} alt="" loading="lazy" className={`h-full w-full ${kind === "cover" ? "object-cover" : "object-contain"} ${kind === "logo" ? "p-2" : ""}`} />
+                </div>
+                <span className="truncate text-[10px] text-white/55">
+                  {image.width && image.height ? `${image.width}×${image.height}` : pick("Dimensions inconnues", "Unknown dimensions")}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyImageUrl(image.url)}
+                className="w-full truncate rounded-md bg-white/[0.07] px-2 py-1 text-[10px] text-white/70 transition hover:bg-white/[0.14] hover:text-white"
+                title={image.url}
+              >
+                {copiedUrl === image.url ? pick("URL copiée !", "URL copied!") : pick("Copier le lien", "Copy URL")}
+              </button>
+            </div>
           ))}
         </div>
       )}
+      {copyError && <div className="break-words text-[10px] text-amber-200">{pick("Impossible de copier le lien :", "Could not copy URL:")} {copyError}</div>}
       <SearchNameLink searchName={gameName} customized={customized} onChange={onRename} />
     </div>
   );
