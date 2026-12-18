@@ -460,6 +460,10 @@ export function SettingsView({
   const [syncMode, setSyncMode] = useState<"local" | "custom">(settings.sync_mode ?? "local");
   const [steamApiKey, setSteamApiKey] = useState(settings.steam_api_key ?? "");
   const [showApiKeys, setShowApiKeys] = useState(false);
+  const [showSupabaseKey, setShowSupabaseKey] = useState(false);
+  const [showIgdbSecret, setShowIgdbSecret] = useState(false);
+  const [showEgdataKey, setShowEgdataKey] = useState(false);
+  const [showSgdbKey, setShowSgdbKey] = useState(false);
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
@@ -1596,7 +1600,7 @@ export function SettingsView({
                           <input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://xxxx.supabase.co" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                         </label>
                         <label className="text-xs text-white/65 flex flex-col gap-1">Clé publique (publishable / anon)
-                          <input type={showApiKeys ? "text" : "password"} value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                          <div className="flex gap-2"><input type={showApiKeys || showSupabaseKey ? "text" : "password"} value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" /><button type="button" onClick={() => setShowSupabaseKey(v => !v)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys || showSupabaseKey ? "Masquer" : "Afficher"}</button></div>
                         </label>
                       </div>
                     )}
@@ -1657,7 +1661,7 @@ export function SettingsView({
                     {pick("Clés API", "API keys")}
                   </div>
                   <div className="flex justify-end">
-                    <button type="button" onClick={() => setShowApiKeys((visible) => !visible)} aria-pressed={showApiKeys} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/10">
+                    <button type="button" onClick={() => { const next = !showApiKeys; setShowApiKeys(next); setShowSupabaseKey(false); setShowIgdbSecret(false); setShowEgdataKey(false); setShowSgdbKey(false); }} aria-pressed={showApiKeys} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/10">
                       {showApiKeys ? pick("Masquer toutes les clés", "Hide all keys") : pick("Afficher toutes les clés", "Show all keys")}
                     </button>
                   </div>
@@ -1741,14 +1745,17 @@ export function SettingsView({
                           </label>
                           <label className="flex flex-col gap-1.5">
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client Secret</span>
-                            <input
-                              type={showApiKeys ? "text" : "password"}
-                              autoComplete="new-password"
-                              value={igdbClientSecret}
-                              onChange={(event) => setIgdbClientSecret(event.target.value)}
-                              placeholder="Client Secret"
-                              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-                            />
+                            <div className="flex gap-2">
+                              <input
+                                type={showApiKeys || showIgdbSecret ? "text" : "password"}
+                                autoComplete="new-password"
+                                value={igdbClientSecret}
+                                onChange={(event) => setIgdbClientSecret(event.target.value)}
+                                placeholder="Client Secret"
+                                className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+                              />
+                              <button type="button" onClick={() => setShowIgdbSecret(v => !v)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys || showIgdbSecret ? "Masquer" : "Afficher"}</button>
+                            </div>
                           </label>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1785,8 +1792,8 @@ export function SettingsView({
                       )}
                     </p>
                   </section>
-                  <SgdbKeyCard showApiKey={showApiKeys} />
-                  <EgdataKeyCard onSaved={onRescanSteam} showApiKey={showApiKeys} />
+                  <SgdbKeyCard showApiKey={showApiKeys || showSgdbKey} onToggleShow={() => setShowSgdbKey(v => !v)} />
+                  <EgdataKeyCard onSaved={onRescanSteam} showApiKey={showApiKeys || showEgdataKey} onToggleShow={() => setShowEgdataKey(v => !v)} />
                 </div>
               </div>
             )}
