@@ -179,30 +179,34 @@ pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: O
     build_activity_json_with_assets(active_game, start_unix, clear, profile, "", "", None, false)
 }
 
-// Discord's media proxy may not decode ICO files. Convert only ICO URLs through
-// an image proxy; keep all other public image URLs unchanged.
+// SteamGridDB publishes PNG renditions of icon ICO files at a predictable CDN path.
+// Use that native PNG URL so Discord can fetch it directly, without an image proxy.
 fn discord_compatible_image_url(url: &str) -> String {
     let trimmed = url.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    let path = lower.split(['?', '#']).next().unwrap_or(&lower);
-    if !path.ends_with(".ico") {
+    let Ok(mut parsed) = reqwest::Url::parse(trimmed) else {
+        eprintln!("[Discord RPC][image] URL invalide, conservée telle quelle");
+        return trimmed.to_string();
+    };
+
+    let host = parsed.host_str().unwrap_or_default();
+    let path = parsed.path();
+    let is_steamgriddb_icon = host.ends_with("steamgriddb.com")
+        && path.starts_with("/icon/")
+        && path.to_ascii_lowercase().ends_with(".ico");
+
+    if !is_steamgriddb_icon {
         eprintln!(
-            "[Discord RPC][image] URL conservée sans conversion: format={} host={}",
-            path.rsplit('.').next().unwrap_or("inconnu"),
-            reqwest::Url::parse(trimmed).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| "<inconnu>".to_string())
+            "[Discord RPC][image] URL conservée sans conversion: host={} path={}",
+            host, path
         );
         return trimmed.to_string();
     }
 
-    // Pass the source URL as a normal query parameter. Keep its path separators
-    // intact: encoding every slash makes Discord's media proxy double-encode
-    // the nested URL and can produce an invalid weserv request.
-    let source = trimmed
-        .strip_prefix("https://")
-        .unwrap_or(trimmed);
-    let converted = format!("https://images.weserv.nl/?url={}&output=png", source);
+    let png_path = format!("{}/32/256x256.png", path[..path.len() - 4].trim_end_matches('/'));
+    parsed.set_path(&png_path);
+    let converted = parsed.to_string();
     eprintln!(
-        "[Discord RPC][image] ICO détecté, conversion demandée: source={} proxy={}",
+        "[Discord RPC][image] ICO SteamGridDB remplacé par PNG CDN: source={} png={}",
         trimmed, converted
     );
     converted
@@ -594,6 +598,19 @@ pub fn disconnect_discord_rpc() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_steamgriddb_ico_is_rewritten_to_png_cdn_url() {
+        let source = "https://cdn2.steamgriddb.com/icon/add7a048049671970976f3e18f21ade3.ico";
+        let expected = "https://cdn2.steamgriddb.com/icon/add7a048049671970976f3e18f21ade3/32/256x256.png";
+        assert_eq!(discord_compatible_image_url(source), expected);
+    }
+
+    #[test]
+    fn test_non_steamgriddb_image_url_is_unchanged() {
+        let source = "https://cdn.example.com/icon/game.ico";
+        assert_eq!(discord_compatible_image_url(source), source);
+    }
 
     #[test]
     fn test_encode_ipc_frame_format() {
