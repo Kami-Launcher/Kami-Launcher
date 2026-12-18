@@ -262,6 +262,7 @@ interface SettingsViewProps {
   settingsTabMemorySeconds: number;
   onSettingsTabMemorySecondsChange: (seconds: number) => void;
   games: Game[];
+  selectedGame: Game | null;
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
   epicPath: string | null;
@@ -333,6 +334,7 @@ export function SettingsView({
   settingsTabMemorySeconds,
   onSettingsTabMemorySecondsChange,
   games,
+  selectedGame,
   onSetGameVisibility,
   steamPath,
   epicPath,
@@ -4016,7 +4018,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
