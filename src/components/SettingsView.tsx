@@ -976,6 +976,19 @@ export function SettingsView({
     setRpcDraft(saved ? { ...saved, application_id: saved.application_id ?? "" } : { enabled:false, application_id:"", details:"", state:"", large_image_url:"", large_text:"", small_image_url:"", small_text:"", show_elapsed_time:true });
     setRpcNotice(null); setEditingRpcGameId((current) => current === gameId ? null : gameId);
   };
+  const navigateToDiscordRpcSwitch = () => {
+    setTab("system");
+    onTabChange?.("system");
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          setDiscordRpcHighlight(true);
+          window.setTimeout(() => setDiscordRpcHighlight(false), 3500);
+        });
+      });
+    }, 450);
+  };
   const suggestRpcFromIgdb = (game: CustomGame) => {
     const summary = game.igdb_summary?.trim();
     const details = summary ? (summary.split(/(?<=[.!?])\\s+/)[0] || summary).slice(0, 128) : game.name;
@@ -3976,7 +3989,10 @@ export function SettingsView({
                               {!!cg.igdb_genres?.length && <span className="truncate text-[9px] text-white/35">{cg.igdb_genres.slice(0, 2).join(" · ")}</span>}
                             </div>
                           <button type="button" disabled={!discordEnabled && editingRpcGameId !== cg.id} title={!discordEnabled && editingRpcGameId !== cg.id ? pick("Activez Discord Rich Presence pour utiliser cette fonction.", "Enable Discord Rich Presence to use this feature.") : undefined} onClick={() => openGameRpcEditor(cg.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10 disabled:cursor-not-allowed disabled:opacity-40"><Sparkles className="h-3 w-3" /> {editingRpcGameId === cg.id ? pick("Fermer RPC", "Close RPC") : pick("Personnaliser Discord RPC", "Customize Discord RPC")}</button>
-                          {!discordEnabled && <p className="mt-1 text-[10px] text-white/35">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>}
+                          {!discordEnabled && <div className="mt-1 flex flex-col items-start gap-1">
+                            <p className="text-[10px] text-white/35">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>
+                            <button type="button" onClick={navigateToDiscordRpcSwitch} className="text-[10px] font-medium text-white/70 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
+                          </div>}
                           {editingRpcGameId === cg.id && <fieldset disabled={!discordEnabled} className={`mt-3 min-w-0 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3 ${discordEnabled ? "" : "opacity-40"}`}>
                             <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
                               <input value={rpcDraft.application_id ?? ""} onChange={(e) => setRpcDraft((p) => ({ ...p, application_id: e.target.value.replace(/[^0-9]/g, "") }))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" />
@@ -4021,7 +4037,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={() => { setTab("system"); onTabChange?.("system"); window.setTimeout(() => { window.requestAnimationFrame(() => { window.requestAnimationFrame(() => { const target = document.getElementById("discord-rpc-toggle"); target?.scrollIntoView({ behavior: "smooth", block: "center" }); setDiscordRpcHighlight(true); window.setTimeout(() => setDiscordRpcHighlight(false), 3500); }); }); }, 450); }} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={navigateToDiscordRpcSwitch} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
