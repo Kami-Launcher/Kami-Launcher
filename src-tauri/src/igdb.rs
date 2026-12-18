@@ -503,7 +503,9 @@ pub async fn set_igdb_credentials(client_id: String, client_secret: String) -> R
     let previous_client_id = read_credential(CLIENT_ID_ACCOUNT)?;
     let previous_client_secret = read_credential(CLIENT_SECRET_ACCOUNT)?;
 
-    save_credential(CLIENT_ID_ACCOUNT, &client_id)?;
+    if let Err(error) = save_credential(CLIENT_ID_ACCOUNT, &client_id) {
+        return Err(error);
+    }
     if let Err(error) = save_credential(CLIENT_SECRET_ACCOUNT, &client_secret) {
         let restore_id = restore_credential(CLIENT_ID_ACCOUNT, previous_client_id.as_deref());
         let restore_secret = restore_credential(CLIENT_SECRET_ACCOUNT, previous_client_secret.as_deref());
