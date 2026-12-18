@@ -162,7 +162,10 @@ export default function App() {
     for (const game of games) {
       // SteamGridDB/user-picked artwork is kept as its original URL in settings;
       // IGDB identities are merged into game.cover_url in the frontend.
-      const candidate = settings.custom_covers?.[game.id]?.trim() || game.cover_url?.trim() || "";
+      const candidate = settings.custom_covers?.[game.id]?.trim()
+        ?? game.cover_source_url?.trim()
+        ?? game.cover_url?.trim()
+        ?? "";
       if (/^https:\/\/\S+$/i.test(candidate)) urls[game.id] = candidate;
     }
     return urls;
@@ -1959,7 +1962,7 @@ export default function App() {
               onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
-              rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_url : undefined}
+              rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
               rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover") : "cover"}

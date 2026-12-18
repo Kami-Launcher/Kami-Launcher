@@ -264,6 +264,7 @@ pub fn add_installed_games(roots: &[PathBuf], games: &mut Vec<Game>, catalog: &H
                 hero_url: art.hero_url,
                 logo_url: art.logo_url,
                 cover_url: art.cover_url,
+                cover_source_url: None,
                 icon_url: art.icon_url,
                 is_favorite: false,
                 tag: "Epic".to_string(),

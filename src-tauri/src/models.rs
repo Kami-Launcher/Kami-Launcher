@@ -64,6 +64,9 @@ pub struct Game {
     pub hero_url: String,
     pub logo_url: String,
     pub cover_url: String,
+    /// Original provider URL retained when cover_url becomes a local cached thumbnail.
+    #[serde(default)]
+    pub cover_source_url: Option<String>,
     pub icon_url: String,
     pub is_favorite: bool,
     pub tag: String,

@@ -54,6 +54,8 @@ export interface Game {
   hero_url: string;
   logo_url: string;
   cover_url: string;
+  /** Original public artwork URL, retained when cover_url points to a local thumbnail. */
+  cover_source_url?: string | null;
   icon_url: string;
   is_favorite: boolean;
   tag: string;

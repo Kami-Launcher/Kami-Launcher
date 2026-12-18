@@ -485,6 +485,9 @@ fn apply_record(game: &mut Game, record: &Record) {
             *slot = url;
         }
     }
+    if let Some(cover_url) = pick(images, &["DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall"], "cover") {
+        game.cover_source_url = Some(cover_url);
+    }
     if game.size_on_disk == 0 {
         game.size_on_disk = record.installed_size_bytes;
     }

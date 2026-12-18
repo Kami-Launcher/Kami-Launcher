@@ -533,6 +533,7 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
             hero_url: hero_url.clone(),
             logo_url,
             cover_url: cover_url.clone(),
+            cover_source_url: cover_url.trim().starts_with("https://").then(|| cover_url.clone()),
             icon_url: cover_url,
             is_favorite: false,
             tag: "Local".to_string(),
@@ -541,6 +542,12 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
 
     for g in &mut games {
         g.is_favorite = fav_set.contains(&g.id);
+        // Retain the provider URL before swapping a local cover for its cached thumbnail.
+        if g.cover_source_url.as_deref().is_none_or(|url| url.trim().is_empty())
+            && g.cover_url.trim().starts_with("https://")
+        {
+            g.cover_source_url = Some(g.cover_url.clone());
+        }
         // Library lists only need small art; swap in cached thumbnails (generated in the background)
         g.cover_url = crate::thumbs::cached_or_queue(&app, &g.cover_url, crate::thumbs::COVER_WIDTH);
         g.icon_url = crate::thumbs::cached_or_queue(&app, &g.icon_url, crate::thumbs::ICON_WIDTH);
@@ -599,6 +606,8 @@ pub async fn get_games(app: AppHandle) -> Result<Vec<Game>, String> {
         if let Some(custom_cover) = settings.custom_covers.get(&g.id) {
             let custom_cover = custom_cover.trim();
             if !custom_cover.is_empty() {
+                // A custom remote cover has its own provider URL. A local file has no public URL.
+                g.cover_source_url = custom_cover.starts_with("https://").then(|| custom_cover.to_string());
                 g.cover_url = crate::thumbs::cached_or_queue(&app, custom_cover, crate::thumbs::COVER_WIDTH);
             }
         }
