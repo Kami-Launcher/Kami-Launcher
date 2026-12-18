@@ -382,22 +382,29 @@ export function TopBar({
 
   return (
     <>
-      {/* Transparent Frameless Window Drag Strip */}
+      {/* Native Tauri drag region — avoid delayed startDragging on macOS */}
       <div
-        onMouseDownCapture={(event) => dlog("window-drag", "TopBar drag strip mousedown", { button: event.button, x: event.screenX, y: event.screenY, target: (event.target as HTMLElement)?.tagName, trusted: event.nativeEvent.isTrusted })}
-        onMouseDown={(event) => {
-          if (event.button !== 0 || event.detail > 2) return;
-          event.preventDefault();
-          dlog("window-drag", "Scheduling native window drag", { detail: event.detail, delayMs: 100 });
-          window.setTimeout(() => {
-            dlog("window-drag", "Calling startDragging after delayed mousedown");
-            void getCurrentWindow().startDragging().catch((error) => {
-              dlog("window-drag", "Delayed startDragging failed", { error: String(error) });
-            });
-          }, 100);
-        }}
-        onMouseUpCapture={(event) => dlog("window-drag", "TopBar drag strip mouseup", { button: event.button, x: event.screenX, y: event.screenY })}
-        onPointerDownCapture={(event) => dlog("window-drag", "TopBar drag strip pointerdown", { button: event.button, pointerType: event.pointerType, x: event.screenX, y: event.screenY, trusted: event.nativeEvent.isTrusted })}
+        data-tauri-drag-region
+        onMouseDownCapture={(event) => dlog("window-drag", "TopBar native drag-region mousedown", {
+          button: event.button,
+          detail: event.detail,
+          x: event.screenX,
+          y: event.screenY,
+          target: (event.target as HTMLElement)?.tagName,
+          trusted: event.nativeEvent.isTrusted,
+        })}
+        onPointerDownCapture={(event) => dlog("window-drag", "TopBar native drag-region pointerdown", {
+          button: event.button,
+          pointerType: event.pointerType,
+          x: event.screenX,
+          y: event.screenY,
+          trusted: event.nativeEvent.isTrusted,
+        })}
+        onMouseUpCapture={(event) => dlog("window-drag", "TopBar native drag-region mouseup", {
+          button: event.button,
+          x: event.screenX,
+          y: event.screenY,
+        })}
         className="fixed top-0 inset-x-0 h-14 z-30 select-none"
       />
 
