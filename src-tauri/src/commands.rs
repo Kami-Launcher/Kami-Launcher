@@ -2193,6 +2193,28 @@ pub fn set_game_discord_rpc_kami_option(
 }
 
 #[tauri::command]
+pub fn remove_game_discord_rpc_appearance_override(app: AppHandle, game_id: String) -> Result<AppSettings, String> {
+    let id = game_id.trim();
+    if id.is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_kami_artwork_modes.remove(id);
+    settings.game_discord_rpc_launcher_themes.remove(id);
+    settings.game_discord_rpc_small_image_themes.remove(id);
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn reset_all_discord_rpc_appearance_overrides(app: AppHandle) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    settings.game_discord_rpc_kami_artwork_modes.clear();
+    settings.game_discord_rpc_launcher_themes.clear();
+    settings.game_discord_rpc_small_image_themes.clear();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
 pub fn set_game_discord_rpc_profile(app: AppHandle, game_id: String, profile: GameDiscordRpcProfile) -> Result<AppSettings, String> {
     let mut settings = load_settings(&app);
     if game_id.trim().is_empty() { return Err("Identifiant de jeu requis.".to_string()); }
@@ -2680,7 +2702,7 @@ pub fn update_discord_rpc_assets(
     app: AppHandle,
     launcher_theme: String,
     small_image_theme: String,
-    use_game_cover: bool,
+    artwork: String,
 ) -> Result<AppSettings, String> {
     let normalize_theme = |value: String, label: &str| -> Result<String, String> {
         let theme = value.trim().to_ascii_lowercase();
@@ -2699,7 +2721,12 @@ pub fn update_discord_rpc_assets(
     // Clear legacy custom URLs so the theme's GitHub-hosted artwork is used consistently.
     settings.discord_rpc_launcher_image_url.clear();
     settings.discord_rpc_shortcut_image_url.clear();
-    settings.discord_rpc_use_game_cover = use_game_cover;
+    let artwork = artwork.trim().to_ascii_lowercase();
+    if !matches!(artwork.as_str(), "launcher" | "cover" | "icon") {
+        return Err("Type d’image Discord RPC invalide.".to_string());
+    }
+    settings.discord_rpc_kami_artwork = artwork.clone();
+    settings.discord_rpc_use_game_cover = artwork == "cover";
     save_settings_to_disk(&app, &settings)?;
     // The watcher will reconnect and publish the new assets on its next cycle.
     discord_rpc::disconnect_discord_rpc();
