@@ -4019,7 +4019,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
@@ -4775,7 +4775,7 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div id="discord-rpc-toggle" className="flex items-center gap-2 shrink-0">
                       <span className="text-xs text-white/75">
                         {discordEnabled
                           ? pick("Activé", "Enabled", "Activado", "Aktiviert")
