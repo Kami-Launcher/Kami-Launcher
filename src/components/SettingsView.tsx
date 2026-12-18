@@ -4788,10 +4788,13 @@ export function SettingsView({
                     </div>
                   </div>
 
+                  {discordEnabled ? (
+                    <>
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
                     <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
                     <CorbelSwitch on={discordShowIdle} label={pick("RPC au repos", "Idle Rich Presence")} onChange={setDiscordShowIdle} />
                   </div>
+
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
                     <div><div className="text-sm font-semibold text-white">{pick("Limiter le RPC à certains jeux", "Only show Rich Presence for selected games")}</div><div className="text-xs text-white/45">{pick("Les autres jeux ne publieront aucune présence Discord.", "Other games will not publish a Discord presence.")}</div></div>
@@ -4816,6 +4819,12 @@ export function SettingsView({
                       className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition"
                     />
                   </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-white/10 bg-black/15 px-4 py-3 text-xs text-white/45">
+                      {pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.", "No disponible mientras Discord Rich Presence esté desactivado.", "Nicht verfügbar, solange Discord Rich Presence deaktiviert ist.")}
+                    </div>
+                  )}
 
                   <div className="flex justify-end">
                     <button
