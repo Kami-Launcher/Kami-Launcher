@@ -4,10 +4,10 @@ The four Discord Rich Presence images are based on the original Kami SVG paths.
 
 | File | Artwork | Canvas |
 | --- | --- | --- |
-| `launcher-dark.png` | Black background, white cat, black eyes. | 1024×1024 |
-| `launcher-light.png` | White background, black cat, white eyes. | 1024×1024 |
-| `small-dark.png` | Transparent background, white cat, black eyes. | 1024×1024 |
-| `small-light.png` | Transparent background, black cat, white eyes. | 1024×1024 |
+| `launcher-dark.png` | Black background, white cat, black eyes. | 512×512 |
+| `launcher-light.png` | White background, black cat, white eyes. | 512×512 |
+| `small-dark.png` | Transparent background, white cat, black eyes. | 256×256 |
+| `small-light.png` | Transparent background, black cat, white eyes. | 256×256 |
 
 The matching `.svg` files are the editable vector sources. The launcher variants include
 a solid square background; the small variants retain transparency.
