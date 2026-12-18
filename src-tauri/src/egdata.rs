@@ -1,6 +1,5 @@
 //! EGData (egdata.app): public catalogue of the Epic Games Store. Gives the ids needed to start a game, its official name,
 //! description and pictures. Results are stored on disk; the user's API key lives in the system keychain.
-use keyring::{Entry as KeyringEntry, Error as KeyringError};
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -16,8 +15,6 @@ use crate::epic_local::epic_launch_id;
 use crate::epic_log::log;
 use crate::models::{Game, GameDetails};
 
-const KEYRING_SERVICE: &str = "com.gamelauncher.egdata";
-const KEY_ACCOUNT: &str = "api-key";
 const API_URL: &str = "https://api.egdata.app/v1";
 const CACHE_FILE: &str = "egdata_epic_cache.json";
 const NOT_CONFIGURED: &str = "EGData n'est pas configuré. Ajoutez votre clé d'API dans Paramètres > Jeux locaux.";
@@ -77,16 +74,37 @@ pub struct EpicMetadata {
 
 // ---- API key ----
 
-fn key_entry() -> Result<KeyringEntry, String> {
-    KeyringEntry::new(KEYRING_SERVICE, KEY_ACCOUNT).map_err(|error| format!("Coffre sécurisé indisponible : {error}"))
+// Cache the EGData credential after its first Keychain read.
+static API_KEY_CACHE: OnceLock<Mutex<Option<Option<String>>>> = OnceLock::new();
+
+fn api_key_cache() -> &'static Mutex<Option<Option<String>>> {
+    API_KEY_CACHE.get_or_init(|| Mutex::new(None))
 }
 
 fn read_key() -> Result<Option<String>, String> {
-    match key_entry()?.get_password() {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) | Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    let mut cache = api_key_cache()
+        .lock()
+        .map_err(|_| "Cache EGData indisponible.".to_string())?;
+    if let Some(value) = cache.as_ref() {
+        return Ok(value.clone());
     }
+
+    let entry = keyring::Entry::new("com.gamelauncher.egdata", "api-key")
+        .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))?;
+    let value = match entry.get_password() {
+        Ok(value) if !value.trim().is_empty() => Some(value),
+        Ok(_) | Err(keyring::Error::NoEntry) => None,
+        Err(error) => return Err(format!("Lecture du coffre sécurisé impossible : {error}")),
+    };
+    *cache = Some(value.clone());
+    Ok(value)
+}
+
+fn update_cached_key(value: Option<String>) -> Result<(), String> {
+    *api_key_cache()
+        .lock()
+        .map_err(|_| "Cache EGData indisponible.".to_string())? = Some(value);
+    Ok(())
 }
 
 #[tauri::command]
@@ -102,9 +120,11 @@ pub async fn set_egdata_key(key: String) -> Result<EgdataStatus, String> {
     }
     // Checked before saving, so a typo never replaces a working key.
     get_json(&http_client()?, &key, "/items?limit=1").await?;
-    key_entry()?
+    keyring::Entry::new("com.gamelauncher.egdata", "api-key")
+        .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))?
         .set_password(&key)
         .map_err(|error| format!("Enregistrement dans le coffre sécurisé impossible : {error}"))?;
+    update_cached_key(Some(key.clone()))?;
     if let Ok(mut tried) = TRIED.lock() {
         *tried = None;
     }
@@ -113,8 +133,13 @@ pub async fn set_egdata_key(key: String) -> Result<EgdataStatus, String> {
 
 #[tauri::command]
 pub fn clear_egdata_key() -> Result<EgdataStatus, String> {
-    match key_entry()?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(EgdataStatus { configured: false }),
+    let entry = keyring::Entry::new("com.gamelauncher.egdata", "api-key")
+        .map_err(|error| format!("Coffre sécurisé indisponible : {error}"))?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => {
+            update_cached_key(None)?;
+            Ok(EgdataStatus { configured: false })
+        }
         Err(error) => Err(format!("Suppression du coffre sécurisé impossible : {error}")),
     }
 }
