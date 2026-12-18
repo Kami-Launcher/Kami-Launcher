@@ -301,7 +301,7 @@ fn send_activity_payload(
         .and_then(|_| pipe.flush())
         .map_err(|e| format!("Écriture IPC Discord échouée: {e}"))?;
 
-    if let Some((_, body)) = read_ipc_frame(pipe) {
+    if let Some((opcode, body)) = read_ipc_frame(pipe) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
             if v.get("evt").and_then(|e| e.as_str()) == Some("ERROR") {
                 let msg = v
@@ -312,12 +312,17 @@ fn send_activity_payload(
                 eprintln!("[Discord RPC][ipc] Discord ERROR seq={seq}: {msg}");
                 return Err(format!("Discord: {msg}"));
             }
-            if v.get("evt").and_then(|e| e.as_str()) == Some("ACTIVITY_JOIN")
-                || v.get("cmd").and_then(|v| v.as_str()) == Some("SET_ACTIVITY")
-            {
-                eprintln!("[Discord RPC][ipc] réponse Discord reçue pour SET_ACTIVITY seq={seq}");
-            }
+            eprintln!(
+                "[Discord RPC][ipc] réponse opcode={} seq={} keys={:?}",
+                opcode,
+                seq,
+                v.as_object().map(|object| object.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+            );
+        } else {
+            eprintln!("[Discord RPC][ipc] réponse non JSON opcode={} seq={} bytes={}", opcode, seq, body.len());
         }
+    } else {
+        eprintln!("[Discord RPC][ipc] aucune réponse IPC pour SET_ACTIVITY seq={seq}");
     }
     Ok(())
 }
