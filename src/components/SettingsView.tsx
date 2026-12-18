@@ -4019,7 +4019,7 @@ export function SettingsView({
                   </div>
                   <LogoStyleCard />
                   <DesktopShortcutCard />
-                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onSave={onUpdateDiscordRpcAssets} />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={() => { setTab("system"); onTabChange?.("system"); window.setTimeout(() => document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" }), 120); }} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
