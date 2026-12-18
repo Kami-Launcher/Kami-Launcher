@@ -31,6 +31,7 @@ import { useDockDrag } from "./DockDragLayer";
 import { DockItemSlot } from "./DockZones";
 import { DockMenu, menuItemClass, useDockMenu } from "./DockMenu";
 import { getActiveLanguage, pickText, useI18n, tr } from "../lib/i18n";
+import { dlog } from "../lib/debug";
 
 interface TopBarProps {
   quickGames: Game[];
@@ -384,6 +385,9 @@ export function TopBar({
       {/* Transparent Frameless Window Drag Strip */}
       <div
         data-tauri-drag-region
+        onMouseDownCapture={(event) => dlog("window-drag", "TopBar drag strip mousedown", { button: event.button, x: event.screenX, y: event.screenY, target: (event.target as HTMLElement)?.tagName, trusted: event.nativeEvent.isTrusted })}
+        onMouseUpCapture={(event) => dlog("window-drag", "TopBar drag strip mouseup", { button: event.button, x: event.screenX, y: event.screenY })}
+        onPointerDownCapture={(event) => dlog("window-drag", "TopBar drag strip pointerdown", { button: event.button, pointerType: event.pointerType, x: event.screenX, y: event.screenY, trusted: event.nativeEvent.isTrusted })}
         className="fixed top-0 inset-x-0 h-14 z-30 select-none"
       />
 
