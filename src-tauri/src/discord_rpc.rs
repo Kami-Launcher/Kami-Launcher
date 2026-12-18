@@ -241,9 +241,9 @@ fn build_activity_json_with_assets(
             let configured_large = selected_art
                 .or_else(|| if is_public_image(launcher_image_url) { Some(launcher_image_url.trim()) } else { None });
             let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| is_public_image(s)).or(configured_large);
-            // Always retain the configured secondary launcher image when available.
-            // It is intended to appear behind/alongside the small logo in Discord's preview.
-            let configured_small = if is_public_image(shortcut_image_url) {
+            // The secondary logo is only used alongside automatically selected game artwork.
+            // A custom per-game profile can still provide its own small image independently.
+            let configured_small = if selected_art.is_some() && is_public_image(shortcut_image_url) {
                 Some(shortcut_image_url.trim())
             } else {
                 None
