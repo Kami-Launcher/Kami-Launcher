@@ -69,9 +69,9 @@ fn set_session(app: &tauri::AppHandle, body: AuthResponse) -> Result<AuthStatus,
     let token = body.access_token.ok_or_else(|| "Supabase n'a pas retourné de jeton d'accès.".to_string())?;
     let refresh = body.refresh_token.ok_or_else(|| "Supabase n'a pas retourné de jeton de renouvellement.".to_string())?;
     let user = body.user.ok_or_else(|| "Supabase n'a pas retourné le profil utilisateur.".to_string())?;
-    // A successful explicit sign-in/signup already has a fresh refresh token.
-    // Avoid a Keychain write/read round-trip here; the token is kept in memory
-    // and persisted only when a later refresh rotates it.
+    // A successful explicit sign-in/signup returns a fresh refresh token.
+    // Store it once so it is available after the next application restart.
+    persist_refresh_token(app, &refresh)?;
     let result = AuthStatus { authenticated: true, email: user.email.clone(), user_id: Some(user.id.clone()) };
     *session().lock().map_err(|_| "Session indisponible".to_string())? = Some(AuthSession {
         access_token: token,
