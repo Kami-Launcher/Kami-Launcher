@@ -42,7 +42,12 @@ fn read_legacy(values: &mut HashMap<String, String>, legacy: &[(&str, &str)]) ->
                 values.insert(key.to_string(), value);
                 changed = true;
             }
-            Ok(_) | Err(KeyringError::NoEntry) => {}
+            Ok(_) | Err(KeyringError::NoEntry) => {
+                // Empty values are tombstones: they prevent deleted legacy entries
+                // from being imported again on a later read.
+                values.insert(key.to_string(), String::new());
+                changed = true;
+            }
             Err(error) => return Err(format!("Migration du trousseau impossible : {error}")),
         }
     }
@@ -94,7 +99,7 @@ fn load(legacy: &[(&str, &str)]) -> Result<HashMap<String, String>, String> {
 }
 
 pub fn get(key: &str, legacy: &[(&str, &str)]) -> Result<Option<String>, String> {
-    Ok(load(legacy)?.remove(key))
+    Ok(load(legacy)?.remove(key).filter(|value| !value.is_empty()))
 }
 
 pub fn set(key: &str, value: &str, legacy: &[(&str, &str)]) -> Result<(), String> {
@@ -107,7 +112,7 @@ pub fn set(key: &str, value: &str, legacy: &[(&str, &str)]) -> Result<(), String
 
 pub fn delete(key: &str, legacy: &[(&str, &str)]) -> Result<(), String> {
     let mut values = load(legacy)?;
-    values.remove(key);
+    // Keep an empty tombstone so a still-present legacy item cannot resurrect it.\n    values.insert(key.to_string(), String::new());
     persist(&values)?;
     *cache().lock().map_err(|_| "Cache du coffre sécurisé indisponible.".to_string())? = Some(values);
     Ok(())
