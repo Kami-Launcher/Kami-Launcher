@@ -36,11 +36,20 @@ pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/tMqwcEmC9W";
 pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DiscordRpcAssets {
+    launcher_image_url: String,
+    shortcut_image_url: String,
+    game_art_url: Option<String>,
+    use_game_art: bool,
+}
+
 struct DiscordRpcState {
     pipe: Option<IpcStream>,
     connected_client_id: String,
     last_game: Option<String>,
     last_profile: Option<GameDiscordRpcProfile>,
+    last_assets: Option<DiscordRpcAssets>,
     session_start_unix: Option<u64>,
     connected: bool,
     status: String,
@@ -54,6 +63,7 @@ impl Default for DiscordRpcState {
             connected_client_id: String::new(),
             last_game: None,
             last_profile: None,
+            last_assets: None,
             session_start_unix: None,
             connected: false,
             status: "Désactivé".to_string(),
@@ -340,9 +350,16 @@ pub fn sync_discord_presence_with_assets(
 
     let client_changed = guard.connected_client_id != clean_id;
     let effective_profile = profile.cloned();
+    let effective_assets = DiscordRpcAssets {
+        launcher_image_url: launcher_image_url.trim().to_string(),
+        shortcut_image_url: shortcut_image_url.trim().to_string(),
+        game_art_url: game_art_url.map(|url| url.trim().to_string()),
+        use_game_art,
+    };
     let profile_changed = guard.last_profile != effective_profile;
     let game_changed = guard.last_game != next_game_opt;
-    let activity_changed = game_changed || profile_changed;
+    let assets_changed = guard.last_assets.as_ref() != Some(&effective_assets);
+    let activity_changed = game_changed || profile_changed || assets_changed;
     let needs_connect = client_changed || guard.pipe.is_none();
 
     if needs_connect {
@@ -367,6 +384,7 @@ pub fn sync_discord_presence_with_assets(
         }
         guard.last_game = next_game_opt.clone();
         guard.last_profile = effective_profile.clone();
+        guard.last_assets = Some(effective_assets);
 
         let seq = guard.seq;
         guard.seq += 1;
@@ -440,6 +458,7 @@ pub fn suppress_for_native_rpc(game_name: &str) {
     guard.connected = false;
     guard.last_game = None;
     guard.last_profile = None;
+    guard.last_assets = None;
     guard.session_start_unix = None;
     guard.status = format!("Composant Discord RPC détecté · RPC Kami masqué ({game_name})");
 }
@@ -464,6 +483,7 @@ pub fn disconnect_discord_rpc() {
     guard.connected = false;
     guard.last_game = None;
     guard.last_profile = None;
+    guard.last_assets = None;
     guard.session_start_unix = None;
 }
 
