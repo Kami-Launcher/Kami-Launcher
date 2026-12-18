@@ -383,12 +383,8 @@ export function TopBar({
     <>
       {/* Transparent Frameless Window Drag Strip */}
       <div
-        onMouseDown={(event) => {
-          if (event.button === 0) {
-            void getCurrentWindow().startDragging();
-          }
-        }}
-        className="fixed top-0 inset-x-0 h-14 z-30 select-none cursor-grab"
+        data-tauri-drag-region
+        className="fixed top-0 inset-x-0 h-14 z-30 select-none"
       />
 
       {/* Home search: a movable element placed in one of the top zones */}
