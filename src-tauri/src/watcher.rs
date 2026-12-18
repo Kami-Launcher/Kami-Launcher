@@ -1163,7 +1163,6 @@ pub fn start_background_watcher(app: AppHandle) {
             let (running_ids, running_pids) = collect_running_games_and_pids(&app);
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
-            let current_rpc_game = running_ids.first().map(String::as_str).unwrap_or("<external>");
             let mut settings = load_settings(&app);
             if !settings.discord_rpc_enabled {
                 if last_rpc_debug_signature.as_deref() != Some("disabled") {
