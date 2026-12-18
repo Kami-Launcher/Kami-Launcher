@@ -50,6 +50,8 @@ fn refresh_token_entry(app: &tauri::AppHandle) -> Result<keyring::Entry, String>
 }
 
 fn persist_refresh_token(app: &tauri::AppHandle, token: &str) -> Result<(), String> {
+    // Persist every rotated refresh token, but never read it back while the
+    // process is running. Supabase refresh tokens are single-use/rotating.
     refresh_token_entry(app)?.set_password(token)
         .map_err(|e| format!("Impossible de protéger la session dans le coffre système : {e}"))
 }
