@@ -1455,12 +1455,12 @@ pub fn start_background_watcher(app: AppHandle) {
                     .map(String::as_str);
                 let game_art_url = active_game_obj
                     .and_then(|game| match kami_artwork {
-                        "cover" => game.cover_source_url.as_deref()
-                            .or(synchronized_cover_url)
+                        "cover" => synchronized_cover_url
+                            .or(game.cover_source_url.as_deref())
                             .or(Some(game.cover_url.as_str())),
                         "icon" if game.icon_url.trim().starts_with("https://") => Some(game.icon_url.as_str()),
-                        "icon" => game.cover_source_url.as_deref()
-                            .or(synchronized_cover_url)
+                        "icon" => synchronized_cover_url
+                            .or(game.cover_source_url.as_deref())
                             .or(Some(game.cover_url.as_str())),
                         _ => None,
                     })
