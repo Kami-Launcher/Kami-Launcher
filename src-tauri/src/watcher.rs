@@ -1175,7 +1175,6 @@ pub fn start_background_watcher(app: AppHandle) {
                     last_rpc_debug_signature = Some("idle".to_string());
                 }
             }
-            }
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the
