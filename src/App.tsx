@@ -382,6 +382,16 @@ export default function App() {
     setSettingsTab(targetTab);
     setViewMode("settings");
   }, [viewMode, settingsTabMemorySeconds]);
+  const navigateToDiscordRpcSwitch = useCallback(() => {
+    openSettings("system");
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      });
+    }, 650);
+  }, [openSettings]);
 
   // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
   // the effect) so that very fast successive clicks always start from the page really being shown.
@@ -1809,6 +1819,7 @@ export default function App() {
           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
           onCustomizeRpc={setRpcEditorGame}
           discordRpcEnabled={settings.discord_rpc_enabled ?? false}
+          onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
           onRefreshEpicMetadata={(g) => void handleRefreshEpicMetadata(g)}
           vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
         />
@@ -1963,6 +1974,7 @@ export default function App() {
               onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
               discordRpcEnabled={settings.discord_rpc_enabled ?? false}
+              onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
