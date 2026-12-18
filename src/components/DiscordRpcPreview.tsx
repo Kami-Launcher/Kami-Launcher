@@ -145,7 +145,7 @@ export function DiscordRpcPreview({
                 title={smallText}
                 loading="lazy"
                 onError={() => setSmallImageFailed(true)}
-                className="absolute -bottom-0.5 -right-0.5 h-8 w-8 rounded-xl border-2 border-[#202023] object-cover shadow-lg"
+                className="absolute -bottom-0.5 -right-0.5 h-8 w-8 rounded-xl border-2 border-[#202023] bg-[#101116] object-cover shadow-lg"
               />
             )}
           </div>
