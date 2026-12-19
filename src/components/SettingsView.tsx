@@ -66,6 +66,7 @@ import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
 import { LogoStyleCard } from "./LogoStyleCard";
 import { DesktopShortcutCard } from "./DesktopShortcutCard";
+import { SystemIconStyleCard } from "./SystemIconStyleCard";
 import { DiscordRpcAppearanceCard } from "./DiscordRpcAppearanceCard";
 import { DockArrowsChoice } from "./DockArrowsChoice";
 import { PanelGlassCard } from "./PanelGlassCard";
@@ -4067,6 +4068,8 @@ export function SettingsView({
                     <AppearanceStudio games={games} analytics={analytics} />
                   </div>
                   <LogoStyleCard />
+                  <SystemIconStyleCard target="tray" />
+                  <SystemIconStyleCard target="app" />
                   <DesktopShortcutCard />
                   <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={navigateToDiscordRpcSwitch} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
