@@ -8,13 +8,32 @@ import { KAMI_BODY, KAMI_EYES } from "./BrandLogo";
 import { LOGO_PRESET_LABELS, normalizeLogoStyle, resolveLogoColors, type LogoPreset, type LogoStyle } from "../lib/logoStyle";
 
 type IconTarget = "tray" | "app";
+type SystemIconStyle = LogoStyle & {
+  backgroundMode: "transparent" | "color";
+  backgroundColor: string;
+};
 const KEYS: Record<IconTarget, string> = { tray: "game-launcher.tray-icon-style", app: "game-launcher.app-icon-style" };
-const DEFAULT_STYLE: LogoStyle = { preset: "white-accent", body: "#ffffff", eyes: "#0b0c10" };
+const DEFAULT_STYLE: SystemIconStyle = {
+  preset: "white-accent", body: "#ffffff", eyes: "#0b0c10",
+  backgroundMode: "transparent", backgroundColor: "#252936",
+};
 
-function drawIcon(canvas: HTMLCanvasElement, style: LogoStyle, size: number) {
+function normalizeSystemIconStyle(value: Partial<SystemIconStyle> | null | undefined): SystemIconStyle {
+  return {
+    ...normalizeLogoStyle(value),
+    backgroundMode: value?.backgroundMode === "color" ? "color" : "transparent",
+    backgroundColor: /^#[0-9a-f]{6}$/i.test(value?.backgroundColor ?? "") ? value!.backgroundColor! : DEFAULT_STYLE.backgroundColor,
+  };
+}
+
+function drawIcon(canvas: HTMLCanvasElement, style: SystemIconStyle, size: number) {
   canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext("2d"); if (!ctx) return;
   ctx.clearRect(0, 0, size, size);
+  if (style.backgroundMode === "color") {
+    ctx.fillStyle = style.backgroundColor;
+    ctx.fillRect(0, 0, size, size);
+  }
   const colors = resolveLogoColors(style);
   const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
   const color = (value: string) => value.startsWith("var(") ? theme : value;
@@ -24,10 +43,10 @@ function drawIcon(canvas: HTMLCanvasElement, style: LogoStyle, size: number) {
   ctx.fillStyle = color(colors.eyes); ctx.fill(new Path2D(KAMI_EYES));
   ctx.restore();
 }
-function makePreview(style: LogoStyle) {
+function makePreview(style: SystemIconStyle) {
   const canvas = document.createElement("canvas"); drawIcon(canvas, style, 112); return canvas.toDataURL("image/png");
 }
-async function makePng(style: LogoStyle) {
+async function makePng(style: SystemIconStyle) {
   const canvas = document.createElement("canvas"); drawIcon(canvas, style, 512);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("Impossible de générer l’icône PNG.");
@@ -36,8 +55,8 @@ async function makePng(style: LogoStyle) {
 
 export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const { pick } = useI18n(); const platform = usePlatformInfo();
-  const [stored, setStored] = useLocalPref<LogoStyle>(KEYS[target], DEFAULT_STYLE);
-  const style = normalizeLogoStyle(stored);
+  const [stored, setStored] = useLocalPref<SystemIconStyle>(KEYS[target], DEFAULT_STYLE);
+  const style = normalizeSystemIconStyle(stored);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const image = useMemo(() => makePreview(style), [style]);
@@ -81,6 +100,29 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
       <label className="flex items-center gap-2.5"><ColorDot value={style.body} onChange={body => setStored({ ...style, body })} label={pick("Corps : choisir la couleur", "Body: choose colour")} size={32}/><span className="text-white/80">{pick("Corps", "Body")}</span></label>
       <label className="flex items-center gap-2.5"><ColorDot value={style.eyes} onChange={eyes => setStored({ ...style, eyes })} label={pick("Yeux : choisir la couleur", "Eyes: choose colour")} size={32}/><span className="text-white/80">{pick("Yeux", "Eyes")}</span></label>
     </div>}
+    <div className="rounded-xl bg-white/[0.04] p-3">
+      <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+        <span className="font-medium text-white/80">{pick("Fond de l’icône", "Icon background")}</span>
+        <span className="text-white/55">{style.backgroundMode === "color" ? pick("Fond coloré", "Coloured") : pick("Transparent", "Transparent")}</span>
+      </div>
+      <input
+        type="range" min="0" max="1" step="1"
+        value={style.backgroundMode === "color" ? 1 : 0}
+        onChange={event => setStored({ ...style, backgroundMode: Number(event.target.value) === 1 ? "color" : "transparent" })}
+        aria-label={pick("Fond transparent ou coloré", "Transparent or coloured background")}
+        className="h-2 w-full cursor-pointer accent-white"
+      />
+      <div className="mt-1 flex justify-between text-[11px] text-white/45">
+        <span>{pick("Transparent", "Transparent")}</span>
+        <span>{pick("Coloré", "Coloured")}</span>
+      </div>
+      {style.backgroundMode === "color" && (
+        <div className="mt-3 flex items-center gap-2.5 text-xs">
+          <ColorDot value={style.backgroundColor} onChange={backgroundColor => setStored({ ...style, backgroundColor })} label={pick("Choisir la couleur du fond", "Choose background colour")} size={32}/>
+          <span className="text-white/80">{pick("Couleur du fond", "Background colour")}</span>
+        </div>
+      )}
+    </div>
     <div><button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button></div>
     {notice && <p className={`text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>}
   </div>;
