@@ -336,12 +336,10 @@ fn reveal_main_window(app: tauri::AppHandle) {
     if STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    if let Some(window) = app.get_webview_window("main") {
-        if !window.is_visible().unwrap_or(false) {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-    }
+
+    // Always activate and focus the main window. On macOS, is_visible() can be
+    // true while the app still needs an explicit activation after startup.
+    show_main_window(&app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
