@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/playnite-import
+      - KamiWebsite
     paths:
       - "tools/playnite-exporter/**"
       - ".github/workflows/build-playnite-exporter.yml"
@@ -73,7 +74,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
           Copy-Item $dll $packageDir
           Copy-Item (Join-Path $projectDir "extension.yaml") $packageDir
-          $package = Join-Path $env:GITHUB_WORKSPACE "GameLauncherCustomGamesExporter.pext"
+          $package = Join-Path $env:GITHUB_WORKSPACE "KamiLauncher-Playnite-Exporter.pext"
           Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $package -Force
 
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -91,8 +92,8 @@ jobs:
       - name: Upload installable .pext artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GameLauncherCustomGamesExporter-${{ github.run_number }}
-          path: GameLauncherCustomGamesExporter.pext
+          name: KamiLauncher-Playnite-Exporter-${{ github.run_number }}
+          path: KamiLauncher-Playnite-Exporter.pext
           if-no-files-found: error
           retention-days: 30
 
