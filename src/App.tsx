@@ -492,13 +492,51 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // The window starts hidden: show it once the loading screen (colour + logo) is painted.
+  // Keep the native macOS window hidden until the startup splash has real DOM
+  // content (logo + progress track) and has survived multiple browser paint frames.
   useEffect(() => {
-    let done = false;
-    const reveal = () => { if (!done) { done = true; void api.revealMainWindow().catch(() => {}); } };
-    requestAnimationFrame(() => requestAnimationFrame(reveal));
-    const t = window.setTimeout(reveal, 2000);
-    return () => window.clearTimeout(t);
+    let cancelled = false;
+    let firstFrame = 0;
+    let secondFrame = 0;
+    let thirdFrame = 0;
+    let revealed = false;
+
+    const reveal = () => {
+      if (cancelled || revealed) return;
+      revealed = true;
+      void api.revealMainWindow().catch(() => {});
+    };
+
+    const waitForSplash = () => {
+      if (cancelled || revealed) return;
+
+      const splash = document.querySelector<HTMLElement>("[data-startup-splash]");
+      const logo = splash?.querySelector<HTMLElement>("[data-startup-logo]");
+      const progress = splash?.querySelector<HTMLElement>("[data-startup-progress]");
+      const splashIsLaidOut =
+        !!splash &&
+        !!logo?.getClientRects().length &&
+        !!progress?.getClientRects().length;
+
+      if (!splashIsLaidOut) {
+        firstFrame = window.requestAnimationFrame(waitForSplash);
+        return;
+      }
+
+      // These frames give WebKit time to composite the logo and progress track
+      // before Tauri makes the previously hidden native window visible.
+      secondFrame = window.requestAnimationFrame(() => {
+        thirdFrame = window.requestAnimationFrame(reveal);
+      });
+    };
+
+    firstFrame = window.requestAnimationFrame(waitForSplash);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      window.cancelAnimationFrame(thirdFrame);
+    };
   }, []);
   // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
   useEffect(() => { if (!initialLoading) document.documentElement.style.removeProperty("background"); }, [initialLoading]);
@@ -2167,6 +2205,7 @@ export default function App() {
           {initialLoading && (
             <motion.div
               data-tauri-drag-region
+              data-startup-splash
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
@@ -2174,6 +2213,7 @@ export default function App() {
               style={{ backgroundColor: splashBackground?.color ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
             >
               <motion.div
+                data-startup-logo
                 initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
@@ -2183,7 +2223,10 @@ export default function App() {
               </motion.div>
 
               <div className="flex flex-col items-center gap-3 pointer-events-none">
-                <div className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}>
+                <div
+                  data-startup-progress
+                  className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}
+                >
                   <motion.div
                     className="absolute inset-y-0 w-16 rounded-full"
                     style={{ backgroundColor: splashLight ? "#1a1b20" : "var(--gl-chart-1, #ffffff)" }}
