@@ -513,12 +513,22 @@ export default function App() {
       const splash = document.querySelector<HTMLElement>("[data-startup-splash]");
       const logo = splash?.querySelector<HTMLElement>("[data-startup-logo]");
       const progress = splash?.querySelector<HTMLElement>("[data-startup-progress]");
-      const splashIsLaidOut =
-        !!splash &&
-        !!logo?.getClientRects().length &&
-        !!progress?.getClientRects().length;
+      const progressFill = progress?.querySelector<HTMLElement>("[data-startup-progress-fill]");
 
-      if (!splashIsLaidOut) {
+      const logoIsVisible =
+        !!logo?.getClientRects().length &&
+        Number.parseFloat(window.getComputedStyle(logo).opacity || "0") >= 0.95;
+      const progressHasVisibleFill = (() => {
+        if (!progress?.getClientRects().length || !progressFill?.getClientRects().length) {
+          return false;
+        }
+        const track = progress.getBoundingClientRect();
+        const fill = progressFill.getBoundingClientRect();
+        return fill.right > track.left && fill.left < track.right && track.width > 0;
+      })();
+      const splashIsReady = !!splash && logoIsVisible && progressHasVisibleFill;
+
+      if (!splashIsReady) {
         firstFrame = window.requestAnimationFrame(waitForSplash);
         return;
       }
@@ -2228,6 +2238,7 @@ export default function App() {
                   className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}
                 >
                   <motion.div
+                    data-startup-progress-fill
                     className="absolute inset-y-0 w-16 rounded-full"
                     style={{ backgroundColor: splashLight ? "#1a1b20" : "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
