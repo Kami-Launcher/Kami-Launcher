@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: "website-build"
+  group: "website-build-${{ github.ref }}"
   cancel-in-progress: true
 
 jobs:
