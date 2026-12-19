@@ -16,6 +16,20 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"],
+  "include": [
+    "src",
+    "../src/components/LibraryGrid.tsx",
+    "../src/components/ActivityHeatmap.tsx",
+    "../src/types/index.ts",
+    "../src/lib/format.ts",
+    "../src/lib/platforms.ts",
+    "../src/lib/fallbackArt.ts",
+    "../src/lib/overlayMotion.ts",
+    "../src/lib/i18n.tsx",
+    "../src/lib/i18n.fr-keys.ts",
+    "../src/lib/i18n.es.ts",
+    "../src/lib/i18n.de.ts",
+    "../src/lib/i18n.pl.ts"
+  ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

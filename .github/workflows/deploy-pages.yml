@@ -2,7 +2,7 @@ name: Deploy Game Launcher Website to GitHub Pages
 
 on:
   push:
-    branches: ["master", "main"]
+    branches: ["KamiWebsite"]
   workflow_dispatch:
 
 permissions:

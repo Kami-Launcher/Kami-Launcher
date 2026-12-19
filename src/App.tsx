@@ -22,7 +22,7 @@ import type {
   SteamSocialData,
   ViewMode,
 } from "./types";
-import { api, playCaptureChime, type UpdateCheckResult } from "./lib/tauri";
+import { api, playCaptureChime, resolveImageSrc, type UpdateCheckResult } from "./lib/tauri";
 import { detectSystemLanguage, I18nProvider, normalizeLang, pickText, tr } from "./lib/i18n";
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
@@ -2039,6 +2039,8 @@ export default function App() {
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
             <Suspense key="library" fallback={null}><LibraryGrid
+              resolveImageSrc={resolveImageSrc}
+              onDebug={dlog}
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
               showUninstalled={showUninstalledSteam}

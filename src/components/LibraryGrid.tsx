@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Download, Gamepad2, LayoutGrid, List, Play, Plus, Search, Square, Star, X } from "lucide-react";
 import type { Game, GameSource, LibrarySortMode } from "../types";
-import { formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
+import { formatPlaytime, formatSize } from "../lib/format";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
-import { dlog } from "../lib/debug";
 import { fallbackArt } from "../lib/fallbackArt";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { useI18n, tr } from "../lib/i18n";
@@ -29,6 +28,10 @@ interface LibraryGridProps {
   showHiddenSection?: boolean;
   onOpenSettings: () => void;
   onClose: () => void;
+  embedded?: boolean;
+  showAddGameButton?: boolean;
+  resolveImageSrc?: (url: string | null | undefined) => string;
+  onDebug?: (scope: string, message: string) => void;
 }
 
 const CALM: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -40,6 +43,7 @@ function LibraryCard({
   onPlay,
   onStop,
   onToggleFavorite,
+  resolveImageSrc,
 }: {
   game: Game;
   isRunning: boolean;
@@ -47,6 +51,7 @@ function LibraryCard({
   onPlay: () => void;
   onStop: () => void;
   onToggleFavorite: () => void;
+  resolveImageSrc: (url: string | null | undefined) => string;
 }) {
   const { pick } = useI18n();
   const [imgIdx, setImgIdx] = useState(0);
@@ -190,17 +195,22 @@ export function LibraryGrid({
   showHiddenSection = false,
   onOpenSettings,
   onClose,
+  embedded = false,
+  showAddGameButton = true,
+  resolveImageSrc = (url) => url ?? "",
+  onDebug,
 }: LibraryGridProps) {
   const leavingGuard = useLeavingGuard();
   useEffect(() => {
-    dlog("mount", "LibraryGrid mounted");
-    return () => dlog("mount", "LibraryGrid unmounted");
-  }, []);
+    onDebug?.("mount", "LibraryGrid mounted");
+    return () => onDebug?.("mount", "LibraryGrid unmounted");
+  }, [onDebug]);
   const { pick } = useI18n();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>(initialFilter);
   const [sort, setSort] = useState<LibrarySortMode>(defaultSort);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(() => {
+    if (embedded) return "grid";
     try {
       return (localStorage.getItem("game_launcher_library_view") ?? localStorage.getItem("kuro_library_view")) === "list" ? "list" : "grid";
     } catch {
@@ -210,10 +220,12 @@ export function LibraryGrid({
 
   const handleSetDisplayMode = (next: "grid" | "list") => {
     setDisplayMode(next);
-    try {
+    if (!embedded) {
+      try {
       localStorage.setItem("game_launcher_library_view", next);
     } catch {
       // Ignore storage error
+      }
     }
   };
 
@@ -296,9 +308,9 @@ export function LibraryGrid({
       exit="leave"
       style={leavingGuard.style}
       aria-hidden={leavingGuard["aria-hidden"]}
-      className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
-        hasFriendsDock ? "pr-28" : "pr-10"
-      }`}
+      className={embedded
+        ? "relative z-0 flex h-full min-h-[520px] w-full flex-col overflow-hidden rounded-[24px] border border-white/10 bg-[#08090d]/90 p-4 sm:p-6"
+        : `fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${hasFriendsDock ? "pr-28" : "pr-10"}`}
     >
       <div className="max-w-7xl mx-auto w-full flex flex-col flex-1 min-h-0">
         {/* Clean single-line header */}
@@ -420,6 +432,7 @@ export function LibraryGrid({
               </button>
             </div>
 
+            {showAddGameButton && (
             <button
               onClick={onOpenSettings}
               title={pick("Ajouter un exécutable (.exe)", "Add executable (.exe)", "Añadir ejecutable (.exe)", "Programm hinzufügen (.exe)")}
@@ -428,7 +441,9 @@ export function LibraryGrid({
               <Plus className="w-3.5 h-3.5" />
               <span>.exe</span>
             </button>
+            )}
 
+            {!embedded && (
             <button
               onClick={onClose}
               title={pick("Fermer (Échap)", "Close (Esc)", "Cerrar (Esc)", "Schließen (Esc)")}
@@ -436,6 +451,7 @@ export function LibraryGrid({
             >
               <X className="w-4 h-4" />
             </button>
+            )}
           </div>
         </div>
 
@@ -461,6 +477,7 @@ export function LibraryGrid({
                   onPlay={() => onPlayGame(game)}
                   onStop={() => onStopGame(game)}
                   onToggleFavorite={() => onToggleFavorite(game)}
+                  resolveImageSrc={resolveImageSrc}
                 />
               ))}
             </div>

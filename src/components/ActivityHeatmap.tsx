@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccentPalette } from "../types";
-import { formatMinutesShort } from "../lib/tauri";
+import { formatMinutesShort } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 
 export interface ActivityDay {
