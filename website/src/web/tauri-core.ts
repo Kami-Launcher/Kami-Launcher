@@ -4,6 +4,8 @@ import type {
   CaptureItem,
   Game,
   GameSource,
+  PluginInfo,
+  PrismInstanceDetails,
   PlaytimeAnalytics,
   ReplayStatus,
   SteamProfile,
@@ -174,12 +176,30 @@ let captureItems: CaptureItem[] = [
   },
 ];
 
-const plugins = [
-  { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: null, instance_count: 1, direct_launch: true },
-  { id: "epic", name: "Epic Games", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: null, instance_count: 1, direct_launch: true },
-  { id: "riot", name: "Riot Client", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: false, data_path: null, instance_count: 0, direct_launch: true },
-  { id: "gog", name: "GOG Galaxy", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: false, data_path: null, instance_count: 0, direct_launch: true },
+const plugins: PluginInfo[] = [
+  { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Steam", instance_count: 1, direct_launch: true },
+  { id: "epic", name: "Epic Games", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Epic", instance_count: 1, direct_launch: true },
+  { id: "riot", name: "Riot Client", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Riot Games", instance_count: 1, direct_launch: true },
+  { id: "gog", name: "GOG Galaxy", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/GOG Galaxy", instance_count: 1, direct_launch: true },
+  { id: "battlenet", name: "Battle.net", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Battle.net", instance_count: 1, direct_launch: true },
+  { id: "ubisoft", name: "Ubisoft Connect", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Ubisoft Connect", instance_count: 1, direct_launch: true },
+  { id: "ea", name: "EA app", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/EA app", instance_count: 1, direct_launch: true },
+  { id: "rockstar", name: "Rockstar Games Launcher", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Rockstar Games", instance_count: 1, direct_launch: true },
+  { id: "xbox", name: "Xbox app", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Xbox", instance_count: 1, direct_launch: true },
+  { id: "prism", name: "Prism Launcher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/PrismLauncher", instance_count: 2, direct_launch: true },
 ];
+
+// Les interrupteurs des launchers restent mémorisés entre les visites de la démo.
+try {
+  const savedPluginIds = JSON.parse(localStorage.getItem("kami-web-demo-plugins") || "null") as unknown;
+  if (Array.isArray(savedPluginIds)) {
+    plugins.forEach((plugin) => {
+      plugin.enabled = savedPluginIds.includes(plugin.id);
+    });
+  }
+} catch {
+  // Ignore les préférences invalides et conserve les valeurs par défaut.
+}
 
 function readSettings(): AppSettings {
   if (settingsCache) return settingsCache;
@@ -194,10 +214,10 @@ function readSettings(): AppSettings {
     ...stored,
     capture: { ...defaultCapture, ...(stored.capture ?? {}) },
     boost: { ...defaultBoost, ...(stored.boost ?? {}) },
-    custom_heroes: stored.custom_heroes ?? {},
-    custom_covers: stored.custom_covers ?? {},
-    custom_logos: stored.custom_logos ?? {},
-    custom_icons: stored.custom_icons ?? {},
+    custom_heroes: stored.custom_heroes ?? defaultSettings.custom_heroes,
+    custom_covers: stored.custom_covers ?? defaultSettings.custom_covers,
+    custom_logos: stored.custom_logos ?? defaultSettings.custom_logos,
+    custom_icons: stored.custom_icons ?? defaultSettings.custom_icons,
     game_boost_profiles: stored.game_boost_profiles ?? {},
     game_launch_args: stored.game_launch_args ?? {},
     game_discord_rpc_profiles: stored.game_discord_rpc_profiles ?? {},
@@ -232,10 +252,16 @@ function patchSettings(patch: Partial<AppSettings>): AppSettings {
 function getGames(): Game[] {
   const settings = readSettings();
   const favoriteIds = new Set(settings.favorites);
-  const demo = DEMO_GAMES.map((game) => ({
-    ...game,
-    is_favorite: favoriteIds.has(game.id),
-  }));
+  const demo = DEMO_GAMES
+    .filter((game) => plugins.find((plugin) => plugin.id === game.source)?.enabled !== false)
+    .map((game) => ({
+      ...game,
+      hero_url: settings.custom_heroes?.[game.id] || game.hero_url,
+      cover_url: settings.custom_covers?.[game.id] || game.cover_url,
+      logo_url: settings.custom_logos?.[game.id] || game.logo_url,
+      icon_url: settings.custom_icons?.[game.id] || game.icon_url,
+      is_favorite: favoriteIds.has(game.id),
+    }));
   const custom = settings.custom_games.map((game) => ({
     id: game.id,
     appid: null,
@@ -395,39 +421,85 @@ function makeClip(): CaptureItem {
   };
 }
 
-function steamProfile(name: string, id: string, state: number, game: string | null = null): SteamProfile {
+function steamProfile(name: string, id: string, state: number, game: string | null = null, showLogo = false): SteamProfile {
   return {
     steam_id: id,
     persona_name: name,
-    avatar_url: BASE + "game-launcher-logo.png",
+    avatar_url: showLogo ? BASE + "game-launcher-logo.png" : "",
     persona_state: state,
     game_extra_info: game,
     game_id: null,
   };
 }
 
+const demoFriends: SteamProfile[] = [
+  steamProfile("Nina", "76561198000000001", 1),
+  steamProfile("LeNomade", "76561198000000002", 1, "Counter-Strike 2"),
+  steamProfile("Mika", "76561198000000003", 3),
+  steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
+  steamProfile("Jules", "76561198000000007", 1),
+  steamProfile("Inès", "76561198000000008", 3),
+  steamProfile("Maxime", "76561198000000009", 0),
+  steamProfile("Yuki", "76561198000000010", 0),
+  steamProfile("Noah", "76561198000000005", 0),
+  steamProfile("Léa", "76561198000000006", 3),
+  steamProfile("Emma", "76561198000000011", 0),
+  steamProfile("Lucas", "76561198000000012", 0),
+  steamProfile("Chloé", "76561198000000013", 3),
+  steamProfile("Théo", "76561198000000014", 0),
+  steamProfile("Maya", "76561198000000015", 3),
+  steamProfile("Rayan", "76561198000000016", 0),
+  steamProfile("Iris", "76561198000000017", 0),
+  steamProfile("Kylian", "76561198000000018", 0),
+  steamProfile("Sam", "76561198000000019", 3),
+  steamProfile("Aïcha", "76561198000000020", 0),
+];
+
 const socialData: SteamSocialData = {
-  profile: steamProfile("Kami Player", "76561198000000000", 1),
-  friends: [
-    steamProfile("Nina", "76561198000000001", 1),
-    steamProfile("Alex", "76561198000000002", 1, "Counter-Strike 2"),
-    steamProfile("Mika", "76561198000000003", 3),
-    steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
-  ],
-  all_friends: [
-    steamProfile("Nina", "76561198000000001", 1),
-    steamProfile("Alex", "76561198000000002", 1, "Counter-Strike 2"),
-    steamProfile("Mika", "76561198000000003", 3),
-    steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
-    steamProfile("Noah", "76561198000000005", 0),
-    steamProfile("Léa", "76561198000000006", 1),
-  ],
-  total_friends: 24,
+  profile: steamProfile("Kami Player", "76561198000000000", 1, null, true),
+  friends: demoFriends.slice(0, 8),
+  all_friends: demoFriends,
+  total_friends: demoFriends.length,
+};
+
+
+const prismDemoDetails: Record<string, PrismInstanceDetails> = {
+  "demo-prism-better-mc": {
+    size_on_disk: 38 * 1024 * 1024 * 1024,
+    minecraft_version: "1.20.1",
+    mod_loader: "Forge 47.3.0",
+    modrinth_matched: 8,
+    mods: [
+      { file_name: "embeddium-0.3.31.jar", size_bytes: 7_800_000, title: "Embeddium", description: "Optimisation du rendu et des performances.", icon_url: null, project_url: "https://modrinth.com/mod/embeddium", version: "0.3.31", project_id: "embeddium" },
+      { file_name: "oculus-mc1.20.1-1.7.0.jar", size_bytes: 3_900_000, title: "Oculus", description: "Compatibilité shaders pour Forge.", icon_url: null, project_url: "https://modrinth.com/mod/oculus", version: "1.7.0", project_id: "oculus" },
+      { file_name: "jei-1.20.1-forge-15.20.0.106.jar", size_bytes: 1_500_000, title: "Just Enough Items", description: "Recettes et usages des objets.", icon_url: null, project_url: "https://modrinth.com/mod/jei", version: "15.20.0.106", project_id: "jei" },
+      { file_name: "waystones-forge-1.20.1-14.1.6.jar", size_bytes: 2_100_000, title: "Waystones", description: "Téléportation entre points de passage.", icon_url: null, project_url: "https://modrinth.com/mod/waystones", version: "14.1.6", project_id: "waystones" },
+      { file_name: "appleskin-forge-mc1.20.1-2.5.1.jar", size_bytes: 260_000, title: "AppleSkin", description: "Informations de faim et de saturation.", icon_url: null, project_url: "https://modrinth.com/mod/appleskin", version: "2.5.1", project_id: "appleskin" },
+      { file_name: "xaeros-minimap- forge-24.6.1.jar", size_bytes: 1_900_000, title: "Xaero's Minimap", description: "Mini-carte et repères.", icon_url: null, project_url: "https://modrinth.com/mod/xaeros-minimap", version: "24.6.1", project_id: "xaeros-minimap" },
+      { file_name: "sophisticatedbackpacks-1.20.1-3.23.4.1.jar", size_bytes: 4_100_000, title: "Sophisticated Backpacks", description: "Sacs à dos améliorables et configurables.", icon_url: null, project_url: "https://modrinth.com/mod/sophisticated-backpacks", version: "3.23.4.1", project_id: "sophisticated-backpacks" },
+      { file_name: "bettercombat-forge-1.8.6.jar", size_bytes: 1_200_000, title: "Better Combat", description: "Système de combat animé.", icon_url: null, project_url: "https://modrinth.com/mod/better-combat", version: "1.8.6", project_id: "better-combat" },
+    ],
+  },
+  "demo-prism-cobblemon": {
+    size_on_disk: 24 * 1024 * 1024 * 1024,
+    minecraft_version: "1.21.1",
+    mod_loader: "Fabric 0.16.5",
+    modrinth_matched: 7,
+    mods: [
+      { file_name: "Cobblemon-fabric-1.6.1+1.21.1.jar", size_bytes: 18_400_000, title: "Cobblemon", description: "Ajoute un univers de créatures à collectionner dans Minecraft.", icon_url: null, project_url: "https://modrinth.com/mod/cobblemon", version: "1.6.1", project_id: "cobblemon" },
+      { file_name: "fabric-api-0.110.0+1.21.1.jar", size_bytes: 2_200_000, title: "Fabric API", description: "Bibliothèque commune aux mods Fabric.", icon_url: null, project_url: "https://modrinth.com/mod/fabric-api", version: "0.110.0", project_id: "fabric-api" },
+      { file_name: "sodium-fabric-0.6.5+mc1.21.1.jar", size_bytes: 1_100_000, title: "Sodium", description: "Rendu graphique optimisé.", icon_url: null, project_url: "https://modrinth.com/mod/sodium", version: "0.6.5", project_id: "sodium" },
+      { file_name: "lithium-fabric-0.14.3+mc1.21.1.jar", size_bytes: 730_000, title: "Lithium", description: "Optimisations du moteur de jeu.", icon_url: null, project_url: "https://modrinth.com/mod/lithium", version: "0.14.3", project_id: "lithium" },
+      { file_name: "iris-fabric-1.8.1+mc1.21.1.jar", size_bytes: 2_600_000, title: "Iris Shaders", description: "Prise en charge des shaders.", icon_url: null, project_url: "https://modrinth.com/mod/iris", version: "1.8.1", project_id: "iris" },
+      { file_name: "terralith-2.5.8.jar", size_bytes: 14_000_000, title: "Terralith", description: "Génération de nouveaux biomes et paysages.", icon_url: null, project_url: "https://modrinth.com/mod/terralith", version: "2.5.8", project_id: "terralith" },
+      { file_name: "emi-1.1.22+1.21.1.jar", size_bytes: 2_400_000, title: "EMI", description: "Recettes et recherche d'objets.", icon_url: null, project_url: "https://modrinth.com/mod/emi", version: "1.1.22", project_id: "emi" },
+    ],
+  },
 };
 
 const platformInfo = {
   os: "windows" as const,
-  launchers: ["steam", "epic", "riot", "gog", "local"] as GameSource[],
+  launchers: ["steam", "epic", "riot", "gog", "battlenet", "ubisoft", "ea", "rockstar", "xbox", "prism", "local"] as GameSource[],
   hyperboost: true,
   timer_resolution: true,
   directx: true,
@@ -553,10 +625,69 @@ function patchCustomGameArt(gameId: string, kind: string, path: string) {
   } as Partial<AppSettings>);
 }
 
+type DemoApiStatus = {
+  igdb: { configured: boolean };
+  steamGridDb: { configured: boolean };
+};
+
+let demoApiStatusPromise: Promise<DemoApiStatus> | null = null;
+
+async function getDemoApiStatus(): Promise<DemoApiStatus> {
+  if (!demoApiStatusPromise) {
+    demoApiStatusPromise = fetch("/api/demo", { cache: "no-store", credentials: "same-origin" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { services?: DemoApiStatus; error?: string } | null;
+        if (!response.ok || !payload?.services) {
+          throw new Error(payload?.error || "Les services API de la démo sont indisponibles.");
+        }
+        return payload.services;
+      })
+      .catch((error) => {
+        demoApiStatusPromise = null;
+        throw error;
+      });
+  }
+  return demoApiStatusPromise;
+}
+
+async function callDemoApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const response = await fetch("/api/demo", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const result = await response.json().catch(() => null) as { data?: T; error?: string } | null;
+  if (!response.ok || !result || !("data" in result)) {
+    throw new Error(result?.error || "L’appel API de la démo a échoué.");
+  }
+  return result.data as T;
+}
+
+const WEB_DEMO_KEY_ERROR = "Les clés API de la démo sont gérées côté serveur et ne peuvent pas être modifiées depuis le navigateur.";
+
 export async function invoke<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   let result: unknown;
 
   switch (command) {
+    case "get_plugins":
+      result = plugins.map((plugin) => ({ ...plugin, platforms: [...plugin.platforms] }));
+      break;
+    case "set_plugin_enabled": {
+      const pluginId = String(args.id ?? "");
+      const plugin = plugins.find((item) => item.id === pluginId);
+      if (plugin) plugin.enabled = Boolean(args.enabled);
+      try {
+        localStorage.setItem(
+          "kami-web-demo-plugins",
+          JSON.stringify(plugins.filter((item) => item.enabled).map((item) => item.id)),
+        );
+      } catch {
+        // Les launchers restent activés en mémoire si le stockage du navigateur est indisponible.
+      }
+      result = plugins.map((item) => ({ ...item, platforms: [...item.platforms] }));
+      break;
+    }
     case "get_platform_info":
       result = platformInfo;
       break;
@@ -601,7 +732,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = gameById(String(args.gameId ?? ""))?.hero_url ?? null;
       break;
     case "get_prism_instance_details":
-      result = null;
+      result = prismDemoDetails[String(args.gameId ?? "")] ?? null;
       break;
     case "get_game_achievements":
       result = null;
@@ -666,22 +797,33 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "game_launcher_auth_status":
       result = { authenticated: false, email: null, user_id: null };
       break;
-    case "get_igdb_status":
+    case "get_igdb_status": {
+      const status = await getDemoApiStatus();
+      result = { configured: status.igdb.configured };
+      break;
+    }
+    case "get_sgdb_status": {
+      const status = await getDemoApiStatus();
+      result = { configured: status.steamGridDb.configured };
+      break;
+    }
     case "get_egdata_status":
-    case "get_sgdb_status":
       result = { configured: false };
       break;
     case "get_igdb_client_secret":
     case "get_egdata_key":
     case "get_sgdb_key":
+      // Never return server-managed API secrets to the browser.
       result = null;
       break;
     case "search_igdb_games":
+      result = await callDemoApi("igdb-search", { query: String(args.query ?? "") });
+      break;
     case "search_sgdb_games":
-      result = [];
+      result = await callDemoApi("steamgriddb-search", { query: String(args.query ?? "") });
       break;
     case "get_sgdb_images":
-      result = [];
+      result = await callDemoApi("steamgriddb-images", { gameId: args.gameId, kind: args.kind });
       break;
     case "get_latest_overlay_toast":
       result = null;
@@ -784,8 +926,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = patchSettings((args.config ?? {}) as Partial<AppSettings>);
       break;
     case "update_steam_api_key":
-      result = patchSettings({ steam_api_key: String(args.apiKey ?? "") });
-      break;
+      throw new Error(WEB_DEMO_KEY_ERROR);
     case "set_game_boost_config": {
       const id = String(args.gameId ?? "");
       result = patchSettings({
@@ -933,13 +1074,6 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "saveManagerStatus":
       result = getSaveManagerStatus();
       break;
-    case "set_plugin_enabled": {
-      const id = String(args.id ?? "");
-      const next = plugins.map((plugin) => plugin.id === id ? { ...plugin, enabled: Boolean(args.enabled) } : plugin);
-      plugins.splice(0, plugins.length, ...next);
-      result = plugins;
-      break;
-    }
     case "get_autostart_enabled":
       result = false;
       break;
@@ -963,9 +1097,10 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "clear_egdata_key":
     case "set_sgdb_key":
     case "clear_sgdb_key":
-      result = { configured: false };
-      break;
+      throw new Error(WEB_DEMO_KEY_ERROR);
     case "test_igdb_connection":
+      result = await callDemoApi("igdb-test");
+      break;
     case "test_supabase_connection":
       result = "Connexion de démonstration : aucun service externe n'est appelé.";
       break;

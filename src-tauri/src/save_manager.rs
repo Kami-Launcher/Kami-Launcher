@@ -302,7 +302,7 @@ pub async fn save_manager_install_ludusavi(app: AppHandle) -> Result<SaveManager
 pub async fn download_playnite_exporter() -> Result<String, String> {
     let version = env!("CARGO_PKG_VERSION");
     let url = format!(
-        "https://github.com/LeNomade75/game-launcher/releases/download/v{version}/GameLauncherCustomGamesExporter.pext"
+        "https://github.com/LeNomade75/Kami-Launcher/releases/download/v{version}/GameLauncherCustomGamesExporter.pext"
     );
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
