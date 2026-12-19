@@ -553,6 +553,47 @@ function patchCustomGameArt(gameId: string, kind: string, path: string) {
   } as Partial<AppSettings>);
 }
 
+type DemoApiStatus = {
+  igdb: { configured: boolean };
+  steamGridDb: { configured: boolean };
+};
+
+let demoApiStatusPromise: Promise<DemoApiStatus> | null = null;
+
+async function getDemoApiStatus(): Promise<DemoApiStatus> {
+  if (!demoApiStatusPromise) {
+    demoApiStatusPromise = fetch("/api/demo", { cache: "no-store", credentials: "same-origin" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { services?: DemoApiStatus; error?: string } | null;
+        if (!response.ok || !payload?.services) {
+          throw new Error(payload?.error || "Les services API de la démo sont indisponibles.");
+        }
+        return payload.services;
+      })
+      .catch((error) => {
+        demoApiStatusPromise = null;
+        throw error;
+      });
+  }
+  return demoApiStatusPromise;
+}
+
+async function callDemoApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const response = await fetch("/api/demo", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const result = await response.json().catch(() => null) as { data?: T; error?: string } | null;
+  if (!response.ok || !result || !("data" in result)) {
+    throw new Error(result?.error || "L’appel API de la démo a échoué.");
+  }
+  return result.data as T;
+}
+
+const WEB_DEMO_KEY_ERROR = "Les clés API de la démo sont gérées côté serveur et ne peuvent pas être modifiées depuis le navigateur.";
+
 export async function invoke<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   let result: unknown;
 
@@ -666,22 +707,33 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "game_launcher_auth_status":
       result = { authenticated: false, email: null, user_id: null };
       break;
-    case "get_igdb_status":
+    case "get_igdb_status": {
+      const status = await getDemoApiStatus();
+      result = { configured: status.igdb.configured };
+      break;
+    }
+    case "get_sgdb_status": {
+      const status = await getDemoApiStatus();
+      result = { configured: status.steamGridDb.configured };
+      break;
+    }
     case "get_egdata_status":
-    case "get_sgdb_status":
       result = { configured: false };
       break;
     case "get_igdb_client_secret":
     case "get_egdata_key":
     case "get_sgdb_key":
+      // Never return server-managed API secrets to the browser.
       result = null;
       break;
     case "search_igdb_games":
+      result = await callDemoApi("igdb-search", { query: String(args.query ?? "") });
+      break;
     case "search_sgdb_games":
-      result = [];
+      result = await callDemoApi("steamgriddb-search", { query: String(args.query ?? "") });
       break;
     case "get_sgdb_images":
-      result = [];
+      result = await callDemoApi("steamgriddb-images", { gameId: args.gameId, kind: args.kind });
       break;
     case "get_latest_overlay_toast":
       result = null;
@@ -784,8 +836,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = patchSettings((args.config ?? {}) as Partial<AppSettings>);
       break;
     case "update_steam_api_key":
-      result = patchSettings({ steam_api_key: String(args.apiKey ?? "") });
-      break;
+      throw new Error(WEB_DEMO_KEY_ERROR);
     case "set_game_boost_config": {
       const id = String(args.gameId ?? "");
       result = patchSettings({
@@ -963,9 +1014,10 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "clear_egdata_key":
     case "set_sgdb_key":
     case "clear_sgdb_key":
-      result = { configured: false };
-      break;
+      throw new Error(WEB_DEMO_KEY_ERROR);
     case "test_igdb_connection":
+      result = await callDemoApi("igdb-test");
+      break;
     case "test_supabase_connection":
       result = "Connexion de démonstration : aucun service externe n'est appelé.";
       break;
