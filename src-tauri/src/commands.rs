@@ -3712,25 +3712,79 @@ fn parse_semver_tuple(raw: &str) -> (u64, u64, u64) {
     )
 }
 
-fn pick_platform_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
-    #[cfg(target_os = "windows")]
-    let exts = [".exe", ".msi"];
-    #[cfg(target_os = "macos")]
-    let exts = [".dmg", ".app.tar.gz"];
-    #[cfg(target_os = "linux")]
-    let exts = [".AppImage", ".deb"];
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    let exts: [&str; 0] = [];
+/// Select the preferred installer for one platform. New KamiLauncher-* names
+/// are preferred, while the suffix-only fallback keeps older published releases
+/// compatible during the asset-name migration.
+fn pick_platform_asset_for<'a>(
+    assets: &'a [GithubAsset],
+    platform: &str,
+    exts: &[&str],
+) -> Option<&'a GithubAsset> {
+    let platform_marker = format!("-{platform}-");
 
     for ext in exts {
-        if let Some(found) = assets
-            .iter()
-            .find(|a| a.name.to_ascii_lowercase().ends_with(&ext.to_ascii_lowercase()))
-        {
+        if let Some(found) = assets.iter().find(|asset| {
+            let name = asset.name.to_ascii_lowercase();
+            asset.name.starts_with("KamiLauncher-")
+                && asset.name.contains(&platform_marker)
+                && name.ends_with(&ext.to_ascii_lowercase())
+        }) {
             return Some(found);
         }
     }
+
+    // Backward compatibility for existing release assets such as
+    // Kami.Launcher_1.0.0_x64-setup.exe.
+    for ext in exts {
+        if let Some(found) = assets.iter().find(|asset| {
+            asset
+                .name
+                .to_ascii_lowercase()
+                .ends_with(&ext.to_ascii_lowercase())
+        }) {
+            return Some(found);
+        }
+    }
+
     None
+}
+
+fn pick_platform_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
+    #[cfg(target_os = "windows")]
+    {
+        pick_platform_asset_for(assets, "Windows", &[".exe", ".msi"])
+    }
+    #[cfg(target_os = "macos")]
+    {
+        pick_platform_asset_for(assets, "macOS", &[".dmg", ".app.tar.gz"])
+    }
+    #[cfg(target_os = "linux")]
+    {
+        pick_platform_asset_for(assets, "Linux", &[".AppImage", ".deb", ".rpm"])
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppBuildInfo {
+    pub display_version: String,
+    pub build_type: String,
+    pub commit_short: String,
+    pub commit_full: String,
+}
+
+#[tauri::command]
+pub fn get_app_build_info() -> AppBuildInfo {
+    AppBuildInfo {
+        display_version: env!("KAMI_BUILD_VERSION").to_string(),
+        build_type: env!("KAMI_BUILD_KIND").to_string(),
+        commit_short: env!("KAMI_BUILD_COMMIT_SHORT").to_string(),
+        commit_full: env!("KAMI_BUILD_COMMIT").to_string(),
+    }
 }
 
 #[tauri::command]
@@ -3748,7 +3802,7 @@ pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
 
     let resp = client
         .get("https://api.github.com/repos/LeNomade75/Kami-Launcher/releases/latest")
-        .header("User-Agent", format!("Game-Launcher/{current_version}"))
+        .header("User-Agent", format!("KamiLauncher/{current_version}"))
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -3792,7 +3846,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String, filename: 
         && parsed_url.host_str() == Some("github.com")
         && parsed_url.path().starts_with("/LeNomade75/Kami-Launcher/releases/download/");
     if !allowed_initial_url {
-        return Err("La mise à jour doit provenir des releases HTTPS officielles de Game Launcher.".to_string());
+        return Err("La mise à jour doit provenir des releases HTTPS officielles de Kami Launcher.".to_string());
     }
 
     let safe_name: String = filename
@@ -3806,12 +3860,12 @@ pub async fn download_and_install_update(app: AppHandle, url: String, filename: 
         })
         .collect();
     let safe_name = if safe_name.trim_matches('.').is_empty() {
-        "Game-Launcher-Update.exe".to_string()
+        "KamiLauncher-Update.exe".to_string()
     } else {
         safe_name
     };
 
-    let update_dir = std::env::temp_dir().join("game-launcher-updates");
+    let update_dir = std::env::temp_dir().join("kami-launcher-updates");
     fs::create_dir_all(&update_dir).map_err(|e| format!("Dossier temp erreur: {e}"))?;
     let target_path = update_dir.join(&safe_name);
 
@@ -3837,7 +3891,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String, filename: 
 
     let resp = client
         .get(&url)
-        .header("User-Agent", "Game-Launcher-Updater")
+        .header("User-Agent", "KamiLauncher-Updater")
         .send()
         .await
         .map_err(|e| format!("Téléchargement échoué: {e}"))?;
@@ -3947,5 +4001,54 @@ mod prism_process_tests {
             &command,
             "/home/user/PrismLauncher/instances/Creative"
         ));
+    }
+}
+
+#[cfg(test)]
+mod update_asset_tests {
+    use super::{pick_platform_asset_for, GithubAsset};
+
+    fn asset(name: &str) -> GithubAsset {
+        GithubAsset {
+            name: name.to_string(),
+            browser_download_url: String::new(),
+        }
+    }
+
+    #[test]
+    fn prefers_new_asset_names_for_the_requested_platform() {
+        let assets = vec![
+            asset("KamiLauncher-2.1.0-Linux-amd64.AppImage"),
+            asset("KamiLauncher-2.1.0-Windows-x64-setup.exe"),
+            asset("KamiLauncher-2.1.0-macOS-universal.dmg"),
+        ];
+
+        let selected = pick_platform_asset_for(&assets, "Windows", &[".exe", ".msi"]).unwrap();
+        assert_eq!(selected.name, "KamiLauncher-2.1.0-Windows-x64-setup.exe");
+    }
+
+    #[test]
+    fn prefers_appimage_then_deb_then_rpm_on_linux() {
+        let assets = vec![
+            asset("KamiLauncher-2.1.0-Linux-amd64.rpm"),
+            asset("KamiLauncher-2.1.0-Linux-amd64.deb"),
+            asset("KamiLauncher-2.1.0-Linux-amd64.AppImage"),
+        ];
+
+        let selected = pick_platform_asset_for(
+            &assets,
+            "Linux",
+            &[".AppImage", ".deb", ".rpm"],
+        )
+        .unwrap();
+        assert_eq!(selected.name, "KamiLauncher-2.1.0-Linux-amd64.AppImage");
+    }
+
+    #[test]
+    fn keeps_compatibility_with_legacy_release_asset_names() {
+        let assets = vec![asset("Kami.Launcher_1.0.0_x64-setup.exe")];
+
+        let selected = pick_platform_asset_for(&assets, "Windows", &[".exe", ".msi"]).unwrap();
+        assert_eq!(selected.name, "Kami.Launcher_1.0.0_x64-setup.exe");
     }
 }

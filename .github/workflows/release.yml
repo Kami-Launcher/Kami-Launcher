@@ -56,10 +56,13 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
+            release_os: Windows
             args: ""
           - platform: ubuntu-22.04
+            release_os: Linux
             args: ""
           - platform: macos-latest
+            release_os: macOS
             args: "--target universal-apple-darwin"
 
     runs-on: ${{ matrix.platform }}
@@ -72,6 +75,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
+
+      - name: Prepare build metadata
+        shell: bash
+        run: |
+          commit="$(git rev-parse HEAD)"
+          echo "KAMI_BUILD_KIND=release" >> "$GITHUB_ENV"
+          echo "KAMI_BUILD_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "KAMI_BUILD_COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "Building release $RELEASE_TAG from commit $commit"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -164,10 +176,11 @@ jobs:
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: "Kami Launcher ${{ env.RELEASE_TAG }}"
-          releaseBody: "Kami Launcher Desktop — Windows, macOS & Linux builds."
+          releaseBody: "Kami Launcher Desktop — choisissez l’installateur correspondant à votre système. Les noms indiquent la version, le système, l’architecture et le format du fichier."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+          assetNamePattern: 'KamiLauncher-[version]-${{ matrix.release_os }}-[arch][setup][ext]'
 
       - name: Install MSBuild for Playnite exporter
         if: matrix.platform == 'windows-latest'
@@ -218,7 +231,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
           Copy-Item $dll $packageDir
           Copy-Item (Join-Path $projectDir "extension.yaml") $packageDir
-          $package = Join-Path $env:GITHUB_WORKSPACE "KamiLauncherCustomGamesExporter.pext"
+          $package = Join-Path $env:GITHUB_WORKSPACE "KamiLauncher-Playnite-Exporter-$($env:RELEASE_VERSION).pext"
           Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $package -Force
 
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -238,5 +251,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          files: KamiLauncherCustomGamesExporter.pext
+          files: KamiLauncher-Playnite-Exporter-${{ env.RELEASE_VERSION }}.pext
           fail_on_unmatched_files: true

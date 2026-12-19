@@ -16,11 +16,29 @@ migrateThemedPrefs();
 const isOverlay =
   new URLSearchParams(window.location.search).get("overlay") === "1";
 
-// Capabilities are resolved before the first paint so platform-gated buttons never flicker in
-void (isOverlay ? Promise.resolve(null) : preloadPlatformInfo()).then(() => {
+// Keep the app's startup splash responsive on macOS: do not make the first
+// React paint (and therefore the hidden main window reveal) wait for the OS probe.
+// The App also subscribes to this shared promise through usePlatformInfo().
+const renderRoot = () => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       {isOverlay ? <ScreenOverlay /> : <App />}
     </React.StrictMode>
   );
-});
+};
+
+if (isOverlay) {
+  renderRoot();
+} else {
+  const platformInfo = preloadPlatformInfo();
+  const isMacOS = navigator.platform.toLowerCase().includes("mac");
+
+  if (isMacOS) {
+    // Render the loading screen immediately; platform capabilities finish loading
+    // in the background before the startup overlay is dismissed.
+    renderRoot();
+  } else {
+    // Preserve the existing no-flicker behavior on Windows and Linux.
+    void platformInfo.then(renderRoot);
+  }
+}

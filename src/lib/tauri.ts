@@ -57,6 +57,13 @@ export interface LauncherDiagnostics {
   text: string;
 }
 
+export interface AppBuildInfo {
+  displayVersion: string;
+  buildType: "dev" | "release";
+  commitShort: string;
+  commitFull: string;
+}
+
 export interface UpdateCheckResult {
   current_version: string;
   latest_version: string;
@@ -327,6 +334,7 @@ export const api = {
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   uninstallApp: () => invoke<void>("uninstall_app"),
   getAppVersion: () => invoke<string>("get_app_version"),
+  getAppBuildInfo: () => invoke<AppBuildInfo>("get_app_build_info"),
   checkForUpdate: () => invoke<UpdateCheckResult>("check_for_update"),
   downloadAndInstallUpdate: (url: string, filename: string) =>
     invoke<string>("download_and_install_update", { url, filename }),

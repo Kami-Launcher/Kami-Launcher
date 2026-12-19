@@ -38,7 +38,7 @@ use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
     copy_capture_to_clipboard, delete_capture, download_and_install_update, get_boost_status, get_clip_waveform,
-    get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
+    get_app_build_info, get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
     debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
@@ -336,12 +336,10 @@ fn reveal_main_window(app: tauri::AppHandle) {
     if STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    if let Some(window) = app.get_webview_window("main") {
-        if !window.is_visible().unwrap_or(false) {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-    }
+
+    // Always activate and focus the main window. On macOS, is_visible() can be
+    // true while the app still needs an explicit activation after startup.
+    show_main_window(&app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -374,8 +372,13 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
-            // The main window is visible on normal launch, so start as a regular
-            // macOS app. Closing the window switches to accessory mode below.
+            // Login autostart must remain hidden; regular launches should reveal
+            // the native macOS window before any potentially slow startup work.
+            let started_hidden = std::env::args().any(|arg| arg == "--background");
+            if started_hidden {
+                STARTED_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+
             #[cfg(target_os = "macos")]
             {
                 let handle = app.handle();
@@ -385,6 +388,7 @@ pub fn run() {
                 if let Err(error) = handle.set_dock_visibility(true) {
                     eprintln!("Could not show Kami Launcher in the macOS Dock: {error}");
                 }
+
             }
 
             let deep_link_handle = app.handle().clone();
@@ -530,20 +534,24 @@ pub fn run() {
 
                 // The autostart plugin registers --background so login launches
                 // keep the UI hidden until the user clicks the tray/menu-bar icon.
-                if std::env::args().any(|arg| arg == "--background") {
-                    STARTED_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+                if started_hidden {
                     let _ = window.hide();
                 } else {
-                    // Safety net: if the interface never asks, show the window anyway.
-                    let fallback = window.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_secs(5));
-                        if !STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
-                            && !fallback.is_visible().unwrap_or(true)
-                        {
-                            let _ = fallback.show();
-                        }
-                    });
+                    // macOS is revealed by the frontend only after the startup
+                    // logo and progress bar have been painted. Keep the legacy
+                    // fallback on other platforms only.
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        let fallback = window.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_secs(5));
+                            if !STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+                                && !fallback.is_visible().unwrap_or(true)
+                            {
+                                let _ = fallback.show();
+                            }
+                        });
+                    }
                 }
             }
 
@@ -710,6 +718,7 @@ pub fn run() {
             delete_capture,
             open_captures_folder,
             get_app_version,
+            get_app_build_info,
             check_for_update,
             download_and_install_update,
             save_manager::save_manager_status,

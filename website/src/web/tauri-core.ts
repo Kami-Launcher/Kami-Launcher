@@ -770,6 +770,14 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_app_version":
       result = "2.0.0";
       break;
+    case "get_app_build_info":
+      result = {
+        displayVersion: "DEV",
+        buildType: "dev",
+        commitShort: "web-preview",
+        commitFull: "web-preview",
+      };
+      break;
     case "check_for_update":
       result = {
         current_version: "2.0.0",

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -492,13 +492,34 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // The window starts hidden: show it once the loading screen (colour + logo) is painted.
-  useEffect(() => {
-    let done = false;
-    const reveal = () => { if (!done) { done = true; void api.revealMainWindow().catch(() => {}); } };
-    requestAnimationFrame(() => requestAnimationFrame(reveal));
-    const t = window.setTimeout(reveal, 2000);
-    return () => window.clearTimeout(t);
+  // Schedule the reveal immediately after React commits the startup splash.
+  // A hidden macOS WebView can pause requestAnimationFrame, so keep a short
+  // timer fallback instead of making window visibility depend on animation frames.
+  useLayoutEffect(() => {
+    let cancelled = false;
+    let revealed = false;
+    let firstFrame = 0;
+    let secondFrame = 0;
+
+    const reveal = () => {
+      if (cancelled || revealed) return;
+      revealed = true;
+      void api.revealMainWindow().catch((error) => {
+        dlog("startup", "Could not reveal main window", String(error));
+      });
+    };
+
+    firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(reveal);
+    });
+    const fallbackTimer = window.setTimeout(reveal, 180);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      window.clearTimeout(fallbackTimer);
+    };
   }, []);
   // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
   useEffect(() => { if (!initialLoading) document.documentElement.style.removeProperty("background"); }, [initialLoading]);
@@ -2167,6 +2188,7 @@ export default function App() {
           {initialLoading && (
             <motion.div
               data-tauri-drag-region
+              data-startup-splash
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
@@ -2174,6 +2196,7 @@ export default function App() {
               style={{ backgroundColor: splashBackground?.color ?? "var(--gl-dock-bg, #08090d)", transition: "background-color 0.2s" }}
             >
               <motion.div
+                data-startup-logo
                 initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
@@ -2183,8 +2206,12 @@ export default function App() {
               </motion.div>
 
               <div className="flex flex-col items-center gap-3 pointer-events-none">
-                <div className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}>
+                <div
+                  data-startup-progress
+                  className={`w-40 h-[2px] rounded-full overflow-hidden relative ${splashLight ? "bg-black/10" : "bg-white/10"}`}
+                >
                   <motion.div
+                    data-startup-progress-fill
                     className="absolute inset-y-0 w-16 rounded-full"
                     style={{ backgroundColor: splashLight ? "#1a1b20" : "var(--gl-chart-1, #ffffff)" }}
                     initial={{ x: -64 }}
