@@ -189,6 +189,18 @@ const plugins: PluginInfo[] = [
   { id: "prism", name: "Prism Launcher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/PrismLauncher", instance_count: 2, direct_launch: true },
 ];
 
+// Les interrupteurs des launchers restent mémorisés entre les visites de la démo.
+try {
+  const savedPluginIds = JSON.parse(localStorage.getItem("kami-web-demo-plugins") || "null") as unknown;
+  if (Array.isArray(savedPluginIds)) {
+    plugins.forEach((plugin) => {
+      plugin.enabled = savedPluginIds.includes(plugin.id);
+    });
+  }
+} catch {
+  // Ignore les préférences invalides et conserve les valeurs par défaut.
+}
+
 function readSettings(): AppSettings {
   if (settingsCache) return settingsCache;
   let stored: Partial<AppSettings> = {};
@@ -665,6 +677,14 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       const pluginId = String(args.id ?? "");
       const plugin = plugins.find((item) => item.id === pluginId);
       if (plugin) plugin.enabled = Boolean(args.enabled);
+      try {
+        localStorage.setItem(
+          "kami-web-demo-plugins",
+          JSON.stringify(plugins.filter((item) => item.enabled).map((item) => item.id)),
+        );
+      } catch {
+        // Les launchers restent activés en mémoire si le stockage du navigateur est indisponible.
+      }
       result = plugins.map((item) => ({ ...item, platforms: [...item.platforms] }));
       break;
     }
@@ -1054,13 +1074,6 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "saveManagerStatus":
       result = getSaveManagerStatus();
       break;
-    case "set_plugin_enabled": {
-      const id = String(args.id ?? "");
-      const next = plugins.map((plugin) => plugin.id === id ? { ...plugin, enabled: Boolean(args.enabled) } : plugin);
-      plugins.splice(0, plugins.length, ...next);
-      result = plugins;
-      break;
-    }
     case "get_autostart_enabled":
       result = false;
       break;
