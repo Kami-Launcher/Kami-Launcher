@@ -1,8 +1,11 @@
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const require = createRequire(import.meta.url);
+const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
 const sharedPackages = new Map<string, string>([
   ["react", require.resolve("react")],
   ["react/jsx-runtime", require.resolve("react/jsx-runtime")],
@@ -11,15 +14,11 @@ const sharedPackages = new Map<string, string>([
   ["lucide-react", require.resolve("lucide-react")],
 ]);
 
-/** Resolve shared source imports to the website's node_modules in the browser,
- * while keeping React external in SSR so react-dom/server and hooks share one copy. */
+/** Use one React instance for both the website entry and the launcher's real source tree. */
 const sharedPackagesPlugin: Plugin = {
   name: "kami-website-shared-packages",
   enforce: "pre",
-  resolveId(source, _importer, options) {
-    if (options?.ssr && /^(react|react-dom)(\/|$)/.test(source)) {
-      return { id: source, external: true };
-    }
+  resolveId(source) {
     return sharedPackages.get(source) ?? null;
   },
 };
@@ -27,13 +26,16 @@ const sharedPackagesPlugin: Plugin = {
 export default defineConfig({
   base: process.env.VERCEL === "1" ? "/" : "/Kami-Launcher/",
   plugins: [sharedPackagesPlugin, react()],
-  ssr: {
-    external: ["react", "react-dom"],
-    // Framer Motion's runtime packages must be bundled: Node's external ESM
-    // loader does not correctly interop their CommonJS entry points.
-    noExternal: ["framer-motion", "motion-dom", "motion-utils", "@emotion/is-prop-valid", "@emotion/memoize"],
-  },
   resolve: {
+    alias: [
+      { find: "@tauri-apps/api/core", replacement: local("./src/web/tauri-core.ts") },
+      { find: "@tauri-apps/api/event", replacement: local("./src/web/tauri-event.ts") },
+      { find: "@tauri-apps/api/window", replacement: local("./src/web/tauri-window.ts") },
+      { find: "@tauri-apps/api/webviewWindow", replacement: local("./src/web/tauri-webview-window.ts") },
+      { find: "@tauri-apps/api/dpi", replacement: local("./src/web/tauri-dpi.ts") },
+      { find: "@tauri-apps/plugin-dialog", replacement: local("./src/web/tauri-dialog.ts") },
+      { find: "@tauri-apps/plugin-opener", replacement: local("./src/web/tauri-opener.ts") },
+    ],
     dedupe: ["react", "react-dom"],
   },
   server: {

@@ -1,24 +1,21 @@
 import { StrictMode } from "react";
-import { createRoot, hydrateRoot } from "react-dom/client";
-import App from "./App";
-import "./index.css";
+import { createRoot } from "react-dom/client";
+import App from "../../src/App";
+import "../../src/index.css";
+import "./web.css";
 
-const rootEl = document.getElementById("root")!;
-const hasPrerendered =
-  rootEl.innerHTML.trim() !== "" &&
-  !rootEl.innerHTML.includes("<!--app-html-->");
+document.documentElement.classList.add("kami-web-mode");
 
-if (hasPrerendered) {
-  hydrateRoot(
-    rootEl,
-    <StrictMode>
-      <App />
-    </StrictMode>
-  );
-} else {
-  createRoot(rootEl).render(
-    <StrictMode>
-      <App />
-    </StrictMode>
-  );
+const rootEl = document.getElementById("root");
+if (!rootEl) {
+  throw new Error("Missing #root application mount point.");
 }
+
+createRoot(rootEl).render(
+  <StrictMode>
+    <>
+      <App />
+      <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">WEB · APERÇU INTERACTIF</div>
+    </>
+  </StrictMode>
+);
