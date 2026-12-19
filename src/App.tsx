@@ -492,60 +492,28 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // Keep the native macOS window hidden until the startup splash has real DOM
-  // content (logo + progress track) and has survived multiple browser paint frames.
+  // Reveal the hidden native window as soon as React has painted the startup
+  // splash. Keep the wait to two animation frames: inspecting Framer Motion's
+  // animated transforms here can otherwise prevent the window from appearing.
   useEffect(() => {
     let cancelled = false;
     let firstFrame = 0;
     let secondFrame = 0;
-    let thirdFrame = 0;
-    let revealed = false;
 
-    const reveal = () => {
-      if (cancelled || revealed) return;
-      revealed = true;
-      void api.revealMainWindow().catch(() => {});
-    };
-
-    const waitForSplash = () => {
-      if (cancelled || revealed) return;
-
-      const splash = document.querySelector<HTMLElement>("[data-startup-splash]");
-      const logo = splash?.querySelector<HTMLElement>("[data-startup-logo]");
-      const progress = splash?.querySelector<HTMLElement>("[data-startup-progress]");
-      const progressFill = progress?.querySelector<HTMLElement>("[data-startup-progress-fill]");
-
-      const logoIsVisible =
-        !!logo?.getClientRects().length &&
-        Number.parseFloat(window.getComputedStyle(logo).opacity || "0") >= 0.95;
-      const progressHasVisibleFill = (() => {
-        if (!progress?.getClientRects().length || !progressFill?.getClientRects().length) {
-          return false;
-        }
-        const track = progress.getBoundingClientRect();
-        const fill = progressFill.getBoundingClientRect();
-        return fill.right > track.left && fill.left < track.right && track.width > 0;
-      })();
-      const splashIsReady = !!splash && logoIsVisible && progressHasVisibleFill;
-
-      if (!splashIsReady) {
-        firstFrame = window.requestAnimationFrame(waitForSplash);
-        return;
-      }
-
-      // These frames give WebKit time to composite the logo and progress track
-      // before Tauri makes the previously hidden native window visible.
+    firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
-        thirdFrame = window.requestAnimationFrame(reveal);
+        if (!cancelled) {
+          void api.revealMainWindow().catch((error) => {
+            dlog("startup", "Could not reveal main window", String(error));
+          });
+        }
       });
-    };
+    });
 
-    firstFrame = window.requestAnimationFrame(waitForSplash);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
-      window.cancelAnimationFrame(thirdFrame);
     };
   }, []);
   // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
