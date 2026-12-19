@@ -76,6 +76,15 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
 
+      - name: Prepare build metadata
+        shell: bash
+        run: |
+          commit="$(git rev-parse HEAD)"
+          echo "KAMI_BUILD_KIND=release" >> "$GITHUB_ENV"
+          echo "KAMI_BUILD_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "KAMI_BUILD_COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "Building release $RELEASE_TAG from commit $commit"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
