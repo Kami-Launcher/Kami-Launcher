@@ -1,28 +1,40 @@
 import { createRequire } from "node:module";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const require = createRequire(import.meta.url);
+const sharedPackages = new Map<string, string>([
+  ["react", require.resolve("react")],
+  ["react/jsx-runtime", require.resolve("react/jsx-runtime")],
+  ["react/jsx-dev-runtime", require.resolve("react/jsx-dev-runtime")],
+  ["framer-motion", require.resolve("framer-motion")],
+  ["lucide-react", require.resolve("lucide-react")],
+]);
+
+/** Resolve shared source imports to the website's node_modules in the browser,
+ * while keeping React external in SSR so react-dom/server and hooks share one copy. */
+const sharedPackagesPlugin: Plugin = {
+  name: "kami-website-shared-packages",
+  enforce: "pre",
+  resolveId(source, _importer, options) {
+    if (options?.ssr && /^(react|react-dom)(\/|$)/.test(source)) {
+      return { id: source, external: true };
+    }
+    return sharedPackages.get(source) ?? null;
+  },
+};
 
 export default defineConfig({
   base: "/Kami-Launcher/",
-  plugins: [react()],
+  plugins: [sharedPackagesPlugin, react()],
   ssr: {
-    // motion-utils/motion-dom are CommonJS-compatible packages; bundling them
-    // avoids Node's external ESM loader mismatch during prerendering.
+    external: ["react", "react-dom"],
+    // Framer Motion's runtime packages must be bundled: Node's external ESM
+    // loader does not correctly interop their CommonJS entry points.
     noExternal: ["framer-motion", "motion-dom", "motion-utils"],
   },
   resolve: {
-    // Shared app components live above website/; force every React import to
-    // use the website installation so the browser bundle has one React copy.
     dedupe: ["react", "react-dom"],
-    alias: [
-      { find: "react/jsx-runtime", replacement: require.resolve("react/jsx-runtime") },
-      { find: "react/jsx-dev-runtime", replacement: require.resolve("react/jsx-dev-runtime") },
-      { find: "react", replacement: require.resolve("react") },
-      { find: "framer-motion", replacement: require.resolve("framer-motion") },
-      { find: "lucide-react", replacement: require.resolve("lucide-react") },
-    ],
   },
   server: {
     port: 5175,
