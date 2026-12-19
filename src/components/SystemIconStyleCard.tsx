@@ -31,8 +31,21 @@ function drawIcon(canvas: HTMLCanvasElement, style: SystemIconStyle, size: numbe
   const ctx = canvas.getContext("2d"); if (!ctx) return;
   ctx.clearRect(0, 0, size, size);
   if (style.backgroundMode === "color") {
+    // Match the rounded icon tile used by the Dock/taskbar and Tray previews.
+    const radius = size * (12 / 56);
+    ctx.beginPath();
+    ctx.moveTo(radius, 0);
+    ctx.lineTo(size - radius, 0);
+    ctx.quadraticCurveTo(size, 0, size, radius);
+    ctx.lineTo(size, size - radius);
+    ctx.quadraticCurveTo(size, size, size - radius, size);
+    ctx.lineTo(radius, size);
+    ctx.quadraticCurveTo(0, size, 0, size - radius);
+    ctx.lineTo(0, radius);
+    ctx.quadraticCurveTo(0, 0, radius, 0);
+    ctx.closePath();
     ctx.fillStyle = style.backgroundColor;
-    ctx.fillRect(0, 0, size, size);
+    ctx.fill();
   }
   const colors = resolveLogoColors(style);
   const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
