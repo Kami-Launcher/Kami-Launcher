@@ -391,17 +391,6 @@ pub fn run() {
                     eprintln!("Could not show Kami Launcher in the macOS Dock: {error}");
                 }
 
-                // The window is configured as initially invisible to avoid flashes.
-                // Show it here, before settings, tray and library initialization,
-                // so the WebView can display its startup splash while those tasks run.
-                if !started_hidden {
-                    if let Some(window) = app.get_webview_window("main") {
-                        if let Err(error) = window.show() {
-                            eprintln!("Could not show the macOS startup window: {error}");
-                        }
-                        let _ = window.set_focus();
-                    }
-                }
             }
 
             let deep_link_handle = app.handle().clone();
@@ -550,16 +539,21 @@ pub fn run() {
                 if started_hidden {
                     let _ = window.hide();
                 } else {
-                    // Safety net: if the interface never asks, show the window anyway.
-                    let fallback = window.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_secs(5));
-                        if !STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
-                            && !fallback.is_visible().unwrap_or(true)
-                        {
-                            let _ = fallback.show();
-                        }
-                    });
+                    // macOS is revealed by the frontend only after the startup
+                    // logo and progress bar have been painted. Keep the legacy
+                    // fallback on other platforms only.
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        let fallback = window.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_secs(5));
+                            if !STARTED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+                                && !fallback.is_visible().unwrap_or(true)
+                            {
+                                let _ = fallback.show();
+                            }
+                        });
+                    }
                 }
             }
 
