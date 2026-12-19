@@ -1,3 +1,5 @@
+declare const process: { env: Record<string, string | undefined> };
+
 type ApiRequest = {
   method?: string;
   headers: Record<string, string | string[] | undefined>;
