@@ -3,7 +3,7 @@ import { useLocalPref } from "../lib/localPref";
 import { ColorDot } from "./ColorDot";
 import { api } from "../lib/tauri";
 import { usePlatformInfo } from "../lib/platformInfo";
-import { useI18n } from "../lib/i18n";
+import { useI18n, tr } from "../lib/i18n";
 import { KAMI_BODY, KAMI_EYES } from "./BrandLogo";
 import { LOGO_PRESET_LABELS, normalizeLogoStyle, resolveLogoColors, type LogoPreset, type LogoStyle } from "../lib/logoStyle";
 
@@ -43,7 +43,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const image = useMemo(() => makePreview(style), [style]);
   const choose = (preset: LogoPreset) => setStored({ ...style, preset });
   const entries: [LogoPreset, string][] = [
-    ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]),
+    ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]).map(([preset, label]): [LogoPreset, string] => [preset, tr(label)]),
     ["custom", pick("Personnalisé", "Custom")],
   ];
   const isTray = target === "tray";
