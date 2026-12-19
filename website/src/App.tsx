@@ -95,8 +95,8 @@ const FEATURES = [
       "Ajustez la transparence et le rendu des panneaux.",
       "Retouchez les éléments visuels et les animations disponibles.",
     ],
-    image: "",
-    imageAlt: "",
+    image: "game-launcher-appearance.webp",
+    imageAlt: "Capture réelle de l’Apparence Studio de Kami Launcher",
   },
   {
     icon: Zap,
@@ -129,8 +129,8 @@ const FEATURES = [
       "Préparez des sauvegardes et restaurez vos fichiers.",
       "Accédez aux actions de synchronisation cloud configurées.",
     ],
-    image: "",
-    imageAlt: "",
+    image: "game-launcher-saves.webp",
+    imageAlt: "Capture réelle du Save Manager Ludusavi de Kami Launcher",
   },
 ];
 
