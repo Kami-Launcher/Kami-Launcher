@@ -90,6 +90,7 @@ body { overscroll-behavior: none; }
 }
 .kami-demo-viewport {
   position:relative;
+  z-index:0;
   flex:1 1 auto;
   width:100%;
   min-width:0;
@@ -99,6 +100,9 @@ body { overscroll-behavior: none; }
 .kami-demo-viewport #game-launcher-app-shell {
   width:100% !important;
   height:100% !important;
+  /* The launcher uses fixed-position docks and toolbars. Make this shell their
+     containing block so top:0 starts below the demo banner, not at window top. */
+  transform:translateZ(0);
 }
 @media(max-width:700px) {
   .kami-demo-banner { flex-basis:42px; height:42px; padding:0 10px; gap:8px; }
