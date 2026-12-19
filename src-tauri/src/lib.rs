@@ -278,13 +278,23 @@ fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), 
     tray.set_icon_as_template(template)
         .map_err(|error| format!("Impossible de configurer l’icône de la barre des menus : {error}"))?;
 
-    #[cfg(target_os = "macos")]
-    update_macos_dock_icon(app.clone(), png.clone())?;
 
     #[cfg(not(target_os = "macos"))]
     let _ = template;
 
-    // On Windows, also update the icon used by the main window/taskbar.
+
+    Ok(())
+}
+
+#[tauri::command]
+fn update_app_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
+    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
+        return Err("Image d’icône PNG invalide.".into());
+    }
+
+    #[cfg(target_os = "macos")]
+    update_macos_dock_icon(app.clone(), png.clone())?;
+
     #[cfg(target_os = "windows")]
     if let Some(window) = app.get_webview_window("main") {
         let window_icon = tauri::image::Image::from_bytes(&png)
@@ -581,6 +591,7 @@ pub fn run() {
             sync_tray_favorites,
             toggle_tray_favorite_pin,
             update_tray_icon,
+            update_app_icon,
             get_plugins,
             set_plugin_enabled,
             get_uninstalled_steam_games,
