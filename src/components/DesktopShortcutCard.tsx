@@ -38,7 +38,7 @@ export function DesktopShortcutCard() {
     [isMac, style.shape, style.cat]
   );
 
-  if (!isWindows && !isMac) return null;
+  if (!isWindows) return null;
 
   const shapeLabels: Record<ShortcutShape, string> = {
     rounded: pick("Carré arrondi", "Rounded square", "Cuadrado redondeado", "Abgerundetes Quadrat", "Zaokrąglony kwadrat"),
@@ -71,15 +71,14 @@ export function DesktopShortcutCard() {
         if (isWindows) {
           const png = await shortcutPngBytes(style);
           await api.applyDesktopShortcut(png);
-          await api.updateTrayIcon(png, false);
         } else {
           await api.updateTrayIcon(await trayTemplatePngBytes(), true);
         }
       },
       isWindows
         ? pick(
-            "Icône du raccourci et du Tray mise à jour.",
-            "Desktop shortcut and tray icons updated.",
+            "Icône du raccourci du bureau mise à jour.",
+            "Desktop shortcut icon updated.",
             "Iconos del acceso directo y de la bandeja actualizados.",
             "Desktop-Verknüpfung und Tray-Symbol aktualisiert.",
             "Ikona skrótu i zasobnika została zaktualizowana."
@@ -134,7 +133,7 @@ export function DesktopShortcutCard() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void apply()} disabled={busy} className={`${buttonClass} bg-white text-zinc-950 hover:bg-white/90`}>
-          {busy ? pick("En cours…", "Working…", "En curso…", "Läuft…", "W toku…") : isWindows ? pick("Appliquer au raccourci et au Tray", "Apply to shortcut and tray", "Aplicar al acceso directo y a la bandeja", "Auf Verknüpfung und Tray anwenden", "Zastosuj do skrótu i zasobnika") : pick("Appliquer à la barre des menus", "Apply to menu bar", "Aplicar a la barra de menús", "Auf die Menüleiste anwenden", "Zastosuj do paska menu")}
+          {busy ? pick("En cours…", "Working…", "En curso…", "Läuft…", "W toku…") : isWindows ? pick("Appliquer au raccourci du bureau", "Apply to desktop shortcut", "Aplicar al acceso directo y a la bandeja", "Auf Verknüpfung und Tray anwenden", "Zastosuj do skrótu i zasobnika") : pick("Appliquer à la barre des menus", "Apply to menu bar", "Aplicar a la barra de menús", "Auf die Menüleiste anwenden", "Zastosuj do paska menu")}
         </button>
         {isWindows && <button
           type="button"
