@@ -4,6 +4,8 @@ import type {
   CaptureItem,
   Game,
   GameSource,
+  PluginInfo,
+  PrismInstanceDetails,
   PlaytimeAnalytics,
   ReplayStatus,
   SteamProfile,
@@ -174,11 +176,23 @@ let captureItems: CaptureItem[] = [
   },
 ];
 
-const plugins = [
-  { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: null, instance_count: 1, direct_launch: true },
-  { id: "epic", name: "Epic Games", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: null, instance_count: 1, direct_launch: true },
-  { id: "riot", name: "Riot Client", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: false, data_path: null, instance_count: 0, direct_launch: true },
-  { id: "gog", name: "GOG Galaxy", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: false, data_path: null, instance_count: 0, direct_launch: true },
+const plugins: PluginInfo[] = [
+  { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Steam", instance_count: 1, direct_launch: true },
+  { id: "epic", name: "Epic Games", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Epic", instance_count: 1, direct_launch: true },
+  { id: "riot", name: "Riot Client", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Riot Games", instance_count: 1, direct_launch: true },
+  { id: "gog", name: "GOG Galaxy", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/GOG Galaxy", instance_count: 1, direct_launch: true },
+  { id: "battlenet", name: "Battle.net", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Battle.net", instance_count: 1, direct_launch: true },
+  { id: "ubisoft", name: "Ubisoft Connect", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Ubisoft Connect", instance_count: 1, direct_launch: true },
+  { id: "ea", name: "EA app", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/EA app", instance_count: 1, direct_launch: true },
+  { id: "rockstar", name: "Rockstar Games Launcher", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Rockstar Games", instance_count: 1, direct_launch: true },
+  { id: "xbox", name: "Xbox app", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Xbox", instance_count: 1, direct_launch: true },
+  { id: "playnite", name: "Playnite", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Playnite", instance_count: 1, direct_launch: true },
+  { id: "roblox", name: "Roblox", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Roblox", instance_count: 1, direct_launch: true },
+  { id: "prism", name: "Prism Launcher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/PrismLauncher", instance_count: 2, direct_launch: true },
+  { id: "multimc", name: "MultiMC", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/MultiMC", instance_count: 1, direct_launch: true },
+  { id: "atlauncher", name: "ATLauncher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/ATLauncher", instance_count: 1, direct_launch: true },
+  { id: "curseforge", name: "CurseForge", category: "minecraft", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/CurseForge", instance_count: 1, direct_launch: true },
+  { id: "modrinth", name: "Modrinth App", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/ModrinthApp", instance_count: 1, direct_launch: true },
 ];
 
 function readSettings(): AppSettings {
@@ -232,10 +246,12 @@ function patchSettings(patch: Partial<AppSettings>): AppSettings {
 function getGames(): Game[] {
   const settings = readSettings();
   const favoriteIds = new Set(settings.favorites);
-  const demo = DEMO_GAMES.map((game) => ({
-    ...game,
-    is_favorite: favoriteIds.has(game.id),
-  }));
+  const demo = DEMO_GAMES
+    .filter((game) => plugins.find((plugin) => plugin.id === game.source)?.enabled !== false)
+    .map((game) => ({
+      ...game,
+      is_favorite: favoriteIds.has(game.id),
+    }));
   const custom = settings.custom_games.map((game) => ({
     id: game.id,
     appid: null,
@@ -395,39 +411,85 @@ function makeClip(): CaptureItem {
   };
 }
 
-function steamProfile(name: string, id: string, state: number, game: string | null = null): SteamProfile {
+function steamProfile(name: string, id: string, state: number, game: string | null = null, showLogo = false): SteamProfile {
   return {
     steam_id: id,
     persona_name: name,
-    avatar_url: BASE + "game-launcher-logo.png",
+    avatar_url: showLogo ? BASE + "game-launcher-logo.png" : "",
     persona_state: state,
     game_extra_info: game,
     game_id: null,
   };
 }
 
+const demoFriends: SteamProfile[] = [
+  steamProfile("Nina", "76561198000000001", 1, "Baldur's Gate 3"),
+  steamProfile("LeNomade", "76561198000000002", 1, "Counter-Strike 2"),
+  steamProfile("Mika", "76561198000000003", 3, "Stardew Valley"),
+  steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
+  steamProfile("Jules", "76561198000000007", 1, "Rocket League"),
+  steamProfile("Inès", "76561198000000008", 1, "VALORANT"),
+  steamProfile("Maxime", "76561198000000009", 3, "Fortnite"),
+  steamProfile("Yuki", "76561198000000010", 1, "Overwatch 2"),
+  steamProfile("Noah", "76561198000000005", 0),
+  steamProfile("Léa", "76561198000000006", 1),
+  steamProfile("Emma", "76561198000000011", 0),
+  steamProfile("Lucas", "76561198000000012", 1, "Grand Theft Auto V"),
+  steamProfile("Chloé", "76561198000000013", 1, "Fall Guys"),
+  steamProfile("Théo", "76561198000000014", 0),
+  steamProfile("Maya", "76561198000000015", 3, "League of Legends"),
+  steamProfile("Rayan", "76561198000000016", 1, "Diablo IV"),
+  steamProfile("Iris", "76561198000000017", 0),
+  steamProfile("Kylian", "76561198000000018", 1, "Forza Horizon 5"),
+  steamProfile("Sam", "76561198000000019", 1, "Cobblemon"),
+  steamProfile("Aïcha", "76561198000000020", 0),
+];
+
 const socialData: SteamSocialData = {
-  profile: steamProfile("Kami Player", "76561198000000000", 1),
-  friends: [
-    steamProfile("Nina", "76561198000000001", 1),
-    steamProfile("Alex", "76561198000000002", 1, "Counter-Strike 2"),
-    steamProfile("Mika", "76561198000000003", 3),
-    steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
-  ],
-  all_friends: [
-    steamProfile("Nina", "76561198000000001", 1),
-    steamProfile("Alex", "76561198000000002", 1, "Counter-Strike 2"),
-    steamProfile("Mika", "76561198000000003", 3),
-    steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
-    steamProfile("Noah", "76561198000000005", 0),
-    steamProfile("Léa", "76561198000000006", 1),
-  ],
-  total_friends: 24,
+  profile: steamProfile("Kami Player", "76561198000000000", 1, null, true),
+  friends: demoFriends.slice(0, 8),
+  all_friends: demoFriends,
+  total_friends: demoFriends.length,
+};
+
+
+const prismDemoDetails: Record<string, PrismInstanceDetails> = {
+  "demo-prism-better-mc": {
+    size_on_disk: 38 * 1024 * 1024 * 1024,
+    minecraft_version: "1.20.1",
+    mod_loader: "Forge 47.3.0",
+    modrinth_matched: 8,
+    mods: [
+      { file_name: "embeddium-0.3.31.jar", size_bytes: 7_800_000, title: "Embeddium", description: "Optimisation du rendu et des performances.", icon_url: null, project_url: "https://modrinth.com/mod/embeddium", version: "0.3.31", project_id: "embeddium" },
+      { file_name: "oculus-mc1.20.1-1.7.0.jar", size_bytes: 3_900_000, title: "Oculus", description: "Compatibilité shaders pour Forge.", icon_url: null, project_url: "https://modrinth.com/mod/oculus", version: "1.7.0", project_id: "oculus" },
+      { file_name: "jei-1.20.1-forge-15.20.0.106.jar", size_bytes: 1_500_000, title: "Just Enough Items", description: "Recettes et usages des objets.", icon_url: null, project_url: "https://modrinth.com/mod/jei", version: "15.20.0.106", project_id: "jei" },
+      { file_name: "waystones-forge-1.20.1-14.1.6.jar", size_bytes: 2_100_000, title: "Waystones", description: "Téléportation entre points de passage.", icon_url: null, project_url: "https://modrinth.com/mod/waystones", version: "14.1.6", project_id: "waystones" },
+      { file_name: "appleskin-forge-mc1.20.1-2.5.1.jar", size_bytes: 260_000, title: "AppleSkin", description: "Informations de faim et de saturation.", icon_url: null, project_url: "https://modrinth.com/mod/appleskin", version: "2.5.1", project_id: "appleskin" },
+      { file_name: "xaeros-minimap- forge-24.6.1.jar", size_bytes: 1_900_000, title: "Xaero's Minimap", description: "Mini-carte et repères.", icon_url: null, project_url: "https://modrinth.com/mod/xaeros-minimap", version: "24.6.1", project_id: "xaeros-minimap" },
+      { file_name: "sophisticatedbackpacks-1.20.1-3.23.4.1.jar", size_bytes: 4_100_000, title: "Sophisticated Backpacks", description: "Sacs à dos améliorables et configurables.", icon_url: null, project_url: "https://modrinth.com/mod/sophisticated-backpacks", version: "3.23.4.1", project_id: "sophisticated-backpacks" },
+      { file_name: "bettercombat-forge-1.8.6.jar", size_bytes: 1_200_000, title: "Better Combat", description: "Système de combat animé.", icon_url: null, project_url: "https://modrinth.com/mod/better-combat", version: "1.8.6", project_id: "better-combat" },
+    ],
+  },
+  "demo-prism-cobblemon": {
+    size_on_disk: 24 * 1024 * 1024 * 1024,
+    minecraft_version: "1.21.1",
+    mod_loader: "Fabric 0.16.5",
+    modrinth_matched: 7,
+    mods: [
+      { file_name: "Cobblemon-fabric-1.6.1+1.21.1.jar", size_bytes: 18_400_000, title: "Cobblemon", description: "Ajoute un univers de créatures à collectionner dans Minecraft.", icon_url: null, project_url: "https://modrinth.com/mod/cobblemon", version: "1.6.1", project_id: "cobblemon" },
+      { file_name: "fabric-api-0.110.0+1.21.1.jar", size_bytes: 2_200_000, title: "Fabric API", description: "Bibliothèque commune aux mods Fabric.", icon_url: null, project_url: "https://modrinth.com/mod/fabric-api", version: "0.110.0", project_id: "fabric-api" },
+      { file_name: "sodium-fabric-0.6.5+mc1.21.1.jar", size_bytes: 1_100_000, title: "Sodium", description: "Rendu graphique optimisé.", icon_url: null, project_url: "https://modrinth.com/mod/sodium", version: "0.6.5", project_id: "sodium" },
+      { file_name: "lithium-fabric-0.14.3+mc1.21.1.jar", size_bytes: 730_000, title: "Lithium", description: "Optimisations du moteur de jeu.", icon_url: null, project_url: "https://modrinth.com/mod/lithium", version: "0.14.3", project_id: "lithium" },
+      { file_name: "iris-fabric-1.8.1+mc1.21.1.jar", size_bytes: 2_600_000, title: "Iris Shaders", description: "Prise en charge des shaders.", icon_url: null, project_url: "https://modrinth.com/mod/iris", version: "1.8.1", project_id: "iris" },
+      { file_name: "terralith-2.5.8.jar", size_bytes: 14_000_000, title: "Terralith", description: "Génération de nouveaux biomes et paysages.", icon_url: null, project_url: "https://modrinth.com/mod/terralith", version: "2.5.8", project_id: "terralith" },
+      { file_name: "emi-1.1.22+1.21.1.jar", size_bytes: 2_400_000, title: "EMI", description: "Recettes et recherche d'objets.", icon_url: null, project_url: "https://modrinth.com/mod/emi", version: "1.1.22", project_id: "emi" },
+    ],
+  },
 };
 
 const platformInfo = {
   os: "windows" as const,
-  launchers: ["steam", "epic", "riot", "gog", "local"] as GameSource[],
+  launchers: ["steam", "epic", "riot", "gog", "battlenet", "ubisoft", "ea", "rockstar", "xbox", "prism", "multimc", "atlauncher", "curseforge", "modrinth", "playnite", "roblox", "local"] as GameSource[],
   hyperboost: true,
   timer_resolution: true,
   directx: true,
@@ -598,6 +660,16 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
   let result: unknown;
 
   switch (command) {
+    case "get_plugins":
+      result = plugins.map((plugin) => ({ ...plugin, platforms: [...plugin.platforms] }));
+      break;
+    case "set_plugin_enabled": {
+      const pluginId = String(args.id ?? "");
+      const plugin = plugins.find((item) => item.id === pluginId);
+      if (plugin) plugin.enabled = Boolean(args.enabled);
+      result = plugins.map((item) => ({ ...item, platforms: [...item.platforms] }));
+      break;
+    }
     case "get_platform_info":
       result = platformInfo;
       break;
@@ -642,7 +714,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = gameById(String(args.gameId ?? ""))?.hero_url ?? null;
       break;
     case "get_prism_instance_details":
-      result = null;
+      result = prismDemoDetails[String(args.gameId ?? "")] ?? null;
       break;
     case "get_game_achievements":
       result = null;
