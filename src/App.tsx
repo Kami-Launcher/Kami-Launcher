@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -492,10 +492,10 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // Reveal the hidden native window after React has mounted the startup splash.
-  // A hidden macOS WebView can pause requestAnimationFrame, so use a short timer
-  // as a fallback instead of making window visibility depend on animation frames.
-  useEffect(() => {
+  // Schedule the reveal immediately after React commits the startup splash.
+  // A hidden macOS WebView can pause requestAnimationFrame, so keep a short
+  // timer fallback instead of making window visibility depend on animation frames.
+  useLayoutEffect(() => {
     let cancelled = false;
     let revealed = false;
     let firstFrame = 0;
