@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Missing #root application mount point.");
+const root = rootElement as HTMLElement;
 
 function isDemoRoute() {
   const basePath = new URL(import.meta.env.BASE_URL || "/", window.location.origin).pathname.replace(/\/+$/, "");
@@ -20,7 +21,7 @@ async function bootstrap() {
       import("lucide-react"),
     ]);
     const base = import.meta.env.BASE_URL || "/";
-    createRoot(rootElement).render(
+    createRoot(root).render(
       <StrictMode>
         <>
           <LauncherApp />
@@ -38,7 +39,7 @@ async function bootstrap() {
   document.documentElement.classList.add("kami-landing-mode");
   await import("./index.css");
   const { default: LandingPage } = await import("./App");
-  createRoot(rootElement).render(
+  createRoot(root).render(
     <StrictMode>
       <LandingPage />
     </StrictMode>
@@ -47,5 +48,5 @@ async function bootstrap() {
 
 void bootstrap().catch((error) => {
   console.error("Kami Website failed to start:", error);
-  rootElement.textContent = "Kami Launcher n’a pas pu démarrer. Rechargez la page.";
+  root.textContent = "Kami Launcher n’a pas pu démarrer. Rechargez la page.";
 });

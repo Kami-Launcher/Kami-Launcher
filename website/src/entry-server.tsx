@@ -11,11 +11,11 @@ export interface PrerenderRoute {
   seo: PageSeo;
 }
 
-export function render(pathname: string): string {
-  return renderToString(<StrictMode><App initialPath={pathname} /></StrictMode>);
+export function render(_pathname: string): string {
+  return renderToString(<StrictMode><App /></StrictMode>);
 }
 
-/** The replacement website is a single, anchor-navigated experience. */
+/** Landing page and interactive demo are separate browser routes. */
 export function getPrerenderRoutes(): PrerenderRoute[] {
   return [{
     outFile: "index.html",
