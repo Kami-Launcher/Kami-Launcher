@@ -7,6 +7,11 @@ const require = createRequire(import.meta.url);
 export default defineConfig({
   base: "/Kami-Launcher/",
   plugins: [react()],
+  ssr: {
+    // motion-utils/motion-dom are CommonJS-compatible packages; bundling them
+    // avoids Node's external ESM loader mismatch during prerendering.
+    noExternal: ["framer-motion", "motion-dom", "motion-utils"],
+  },
   resolve: {
     // Shared app components live above website/; force every React import to
     // use the website installation so the browser bundle has one React copy.
