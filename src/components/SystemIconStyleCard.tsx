@@ -96,6 +96,13 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
     <div className="flex items-center gap-4">
       <img src={image} alt="" className="h-14 w-14 shrink-0 rounded-xl bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px]" />
       <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+        <button type="button" onClick={resetToDefault} disabled={busy} aria-pressed={JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE)}
+          className={`flex items-center gap-2 rounded-xl p-2 text-left text-xs transition ${JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE) ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"} disabled:opacity-50`}>
+          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-[#101116]">
+            <img src={defaultImage} alt="" className="h-full w-full object-contain" />
+          </span>
+          <span>{pick("Par défaut", "Default")}</span>
+        </button>
         {entries.map(([preset, entryLabel]) => {
           const active = style.preset === preset; const colors = resolveLogoColors({ ...style, preset });
           const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
@@ -107,13 +114,6 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
             <span>{entryLabel}</span>
           </button>;
         })}
-        <button type="button" onClick={resetToDefault} disabled={busy} aria-pressed={JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE)}
-          className={`flex items-center gap-2 rounded-xl p-2 text-left text-xs transition ${JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE) ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"} disabled:opacity-50`}>
-          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-[#101116]">
-            <img src={defaultImage} alt="" className="h-full w-full object-contain" />
-          </span>
-          <span>{pick("Par défaut", "Default")}</span>
-        </button>
       </div>
     </div>
     {style.preset === "custom" && <div className="flex flex-wrap items-center gap-6 text-xs">
