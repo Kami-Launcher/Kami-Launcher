@@ -1,21 +1,51 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "../../src/App";
-import "../../src/index.css";
-import "./web.css";
 
-document.documentElement.classList.add("kami-web-mode");
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("Missing #root application mount point.");
 
-const rootEl = document.getElementById("root");
-if (!rootEl) {
-  throw new Error("Missing #root application mount point.");
+function isDemoRoute() {
+  const basePath = new URL(import.meta.env.BASE_URL || "/", window.location.origin).pathname.replace(/\/+$/, "");
+  const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  return currentPath === (basePath + "/demo") || currentPath === "/demo";
 }
 
-createRoot(rootEl).render(
-  <StrictMode>
-    <>
-      <App />
-      <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">WEB · APERÇU INTERACTIF</div>
-    </>
-  </StrictMode>
-);
+async function bootstrap() {
+  if (isDemoRoute()) {
+    document.documentElement.classList.add("kami-demo-mode");
+    await import("../../src/index.css");
+    await import("./web.css");
+    const [{ default: LauncherApp }, { Home }] = await Promise.all([
+      import("../../src/App"),
+      import("lucide-react"),
+    ]);
+    const base = import.meta.env.BASE_URL || "/";
+    createRoot(rootElement).render(
+      <StrictMode>
+        <>
+          <LauncherApp />
+          <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
+            <Home size={14} />
+            <span>Retour au site</span>
+          </a>
+          <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">DÉMO WEB</div>
+        </>
+      </StrictMode>
+    );
+    return;
+  }
+
+  document.documentElement.classList.add("kami-landing-mode");
+  await import("./index.css");
+  const { default: LandingPage } = await import("./App");
+  createRoot(rootElement).render(
+    <StrictMode>
+      <LandingPage />
+    </StrictMode>
+  );
+}
+
+void bootstrap().catch((error) => {
+  console.error("Kami Website failed to start:", error);
+  rootElement.textContent = "Kami Launcher n’a pas pu démarrer. Rechargez la page.";
+});

@@ -9,41 +9,29 @@ body,
   overflow: hidden;
   background: #08090d;
 }
-
-body {
-  overscroll-behavior: none;
+body { overscroll-behavior: none; }
+.kami-demo-mode [data-tauri-drag-region] { pointer-events: none; }
+.kami-demo-mode #game-launcher-app-shell header > div:last-child button:nth-child(2),
+.kami-demo-mode #game-launcher-app-shell header > div:last-child button:nth-child(3) { display:none; }
+.kami-demo-home {
+  position:fixed; left:82px; top:16px; z-index:140;
+  display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 12px;
+  border:1px solid rgba(255,255,255,.13); border-radius:999px;
+  background:rgba(7,10,13,.76); color:rgba(255,255,255,.82);
+  font:650 10px/1 Inter, sans-serif; letter-spacing:.01em;
+  box-shadow:0 10px 28px rgba(0,0,0,.3); backdrop-filter:blur(18px);
+  transition:background .18s ease,border-color .18s ease,color .18s ease;
 }
-
-.kami-web-mode [data-tauri-drag-region] {
-  pointer-events: none;
-}
-
-/* The native window has minimize and close buttons; a browser tab does not. */
-.kami-web-mode #game-launcher-app-shell header > div:last-child button:nth-child(2),
-.kami-web-mode #game-launcher-app-shell header > div:last-child button:nth-child(3) {
-  display: none;
-}
-
+.kami-demo-home:hover { color:#fff; background:rgba(25,34,30,.92); border-color:rgba(142,212,176,.4); }
+.kami-demo-home svg { color:#8ed4b0; }
 #kami-web-badge {
-  position: fixed;
-  right: 14px;
-  bottom: 12px;
-  z-index: 125;
-  padding: 5px 8px;
-  border: 1px solid rgba(255,255,255,.1);
-  border-radius: 999px;
-  background: rgba(5,7,10,.72);
-  color: rgba(255,255,255,.38);
-  font: 600 8px/1 Inter, sans-serif;
-  letter-spacing: .12em;
-  pointer-events: none;
-  backdrop-filter: blur(14px);
+  position:fixed; right:14px; bottom:12px; z-index:140;
+  padding:5px 8px; border:1px solid rgba(255,255,255,.1); border-radius:999px;
+  background:rgba(5,7,10,.72); color:rgba(255,255,255,.38);
+  font:600 8px/1 Inter,sans-serif; letter-spacing:.12em;
+  pointer-events:none; backdrop-filter:blur(14px);
 }
-
-@media (max-width: 700px) {
-  #kami-web-badge {
-    right: 8px;
-    bottom: 8px;
-    font-size: 7px;
-  }
+@media(max-width:700px) {
+  .kami-demo-home { left:70px; top:14px; min-height:31px; padding-inline:9px; font-size:9px; }
+  #kami-web-badge { right:8px; bottom:8px; font-size:7px; }
 }

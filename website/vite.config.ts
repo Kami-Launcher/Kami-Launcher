@@ -1,3 +1,4 @@
+import { copyFile, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -5,6 +6,17 @@ import react from "@vitejs/plugin-react";
 
 const require = createRequire(import.meta.url);
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const dist = local("./dist/");
+
+/** The demo is a separate URL but uses the same built SPA entry and bundle. */
+const demoRoutePlugin: Plugin = {
+  name: "kami-demo-route",
+  apply: "build",
+  async closeBundle() {
+    await mkdir(dist + "demo", { recursive: true });
+    await copyFile(dist + "index.html", dist + "demo/index.html");
+  },
+};
 
 const sharedPackages = new Map<string, string>([
   ["react", require.resolve("react")],
@@ -25,7 +37,7 @@ const sharedPackagesPlugin: Plugin = {
 
 export default defineConfig({
   base: process.env.VERCEL === "1" ? "/" : "/Kami-Launcher/",
-  plugins: [sharedPackagesPlugin, react()],
+  plugins: [demoRoutePlugin, sharedPackagesPlugin, react()],
   resolve: {
     alias: [
       { find: "@tauri-apps/api/core", replacement: local("./src/web/tauri-core.ts") },
