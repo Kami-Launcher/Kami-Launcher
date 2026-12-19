@@ -15,7 +15,7 @@ type SystemIconStyle = LogoStyle & {
 const KEYS: Record<IconTarget, string> = { tray: "game-launcher.tray-icon-style", app: "game-launcher.app-icon-style" };
 const DEFAULT_STYLE: SystemIconStyle = {
   preset: "white-accent", body: "#ffffff", eyes: "#0b0c10",
-  backgroundMode: "transparent", backgroundColor: "#252936",
+  backgroundMode: "color", backgroundColor: "#101116",
 };
 
 function normalizeSystemIconStyle(value: Partial<SystemIconStyle> | null | undefined): SystemIconStyle {
@@ -67,6 +67,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const image = useMemo(() => makePreview(style), [style]);
+  const defaultImage = useMemo(() => makePreview(DEFAULT_STYLE), []);
   const choose = (preset: LogoPreset) => setStored({ ...style, preset });
   const entries: [LogoPreset, string][] = [
     ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]).map(([preset, label]): [LogoPreset, string] => [preset, tr(label)]),
@@ -106,9 +107,12 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
             <span>{entryLabel}</span>
           </button>;
         })}
-        <button type="button" onClick={resetToDefault} disabled={busy}
-          className="flex items-center justify-center gap-2 rounded-xl bg-white/[0.05] p-2 text-xs text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
-          {pick("Par défaut", "Default")}
+        <button type="button" onClick={resetToDefault} disabled={busy} aria-pressed={JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE)}
+          className={`flex items-center gap-2 rounded-xl p-2 text-left text-xs transition ${JSON.stringify(style) === JSON.stringify(DEFAULT_STYLE) ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"} disabled:opacity-50`}>
+          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-[#101116]">
+            <img src={defaultImage} alt="" className="h-full w-full object-contain" />
+          </span>
+          <span>{pick("Par défaut", "Default")}</span>
         </button>
       </div>
     </div>
