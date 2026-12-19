@@ -13,6 +13,8 @@ import type {
   CaptureSettings,
   Game,
   GameDiscordRpcProfile,
+  GameDiscordRpcKamiArtwork,
+  GameDiscordRpcKamiOption,
   LauncherPreferences,
   PlaytimeAnalytics,
   ProfileCustomization,
@@ -20,7 +22,7 @@ import type {
   SteamSocialData,
   ViewMode,
 } from "./types";
-import { api, playCaptureChime, type UpdateCheckResult } from "./lib/tauri";
+import { api, playCaptureChime, resolveImageSrc, type UpdateCheckResult } from "./lib/tauri";
 import { detectSystemLanguage, I18nProvider, normalizeLang, pickText, tr } from "./lib/i18n";
 import { installSmoothWheelScroll } from "./lib/smoothScroll";
 import { useGamepadNavigation } from "./lib/gamepadNav";
@@ -64,6 +66,30 @@ const SETTINGS_TAB_IDS: SettingsTab[] = [
   "account", "captures", "boost", "local", "saves", "appearance", "system", "about",
 ];
 
+const DEMO_PAGE = typeof window === "undefined"
+  ? null
+  : new URLSearchParams(window.location.search).get("page");
+const DEMO_PAGE_VIEW_MODES: Record<string, ViewMode> = {
+  library: "library",
+  activity: "activity",
+  captures: "captures",
+  appearance: "settings",
+  boost: "settings",
+  saves: "settings",
+};
+const DEMO_PAGE_SETTINGS_TABS: Record<string, SettingsTab> = {
+  activity: "activity",
+  appearance: "appearance",
+  boost: "boost",
+  saves: "saves",
+};
+const INITIAL_DEMO_VIEW_MODE: ViewMode = DEMO_PAGE
+  ? (DEMO_PAGE_VIEW_MODES[DEMO_PAGE] ?? "hero")
+  : "hero";
+const INITIAL_DEMO_SETTINGS_TAB: SettingsTab = DEMO_PAGE
+  ? (DEMO_PAGE_SETTINGS_TABS[DEMO_PAGE] ?? "account")
+  : "account";
+
 type NavigationSnapshot = {
   viewMode: ViewMode;
   settingsTab: SettingsTab;
@@ -83,7 +109,7 @@ export default function App() {
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("hero");
+  const [viewMode, setViewMode] = useState<ViewMode>(INITIAL_DEMO_VIEW_MODE);
   const [libraryFilter, setLibraryFilter] = useState<"all" | "favorites">("all");
   const [showUninstalledSteam, setShowUninstalledSteam] = useState<boolean>(() => {
     try {
@@ -155,7 +181,27 @@ export default function App() {
     () => applyGameIdentities(rawGames, gameIdentities, { cover: settings.custom_covers ?? {}, logo: settings.custom_logos ?? {}, hero: settings.custom_heroes ?? {} }),
     [rawGames, gameIdentities, settings.custom_covers, settings.custom_logos, settings.custom_heroes]
   );
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
+  const discordRpcCoverUrls = useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const game of games) {
+      // SteamGridDB/user-picked artwork is kept as its original URL in settings;
+      // IGDB identities are merged into game.cover_url in the frontend.
+      const candidate = settings.custom_covers?.[game.id]?.trim()
+        ?? game.cover_source_url?.trim()
+        ?? game.cover_url?.trim()
+        ?? "";
+      if (/^https:\/\/\S+$/i.test(candidate)) urls[game.id] = candidate;
+    }
+    return urls;
+  }, [games, settings.custom_covers]);
+
+  useEffect(() => {
+    if (!settingsReady || games.length === 0) return;
+    void api.syncDiscordRpcCoverUrls(discordRpcCoverUrls).catch(() => {
+      // RPC art synchronization is best-effort; library and launch behavior stay independent.
+    });
+  }, [settingsReady, games.length, discordRpcCoverUrls]);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(INITIAL_DEMO_SETTINGS_TAB);
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
@@ -229,14 +275,14 @@ export default function App() {
   const forwardHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
-    viewMode: "hero",
-    settingsTab: "account",
+    viewMode,
+    settingsTab,
     libraryFilter: "all",
     selectedGameId: null,
   });
-  const prevViewRef = useRef<ViewMode>("hero");
+  const prevViewRef = useRef<ViewMode>(viewMode);
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
-  const [nav, setNav] = useState({ cur: "hero" as ViewMode, instant: false });
+  const [nav, setNav] = useState({ cur: viewMode, instant: false });
   if (nav.cur !== viewMode) {
     setNav({ cur: viewMode, instant: nav.cur !== "hero" && viewMode !== "hero" });
   }
@@ -360,6 +406,27 @@ export default function App() {
     setSettingsTab(targetTab);
     setViewMode("settings");
   }, [viewMode, settingsTabMemorySeconds]);
+  const navigateToDiscordRpcSwitch = useCallback(() => {
+    openSettings("system");
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          const row = document.getElementById("discord-rpc-integration-row");
+          if (!row) return;
+          const highlightClasses = [
+            "border-indigo-300/80",
+            "bg-indigo-400/15",
+            "shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)]",
+            "ring-2",
+            "ring-indigo-300/40",
+          ];
+          row.classList.add(...highlightClasses);
+          window.setTimeout(() => row.classList.remove(...highlightClasses), 3500);
+        });
+      });
+    }, 650);
+  }, [openSettings]);
 
   // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
   // the effect) so that very fast successive clicks always start from the page really being shown.
@@ -1229,6 +1296,21 @@ export default function App() {
     }
   };
 
+  const handleUpdateDiscordRpcAssets = async (
+    launcherTheme: "dark" | "light",
+    smallImageTheme: "dark" | "light",
+    artwork: GameDiscordRpcKamiArtwork
+  ) => {
+    try {
+      const updated = await api.updateDiscordRpcAssets(launcherTheme, smallImageTheme, artwork);
+      setSettings(updated);
+      showToast(pick("Apparence RPC enregistrée", "RPC appearance saved"));
+    } catch (error) {
+      showToast(`${pick("Erreur Discord", "Discord error")}: ${String(error)}`);
+      throw error;
+    }
+  };
+
   const handleSetCustomHero = async (gameId: string, heroUrl: string) => {
     const updated = await api.setCustomHero(gameId, heroUrl);
     setSettings(updated);
@@ -1771,6 +1853,8 @@ export default function App() {
           trayPinnedIds={settings.tray_pinned_favorites ?? []}
           onToggleTrayPin={(g) => void handleToggleTrayPin(g)}
           onCustomizeRpc={setRpcEditorGame}
+          discordRpcEnabled={settings.discord_rpc_enabled ?? false}
+          onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
           onRefreshEpicMetadata={(g) => void handleRefreshEpicMetadata(g)}
           vignetteGameId={viewMode === "hero" ? selectedGame?.id ?? null : null}
         />
@@ -1924,8 +2008,33 @@ export default function App() {
               epicMetadataVersion={epicMetadataVersion}
               onRefreshEpicMetadata={handleRefreshEpicMetadata}
               onCustomizeRpc={setRpcEditorGame}
+              discordRpcEnabled={settings.discord_rpc_enabled ?? false}
+              onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
+              rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
+              rpcFallbackApplicationId={settings.discord_client_id ?? ""}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
+              rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover")) : (settings.discord_rpc_kami_artwork ?? "cover")}
+              rpcLauncherTheme={selectedGame ? settings.game_discord_rpc_launcher_themes?.[selectedGame.id] ?? settings.discord_rpc_launcher_theme ?? "dark" : settings.discord_rpc_launcher_theme ?? "dark"}
+              rpcSmallImageTheme={selectedGame ? settings.game_discord_rpc_small_image_themes?.[selectedGame.id] ?? settings.discord_rpc_small_image_theme ?? "dark" : settings.discord_rpc_small_image_theme ?? "dark"}
+              onRpcKamiOptionChange={async (option: GameDiscordRpcKamiOption, value: string) => {
+                if (!selectedGame) return;
+                const gameId = selectedGame.id;
+                try {
+                  await api.setGameDiscordRpcKamiOption(gameId, option, value);
+                  setSettings((current) => {
+                    if (option === "artwork") {
+                      return { ...current, game_discord_rpc_kami_artwork_modes: { ...(current.game_discord_rpc_kami_artwork_modes ?? {}), [gameId]: value as GameDiscordRpcKamiArtwork } };
+                    }
+                    if (option === "launcher_theme") {
+                      return { ...current, game_discord_rpc_launcher_themes: { ...(current.game_discord_rpc_launcher_themes ?? {}), [gameId]: value as "dark" | "light" } };
+                    }
+                    return { ...current, game_discord_rpc_small_image_themes: { ...(current.game_discord_rpc_small_image_themes ?? {}), [gameId]: value as "dark" | "light" } };
+                  });
+                } catch (error) {
+                  showToast(tr("Erreur de configuration RPC : ") + String(error));
+                }
+              }}
               onRpcModeChange={async (mode) => {
                 if (!selectedGame) return;
                 const gameId = selectedGame.id;
@@ -1954,6 +2063,8 @@ export default function App() {
           {/* Full Library Grid Overlay */}
           {viewMode === "library" && (
             <Suspense key="library" fallback={null}><LibraryGrid
+              resolveImageSrc={resolveImageSrc}
+              onDebug={dlog}
               games={sortedGames}
               uninstalledGames={uninstalledSteamGames}
               showUninstalled={showUninstalledSteam}
@@ -2018,6 +2129,7 @@ export default function App() {
               settingsTabMemorySeconds={settingsTabMemorySeconds}
               onSettingsTabMemorySecondsChange={handleSettingsTabMemoryChange}
               games={games}
+              selectedGame={selectedGame}
               onSetGameVisibility={handleSetGameVisibility}
               steamPath={steamPath}
               epicPath={epicPath}
@@ -2030,6 +2142,7 @@ export default function App() {
               onUpdateBoostSettings={handleUpdateBoostSettings}
               onApplyBoostPreset={handleApplyBoostPreset}
               onUpdateDiscordSettings={handleUpdateDiscordSettings}
+              onUpdateDiscordRpcAssets={handleUpdateDiscordRpcAssets}
               onResetCustomHeroes={handleResetCustomHeroes}
               onSetGameLaunchArgs={handleSetGameLaunchArgs}
               onRefreshBoostStatus={() => void loadRunningGames()}
@@ -2145,7 +2258,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        <Suspense fallback={null}>{rpcEditorGame && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
+        <Suspense fallback={null}>{rpcEditorGame && settings.discord_rpc_enabled && <GameRpcEditor key={rpcEditorGame.id} game={rpcEditorGame} profile={settings.game_discord_rpc_profiles?.[rpcEditorGame.id]} fallbackApplicationId={settings.discord_client_id ?? ""} launcherTheme={settings.discord_rpc_launcher_theme ?? "dark"} smallImageTheme={settings.discord_rpc_small_image_theme ?? "dark"} onClose={() => setRpcEditorGame(null)} onSave={async (profile) => { await handleSaveGameDiscordRpcProfile(rpcEditorGame.id, profile); }} />}</Suspense>
 
         {/* Visible progress indicator while the library is rescanned after startup. */}
         <AnimatePresence>

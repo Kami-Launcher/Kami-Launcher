@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
 import { SgdbKeyCard } from "./SgdbKeyCard";
@@ -65,6 +65,9 @@ import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
 import { useLocalPref } from "../lib/localPref";
 import { LogoStyleCard } from "./LogoStyleCard";
+import { DesktopShortcutCard } from "./DesktopShortcutCard";
+import { SystemIconStyleCard } from "./SystemIconStyleCard";
+import { DiscordRpcAppearanceCard } from "./DiscordRpcAppearanceCard";
 import { DockArrowsChoice } from "./DockArrowsChoice";
 import { PanelGlassCard } from "./PanelGlassCard";
 import { useMenuPrefs, type MenuShortcut } from "../lib/menuPrefs";
@@ -260,6 +263,7 @@ interface SettingsViewProps {
   settingsTabMemorySeconds: number;
   onSettingsTabMemorySecondsChange: (seconds: number) => void;
   games: Game[];
+  selectedGame: Game | null;
   onSetGameVisibility: (game: Game, hideLibrary: boolean, hideStats: boolean) => Promise<void> | void;
   steamPath: string | null;
   epicPath: string | null;
@@ -279,6 +283,7 @@ interface SettingsViewProps {
     onlySelectedGames: boolean,
     selectedGameIds: string[]
   ) => Promise<void>;
+  onUpdateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", artwork: import("../types").GameDiscordRpcKamiArtwork) => Promise<void>;
   onResetCustomHeroes: () => Promise<void>;
   onSetGameLaunchArgs: (gameId: string, args: string) => Promise<void>;
   onRefreshBoostStatus?: () => void;
@@ -330,6 +335,7 @@ export function SettingsView({
   settingsTabMemorySeconds,
   onSettingsTabMemorySecondsChange,
   games,
+  selectedGame,
   onSetGameVisibility,
   steamPath,
   epicPath,
@@ -341,6 +347,7 @@ export function SettingsView({
   onUpdateBoostSettings,
   onApplyBoostPreset,
   onUpdateDiscordSettings,
+  onUpdateDiscordRpcAssets,
   onResetCustomHeroes,
   onSetGameLaunchArgs,
   onRefreshBoostStatus,
@@ -362,6 +369,7 @@ export function SettingsView({
     return () => dlog("mount", "SettingsView unmounted");
   }, []);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const settingsScrollRef = useRef<HTMLDivElement>(null);
   const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null);
   const [selectedStorageDisks, setSelectedStorageDisks] = useState<string[] | null>(() => {
     try {
@@ -442,6 +450,8 @@ export function SettingsView({
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
+  const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
+  const [discordRpcHighlight, setDiscordRpcHighlight] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
   const [runningBoost, setRunningBoost] = useState(false);
   const [applyingBaseline, setApplyingBaseline] = useState(false);
@@ -450,7 +460,12 @@ export function SettingsView({
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [syncMode, setSyncMode] = useState<"local" | "custom">(settings.sync_mode ?? "local");
   const [steamApiKey, setSteamApiKey] = useState(settings.steam_api_key ?? "");
-  const [showSteamApiKey, setShowSteamApiKey] = useState(false);
+  const [showApiKeys, setShowApiKeys] = useState(false);
+  const [showSupabaseKey, setShowSupabaseKey] = useState(false);
+  const [showIgdbSecret, setShowIgdbSecret] = useState(false);
+  const [showEgdataKey, setShowEgdataKey] = useState(false);
+  const [showSgdbKey, setShowSgdbKey] = useState(false);
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [steamApiKeyBusy, setSteamApiKeyBusy] = useState(false);
   const [steamApiKeyNotice, setSteamApiKeyNotice] = useState<string | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState(settings.supabase_url ?? "");
@@ -782,6 +797,24 @@ export function SettingsView({
   const perGameChartRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
+    const visible = showApiKeys || showIgdbSecret;
+    if (!visible || !igdbConfigured || igdbCredentialsEditing) {
+      if (!visible && !igdbCredentialsEditing) setIgdbClientSecret("");
+      return;
+    }
+    void api.getIgdbClientSecret().then((secret) => {
+      if (active) setIgdbClientSecret(secret ?? "");
+    }).catch((error) => {
+      if (active) {
+        setIgdbCredentialsError(true);
+        setIgdbCredentialsNotice(String(error));
+      }
+    });
+    return () => { active = false; };
+  }, [showApiKeys, showIgdbSecret, igdbConfigured, igdbCredentialsEditing]);
+
+  useEffect(() => {
     if (tab !== "local") return;
     let active = true;
     void api.getIgdbStatus()
@@ -816,15 +849,14 @@ export function SettingsView({
     setIgdbCredentialsError(false);
     try {
       await api.setIgdbCredentials(igdbClientId, igdbClientSecret);
-      await api.testIgdbConnection();
       setIgdbConfigured(true);
       setIgdbCredentialsEditing(false);
       setIgdbClientSecret("");
       setIgdbCredentialsNotice(pick(
-        "Connexion IGDB vérifiée. Les identifiants sont enregistrés dans le coffre sécurisé de votre système.",
-        "IGDB connection verified. Credentials are stored in your system keychain.",
-        "Conexión IGDB verificada. Las credenciales se guardan en el almacén seguro del sistema.",
-        "IGDB-Verbindung geprüft. Die Zugangsdaten werden im sicheren Systemspeicher abgelegt."
+        "Identifiants IGDB enregistrés dans le coffre sécurisé. La connexion sera vérifiée lors de la première recherche.",
+        "IGDB credentials saved in your system keychain. The connection will be checked on the first search.",
+        "Credenciales IGDB guardadas en el almacén seguro. La conexión se comprobará en la primera búsqueda.",
+        "IGDB-Zugangsdaten sicher gespeichert. Die Verbindung wird bei der ersten Suche geprüft."
       ));
     } catch (error) {
       const status = await api.getIgdbStatus().catch(() => ({ configured: false }));
@@ -967,6 +999,19 @@ export function SettingsView({
     setRpcDraft(saved ? { ...saved, application_id: saved.application_id ?? "" } : { enabled:false, application_id:"", details:"", state:"", large_image_url:"", large_text:"", small_image_url:"", small_text:"", show_elapsed_time:true });
     setRpcNotice(null); setEditingRpcGameId((current) => current === gameId ? null : gameId);
   };
+  const navigateToDiscordRpcSwitch = () => {
+    setTab("system");
+    onTabChange?.("system");
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.getElementById("discord-rpc-toggle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          setDiscordRpcHighlight(true);
+          window.setTimeout(() => setDiscordRpcHighlight(false), 3500);
+        });
+      });
+    }, 450);
+  };
   const suggestRpcFromIgdb = (game: CustomGame) => {
     const summary = game.igdb_summary?.trim();
     const details = summary ? (summary.split(/(?<=[.!?])\\s+/)[0] || summary).slice(0, 128) : game.name;
@@ -1084,6 +1129,34 @@ export function SettingsView({
   });
   const activeTabIndex = Math.max(0, tabs.findIndex((t) => t.id === tab));
   // Which way the page slides: toward the new tab's side (right when it comes after the previous one).
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [tabPill, setTabPill] = useState<{ left: number; width: number } | null>(null);
+  // When the tabs do not all fit, the mouse wheel scrolls them sideways, with a fade where more tabs hide.
+  const [tabFade, setTabFade] = useState({ left: false, right: false });
+  const updateTabFade = () => {
+    const list = tabListRef.current;
+    if (!list) return;
+    const left = list.scrollLeft > 2;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
+    setTabFade((old) => (old.left === left && old.right === right ? old : { left, right }));
+  };
+  // The highlight follows the real position of the active tab, also when the window is too narrow
+  // for all tabs (they then scroll sideways and no longer share the width equally).
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    if (!list) return;
+    const measure = () => {
+      const button = tabButtonRefs.current[tab];
+      if (button) setTabPill({ left: button.offsetLeft, width: button.offsetWidth });
+      updateTabFade();
+    };
+    measure();
+    tabButtonRefs.current[tab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [tab, tabs.length]);
   const previousTabIndex = useRef(activeTabIndex);
   const slideDirRef = useRef(1);
   if (previousTabIndex.current !== activeTabIndex) {
@@ -1102,6 +1175,7 @@ export function SettingsView({
   const [friendsOnlineOnly, setFriendsOnlineOnly] = useLocalPref<boolean>("game-launcher.friends-online-only", false);
   const [otherDock, setOtherDock] = useLocalPref<boolean>("game-launcher.dock-other-pages", true);
   const [homeDock, setHomeDock] = useLocalPref<boolean>("game-launcher.home-dock", true);
+  const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
   const [vignetteDraft, setVignetteDraft] = useState<VignetteConfig>(() => resolveVignette(vignetteStore, null, settings.hero_vignette ?? "normal"));
   const [confirmVignetteAll, setConfirmVignetteAll] = useState(false);
   const customVignetteCount = Object.keys(vignetteStore.games).length;
@@ -1158,27 +1232,37 @@ export function SettingsView({
           </h2>
 
           {!standalone && <div
+            ref={tabListRef}
             role="tablist"
             aria-label={tr("Sections des paramètres")}
-            className="relative inline-grid min-w-0 max-w-full auto-cols-fr grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
+            onScroll={updateTabFade}
+            onWheel={(event) => {
+              const list = event.currentTarget;
+              if (list.scrollWidth <= list.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+              event.stopPropagation();
+              list.scrollLeft += event.deltaY;
+            }}
+            style={tabFade.left || tabFade.right ? {
+              maskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
+              WebkitMaskImage: `linear-gradient(to right, ${tabFade.left ? "transparent, #000 16px" : "#000, #000"}, ${tabFade.right ? "#000 calc(100% - 16px), transparent" : "#000, #000"})`,
+            } : undefined}
+            className="relative inline-grid min-w-0 max-w-full scroll-px-5 auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto no-scrollbar rounded-full bg-white/[0.06] gl-track p-[3px]"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-[3px] left-[3px]"
-              style={{ width: `calc((100% - 6px) / ${tabs.length})` }}
-            >
+            {tabPill && (
               <motion.span
-                className="block h-full rounded-full bg-white shadow-sm"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-[3px] rounded-full bg-white shadow-sm"
                 initial={false}
-                animate={{ x: `${activeTabIndex * 100}%` }}
+                animate={{ left: tabPill.left, width: tabPill.width }}
                 transition={{ duration: 0.45, ease: CALM }}
               />
-            </span>
+            )}
             {tabs.map((t) => {
               const active = t.id === tab;
               return (
                 <button
                   key={t.id}
+                  ref={(el) => { tabButtonRefs.current[t.id] = el; }}
                   type="button"
                   role="tab"
                   aria-selected={active}
@@ -1223,8 +1307,8 @@ export function SettingsView({
       </div>
 
       {/* Tab body */}
-      <div data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
-        <AnimatePresence mode="wait" initial={false} custom={slideDir}>
+      <div ref={settingsScrollRef} data-settings-scroll className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
+        <AnimatePresence mode="wait" initial={false} custom={slideDir} onExitComplete={() => settingsScrollRef.current?.scrollTo({ top: 0 })}>
           <motion.div
             key={tab}
             custom={slideDir}
@@ -1535,7 +1619,7 @@ export function SettingsView({
                           <input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://xxxx.supabase.co" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                         </label>
                         <label className="text-xs text-white/65 flex flex-col gap-1">Clé publique (publishable / anon)
-                          <input value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                          <div className="flex gap-2"><input type={showApiKeys || showSupabaseKey ? "text" : "password"} value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} placeholder="sb_publishable_..." autoComplete="off" className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" /><button type="button" onClick={async () => { const next = !showSupabaseKey; if (next && !showApiKeys && !(await askConfirm(pick("Afficher la clé Supabase à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the Supabase key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowSupabaseKey(next); }} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys || showSupabaseKey ? "Masquer" : "Afficher"}</button></div>
                         </label>
                       </div>
                     )}
@@ -1559,7 +1643,7 @@ export function SettingsView({
                               <input type="email" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
                             </label>
                             <label className="text-xs text-white/65 flex flex-col gap-1">Mot de passe (8 caractères minimum)
-                              <input type="password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} autoComplete="current-password" minLength={8} maxLength={128} className="h-10 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                              <div className="flex gap-2"><input type={showAuthPassword ? "text" : "password"} value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} autoComplete="current-password" minLength={8} maxLength={128} className="h-10 min-w-0 flex-1 rounded-xl bg-black/30 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" /><button type="button" onClick={async () => { const next = !showAuthPassword; if (next && !(await askConfirm(pick("Afficher le mot de passe du compte à l’écran ? Il est strictement confidentiel. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the account password on screen? It is strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowAuthPassword(next); }} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showAuthPassword ? "Masquer" : "Afficher"}</button></div>
                             </label>
                             <div className="flex flex-wrap gap-2">
                               <button type="button" disabled={authBusy || !authEmail.trim() || authPassword.length < 8} onClick={async () => { setAuthBusy(true); setAuthNotice(null); try { const msg = await api.gameLauncherSignUp(authEmail, authPassword); const status = await api.gameLauncherAuthStatus(); setAuthStatus(status); setAuthNotice(msg); setAuthPassword(""); } catch (e) { setAuthNotice(String(e)); } finally { setAuthBusy(false); } }} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50">{authBusy ? "Patientez…" : "Créer un compte"}</button>
@@ -1595,6 +1679,11 @@ export function SettingsView({
                   <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Clés API", "API keys")}
                   </div>
+                  <div className="flex justify-end">
+                    <button type="button" onClick={async () => { const next = !showApiKeys; if (next && !(await askConfirm(pick("Afficher toutes les clés API enregistrées à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal all stored API keys on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowApiKeys(next); setShowSupabaseKey(false); setShowIgdbSecret(false); setShowEgdataKey(false); setShowSgdbKey(false); }} aria-pressed={showApiKeys} className="rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/10">
+                      {showApiKeys ? pick("Masquer toutes les clés", "Hide all keys") : pick("Afficher toutes les clés", "Show all keys")}
+                    </button>
+                  </div>
                   <div className="rounded-2xl bg-white/[0.05] border border-white/[0.08] p-5 flex flex-col gap-4">
                     <div>
                       <div className="text-sm font-semibold text-white">Steam Web API</div>
@@ -1603,8 +1692,8 @@ export function SettingsView({
                     </div>
                     <label className="text-xs text-white/65 flex flex-col gap-1">{tr("Clé API Steam")}
                       <div className="flex gap-2">
-                        <input type={showSteamApiKey ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder={tr("Votre clé Steam Web API")} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
-                        <button type="button" onClick={() => setShowSteamApiKey((value) => !value)} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showSteamApiKey ? "Masquer" : "Afficher"}</button>
+                        <input type={showApiKeys ? "text" : "password"} value={steamApiKey} onChange={(e) => setSteamApiKey(e.target.value)} placeholder={tr("Votre clé Steam Web API")} autoComplete="new-password" spellCheck={false} className="h-10 min-w-0 flex-1 rounded-xl bg-black/20 border border-white/10 px-3 text-sm text-white outline-none focus:border-white/40" />
+                        <button type="button" onClick={async () => { const next = !showApiKeys; if (next && !(await askConfirm(pick("Afficher la clé Steam à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the Steam API key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowApiKeys(next); }} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys ? "Masquer" : "Afficher"}</button>
                       </div>
                     </label>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1675,14 +1764,17 @@ export function SettingsView({
                           </label>
                           <label className="flex flex-col gap-1.5">
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Twitch Client Secret</span>
-                            <input
-                              type="password"
-                              autoComplete="new-password"
-                              value={igdbClientSecret}
-                              onChange={(event) => setIgdbClientSecret(event.target.value)}
-                              placeholder="Client Secret"
-                              className="rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
-                            />
+                            <div className="flex gap-2">
+                              <input
+                                type={showApiKeys || showIgdbSecret ? "text" : "password"}
+                                autoComplete="new-password"
+                                value={igdbClientSecret}
+                                onChange={(event) => setIgdbClientSecret(event.target.value)}
+                                placeholder="Client Secret"
+                                className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3 text-xs text-white placeholder:text-white/25 outline-none transition focus:border-white/25"
+                              />
+                              <button type="button" onClick={async () => { const next = !showIgdbSecret; if (next && !showApiKeys && !(await askConfirm(pick("Afficher le Client Secret IGDB à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the IGDB Client Secret on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowIgdbSecret(next); }} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs text-white/75 hover:bg-white/10">{showApiKeys || showIgdbSecret ? "Masquer" : "Afficher"}</button>
+                            </div>
                           </label>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1719,8 +1811,8 @@ export function SettingsView({
                       )}
                     </p>
                   </section>
-                  <SgdbKeyCard />
-                  <EgdataKeyCard onSaved={onRescanSteam} />
+                  <SgdbKeyCard showApiKey={showApiKeys || showSgdbKey} onToggleShow={async () => { const next = !showSgdbKey; if (next && !showApiKeys && !(await askConfirm(pick("Afficher la clé SteamGridDB à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the SteamGridDB key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowSgdbKey(next); }} />
+                  <EgdataKeyCard onSaved={onRescanSteam} showApiKey={showApiKeys || showEgdataKey} onToggleShow={async () => { const next = !showEgdataKey; if (next && !showApiKeys && !(await askConfirm(pick("Afficher la clé EGData à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the EGData key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowEgdataKey(next); }} />
                 </div>
               </div>
             )}
@@ -3928,9 +4020,12 @@ export function SettingsView({
                               {cg.igdb_id && <span className="rounded-full bg-emerald-300/[0.08] px-2 py-0.5 text-[9px] font-semibold text-emerald-200/80">IGDB</span>}
                               {!!cg.igdb_genres?.length && <span className="truncate text-[9px] text-white/35">{cg.igdb_genres.slice(0, 2).join(" · ")}</span>}
                             </div>
-                          <button type="button" onClick={() => openGameRpcEditor(cg.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10"><Sparkles className="h-3 w-3" /> {editingRpcGameId === cg.id ? pick("Fermer RPC", "Close RPC") : pick("Personnaliser Discord RPC", "Customize Discord RPC")}</button>
-                          {editingRpcGameId === cg.id && <div className="mt-3 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3">
-                            <label className="flex items-center gap-2 text-[11px] font-medium text-white/80"><input type="checkbox" checked={rpcDraft.enabled} onChange={(e) => setRpcDraft((p) => ({ ...p, enabled: e.target.checked }))} /> {pick("Activer ce profil lorsque le jeu est lancé", "Use this profile while the game is running")}</label>
+                          <button type="button" disabled={!discordEnabled && editingRpcGameId !== cg.id} title={!discordEnabled && editingRpcGameId !== cg.id ? pick("Activez Discord Rich Presence pour utiliser cette fonction.", "Enable Discord Rich Presence to use this feature.") : undefined} onClick={() => openGameRpcEditor(cg.id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-100/80 hover:bg-indigo-300/10 disabled:cursor-not-allowed disabled:opacity-40"><Sparkles className="h-3 w-3" /> {editingRpcGameId === cg.id ? pick("Fermer RPC", "Close RPC") : pick("Personnaliser Discord RPC", "Customize Discord RPC")}</button>
+                          {!discordEnabled && <div className="mt-1 flex flex-col items-start gap-1">
+                            <p className="text-[10px] text-white/35">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>
+                            <button type="button" onClick={navigateToDiscordRpcSwitch} className="text-[10px] font-medium text-white/70 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
+                          </div>}
+                          {editingRpcGameId === cg.id && <fieldset disabled={!discordEnabled} className={`mt-3 min-w-0 space-y-2 rounded-xl border border-indigo-300/15 bg-indigo-300/[0.04] p-3 ${discordEnabled ? "" : "opacity-40"}`}>
                             <label className="block space-y-1 text-[10px] text-white/55">{pick("Application ID Discord (laisser vide pour utiliser celle de Kami Launcher)", "Discord Application ID (leave blank to use Kami Launcher)")}
                               <input value={rpcDraft.application_id ?? ""} onChange={(e) => setRpcDraft((p) => ({ ...p, application_id: e.target.value.replace(/[^0-9]/g, "") }))} inputMode="numeric" maxLength={24} placeholder={pick("Application ID personnelle", "Your Discord Application ID")} className="w-full rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-300/40" />
                             </label>
@@ -3944,8 +4039,8 @@ export function SettingsView({
                             <label className="flex items-center gap-2 text-[10px] text-white/60"><input type="checkbox" checked={rpcDraft.show_elapsed_time} onChange={(e) => setRpcDraft((p) => ({ ...p, show_elapsed_time: e.target.checked }))} /> {pick("Afficher le temps écoulé", "Show elapsed time")}</label>
                             <p className="text-[10px] leading-relaxed text-white/35">{pick("Utilisez des URL HTTPS publiques. Les images doivent être accessibles par Discord.", "Use public HTTPS image URLs. Images must be accessible to Discord.")}</p>
                             {rpcNotice && <p className="break-words text-[10px] text-emerald-200/80">{rpcNotice}</p>}
-                            <button type="button" disabled={rpcSaving} onClick={() => void saveGameRpcProfile(cg.id)} className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-zinc-950 disabled:opacity-50">{rpcSaving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer le profil", "Save profile")}</button>
-                          </div>}
+                            <button type="button" disabled={rpcSaving || !discordEnabled} onClick={() => void saveGameRpcProfile(cg.id)} className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-zinc-950 disabled:opacity-50">{rpcSaving ? pick("Enregistrement…", "Saving…") : pick("Enregistrer le profil", "Save profile")}</button>
+                          </fieldset>}
                           </div>
                           <div className="flex flex-none items-center gap-1">
                             <button type="button" onClick={() => startEditingCustomGame(cg)} title={pick("Modifier", "Edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.08] hover:text-white">
@@ -3973,6 +4068,10 @@ export function SettingsView({
                     <AppearanceStudio games={games} analytics={analytics} />
                   </div>
                   <LogoStyleCard />
+                  <SystemIconStyleCard target="tray" />
+                  <SystemIconStyleCard target="app" />
+                  <DesktopShortcutCard />
+                  <DiscordRpcAppearanceCard settings={settings} game={selectedGame} games={games} enabled={discordEnabled} onNavigateDiscordRpc={navigateToDiscordRpcSwitch} onSave={onUpdateDiscordRpcAssets} />
                   <PanelGlassCard />
                 </div>
 
@@ -4118,6 +4217,25 @@ export function SettingsView({
                         <div className="text-xs text-white/50 mt-0.5">{pick("Le même dock déplaçable (avec ses aimants), sur la bibliothèque, l'activité, les réglages… Indépendant de celui de l'accueil.", "The same movable dock (with magnets) on the library, activity, settings… Independent from the home page one.")}</div>
                       </div>
                       <CorbelSwitch on={otherDock} label={pick("Afficher le dock des autres pages", "Show the dock on other pages")} onChange={setOtherDock} />
+                    </div>
+                    <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-semibold text-white">{pick("Nombre de jeux dans le dock des autres pages", "Games count in the dock on other pages")}</div>
+                        <div className="text-xs text-white/50 mt-0.5">{pick("Réglage indépendant du dock de l'accueil. Les favoris restent prioritaires.", "Independent from the home page dock. Favorites remain prioritized.")}</div>
+                      </div>
+                      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                        {[4, 6, 8, 10, 12, 16].map((count) => (
+                          <button
+                            key={count}
+                            type="button"
+                            onClick={() => setOtherDockCount(count)}
+                            aria-pressed={otherDockCount === count}
+                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${otherDockCount === count ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}
+                          >
+                            {count}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="border-t border-white/10 pt-4 flex items-center justify-between gap-4">
                       <div>
@@ -4709,7 +4827,7 @@ export function SettingsView({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-4">
+                  <div id="discord-rpc-integration-row" className={`flex items-center justify-between gap-4 rounded-xl border px-3 py-3 transition-all duration-500 ${discordRpcHighlight ? "border-indigo-300/80 bg-indigo-400/15 shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)] ring-2 ring-indigo-300/40" : "border-transparent bg-transparent"}`}>
                     <div>
                       <div className="text-sm font-semibold text-white">
                         {pick(
@@ -4728,29 +4846,27 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <label className="inline-flex items-center gap-2 text-xs text-white/75 shrink-0 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={discordEnabled}
-                        onChange={(e) => setDiscordEnabled(e.target.checked)}
-                        className="accent-white"
+                    <div id="discord-rpc-toggle" className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-white/75">
+                        {discordEnabled
+                          ? pick("Activé", "Enabled", "Activado", "Aktiviert")
+                          : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}
+                      </span>
+                      <CorbelSwitch
+                        on={discordEnabled}
+                        onChange={setDiscordEnabled}
+                        label={pick("Discord Rich Presence intégré", "Built-in Discord Rich Presence")}
                       />
-                      {discordEnabled
-                        ? pick("Activé", "Enabled", "Activado", "Aktiviert")
-                        : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}
-                    </label>
+                    </div>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-medium text-white/75">{pick("Application ID Discord par défaut", "Default Discord Application ID")}</label>
-                    <div className="flex h-9 items-center rounded-xl border border-white/10 bg-black/20 px-3.5 font-mono text-xs text-white/65 select-text">1582047517388968051</div>
-                    <p className="text-[10px] text-white/35">{pick("L’Application ID de Kami Launcher est fixe et ne peut pas être modifié. Un Application ID personnalisé peut toujours être défini individuellement dans chaque profil de jeu.", "Kami Launcher's Application ID is fixed and cannot be changed. You can still set a custom Application ID in each game's RPC profile.")}</p>
-                  </div>
-
+                  {discordEnabled ? (
+                    <>
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
                     <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
                     <CorbelSwitch on={discordShowIdle} label={pick("RPC au repos", "Idle Rich Presence")} onChange={setDiscordShowIdle} />
                   </div>
+
 
                   <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
                     <div><div className="text-sm font-semibold text-white">{pick("Limiter le RPC à certains jeux", "Only show Rich Presence for selected games")}</div><div className="text-xs text-white/45">{pick("Les autres jeux ne publieront aucune présence Discord.", "Other games will not publish a Discord presence.")}</div></div>
@@ -4775,6 +4891,31 @@ export function SettingsView({
                       className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 transition"
                     />
                   </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-white/10 bg-black/15 p-3">
+                      <button type="button" onClick={() => setDiscordUnavailableOpen(v => !v)} aria-expanded={discordUnavailableOpen} className="flex w-full items-center justify-between text-left text-xs font-semibold text-white/65">
+                        <span>{pick("Options indisponibles", "Unavailable options", "Opciones no disponibles", "Nicht verfügbare Optionen")}</span>
+                        <span>{discordUnavailableOpen ? "−" : "+"}</span>
+                      </button>
+                      {discordUnavailableOpen && <div className="mt-3 flex flex-col gap-4 opacity-40">
+                        <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+                          <div><div className="text-sm font-semibold text-white">{pick("Afficher le RPC quand aucun jeu ne tourne", "Show Rich Presence when no game is running")}</div><div className="text-xs text-white/45">{pick("Affiche Kami Launcher dans Discord lorsque vous êtes dans la bibliothèque.", "Show Kami Launcher on Discord while browsing your library.")}</div></div>
+                          <CorbelSwitch on={discordShowIdle} disabled label={pick("RPC au repos", "Idle Rich Presence")} onChange={() => {}} />
+                        </div>
+                        <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+                          <div><div className="text-sm font-semibold text-white">{pick("Limiter le RPC à certains jeux", "Only show Rich Presence for selected games")}</div><div className="text-xs text-white/45">{pick("Les autres jeux ne publieront aucune présence Discord.", "Other games will not publish a Discord presence.")}</div></div>
+                          <CorbelSwitch on={discordOnlySelected} disabled label={pick("Jeux sélectionnés uniquement", "Selected games only")} onChange={() => {}} />
+                        </div>
+                        {discordOnlySelected && <div className="grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-black/15 p-3 sm:grid-cols-2">{games.map(game => <label key={game.id} className="flex min-w-0 items-center gap-2 text-xs text-white/70"><input type="checkbox" checked={discordSelectedGames.includes(game.id)} disabled readOnly className="accent-white" /><span className="truncate">{game.name}</span></label>)}</div>}
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-xs font-medium text-white/75">{pick("URL Webhook Discord (envoi clips 1 clic)", "Discord Webhook URL (1-click clip sharing)")}</label>
+                          <input type="url" value={webhookUrl} disabled readOnly placeholder="https://discord.com/api/webhooks/..." className="h-9 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder:text-white/30" />
+                        </div>
+                        <p className="text-[10px] text-white/45">{pick("Ces fonctions seront accessibles lorsque Discord Rich Presence sera activé.", "These features will be available when Discord Rich Presence is enabled.")}</p>
+                      </div>}
+                    </div>
+                  )}
 
                   <div className="flex justify-end">
                     <button

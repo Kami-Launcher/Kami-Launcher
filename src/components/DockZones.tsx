@@ -87,10 +87,30 @@ export function DockZones() {
   // Two elements of the same edge must never overlap (window resized, friends list longer…): push them apart.
   const layout = useDockLayout();
   const lastSize = useRef({ w: window.innerWidth, h: window.innerHeight });
+  // Which elements are on screen and how long each edge is: when an element goes away (changing page) or an edge gets
+  // longer, the temporary adjustments are forgotten so everything returns to where the person put it.
+  const lastPresent = useRef("");
+  const lastLengths = useRef<Partial<Record<Zone, number>>>({});
   useEffect(() => {
     const GAP = 12;
     const resolve = () => {
       if (slidingItem || collapsedItem) return;
+      const present = ALL_ITEMS.filter((id) => Object.values(slots).some((el) => el?.querySelector(`[data-dock-item="${id}"]`))).join(",");
+      let longer = false;
+      const lengths: Partial<Record<Zone, number>> = {};
+      for (const zone of ["top", "left", "right", "bottom"] as Zone[]) {
+        const box = slots[zone]?.getBoundingClientRect();
+        if (!box) continue;
+        const len = isVertical(zone) ? box.height : box.width;
+        lengths[zone] = len;
+        if (len > (lastLengths.current[zone] ?? len) + 4) longer = true;
+      }
+      lastLengths.current = lengths;
+      if (present !== lastPresent.current || longer) {
+        lastPresent.current = present;
+        // The layout changes, which runs this check again with the restored positions.
+        if (clearAutoLayout()) return;
+      }
       for (const zone of ["top", "left", "right", "bottom"] as Zone[]) {
         const el = slots[zone];
         if (!el) continue;
@@ -244,7 +264,7 @@ function DockNotice() {
   }, []);
   if (!message) return null;
   return (
-    <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[120] max-w-[min(90vw,520px)] -translate-x-1/2 rounded-xl border border-white/10 bg-[#141416] px-4 py-2.5 text-center text-xs text-white shadow-2xl">
+    <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[120] max-w-[min(90vw,520px)] -translate-x-1/2 gl-nav-dock rounded-xl border border-white/10 px-4 py-2.5 text-center text-xs text-white shadow-2xl">
       {message}
     </div>
   );

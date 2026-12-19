@@ -11,6 +11,8 @@ import type {
   Game,
   GameDiscordRpcProfile,
   GameDiscordRpcMode,
+  GameDiscordRpcKamiArtwork,
+  GameDiscordRpcKamiOption,
   GameAchievementsSummary,
   GameDetails,
   GameSource,
@@ -34,6 +36,7 @@ import type {
   StorageOverview,
 } from "../types";
 import { getActiveLanguage, LOCALE_BY_LANG, pickText } from "./i18n";
+export { formatSize, formatPlaytime, formatMinutesShort } from "./format";
 
 export interface LauncherDiagnostics {
   report: {
@@ -122,6 +125,12 @@ export const api = {
   getPlugins: () => invoke<PluginInfo[]>("get_plugins"),
   setPluginEnabled: (id: string, enabled: boolean) =>
     invoke<PluginInfo[]>("set_plugin_enabled", { id, enabled }),
+  removeDesktopShortcut: () => invoke<number>("remove_desktop_shortcut"),
+  applyDesktopShortcut: (png: number[]) => invoke<string>("apply_desktop_shortcut", { png }),
+  updateTrayIcon: (png: number[], template = false) =>
+    invoke<void>("update_tray_icon", { png, template }),
+  updateAppIcon: (png: number[]) =>
+    invoke<void>("update_app_icon", { png }),
   revealMainWindow: () => invoke<void>("reveal_main_window"),
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) =>
@@ -158,8 +167,15 @@ export const api = {
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
     invoke<AppSettings>("update_discord_settings", { enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds }),
+  updateDiscordRpcAssets: (launcherTheme: "dark" | "light", smallImageTheme: "dark" | "light", artwork: GameDiscordRpcKamiArtwork) =>
+    invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, artwork }),
+  getDiscordApplicationName: (applicationId: string) => invoke<string | null>("get_discord_application_name", { applicationId }),
+  syncDiscordRpcCoverUrls: (coverUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_cover_urls", { coverUrls }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
+  setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),
+  removeGameDiscordRpcAppearanceOverride: (gameId: string) => invoke<AppSettings>("remove_game_discord_rpc_appearance_override", { gameId }),
+  resetAllDiscordRpcAppearanceOverrides: () => invoke<AppSettings>("reset_all_discord_rpc_appearance_overrides"),
   getDiscordRpcStatus: () => invoke<DiscordRpcStatus>("get_discord_rpc_status"),
   sendCaptureToDiscordWebhook: (path: string) =>
     invoke<string>("send_capture_to_discord_webhook", { path }),
@@ -187,6 +203,7 @@ export const api = {
   setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
     invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
+  getIgdbClientSecret: () => invoke<string | null>("get_igdb_client_secret"),
   setIgdbCredentials: (clientId: string, clientSecret: string) =>
     invoke<IgdbStatus>("set_igdb_credentials", { clientId, clientSecret }),
   clearIgdbCredentials: () => invoke<IgdbStatus>("clear_igdb_credentials"),
@@ -194,11 +211,13 @@ export const api = {
   searchIgdbGames: (query: string) =>
     invoke<IgdbGameMetadata[]>("search_igdb_games", { query }),
   getEgdataStatus: () => invoke<EgdataStatus>("get_egdata_status"),
+  getEgdataKey: () => invoke<string | null>("get_egdata_key"),
   setEgdataKey: (key: string) => invoke<EgdataStatus>("set_egdata_key", { key }),
   clearEgdataKey: () => invoke<EgdataStatus>("clear_egdata_key"),
   getEpicMetadata: (launchId: string, gameName: string, force = false) =>
     invoke<EpicMetadata>("get_epic_metadata", { launchId, gameName, force }),
   getSgdbStatus: () => invoke<SgdbStatus>("get_sgdb_status"),
+  getSgdbKey: () => invoke<string | null>("get_sgdb_key"),
   setSgdbKey: (key: string) => invoke<SgdbStatus>("set_sgdb_key", { key }),
   clearSgdbKey: () => invoke<SgdbStatus>("clear_sgdb_key"),
   searchSgdbGames: (query: string) => invoke<SgdbGame[]>("search_sgdb_games", { query }),
@@ -319,40 +338,6 @@ export function resolveImageSrc(url: string | null | undefined): string {
     return url;
   }
   return convertFileSrc(url);
-}
-
-export function formatSize(bytes: number): string {
-  const lang = getActiveLanguage();
-  if (!bytes || bytes <= 0) {
-    return pickText(
-      lang,
-      "Taille inconnue",
-      "Unknown size",
-      "Tamaño desconocido",
-      "Unbekannte Größe"
-    );
-  }
-  const gb = bytes / (1024 * 1024 * 1024);
-  if (gb >= 1) {
-    return `${gb.toFixed(1)} ${pickText(lang, "Go", "GB", "GB", "GB")}`;
-  }
-  const mb = bytes / (1024 * 1024);
-  return `${Math.round(mb)} ${pickText(lang, "Mo", "MB", "MB", "MB")}`;
-}
-
-export function formatPlaytime(minutes: number): string {
-  if (!minutes || minutes <= 0) return "0 h";
-  if (minutes < 60) return `${minutes} min`;
-  const hours = minutes / 60;
-  return hours >= 100 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
-}
-
-export function formatMinutesShort(minutes: number): string {
-  if (!minutes || minutes <= 0) return "0 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return m > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${h}h`;
 }
 
 export function formatLastPlayed(unixSeconds: number): string {

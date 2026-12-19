@@ -14,16 +14,42 @@ type IpcStream = UnixStream;
 
 use crate::models::{DiscordRpcStatus, GameDiscordRpcProfile};
 
+/// GitHub-hosted artwork placeholders. Add the PNG files at these paths to activate them.
+pub fn launcher_image_url(theme: &str) -> &'static str {
+    if theme.eq_ignore_ascii_case("light") {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/launcher-light.png"
+    } else {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/launcher-dark.png"
+    }
+}
+
+pub fn small_image_url(theme: &str) -> &'static str {
+    if theme.eq_ignore_ascii_case("light") {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/small-light.png"
+    } else {
+        "https://raw.githubusercontent.com/LeNomade75/Kami-Launcher/feature/discord-rpc-egdata-optimizations/assets/discord-rpc/small-dark.png"
+    }
+}
+
 /// Application ID Discord conservé pour l'intégration Kami Launcher sur le portail développeur Discord.
 pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/tMqwcEmC9W";
 pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DiscordRpcAssets {
+    launcher_image_url: String,
+    shortcut_image_url: String,
+    game_art_url: Option<String>,
+    use_game_art: bool,
+}
 
 struct DiscordRpcState {
     pipe: Option<IpcStream>,
     connected_client_id: String,
     last_game: Option<String>,
     last_profile: Option<GameDiscordRpcProfile>,
+    last_assets: Option<DiscordRpcAssets>,
     session_start_unix: Option<u64>,
     connected: bool,
     status: String,
@@ -37,6 +63,7 @@ impl Default for DiscordRpcState {
             connected_client_id: String::new(),
             last_game: None,
             last_profile: None,
+            last_assets: None,
             session_start_unix: None,
             connected: false,
             status: "Désactivé".to_string(),
@@ -149,62 +176,123 @@ pub fn build_activity_json(active_game: Option<&str>, start_unix: Option<u64>, c
 }
 
 pub fn build_activity_json_with_profile(active_game: Option<&str>, start_unix: Option<u64>, clear: bool, profile: Option<&GameDiscordRpcProfile>) -> serde_json::Value {
+    build_activity_json_with_assets(active_game, start_unix, clear, profile, "", "", None, false)
+}
+
+// SteamGridDB publishes PNG renditions of icon ICO files at a predictable CDN path.
+// Use that native PNG URL so Discord can fetch it directly, without an image proxy.
+fn discord_compatible_image_url(url: &str) -> String {
+    let trimmed = url.trim();
+    let Ok(mut parsed) = reqwest::Url::parse(trimmed) else {
+        eprintln!("[Discord RPC][image] URL invalide, conservée telle quelle");
+        return trimmed.to_string();
+    };
+
+    let host = parsed.host_str().unwrap_or_default();
+    let path = parsed.path();
+    let is_steamgriddb_icon = host.ends_with("steamgriddb.com")
+        && path.starts_with("/icon/")
+        && path.to_ascii_lowercase().ends_with(".ico");
+
+    if !is_steamgriddb_icon {
+        eprintln!(
+            "[Discord RPC][image] URL conservée sans conversion: host={} path={}",
+            host, path
+        );
+        return trimmed.to_string();
+    }
+
+    let png_path = format!("{}/32/256x256.png", path[..path.len() - 4].trim_end_matches('/'));
+    parsed.set_path(&png_path);
+    let converted = parsed.to_string();
+    eprintln!(
+        "[Discord RPC][image] ICO SteamGridDB remplacé par PNG CDN: source={} png={}",
+        trimmed, converted
+    );
+    converted
+}
+/// Builds the built-in presence with optional launcher artwork, transparent shortcut artwork and selected game art.
+fn build_activity_json_with_assets(
+    active_game: Option<&str>,
+    start_unix: Option<u64>,
+    clear: bool,
+    profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
+) -> serde_json::Value {
     if clear {
         return serde_json::Value::Null;
     }
-
+    let is_public_image = |url: &str| url.trim().starts_with("https://");
     let ts = start_unix.unwrap_or_else(now_unix);
     let buttons = json!([
-        {
-            "label": "Join the Discord",
-            "url": DISCORD_INVITE_URL
-        },
-        {
-            "label": "Kami Launcher on GitHub",
-            "url": GAME_LAUNCHER_WEBSITE_URL
-        }
+        { "label": "Join the Discord", "url": DISCORD_INVITE_URL },
+        { "label": "Kami Launcher on GitHub", "url": GAME_LAUNCHER_WEBSITE_URL }
     ]);
 
     let mut activity = match active_game {
         Some(game_name) => {
-            let custom = profile.filter(|p| p.enabled);
+            let custom = profile;
             let details = custom.map(|p| p.details.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Joue à {game_name}"));
             let state = custom.map(|p| p.state.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| "Session en cours".to_string());
-            let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| s.starts_with("https://"));
-            let small_url = custom.map(|p| p.small_image_url.trim()).filter(|s| s.starts_with("https://"));
-            let mut assets = serde_json::Map::new();
-            assets.insert("large_image".into(), json!(large_url.unwrap_or("logo")));
-            let large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty()).unwrap_or("Kami Launcher");
-            assets.insert("large_text".into(), json!(large_text));
-            if let Some(url) = small_url {
-                assets.insert("small_image".into(), json!(url));
-                if let Some(text) = custom.map(|p| p.small_text.trim()).filter(|s| !s.is_empty()) {
-                    assets.insert("small_text".into(), json!(text));
-                }
+            let selected_art = if use_game_art { game_art_url.filter(|url| is_public_image(url)) } else { None };
+            let configured_large = selected_art
+                .or_else(|| if is_public_image(launcher_image_url) { Some(launcher_image_url.trim()) } else { None });
+            let large_url = custom.map(|p| p.large_image_url.trim()).filter(|s| is_public_image(s)).or(configured_large);
+            // The secondary logo is only used alongside automatically selected game artwork.
+            // A custom per-game profile can still provide its own small image independently.
+            let configured_small = if selected_art.is_some() && is_public_image(shortcut_image_url) {
+                Some(shortcut_image_url.trim())
             } else {
-                // Keep the launcher logo visible as a compact attribution unless the user chose a custom small image.
-                assets.insert("small_image".into(), json!("logo"));
-                assets.insert("small_text".into(), json!("Kami Launcher · GitHub"));
+                None
+            };
+            let small_url = custom
+                .map(|p| p.small_image_url.trim())
+                .filter(|s| is_public_image(s))
+                .or(configured_small);
+            let mut assets = serde_json::Map::new();
+            eprintln!(
+                "[Discord RPC][image] sélection artwork: jeu={} source={} source_host={}",
+                game_name,
+                large_url.unwrap_or("<logo Discord>"),
+                large_url.and_then(|url| reqwest::Url::parse(url).ok()).and_then(|url| url.host_str().map(str::to_string)).unwrap_or_else(|| "<aucun>".to_string())
+            );
+            let discord_large_url = large_url.map(discord_compatible_image_url);
+            eprintln!(
+                "[Discord RPC][image] artwork envoyé à Discord: {}",
+                discord_large_url.as_deref().unwrap_or("logo")
+            );
+            assets.insert("large_image".into(), json!(discord_large_url.as_deref().unwrap_or("logo")));
+            let custom_large_text = custom.map(|p| p.large_text.trim()).filter(|s| !s.is_empty());
+            let large_text = custom_large_text.unwrap_or_else(|| if selected_art.is_some() { game_name } else { "Kami Launcher" });
+            assets.insert("large_text".into(), json!(large_text));
+            if let Some(small_url) = small_url {
+                assets.insert("small_image".into(), json!(small_url));
+                let small_text = custom
+                    .map(|p| p.small_text.trim())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Kami Launcher");
+                assets.insert("small_text".into(), json!(small_text));
             }
             let mut activity = json!({"details":details,"state":state,"assets":assets});
             if custom.map(|p| p.show_elapsed_time).unwrap_or(true) { activity["timestamps"] = json!({"start":ts}); }
             activity
         },
-        None => json!({
-            "details": "Dans Kami Launcher",
-            "state": "Navigation dans la bibliothèque",
-            "timestamps": {
-                "start": ts
-            },
-            "assets": {
-                "large_image": "logo",
-                "large_text": "Kami Launcher"
-            }
-        }),
+        None => {
+            let large_url = if is_public_image(launcher_image_url) { launcher_image_url.trim() } else { "logo" };
+            json!({
+                "details": "Dans Kami Launcher",
+                "state": "Navigation dans la bibliothèque",
+                "timestamps": { "start": ts },
+                "assets": {
+                    "large_image": large_url,
+                    "large_text": "Kami Launcher"
+                }
+            })
+        },
     };
-
-    // Add the launcher links after building the activity so they are always present,
-    // including when a per-game custom RPC profile is active.
     activity["buttons"] = buttons;
     activity
 }
@@ -216,9 +304,30 @@ fn send_activity_payload(
     start_unix: Option<u64>,
     clear: bool,
     profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
 ) -> Result<(), String> {
     let pid = std::process::id();
-    let activity = build_activity_json_with_profile(active_game, start_unix, clear, profile);
+    let activity = build_activity_json_with_assets(
+        active_game, start_unix, clear, profile,
+        launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
+    );
+    eprintln!(
+        "[Discord RPC][ipc] SET_ACTIVITY game={} clear={} use_game_art={} artwork_present={} artwork_host={} profile={} large_image_field={} small_image_field={}",
+        active_game.unwrap_or("<idle>"),
+        clear,
+        use_game_art,
+        game_art_url.is_some(),
+        game_art_url
+            .and_then(|url| reqwest::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_string))
+            .unwrap_or_else(|| "<none>".to_string()),
+        profile.is_some(),
+        activity.pointer("/assets/large_image").and_then(serde_json::Value::as_str).is_some(),
+        activity.pointer("/assets/small_image").and_then(serde_json::Value::as_str).is_some(),
+    );
 
     let cmd = json!({
         "cmd": "SET_ACTIVITY",
@@ -230,22 +339,57 @@ fn send_activity_payload(
     })
     .to_string();
 
+    eprintln!(
+        "[Discord RPC][ipc] payload envoyé seq={} game={} activité={}",
+        seq,
+        active_game.unwrap_or("<idle>"),
+        activity
+    );
     let frame = encode_ipc_frame(1, &cmd);
     pipe.write_all(&frame)
         .and_then(|_| pipe.flush())
-        .map_err(|e| format!("Écriture IPC Discord échouée: {e}"))?;
+        .map_err(|e| {
+            eprintln!("[Discord RPC][ipc] échec écriture seq={}: {}", seq, e);
+            format!("Écriture IPC Discord échouée: {e}")
+        })?;
 
-    if let Some((_, body)) = read_ipc_frame(pipe) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
-            if v.get("evt").and_then(|e| e.as_str()) == Some("ERROR") {
-                let msg = v
-                    .get("data")
-                    .and_then(|d| d.get("message"))
-                    .and_then(|m| m.as_str())
-                    .unwrap_or("Erreur IPC Discord");
-                return Err(format!("Discord: {msg}"));
-            }
-        }
+    let Some((opcode, body)) = read_ipc_frame(pipe) else {
+        eprintln!("[Discord RPC][ipc] aucune réponse IPC pour SET_ACTIVITY seq={seq}");
+        return Err(format!("Aucune réponse IPC Discord pour SET_ACTIVITY seq={seq}"));
+    };
+
+    let v: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("Réponse IPC Discord invalide pour seq={seq}: {e}"))?;
+    let response_cmd = v.get("cmd").and_then(serde_json::Value::as_str);
+    let response_evt = v.get("evt").and_then(serde_json::Value::as_str);
+    let response_nonce = v.get("nonce").and_then(serde_json::Value::as_str);
+    eprintln!(
+        "[Discord RPC][ipc] réponse complète seq={} opcode={} cmd={:?} evt={:?} nonce={:?} data={}",
+        seq,
+        opcode,
+        response_cmd.unwrap_or("<absent>"),
+        v.get("evt").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+        v.get("nonce").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+        v.get("data").map(|value| value.to_string()).unwrap_or_else(|| "<absent>".to_string()),
+    );
+
+    if response_evt == Some("ERROR") {
+        let msg = v
+            .get("data")
+            .and_then(|d| d.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Erreur IPC Discord");
+        eprintln!("[Discord RPC][ipc] Discord ERROR seq={seq}: {msg}");
+        return Err(format!("Discord: {msg}"));
+    }
+
+    let expected_nonce = format!("sl-{seq}");
+    if opcode != 1 || response_cmd != Some("SET_ACTIVITY") || response_nonce != Some(expected_nonce.as_str()) {
+        return Err(format!(
+            "Réponse IPC Discord inattendue pour seq={seq}: opcode={opcode}, cmd={}, nonce={}",
+            response_cmd.unwrap_or("<absent>"),
+            response_nonce.unwrap_or("<absent>")
+        ));
     }
     Ok(())
 }
@@ -255,6 +399,19 @@ pub fn sync_discord_presence(enabled: bool, client_id: &str, active_game: Option
 }
 
 pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active_game: Option<&str>, profile: Option<&GameDiscordRpcProfile>) {
+    sync_discord_presence_with_assets(enabled, client_id, active_game, profile, "", "", None, false);
+}
+
+pub fn sync_discord_presence_with_assets(
+    enabled: bool,
+    client_id: &str,
+    active_game: Option<&str>,
+    profile: Option<&GameDiscordRpcProfile>,
+    launcher_image_url: &str,
+    shortcut_image_url: &str,
+    game_art_url: Option<&str>,
+    use_game_art: bool,
+) {
     if !enabled {
         disconnect_discord_rpc();
         let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
@@ -262,7 +419,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
         return;
     }
 
-    let supplied_id = profile.filter(|p| p.enabled).map(|p| p.application_id.trim()).filter(|id| !id.is_empty()).unwrap_or(client_id.trim());
+    let supplied_id = profile.map(|p| p.application_id.trim()).filter(|id| !id.is_empty()).unwrap_or(client_id.trim());
     let clean_id = if supplied_id.is_empty() {
         DEFAULT_DISCORD_CLIENT_ID.trim()
     } else {
@@ -284,11 +441,32 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
         .map(|s| s.to_string());
 
     let client_changed = guard.connected_client_id != clean_id;
-    let effective_profile = profile.filter(|p| p.enabled).cloned();
+    let effective_profile = profile.cloned();
+    let effective_assets = DiscordRpcAssets {
+        launcher_image_url: launcher_image_url.trim().to_string(),
+        shortcut_image_url: shortcut_image_url.trim().to_string(),
+        game_art_url: game_art_url.map(|url| url.trim().to_string()),
+        use_game_art,
+    };
     let profile_changed = guard.last_profile != effective_profile;
     let game_changed = guard.last_game != next_game_opt;
-    let activity_changed = game_changed || profile_changed;
+    let assets_changed = guard.last_assets.as_ref() != Some(&effective_assets);
+    let activity_changed = game_changed || profile_changed || assets_changed;
     let needs_connect = client_changed || guard.pipe.is_none();
+
+    if activity_changed || needs_connect {
+        eprintln!(
+            "[Discord RPC][sync] publish game={} client_changed={} needs_connect={} game_changed={} profile_changed={} assets_changed={} use_game_art={} artwork_present={}",
+            next_game_opt.as_deref().unwrap_or("<idle>"),
+            client_changed,
+            needs_connect,
+            game_changed,
+            profile_changed,
+            assets_changed,
+            use_game_art,
+            game_art_url.is_some(),
+        );
+    }
 
     if needs_connect {
         guard.pipe = None;
@@ -299,6 +477,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
                 guard.connected = true;
             }
             Err(err) => {
+                eprintln!("[Discord RPC][sync] connexion IPC échouée: {err}");
                 guard.connected = false;
                 guard.status = err;
                 return;
@@ -312,6 +491,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
         }
         guard.last_game = next_game_opt.clone();
         guard.last_profile = effective_profile.clone();
+        guard.last_assets = Some(effective_assets);
 
         let seq = guard.seq;
         guard.seq += 1;
@@ -325,13 +505,15 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
                 start_ts,
                 false,
                 effective_profile.as_ref(),
+                launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
             );
             match res {
                 Ok(()) => {
                     guard.pipe = Some(pipe);
                     guard.connected = true;
                 }
-                Err(_) => {
+                Err(err) => {
+                    eprintln!("[Discord RPC][sync] première publication échouée: {err}");
                     // Attempt one immediate reconnect in case Discord restarted
                     if let Ok(mut reconnected) = try_connect_pipe(clean_id) {
                         match send_activity_payload(
@@ -341,6 +523,7 @@ pub fn sync_discord_presence_with_profile(enabled: bool, client_id: &str, active
                             start_ts,
                             false,
                             effective_profile.as_ref(),
+                            launcher_image_url, shortcut_image_url, game_art_url, use_game_art,
                         ) {
                             Ok(()) => {
                                 guard.seq += 1;
@@ -375,7 +558,7 @@ pub fn suppress_for_native_rpc(game_name: &str) {
     let seq = guard.seq;
     guard.seq += 1;
     if let Some(ref mut pipe) = guard.pipe {
-        let _ = send_activity_payload(pipe, seq, None, None, true, None);
+        let _ = send_activity_payload(pipe, seq, None, None, true, None, "", "", None, false);
     }
     guard.pipe = None;
     guard.connected = false;
@@ -383,6 +566,7 @@ pub fn suppress_for_native_rpc(game_name: &str) {
     guard.connected = false;
     guard.last_game = None;
     guard.last_profile = None;
+    guard.last_assets = None;
     guard.session_start_unix = None;
     guard.status = format!("Composant Discord RPC détecté · RPC Kami masqué ({game_name})");
 }
@@ -401,18 +585,32 @@ pub fn disconnect_discord_rpc() {
     let seq = guard.seq;
     guard.seq += 1;
     if let Some(ref mut pipe) = guard.pipe {
-        let _ = send_activity_payload(pipe, seq, None, None, true, None);
+        let _ = send_activity_payload(pipe, seq, None, None, true, None, "", "", None, false);
     }
     guard.pipe = None;
     guard.connected = false;
     guard.last_game = None;
     guard.last_profile = None;
+    guard.last_assets = None;
     guard.session_start_unix = None;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_steamgriddb_ico_is_rewritten_to_png_cdn_url() {
+        let source = "https://cdn2.steamgriddb.com/icon/add7a048049671970976f3e18f21ade3.ico";
+        let expected = "https://cdn2.steamgriddb.com/icon/add7a048049671970976f3e18f21ade3/32/256x256.png";
+        assert_eq!(discord_compatible_image_url(source), expected);
+    }
+
+    #[test]
+    fn test_non_steamgriddb_image_url_is_unchanged() {
+        let source = "https://cdn.example.com/icon/game.ico";
+        assert_eq!(discord_compatible_image_url(source), source);
+    }
 
     #[test]
     fn test_encode_ipc_frame_format() {
@@ -427,7 +625,8 @@ mod tests {
     #[test]
     fn test_custom_game_rpc_profile_overrides_activity_and_images() {
         let profile = GameDiscordRpcProfile {
-            enabled: true,
+            // The selected per-game RPC mode now controls activation.
+            enabled: false,
             application_id: String::new(),
             details: "Boss run".to_string(),
             state: "Phase 2".to_string(),
@@ -452,12 +651,45 @@ mod tests {
     }
 
     #[test]
+    fn test_kami_rpc_uses_game_cover_and_transparent_shortcut_logo() {
+        let activity = build_activity_json_with_assets(
+            Some("Hades"),
+            Some(123),
+            false,
+            None,
+            "https://cdn.example.com/kami.png",
+            "https://cdn.example.com/kami-transparent.png",
+            Some("https://cdn.example.com/hades-cover.jpg"),
+            true,
+        );
+        assert_eq!(activity["assets"]["large_image"], "https://cdn.example.com/hades-cover.jpg");
+        assert_eq!(activity["assets"]["large_text"], "Hades");
+        assert_eq!(activity["assets"]["small_image"], "https://cdn.example.com/kami-transparent.png");
+
+        let without_cover = build_activity_json_with_assets(
+            Some("Hades"),
+            Some(123),
+            false,
+            None,
+            "https://cdn.example.com/kami.png",
+            "https://cdn.example.com/kami-transparent.png",
+            Some("https://cdn.example.com/hades-cover.jpg"),
+            false,
+        );
+        assert_eq!(without_cover["assets"]["large_image"], "https://cdn.example.com/kami.png");
+        assert_eq!(without_cover["assets"]["large_text"], "Kami Launcher");
+        assert!(without_cover["assets"].get("small_image").is_none());
+    }
+
+    #[test]
     fn test_launcher_activity_payload_not_null() {
         let idle = build_activity_json(None, Some(1_700_000_000), false);
         assert_eq!(idle["details"], "Dans Kami Launcher");
         assert_eq!(idle["state"], "Navigation dans la bibliothèque");
         assert_eq!(idle["assets"]["large_image"], "logo");
         assert_eq!(idle["assets"]["large_text"], "Kami Launcher");
+        assert!(idle["assets"].get("small_image").is_none());
+        assert!(idle["assets"].get("small_text").is_none());
         assert_eq!(idle["timestamps"]["start"], 1_700_000_000);
         assert_eq!(idle["buttons"][0]["label"], "Join the Discord");
         assert_eq!(idle["buttons"][0]["url"], DISCORD_INVITE_URL);
@@ -470,8 +702,8 @@ mod tests {
         assert_eq!(playing["assets"]["large_text"], "Kami Launcher");
         assert_eq!(playing["buttons"][0]["label"], "Join the Discord");
         assert_eq!(playing["buttons"][1]["label"], "Kami Launcher on GitHub");
-        assert_eq!(playing["assets"]["small_image"], "logo");
-        assert_eq!(playing["assets"]["small_text"], "Kami Launcher · GitHub");
+        assert!(playing["assets"].get("small_image").is_none());
+        assert!(playing["assets"].get("small_text").is_none());
 
         let cleared = build_activity_json(None, None, true);
         assert!(cleared.is_null());

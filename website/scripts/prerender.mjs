@@ -120,10 +120,10 @@ Sitemap: ${sitemapUrl}
     <main class="card">
       <div class="code">404 · PAGE NOT FOUND</div>
       <h1>This page doesn't exist</h1>
-      <p>The link may be outdated or mistyped. Jump back to Kami Launcher or browse Kami Launcher guides.</p>
+      <p>This page is not part of the Kami Launcher website. Return to the new Kami Launcher experience.</p>
       <div class="actions">
         <a class="primary" href="${deploymentBasePath}">Kami Launcher Home</a>
-        <a class="secondary" href="${deploymentBasePath}blog/">Read the Blog</a>
+        <a class="secondary" href="https://github.com/LeNomade75/Kami-Launcher">Open GitHub</a>
       </div>
     </main>
   </body>

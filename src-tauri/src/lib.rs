@@ -1,4 +1,6 @@
+mod secure_store;
 mod auth;
+mod desktop_shortcut;
 mod igdb;
 mod sgdb;
 mod capture;
@@ -36,17 +38,18 @@ use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
     copy_capture_to_clipboard, delete_capture, download_and_install_update, get_boost_status, get_clip_waveform,
-    get_app_version, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
+    get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
     debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
-    open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, rename_capture,
+    open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, set_game_discord_rpc_kami_option, sync_discord_rpc_cover_urls, remove_game_discord_rpc_appearance_override, reset_all_discord_rpc_appearance_overrides, rename_capture,
     reset_custom_heroes, reset_local_playtime_data, restore_boost, run_manual_boost, save_replay_clip, save_settings,
     send_capture_to_discord_webhook, set_custom_art, set_custom_hero, set_playtime_offset, set_game_boost_config, share_clip_link,
     start_replay_buffer, stop_game, stop_replay_buffer, take_screenshot,
     test_overlay_notification, toggle_favorite, set_game_visibility, toggle_pin_capture, trim_clip, uninstall_app,
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
     update_profile_customization, update_cloud_sync_settings, update_steam_api_key, test_supabase_connection,
+    update_discord_rpc_assets,
     apply_clip_audio_volumes,
     extract_clip_audio_tracks,
     read_clip_audio_preview,
@@ -225,6 +228,82 @@ fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<Strin
     let updated = settings.tray_pinned_favorites.clone();
     storage::save_settings_to_disk(&app, &settings)?;
     Ok(updated)
+}
+
+
+#[cfg(target_os = "macos")]
+fn update_macos_dock_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    app.run_on_main_thread(move || {
+        use objc2::{AnyThread, MainThreadMarker};
+        use objc2_app_kit::{NSApplication, NSImage};
+        use objc2_foundation::NSData;
+
+        let result = (|| {
+            let marker = MainThreadMarker::new()
+                .ok_or("Thread principal AppKit indisponible")?;
+            let data = NSData::with_bytes(&png);
+            let image = NSImage::initWithData(NSImage::alloc(), &data)
+                .ok_or("Impossible de décoder l’icône du Dock")?;
+
+            unsafe {
+                NSApplication::sharedApplication(marker)
+                    .setApplicationIconImage(Some(&image));
+            }
+
+            Ok::<(), String>(())
+        })();
+
+        let _ = sender.send(result);
+    }).map_err(|error| error.to_string())?;
+
+    receiver.recv()
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), String> {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err("Image d’icône PNG invalide.".into());
+    }
+
+    let tray_icon = tauri::image::Image::from_bytes(&png)
+        .map_err(|error| format!("Impossible de décoder l’icône : {error}"))?;
+    let tray = app.state::<tauri::tray::TrayIcon>();
+    tray.set_icon(Some(tray_icon))
+        .map_err(|error| format!("Impossible de mettre à jour le Tray : {error}"))?;
+
+    #[cfg(target_os = "macos")]
+    tray.set_icon_as_template(template)
+        .map_err(|error| format!("Impossible de configurer l’icône de la barre des menus : {error}"))?;
+
+
+    #[cfg(not(target_os = "macos"))]
+    let _ = template;
+
+
+    Ok(())
+}
+
+#[tauri::command]
+fn update_app_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err("Image d’icône PNG invalide.".into());
+    }
+
+    #[cfg(target_os = "macos")]
+    update_macos_dock_icon(app.clone(), png.clone())?;
+
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("main") {
+        let window_icon = tauri::image::Image::from_bytes(&png)
+            .map_err(|error| format!("Impossible de décoder l’icône de fenêtre : {error}"))?;
+        window.set_icon(window_icon)
+            .map_err(|error| format!("Impossible de mettre à jour l’icône de fenêtre : {error}"))?;
+    }
+
+    Ok(())
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -469,19 +548,9 @@ pub fn run() {
             }
 
             let _ = capture::sync_global_shortcuts(&handle, &settings.capture);
-            // Restore the saved Supabase refresh token on every launch. The
-            // refresh lock in auth.rs prevents races with the background watcher.
-            if settings.sync_mode == "custom"
-                && !settings.supabase_url.trim().is_empty()
-                && !settings.supabase_anon_key.trim().is_empty()
-            {
-                let auth_app = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = auth::restore_session(auth_app).await {
-                        eprintln!("Kami Launcher account restore failed: {error}");
-                    }
-                });
-            }
+            // Do not touch the Keychain during startup. The account session is
+            // restored lazily when an account operation actually needs it; this
+            // avoids an unsolicited macOS authorization prompt on first launch.
             if settings.capture.auto_start_replay {
                 let bg = handle.clone();
                 std::thread::spawn(move || {
@@ -491,11 +560,18 @@ pub fn run() {
             if settings.discord_rpc_enabled && settings.discord_rpc_show_idle && !settings.discord_rpc_only_selected_games {
                 let discord_enabled = settings.discord_rpc_enabled;
                 let discord_client_id = settings.discord_client_id.clone();
+                let discord_launcher_image_url = discord_rpc::launcher_image_url(&settings.discord_rpc_launcher_theme).to_string();
+                let discord_shortcut_image_url = discord_rpc::small_image_url(&settings.discord_rpc_small_image_theme).to_string();
                 std::thread::spawn(move || {
-                    discord_rpc::sync_discord_presence(
+                    discord_rpc::sync_discord_presence_with_assets(
                         discord_enabled,
                         &discord_client_id,
                         None,
+                        None,
+                        &discord_launcher_image_url,
+                        &discord_shortcut_image_url,
+                        None,
+                        false,
                     );
                 });
             }
@@ -514,6 +590,8 @@ pub fn run() {
             get_games,
             sync_tray_favorites,
             toggle_tray_favorite_pin,
+            update_tray_icon,
+            update_app_icon,
             get_plugins,
             set_plugin_enabled,
             get_uninstalled_steam_games,
@@ -541,7 +619,11 @@ pub fn run() {
             auth::game_launcher_sign_out,
             update_profile_customization,
             update_discord_settings,
+            update_discord_rpc_assets,
+            remove_game_discord_rpc_appearance_override,
+            reset_all_discord_rpc_appearance_overrides,
             get_discord_rpc_status,
+            get_discord_application_name,
             send_capture_to_discord_webhook,
             get_boost_status,
             update_boost_settings,
@@ -562,6 +644,8 @@ pub fn run() {
             set_custom_game_logo,
             set_game_discord_rpc_profile,
             set_game_discord_rpc_mode,
+            set_game_discord_rpc_kami_option,
+            sync_discord_rpc_cover_urls,
             get_steam_social,
             get_hd_backdrop,
             get_game_details,
@@ -580,20 +664,25 @@ pub fn run() {
             get_platform_info,
             ffmpeg::install_ffmpeg,
             igdb::get_igdb_status,
+            igdb::get_igdb_client_secret,
             igdb::set_igdb_credentials,
             igdb::clear_igdb_credentials,
             igdb::test_igdb_connection,
             igdb::search_igdb_games,
             egdata::get_egdata_status,
+            egdata::get_egdata_key,
             egdata::set_egdata_key,
             egdata::clear_egdata_key,
             egdata::get_epic_metadata,
             sgdb::get_sgdb_status,
+            sgdb::get_sgdb_key,
             sgdb::set_sgdb_key,
             sgdb::clear_sgdb_key,
             sgdb::search_sgdb_games,
             sgdb::get_sgdb_images,
             reveal_main_window,
+            desktop_shortcut::apply_desktop_shortcut,
+            desktop_shortcut::remove_desktop_shortcut,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             debug_log,

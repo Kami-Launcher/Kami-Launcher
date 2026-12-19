@@ -43,19 +43,24 @@ fn session() -> &'static Mutex<Option<AuthSession>> {
     SESSION.get_or_init(|| Mutex::new(None))
 }
 
-fn refresh_token_entry(app: &tauri::AppHandle) -> Result<keyring::Entry, String> {
-    let (base, _) = config(app)?;
-    keyring::Entry::new("com.gamelauncher.supabase", &base)
-        .map_err(|e| format!("Coffre sécurisé indisponible : {e}"))
-}
-
 fn persist_refresh_token(app: &tauri::AppHandle, token: &str) -> Result<(), String> {
-    refresh_token_entry(app)?.set_password(token)
-        .map_err(|e| format!("Impossible de protéger la session dans le coffre système : {e}"))
+    // Persist every rotated refresh token in the shared item. Never read it
+    // back while the process is running: Supabase refresh tokens rotate.
+    let (base, _) = config(app)?;
+    crate::secure_store::set(
+        "supabase.refresh_token",
+        token,
+        &[("com.gamelauncher.supabase", base.as_str())],
+    )
 }
 
 fn remove_persisted_refresh_token(app: &tauri::AppHandle) {
-    if let Ok(entry) = refresh_token_entry(app) { let _ = entry.delete_credential(); }
+    if let Ok((base, _)) = config(app) {
+        let _ = crate::secure_store::delete(
+            "supabase.refresh_token",
+            &[("com.gamelauncher.supabase", base.as_str())],
+        );
+    }
 }
 
 fn now_unix() -> u64 {
@@ -67,6 +72,7 @@ fn set_session(app: &tauri::AppHandle, body: AuthResponse) -> Result<AuthStatus,
     let token = body.access_token.ok_or_else(|| "Supabase n'a pas retourné de jeton d'accès.".to_string())?;
     let refresh = body.refresh_token.ok_or_else(|| "Supabase n'a pas retourné de jeton de renouvellement.".to_string())?;
     let user = body.user.ok_or_else(|| "Supabase n'a pas retourné le profil utilisateur.".to_string())?;
+    // Persist the fresh refresh token in the system Keychain for the next launch.
     persist_refresh_token(app, &refresh)?;
     let result = AuthStatus { authenticated: true, email: user.email.clone(), user_id: Some(user.id.clone()) };
     *session().lock().map_err(|_| "Session indisponible".to_string())? = Some(AuthSession {
@@ -88,13 +94,14 @@ pub async fn restore_session(app: tauri::AppHandle) -> Result<AuthStatus, String
     })) {
         return Ok(status);
     }
-    let entry = refresh_token_entry(&app)?;
-    let refresh = match entry.get_password() {
-        Ok(value) => value,
-        Err(keyring::Error::NoEntry) => return Ok(game_launcher_auth_status()),
-        Err(error) => return Err(format!("Lecture du coffre sécurisé impossible : {error}")),
-    };
     let (base, key) = config(&app)?;
+    let refresh = match crate::secure_store::get(
+        "supabase.refresh_token",
+        &[("com.gamelauncher.supabase", base.as_str())],
+    )? {
+        Some(value) => value,
+        None => return Ok(game_launcher_auth_status()),
+    };
     let response = reqwest::Client::new()
         .post(format!("{base}/auth/v1/token?grant_type=refresh_token"))
         .header("apikey", &key)
@@ -110,6 +117,9 @@ pub async fn restore_session(app: tauri::AppHandle) -> Result<AuthStatus, String
         // only when Supabase explicitly rejects the refresh token.
         if status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED {
             remove_persisted_refresh_token(&app);
+            if let Ok(mut guard) = session().lock() {
+                *guard = None;
+            }
         }
         return Err(parse_error(status, &body));
     }
@@ -254,7 +264,6 @@ pub async fn handle_deep_link(app: tauri::AppHandle, raw_url: String) {
     let Some(token) = params.get("access_token").cloned() else { return; };
     let refresh_token = params.get("refresh_token").cloned().unwrap_or_default();
     let expires_in = params.get("expires_in").and_then(|v| v.parse::<u64>().ok()).unwrap_or(3600);
-    if !refresh_token.is_empty() { let _ = persist_refresh_token(&app, &refresh_token); }
     let Ok((base, key)) = config(&app) else { return; };
     let response = reqwest::Client::new()
         .get(format!("{base}/auth/v1/user"))
@@ -264,6 +273,12 @@ pub async fn handle_deep_link(app: tauri::AppHandle, raw_url: String) {
     let Ok(response) = response else { return; };
     if !response.status().is_success() { return; }
     let Ok(user) = response.json::<AuthUser>().await else { return; };
+    if !refresh_token.is_empty() {
+        if let Err(error) = persist_refresh_token(&app, &refresh_token) {
+            eprintln!("Could not securely persist the account refresh token: {error}");
+            return;
+        }
+    }
     if let Ok(mut guard) = session().lock() {
         *guard = Some(AuthSession {
             access_token: token,

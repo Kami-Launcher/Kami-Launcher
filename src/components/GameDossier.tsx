@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { DiscordRpcPreview } from "./DiscordRpcPreview";
+import { motion } from "framer-motion";
+import { ColorDot } from "./ColorDot";
+import { IconCropper } from "./IconCropper";
+import { SlidingChoice } from "./SlidingChoice";
 import { ImageLinkButton } from "./ImageLinkButton";
 import { SgdbPicker } from "./SgdbPicker";
 import { EgdataPicker } from "./EgdataPicker";
@@ -7,6 +12,8 @@ import { DEFAULT_CROP, HERO_CROPS_KEY, NO_CROPS, isDefaultCrop, type HeroCrop } 
 import { AddedImages } from "./AddedImages";
 import { IgdbPicker, type PickerKind } from "./IgdbPicker";
 import { useLocalPref } from "../lib/localPref";
+import { useIconStyle } from "../lib/iconStyle";
+import { RoundIconImage } from "./RoundIconImage";
 import { DEFAULT_IDENTITIES, GAME_IDENTITY_KEY, type GameIdentity } from "../lib/gameIdentity";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -24,7 +31,7 @@ import {
   Package,
   Shuffle,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -49,9 +56,17 @@ interface GameDossierProps {
   epicMetadataVersion: number;
   onRefreshEpicMetadata: (game: Game) => Promise<void>;
   onCustomizeRpc: (game: Game) => void;
+  discordRpcEnabled: boolean;
+  onNavigateDiscordRpc: () => void;
   rpcProfile?: GameDiscordRpcProfile;
+  rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
+  rpcKamiArtwork: GameDiscordRpcKamiArtwork;
+  rpcLauncherTheme: "dark" | "light";
+  rpcSmallImageTheme: "dark" | "light";
+  rpcFallbackApplicationId?: string;
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
+  onRpcKamiOptionChange: (option: GameDiscordRpcKamiOption, value: string) => Promise<void>;
 }
 
 const NO_WALLPAPERS: Record<string, string[]> = {};
@@ -109,9 +124,17 @@ export function GameDossier({
   epicMetadataVersion,
   onRefreshEpicMetadata,
   onCustomizeRpc,
+  discordRpcEnabled,
+  onNavigateDiscordRpc,
   rpcProfile,
+  rpcGameCoverUrl,
   rpcMode,
+  rpcKamiArtwork,
+  rpcLauncherTheme,
+  rpcSmallImageTheme,
+  rpcFallbackApplicationId,
   onRpcModeChange,
+  onRpcKamiOptionChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
@@ -132,6 +155,9 @@ export function GameDossier({
   const [searchNames, setSearchNames] = useLocalPref<Record<string, string>>(SEARCH_NAMES_KEY, NO_SEARCH_NAMES);
   const [addedArt, setAddedArt] = useLocalPref<AddedArt>(ADDED_ART_KEY, NO_ART);
   const [identities] = useLocalPref<Record<string, GameIdentity>>(GAME_IDENTITY_KEY, DEFAULT_IDENTITIES);
+  const iconStyle = useIconStyle();
+  const lastIconBg = useRef("#27272a");
+  const [iconCropOpen, setIconCropOpen] = useState(false);
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
@@ -142,7 +168,18 @@ export function GameDossier({
   const [showAllAch, setShowAllAch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingRpcMode, setSavingRpcMode] = useState(false);
+  const [savingRpcKamiOption, setSavingRpcKamiOption] = useState(false);
   const rpcModeSaveRef = useRef(false);
+
+  const handleRpcKamiOptionChange = async (option: GameDiscordRpcKamiOption, value: string) => {
+    if (savingRpcKamiOption) return;
+    setSavingRpcKamiOption(true);
+    try {
+      await onRpcKamiOptionChange(option, value);
+    } finally {
+      setSavingRpcKamiOption(false);
+    }
+  };
 
   const handleRpcModeChange = async (mode: GameDiscordRpcMode) => {
     if (rpcModeSaveRef.current || mode === rpcMode) return;
@@ -317,6 +354,7 @@ export function GameDossier({
     await onSetCustomArt(game.id, kind, url);
   };
   const resetArt = async (kind: GameArtKind) => {
+    if (kind === "icon") iconStyle.clear(game.id);
     writeArtEntry(kind, { ...artEntry(kind), active: "" });
     await onSetCustomArt(game.id, kind, "");
   };
@@ -915,15 +953,19 @@ export function GameDossier({
                 <div key={row.kind} className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-2.5">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`shrink-0 overflow-hidden bg-zinc-900 ${
-                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? "h-14 w-14 rounded-full" : "h-14 w-28 rounded-lg"
+                    className={`relative shrink-0 overflow-hidden ${row.kind === "icon" ? "" : "bg-zinc-900"} ${
+                      row.kind === "cover" ? "h-24 w-16 rounded-lg" : row.kind === "icon" ? `h-14 w-14 rounded-full bg-white/[0.06] ` : "h-14 w-28 rounded-lg"
                     }`}
+                    style={row.kind === "icon" && iconStyle.bg(game.id) ? { backgroundColor: iconStyle.bg(game.id) } : undefined}
                   >
-                    {row.src ? (
+                    {row.src && row.kind === "icon" ? (
+                      <RoundIconImage src={resolveImageSrc(row.src)} alt={row.title} zoom={iconStyle.zoom(game.id)} dx={iconStyle.dx(game.id)} dy={iconStyle.dy(game.id)} />
+                    ) : row.src ? (
                       <img
                         src={resolveImageSrc(row.src)}
                         alt={row.title}
-                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : row.kind === "cover" ? "object-contain" : "object-cover"}`}
+                        className={`h-full w-full ${row.kind === "logo" ? "object-contain p-1.5" : "object-contain"}`}
+                        draggable={false}
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[10px] text-white/30">—</div>
@@ -934,6 +976,17 @@ export function GameDossier({
                     <div className="mt-0.5 text-[11px] text-white/45">{row.hint}</div>
                   </div>
                   <div className="flex max-w-[62%] flex-wrap items-center justify-end gap-2">
+                    {row.kind === "icon" && (
+                      <button
+                        type="button"
+                        onClick={() => setIconCropOpen((current) => !current)}
+                        disabled={!row.src}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+                      >
+                        <Crop className="h-3.5 w-3.5" />
+                        <span>{pick("Recadrer", "Frame", "Recortar", "Zuschneiden", "Kadruj")}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleBrowseArt(row.kind)}
@@ -982,6 +1035,36 @@ export function GameDossier({
                     )}
                   </div>
                 </div>
+                {row.kind === "icon" && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-white/70">
+                    <div className="flex items-center gap-2">
+                      <span>{pick("Fond", "Background", "Fondo", "Hintergrund", "Tło")}</span>
+                      <SlidingChoice
+                        value={iconStyle.bg(game.id) ? "color" : "none"}
+                        options={[
+                          { value: "none", label: pick("Transparent", "Transparent", "Transparente", "Transparent", "Przezroczyste") },
+                          { value: "color", label: pick("Couleur", "Colour", "Color", "Farbe", "Kolor") },
+                        ]}
+                        onChange={(next) => iconStyle.setBg(game.id, next === "color" ? lastIconBg.current : "")}
+                      />
+                      <motion.div
+                        initial={false}
+                        animate={{ width: iconStyle.bg(game.id) ? 30 : 0, opacity: iconStyle.bg(game.id) ? 1 : 0 }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        className="flex shrink-0 items-center justify-center"
+                        style={{ pointerEvents: iconStyle.bg(game.id) ? "auto" : "none" }}
+                      >
+                        <ColorDot
+                          value={iconStyle.bg(game.id) || lastIconBg.current}
+                          onChange={(color) => { lastIconBg.current = color; iconStyle.setBg(game.id, color); }}
+                          label={pick("Couleur du fond", "Background colour", "Color del fondo", "Hintergrundfarbe", "Kolor tła")}
+                          size={24}
+                        />
+                      </motion.div>
+                    </div>
+                  </div>
+                )}
+                {row.kind === "icon" && iconCropOpen && row.src && <IconCropper gameId={game.id} src={resolveImageSrc(row.src)} onClose={() => setIconCropOpen(false)} />}
                 <AddedImages
                   items={artEntry(row.kind).items}
                   shape={row.kind}
@@ -1112,7 +1195,12 @@ export function GameDossier({
           </div>
         )}
 
-        {/* Discord Rich Presence mode selector — segmented pill matching Settings */}
+        {/* Discord Rich Presence controls stay visible but unavailable when the integration is off. */}
+        {!discordRpcEnabled && <div className="mb-3 flex flex-col items-start gap-1">
+          <p className="text-[10px] text-white/40">{pick("Indisponible tant que Discord Rich Presence est désactivé.", "Unavailable while Discord Rich Presence is disabled.")}</p>
+          <button type="button" onClick={onNavigateDiscordRpc} className="text-[10px] font-medium text-white/70 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
+        </div>}
+        <fieldset disabled={!discordRpcEnabled} className={`min-w-0 space-y-4 border-0 p-0 ${discordRpcEnabled ? "" : "opacity-40"}`}>
         <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-white">{pick("Mode Discord Rich Presence", "Discord Rich Presence mode", "Modo Discord Rich Presence", "Discord-Rich-Presence-Modus")}</h3>
@@ -1157,7 +1245,41 @@ export function GameDossier({
             })}
           </div>
           {rpcMode === "native" && <p className="text-xs text-white/45">{pick("Kami n’envoie aucune présence pour ce jeu et laisse Discord afficher celle du jeu, si elle existe.", "Kami sends no presence for this game and lets Discord show the game’s own activity, if available.", "Kami no envía presencia para este juego y deja que Discord muestre la actividad propia del juego, si existe.", "Kami sendet für dieses Spiel keine Präsenz und überlässt Discord die Spielaktivität, falls vorhanden.")}</p>}
-          {rpcMode === "custom" && !rpcProfile?.enabled && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+          {rpcMode === "custom" && !rpcProfile && <p className="text-xs text-amber-200/80">{pick("Configurez d’abord votre RPC personnalisé ci-dessous.", "Configure your custom RPC below first.", "Configura primero tu RPC personalizado abajo.", "Richte zuerst unten deinen benutzerdefinierten RPC ein.")}</p>}
+          {rpcMode === "kami" && (
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/75">{pick("Image principale affichée sur Discord", "Main image shown on Discord")}</div>
+                <SlidingChoice<GameDiscordRpcKamiArtwork>
+                  value={rpcKamiArtwork}
+                  options={[
+                    { value: "launcher", label: pick("Logo du lanceur", "Launcher logo") },
+                    { value: "cover", label: pick("Jaquette du jeu", "Game cover") },
+                    { value: "icon", label: pick("Icône du jeu", "Game icon") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange("artwork", next)}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white/75">{rpcKamiArtwork === "launcher" ? pick("Couleur du logo du lanceur", "Launcher logo colour") : pick("Couleur du petit logo Kami", "Small Kami logo colour")}</div>
+                  <p className="mt-0.5 text-[10px] text-white/35">{pick("Ce choix remplace le réglage général pour ce jeu.", "This choice overrides the global setting for this game.")}</p>
+                </div>
+                <SlidingChoice<"dark" | "light">
+                  value={rpcKamiArtwork === "launcher" ? rpcLauncherTheme : rpcSmallImageTheme}
+                  options={[
+                    { value: "dark", label: pick("Logo blanc", "White logo") },
+                    { value: "light", label: pick("Logo noir", "Black logo") },
+                  ]}
+                  onChange={(next) => void handleRpcKamiOptionChange(
+                    rpcKamiArtwork === "launcher" ? "launcher_theme" : "small_image_theme",
+                    next,
+                  )}
+                />
+              </div>
+              {savingRpcKamiOption && <p className="text-[10px] text-white/40">{pick("Enregistrement…", "Saving…")}</p>}
+            </div>
+          )}
         </div>
 
         {/* Discord Rich Presence customization */}
@@ -1168,7 +1290,6 @@ export function GameDossier({
               <h3 className="text-sm font-semibold text-white">
                 {pick("Personnaliser Discord RPC", "Customize Discord Rich Presence", "Personalizar Discord RPC", "Discord RPC anpassen")}
               </h3>
-              {rpcProfile && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${rpcProfile.enabled ? "bg-emerald-400/10 text-emerald-300" : "bg-white/10 text-white/50"}`}>{rpcProfile.enabled ? pick("Activé", "Enabled", "Activado", "Aktiviert") : pick("Désactivé", "Disabled", "Desactivado", "Deaktiviert")}</span>}
             </div>
             <button
               type="button"
@@ -1202,7 +1323,18 @@ export function GameDossier({
               {pick("Aucune configuration personnalisée. Personnalisez les informations et les images affichées sur votre profil Discord lorsque vous jouez à ce jeu.", "No custom configuration yet. Customize the information and images shown on your Discord profile while playing this game.", "Aún no hay configuración personalizada. Personaliza la información e imágenes de tu perfil de Discord al jugar.", "Noch keine eigene Konfiguration. Passe die Informationen und Bilder an, die Discord während des Spielens anzeigt.")}
             </p>
           )}
+          <DiscordRpcPreview
+            game={game}
+            profile={rpcProfile}
+            gameCoverUrl={rpcGameCoverUrl}
+            mode={rpcMode}
+            kamiArtwork={rpcKamiArtwork}
+            launcherTheme={rpcLauncherTheme}
+            smallImageTheme={rpcSmallImageTheme}
+            fallbackApplicationId={rpcFallbackApplicationId}
+          />
         </div>
+        </fieldset>
       </div>
     </section>
   );

@@ -54,6 +54,8 @@ export interface Game {
   hero_url: string;
   logo_url: string;
   cover_url: string;
+  /** Original public artwork URL, retained when cover_url points to a local thumbnail. */
+  cover_source_url?: string | null;
   icon_url: string;
   is_favorite: boolean;
   tag: string;
@@ -237,6 +239,8 @@ export interface CloudSyncSettings {
 }
 
 export type GameDiscordRpcMode = "native" | "kami" | "custom";
+export type GameDiscordRpcKamiArtwork = "launcher" | "cover" | "icon";
+export type GameDiscordRpcKamiOption = "artwork" | "launcher_theme" | "small_image_theme";
 
 export interface GameDiscordRpcProfile { enabled: boolean; application_id: string; details: string; state: string; large_image_url: string; large_text: string; small_image_url: string; small_text: string; show_elapsed_time: boolean; }
 
@@ -262,6 +266,12 @@ export interface AppSettings {
   discord_rpc_show_idle?: boolean;
   discord_rpc_only_selected_games?: boolean;
   discord_rpc_selected_games?: string[];
+  discord_rpc_launcher_image_url?: string;
+  discord_rpc_shortcut_image_url?: string;
+  discord_rpc_use_game_cover?: boolean;
+  discord_rpc_kami_artwork?: GameDiscordRpcKamiArtwork;
+  discord_rpc_launcher_theme?: "dark" | "light";
+  discord_rpc_small_image_theme?: "dark" | "light";
   discord_webhook_url?: string;
   accent_palette: AccentPalette;
   show_friends: boolean;
@@ -289,6 +299,11 @@ export interface AppSettings {
   game_launch_args?: Record<string, string>;
   game_discord_rpc_profiles?: Record<string, GameDiscordRpcProfile>;
   game_discord_rpc_modes?: Record<string, GameDiscordRpcMode>;
+  game_discord_rpc_kami_artwork_modes?: Record<string, GameDiscordRpcKamiArtwork>;
+  game_discord_rpc_launcher_themes?: Record<string, "dark" | "light">;
+  game_discord_rpc_small_image_themes?: Record<string, "dark" | "light">;
+  /** Final public game-cover URLs after Steam, SteamGridDB, IGDB and EGData artwork selection. */
+  game_discord_rpc_cover_urls?: Record<string, string>;
   enabled_plugins?: string[];
   plugins_initialized?: boolean;
 }

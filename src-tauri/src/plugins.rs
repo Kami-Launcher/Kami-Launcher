@@ -299,6 +299,7 @@ fn instance_to_game(info: InstanceInfo) -> Game {
         hero_url,
         logo_url: String::new(),
         cover_url,
+        cover_source_url: None,
         icon_url,
         is_favorite: false,
         tag: info.tag,

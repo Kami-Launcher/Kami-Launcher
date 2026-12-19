@@ -172,12 +172,13 @@ export function autoCapItem(key: CapKey, count: number) {
 }
 
 /** Forgets every temporary adjustment: elements return to the saved layout. */
-export function clearAutoLayout() {
-  if (!Object.keys(auto.zones).length && !Object.keys(auto.pos).length && !Object.keys(auto.caps).length) return;
+export function clearAutoLayout(): boolean {
+  if (!Object.keys(auto.zones).length && !Object.keys(auto.pos).length && !Object.keys(auto.caps).length) return false;
   auto.zones = {};
   auto.pos = {};
   auto.caps = {};
   bumpAuto();
+  return true;
 }
 
 /** Puts an element on an edge at a given position (0 → 1 along that edge). */

@@ -320,6 +320,7 @@ pub fn scan_steam_games() -> Vec<Game> {
                 find_local_steam_art(&steam_path, &appid);
             let hero_url = local_hero.unwrap_or(cdn_hero);
             let logo_url = local_logo.unwrap_or(cdn_logo);
+            let cover_source_url = Some(cdn_cover.clone());
             let cover_url = local_cover.unwrap_or(cdn_cover);
             let icon_url = local_icon.unwrap_or(cdn_icon);
 
@@ -337,6 +338,7 @@ pub fn scan_steam_games() -> Vec<Game> {
                 hero_url,
                 logo_url,
                 cover_url,
+                cover_source_url,
                 icon_url,
                 is_favorite: false,
                 tag: String::new(),
@@ -1052,6 +1054,7 @@ pub fn scan_uninstalled_steam_games_local(installed_ids: &HashSet<String>) -> Ve
         let pt = playtime_map.get(&appid);
         let (cdn_hero, cdn_logo, cdn_cover, cdn_icon) = steam_cdn_urls(&appid);
         let (loc_hero, loc_logo, loc_cover, loc_icon) = find_local_steam_art(&steam_path, &appid);
+        let cover_source_url = Some(cdn_cover.clone());
         out.push(Game {
             id: appid.clone(),
             appid: Some(appid),
@@ -1066,6 +1069,7 @@ pub fn scan_uninstalled_steam_games_local(installed_ids: &HashSet<String>) -> Ve
             hero_url: loc_hero.unwrap_or(cdn_hero),
             logo_url: loc_logo.unwrap_or(cdn_logo),
             cover_url: loc_cover.unwrap_or(cdn_cover),
+            cover_source_url,
             icon_url: loc_icon.unwrap_or(cdn_icon),
             is_favorite: false,
             tag: "Uninstalled".to_string(),

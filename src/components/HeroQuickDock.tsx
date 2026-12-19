@@ -10,6 +10,8 @@ import { DockItemSlot } from "./DockZones";
 import { DockMenu, MenuChoices, menuItemClass, useDockMenu } from "./DockMenu";
 import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
+import { useIconStyle } from "../lib/iconStyle";
+import { RoundIconImage } from "./RoundIconImage";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
@@ -24,6 +26,7 @@ function GameDockIcon({
   zone: Zone;
 }) {
   const [imgIdx, setImgIdx] = useState(0);
+  const iconStyle = useIconStyle();
 
   const candidates = useMemo(() => {
     const raw: string[] = [];
@@ -55,19 +58,19 @@ function GameDockIcon({
         onClick={onClick}
         aria-label={game.name}
         title={isVertical(zone) ? game.name : undefined}
-        className={`relative w-7 h-7 rounded-full overflow-hidden transition-opacity duration-150 flex items-center justify-center bg-zinc-900 ${
-          isSelected
-            ? "ring-2 ring-white/85 opacity-100"
-            : "opacity-70 hover:opacity-100"
+        className={`relative w-7 h-7 rounded-full overflow-hidden transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
+          isSelected ? "opacity-100 scale-[1.18]" : "opacity-70 hover:opacity-100"
         }`}
+        style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
         {activeSrc ? (
-          <img
+          <RoundIconImage
             src={activeSrc}
             alt={game.name}
-            decoding="async"
+            zoom={iconStyle.zoom(game.id)}
+            dx={iconStyle.dx(game.id)}
+            dy={iconStyle.dy(game.id)}
             onError={() => setImgIdx((prev) => prev + 1)}
-            className="w-full h-full object-cover"
           />
         ) : (
           <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
@@ -167,7 +170,7 @@ export function HeroQuickDock({
                 <ChevronLeft className="w-4 h-4" strokeWidth={2} />
               </button>
             )}
-            <div className={`flex items-center gap-1.5 no-scrollbar ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
+            <div className={`flex items-center gap-1.5 no-scrollbar p-1.5 -m-1.5 ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
               {games.map((game) => (
                 <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
               ))}
