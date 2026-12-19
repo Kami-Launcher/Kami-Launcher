@@ -34,7 +34,7 @@ pub fn small_image_url(theme: &str) -> &'static str {
 /// Application ID Discord conservé pour l'intégration Kami Launcher sur le portail développeur Discord.
 pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1582047517388968051";
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/tMqwcEmC9W";
-pub const GAME_LAUNCHER_WEBSITE_URL: &str = "https://github.com/LeNomade75/game-launcher";
+pub const KAMI_LAUNCHER_WEBSITE_URL: &str = "https://kami-launcher.vercel.app/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct DiscordRpcAssets {
@@ -229,7 +229,7 @@ fn build_activity_json_with_assets(
     let ts = start_unix.unwrap_or_else(now_unix);
     let buttons = json!([
         { "label": "Join the Discord", "url": DISCORD_INVITE_URL },
-        { "label": "Kami Launcher on GitHub", "url": GAME_LAUNCHER_WEBSITE_URL }
+        { "label": "Kami Launcher Website", "url": KAMI_LAUNCHER_WEBSITE_URL }
     ]);
 
     let mut activity = match active_game {
@@ -645,8 +645,8 @@ mod tests {
         assert_eq!(activity["assets"]["small_text"], "Rank 1");
         assert_eq!(activity["buttons"][0]["label"], "Join the Discord");
         assert_eq!(activity["buttons"][0]["url"], DISCORD_INVITE_URL);
-        assert_eq!(activity["buttons"][1]["label"], "Kami Launcher on GitHub");
-        assert_eq!(activity["buttons"][1]["url"], GAME_LAUNCHER_WEBSITE_URL);
+        assert_eq!(activity["buttons"][1]["label"], "Kami Launcher Website");
+        assert_eq!(activity["buttons"][1]["url"], KAMI_LAUNCHER_WEBSITE_URL);
         assert!(activity.get("timestamps").is_none());
     }
 
@@ -693,15 +693,15 @@ mod tests {
         assert_eq!(idle["timestamps"]["start"], 1_700_000_000);
         assert_eq!(idle["buttons"][0]["label"], "Join the Discord");
         assert_eq!(idle["buttons"][0]["url"], DISCORD_INVITE_URL);
-        assert_eq!(idle["buttons"][1]["label"], "Kami Launcher on GitHub");
-        assert_eq!(idle["buttons"][1]["url"], GAME_LAUNCHER_WEBSITE_URL);
+        assert_eq!(idle["buttons"][1]["label"], "Kami Launcher Website");
+        assert_eq!(idle["buttons"][1]["url"], KAMI_LAUNCHER_WEBSITE_URL);
 
         let playing = build_activity_json(Some("Hades"), Some(1_700_000_123), false);
         assert_eq!(playing["details"], "Joue à Hades");
         assert_eq!(playing["state"], "Session en cours");
         assert_eq!(playing["assets"]["large_text"], "Kami Launcher");
         assert_eq!(playing["buttons"][0]["label"], "Join the Discord");
-        assert_eq!(playing["buttons"][1]["label"], "Kami Launcher on GitHub");
+        assert_eq!(playing["buttons"][1]["label"], "Kami Launcher Website");
         assert!(playing["assets"].get("small_image").is_none());
         assert!(playing["assets"].get("small_text").is_none());
 
