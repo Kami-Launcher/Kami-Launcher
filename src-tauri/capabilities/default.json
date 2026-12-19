@@ -21,7 +21,7 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://github.com/LeNomade75/game-launcher/**" },
+        { "url": "https://github.com/LeNomade75/Kami-Launcher/**" },
         { "url": "https://kami-launcher.vercel.app/**" },
         { "url": "https://discord.gg/**" },
         { "url": "https://www.steamgriddb.com/**" },
