@@ -232,6 +232,6 @@ export const DEMO_GAMES: Game[] = [
     icon_url: steamAsset("275850", "capsule_184x69.jpg"),
     is_favorite: false,
     tag: "Exploration",
-  },,
+  },
   ...EXTRA_DEMO_GAMES
 ];
