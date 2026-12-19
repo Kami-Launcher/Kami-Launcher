@@ -1,0 +1,87 @@
+import { useMemo, useState } from "react";
+import { useLocalPref } from "../lib/localPref";
+import { ColorDot } from "./ColorDot";
+import { api } from "../lib/tauri";
+import { usePlatformInfo } from "../lib/platformInfo";
+import { useI18n } from "../lib/i18n";
+import { KAMI_BODY, KAMI_EYES } from "./BrandLogo";
+import { LOGO_PRESET_LABELS, normalizeLogoStyle, resolveLogoColors, type LogoPreset, type LogoStyle } from "../lib/logoStyle";
+
+type IconTarget = "tray" | "app";
+const KEYS: Record<IconTarget, string> = { tray: "game-launcher.tray-icon-style", app: "game-launcher.app-icon-style" };
+const DEFAULT_STYLE: LogoStyle = { preset: "white-accent", body: "#ffffff", eyes: "#0b0c10" };
+
+function drawIcon(canvas: HTMLCanvasElement, style: LogoStyle, size: number) {
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext("2d"); if (!ctx) return;
+  ctx.clearRect(0, 0, size, size);
+  const colors = resolveLogoColors(style);
+  const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
+  const color = (value: string) => value.startsWith("var(") ? theme : value;
+  const height = size * 0.92, scale = height / 108.1354, width = 104.88437 * scale;
+  ctx.save(); ctx.translate((size - width) / 2, (size - height) / 2); ctx.scale(scale, scale);
+  ctx.fillStyle = color(colors.body); ctx.fill(new Path2D(KAMI_BODY));
+  ctx.fillStyle = color(colors.eyes); ctx.fill(new Path2D(KAMI_EYES));
+  ctx.restore();
+}
+function makePreview(style: LogoStyle) {
+  const canvas = document.createElement("canvas"); drawIcon(canvas, style, 112); return canvas.toDataURL("image/png");
+}
+async function makePng(style: LogoStyle) {
+  const canvas = document.createElement("canvas"); drawIcon(canvas, style, 512);
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Impossible de générer l’icône PNG.");
+  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+}
+
+export function SystemIconStyleCard({ target }: { target: IconTarget }) {
+  const { pick } = useI18n(); const platform = usePlatformInfo();
+  const [stored, setStored] = useLocalPref<LogoStyle>(KEYS[target], DEFAULT_STYLE);
+  const style = normalizeLogoStyle(stored);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const image = useMemo(() => makePreview(style), [style]);
+  const choose = (preset: LogoPreset) => setStored({ ...style, preset });
+  const entries: [LogoPreset, string][] = [
+    ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]),
+    ["custom", pick("Personnalisé", "Custom")],
+  ];
+  const isTray = target === "tray";
+  const label = isTray ? pick("Icône du Tray / barre des menus", "Tray / menu bar icon")
+    : platform?.os === "macos" ? pick("Icône du Dock", "Dock icon") : pick("Icône de la barre des tâches", "Taskbar icon");
+  const apply = async () => {
+    setBusy(true); setNotice(null);
+    try {
+      const png = await makePng(style);
+      if (isTray) await api.updateTrayIcon(png, false); else await api.updateAppIcon(png);
+      setNotice({ ok: true, text: pick("Icône mise à jour.", "Icon updated.") });
+    } catch (error) { setNotice({ ok: false, text: String(error) }); }
+    finally { setBusy(false); }
+  };
+  return <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
+    <div><div className="text-xs font-medium text-white/45 uppercase tracking-wider">{label}</div>
+      <p className="mt-1 text-xs text-white/50">{pick("Personnalisation indépendante du logo et de l’autre icône, avec les mêmes styles, couleurs et réglages que la section Logo.", "Independent from the logo and the other icon, with the same styles, colours and controls as the Logo section.")}</p></div>
+    <div className="flex items-center gap-4">
+      <img src={image} alt="" className="h-14 w-14 shrink-0 rounded-xl bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px]" />
+      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+        {entries.map(([preset, entryLabel]) => {
+          const active = style.preset === preset; const colors = resolveLogoColors({ ...style, preset });
+          const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
+          const body = colors.body.startsWith("var(") ? theme : colors.body;
+          const eyes = colors.eyes.startsWith("var(") ? theme : colors.eyes;
+          return <button key={preset} type="button" onClick={() => choose(preset)} aria-pressed={active}
+            className={`flex items-center gap-2 rounded-xl p-2 text-left text-xs transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+            <span className="h-8 w-8 shrink-0 rounded-lg bg-[#101116] p-1.5"><svg viewBox="0 0 104.88437 108.1354" className="h-full w-full" aria-hidden="true"><path d={KAMI_BODY} fill={body}/><path d={KAMI_EYES} fill={eyes}/></svg></span>
+            <span>{entryLabel}</span>
+          </button>;
+        })}
+      </div>
+    </div>
+    {style.preset === "custom" && <div className="flex flex-wrap items-center gap-6 text-xs">
+      <label className="flex items-center gap-2.5"><ColorDot value={style.body} onChange={body => setStored({ ...style, body })} label={pick("Corps : choisir la couleur", "Body: choose colour")} size={32}/><span className="text-white/80">{pick("Corps", "Body")}</span></label>
+      <label className="flex items-center gap-2.5"><ColorDot value={style.eyes} onChange={eyes => setStored({ ...style, eyes })} label={pick("Yeux : choisir la couleur", "Eyes: choose colour")} size={32}/><span className="text-white/80">{pick("Yeux", "Eyes")}</span></label>
+    </div>}
+    <div><button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button></div>
+    {notice && <p className={`text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>}
+  </div>;
+}
