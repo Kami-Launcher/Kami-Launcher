@@ -31,7 +31,7 @@ export default defineConfig({
     external: ["react", "react-dom"],
     // Framer Motion's runtime packages must be bundled: Node's external ESM
     // loader does not correctly interop their CommonJS entry points.
-    noExternal: ["framer-motion", "motion-dom", "motion-utils"],
+    noExternal: ["framer-motion", "motion-dom", "motion-utils", "@emotion/is-prop-valid", "@emotion/memoize"],
   },
   resolve: {
     dedupe: ["react", "react-dom"],
