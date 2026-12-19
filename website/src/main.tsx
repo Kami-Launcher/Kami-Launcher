@@ -24,18 +24,23 @@ async function bootstrap() {
     const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
     createRoot(root).render(
       <StrictMode>
-        <>
+        {embedded ? (
           <LauncherApp />
-          {!embedded && (
-            <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
-              <Home size={14} />
-              <span>Retour au site</span>
-            </a>
-          )}
-          {!embedded && (
-            <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">DÉMO WEB</div>
-          )}
-        </>
+        ) : (
+          <div className="kami-demo-layout">
+            <div className="kami-demo-banner">
+              <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
+                <Home size={15} />
+                <span>Retour au site</span>
+              </a>
+              <span className="kami-demo-banner-title">KAMI LAUNCHER <b>/</b> DÉMONSTRATION INTERACTIVE</span>
+              <span className="kami-demo-banner-status"><i /> MODE DÉMO</span>
+            </div>
+            <div className="kami-demo-viewport">
+              <LauncherApp />
+            </div>
+          </div>
+        )}
       </StrictMode>
     );
     return;
