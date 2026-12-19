@@ -413,12 +413,6 @@ a { color: inherit; text-decoration: none; }
   object-fit:contain;
   object-position:center;
 }
-  display:block;
-  width:100%;
-  height:530px;
-  border:0;
-  background:#08090d;
-}
 @media (max-width:980px) {
   .feature-detail,
   .feature-detail-reverse {
