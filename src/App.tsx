@@ -66,6 +66,26 @@ const SETTINGS_TAB_IDS: SettingsTab[] = [
   "account", "captures", "boost", "local", "saves", "appearance", "system", "about",
 ];
 
+const DEMO_PAGE = typeof window === "undefined"
+  ? null
+  : new URLSearchParams(window.location.search).get("page");
+const DEMO_PAGE_VIEW_MODES: Record<string, ViewMode> = {
+  library: "library",
+  activity: "activity",
+  captures: "captures",
+  appearance: "settings",
+  boost: "settings",
+  saves: "settings",
+};
+const DEMO_PAGE_SETTINGS_TABS: Record<string, SettingsTab> = {
+  activity: "activity",
+  appearance: "appearance",
+  boost: "boost",
+  saves: "saves",
+};
+const INITIAL_DEMO_VIEW_MODE = (DEMO_PAGE && DEMO_PAGE_VIEW_MODES[DEMO_PAGE]) ?? "hero";
+const INITIAL_DEMO_SETTINGS_TAB = (DEMO_PAGE && DEMO_PAGE_SETTINGS_TABS[DEMO_PAGE]) ?? "account";
+
 type NavigationSnapshot = {
   viewMode: ViewMode;
   settingsTab: SettingsTab;
@@ -85,7 +105,7 @@ export default function App() {
   const [runningGameIds, setRunningGameIds] = useState<Set<string>>(new Set());
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [rpcEditorGame, setRpcEditorGame] = useState<Game | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("hero");
+  const [viewMode, setViewMode] = useState<ViewMode>(INITIAL_DEMO_VIEW_MODE);
   const [libraryFilter, setLibraryFilter] = useState<"all" | "favorites">("all");
   const [showUninstalledSteam, setShowUninstalledSteam] = useState<boolean>(() => {
     try {
@@ -177,7 +197,7 @@ export default function App() {
       // RPC art synchronization is best-effort; library and launch behavior stay independent.
     });
   }, [settingsReady, games.length, discordRpcCoverUrls]);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("account");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(INITIAL_DEMO_SETTINGS_TAB);
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
@@ -251,14 +271,14 @@ export default function App() {
   const forwardHistoryRef = useRef<NavigationSnapshot[]>([]);
   const restoringNavigationRef = useRef(false);
   const previousNavigationSnapshotRef = useRef<NavigationSnapshot>({
-    viewMode: "hero",
-    settingsTab: "account",
+    viewMode,
+    settingsTab,
     libraryFilter: "all",
     selectedGameId: null,
   });
-  const prevViewRef = useRef<ViewMode>("hero");
+  const prevViewRef = useRef<ViewMode>(viewMode);
   // Overlay -> overlay swaps are instant; only hero <-> overlay fades
-  const [nav, setNav] = useState({ cur: "hero" as ViewMode, instant: false });
+  const [nav, setNav] = useState({ cur: viewMode, instant: false });
   if (nav.cur !== viewMode) {
     setNav({ cur: viewMode, instant: nav.cur !== "hero" && viewMode !== "hero" });
   }

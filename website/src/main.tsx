@@ -21,15 +21,20 @@ async function bootstrap() {
       import("lucide-react"),
     ]);
     const base = import.meta.env.BASE_URL || "/";
+    const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
     createRoot(root).render(
       <StrictMode>
         <>
           <LauncherApp />
-          <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
-            <Home size={14} />
-            <span>Retour au site</span>
-          </a>
-          <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">DÉMO WEB</div>
+          {!embedded && (
+            <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
+              <Home size={14} />
+              <span>Retour au site</span>
+            </a>
+          )}
+          {!embedded && (
+            <div id="kami-web-badge" title="Interface Kami Launcher — données de démonstration">DÉMO WEB</div>
+          )}
         </>
       </StrictMode>
     );
