@@ -492,28 +492,33 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const splashBackground = useSplashBackground();
-  // Reveal the hidden native window as soon as React has painted the startup
-  // splash. Keep the wait to two animation frames: inspecting Framer Motion's
-  // animated transforms here can otherwise prevent the window from appearing.
+  // Reveal the hidden native window after React has mounted the startup splash.
+  // A hidden macOS WebView can pause requestAnimationFrame, so use a short timer
+  // as a fallback instead of making window visibility depend on animation frames.
   useEffect(() => {
     let cancelled = false;
+    let revealed = false;
     let firstFrame = 0;
     let secondFrame = 0;
 
-    firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        if (!cancelled) {
-          void api.revealMainWindow().catch((error) => {
-            dlog("startup", "Could not reveal main window", String(error));
-          });
-        }
+    const reveal = () => {
+      if (cancelled || revealed) return;
+      revealed = true;
+      void api.revealMainWindow().catch((error) => {
+        dlog("startup", "Could not reveal main window", String(error));
       });
+    };
+
+    firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(reveal);
     });
+    const fallbackTimer = window.setTimeout(reveal, 180);
 
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
+      window.clearTimeout(fallbackTimer);
     };
   }, []);
   // The colour painted before the app loaded (public/boot.js) is no longer needed once the app itself is drawn.
