@@ -128,6 +128,8 @@ export const api = {
   applyDesktopShortcut: (png: number[]) => invoke<string>("apply_desktop_shortcut", { png }),
   updateTrayIcon: (png: number[], template = false) =>
     invoke<void>("update_tray_icon", { png, template }),
+  updateAppIcon: (png: number[]) =>
+    invoke<void>("update_app_icon", { png }),
   revealMainWindow: () => invoke<void>("reveal_main_window"),
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) =>
