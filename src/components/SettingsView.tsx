@@ -49,7 +49,7 @@ import type {
   VideoCodec,
   StorageOverview,
 } from "../types";
-import { api, formatSize, resolveImageSrc, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
+import { api, formatSize, resolveImageSrc, type AppBuildInfo, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n, tr } from "../lib/i18n";
@@ -386,7 +386,7 @@ export function SettingsView({
   });
   const [storageLoading, setStorageLoading] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [appBuildInfo, setAppBuildInfo] = useState<AppBuildInfo | null>(null);
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
   const [checkingAboutUpdate, setCheckingAboutUpdate] = useState(false);
   const [aboutUpdateError, setAboutUpdateError] = useState<string | null>(null);
@@ -404,8 +404,8 @@ export function SettingsView({
   const platform = usePlatformInfo();
   useEffect(() => {
     let active = true;
-    void api.getAppVersion().then((version) => {
-      if (active) setAppVersion(version);
+    void api.getAppBuildInfo().then((buildInfo) => {
+      if (active) setAppBuildInfo(buildInfo);
     }).catch((error) => {
       dlog("about", "Could not read application version", String(error));
     });
@@ -5257,8 +5257,16 @@ export function SettingsView({
                         {pick("Version actuelle", "Current version")}
                       </div>
                       <div className="mt-1 text-xl font-bold tracking-tight text-white tabular-nums">
-                        {appVersion ? `v${appVersion}` : "—"}
+                        {appBuildInfo?.displayVersion ?? "—"}
                       </div>
+                      {appBuildInfo?.commitShort && (
+                        <div
+                          className="mt-1 text-[10px] font-mono text-white/45"
+                          title={appBuildInfo.commitFull}
+                        >
+                          Commit {appBuildInfo.commitShort}
+                        </div>
+                      )}
                     </div>
                   </div>
 
