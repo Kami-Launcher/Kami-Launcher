@@ -5380,7 +5380,7 @@ export function SettingsView({
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs">
                     <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
-                    <button type="button" onClick={() => openAboutUrl("https://lenomade75.github.io/game-launcher/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
+                    <button type="button" onClick={() => openAboutUrl("https://kami-launcher.vercel.app/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
                     <button type="button" onClick={() => openAboutUrl("https://discord.gg/tMqwcEmC9W")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Discord</button>
                   </div>
                 </section>
