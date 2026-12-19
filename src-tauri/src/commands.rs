@@ -3872,7 +3872,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String, filename: 
 
     let resp = client
         .get(&url)
-        .header("User-Agent", "Game-Launcher-Updater")
+        .header("User-Agent", "KamiLauncher-Updater")
         .send()
         .await
         .map_err(|e| format!("Téléchargement échoué: {e}"))?;
