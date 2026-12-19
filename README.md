@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"><strong>⬇ Télécharger</strong></a> ·
-    <a href="https://lenomade75.github.io/game-launcher/"><strong>Site officiel</strong></a> ·
+    <a href="https://kami-launcher.vercel.app/"><strong>Site officiel</strong></a> ·
     <a href="https://discord.gg/tMqwcEmC9W"><strong>Discord</strong></a> ·
     <a href="https://github.com/LeNomade75/game-launcher/issues"><strong>Signaler un problème</strong></a>
   </p>
@@ -230,7 +230,7 @@ Ce projet est distribué sous licence [MIT](https://github.com/LeNomade75/Kami-L
 
 ## 🔗 Liens utiles
 
-- [Site officiel](https://lenomade75.github.io/game-launcher/)
+- [Site officiel](https://kami-launcher.vercel.app/)
 - [Téléchargements](https://github.com/LeNomade75/game-launcher/releases)
 - [Discord](https://discord.gg/tMqwcEmC9W)
 - [Issues et suggestions](https://github.com/LeNomade75/game-launcher/issues)
