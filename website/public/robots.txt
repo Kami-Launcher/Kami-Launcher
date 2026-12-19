@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://lenomade75.github.io/Kami-Launcher/sitemap.xml
+Sitemap: https://kami-launcher.vercel.app/sitemap.xml
