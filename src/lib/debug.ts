@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 import { invoke } from "@tauri-apps/api/core";
 
 const t0 = performance.now();

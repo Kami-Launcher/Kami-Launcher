@@ -1,8 +1,13 @@
 import { BLOG_ARTICLES, getArticleById, type ArticleId } from "./gameLauncherBlog";
 import { GAME_LAUNCHER_LINKS } from "./gameLauncherData";
 
-export const SITE_ORIGIN = "https://lenomade75.github.io";
-export const BASE_PATH = "/Kami-Launcher/";
+const configuredSiteOrigin = import.meta.env.VITE_SITE_ORIGIN?.replace(/\/+$/, "");
+export const SITE_ORIGIN =
+  configuredSiteOrigin ||
+  (import.meta.env.BASE_URL === "/"
+    ? "https://kami-launcher.vercel.app"
+    : "https://lenomade75.github.io");
+export const BASE_PATH = import.meta.env.BASE_URL || "/Kami-Launcher/";
 
 export type RouteView =
   | { kind: "home" }
@@ -79,9 +84,9 @@ export function getPageSeo(route: RouteView): PageSeo {
     const canonical = `${SITE_ORIGIN}${BASE_PATH}`;
     return {
       routePath: "/",
-      title: "Kami Launcher — Bibliothèque de jeux PC, captures et outils gaming",
+      title: "Kami Launcher — Tous vos jeux. Toute votre expérience.",
       description:
-        "Réunissez vos jeux Steam, Epic, Riot, Rockstar et plus encore. Profitez des Auto-Clips, du replay GPU, de Game Boost, des sauvegardes et des mises à jour silencieuses.",
+        "Réunissez votre bibliothèque PC, vos statistiques, vos captures et votre personnalisation dans un launcher natif, local et open source.",
       canonical,
       ogType: "website",
       ogImage: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,
@@ -96,7 +101,7 @@ export function getPageSeo(route: RouteView): PageSeo {
             applicationCategory: "GameApplication",
             operatingSystem: "Windows 10/11, macOS 13+ (Apple Silicon & Intel), Linux",
             description:
-              "Launcher PC construit avec Tauri 2 et Rust : bibliothèque multi-sources, Auto-Clips, replay GPU, Game Boost, sauvegardes, synchronisation optionnelle et mises à jour signées.",
+              "Launcher PC natif construit avec Tauri 2 et Rust : bibliothèque multi-sources, statistiques, personnalisation, captures et sauvegardes.",
             url: canonical,
             downloadUrl: GAME_LAUNCHER_LINKS.release,
             image: `${SITE_ORIGIN}${BASE_PATH}game-launcher-cover.png`,

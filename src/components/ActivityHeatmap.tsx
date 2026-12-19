@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccentPalette } from "../types";
-import { formatMinutesShort } from "../lib/tauri";
+import { formatMinutesShort } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 
 export interface ActivityDay {
@@ -37,11 +37,14 @@ function weekStart(t: number): number {
 interface ActivityHeatmapProps {
   dailyMinutes: Record<string, number>;
   palette: AccentPalette;
+  /** Fixed UTC end date for deterministic website previews and server rendering. */
+  endDate?: string;
 }
 
 export function ActivityHeatmap({
   dailyMinutes,
   palette,
+  endDate,
 }: ActivityHeatmapProps) {
   const { pick, lang, locale } = useI18n();
   const weekdays = WEEKDAYS_BY_LANG[lang];
@@ -70,7 +73,7 @@ export function ActivityHeatmap({
 
   useEffect(() => {
     setHovered(null);
-  }, [dailyMinutes]);
+  }, [dailyMinutes, endDate]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -92,11 +95,10 @@ export function ActivityHeatmap({
     }
 
     const now = new Date();
-    const endUtc = Date.UTC(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    );
+    const fixedEnd = endDate ? Date.parse(`${endDate}T00:00:00.000Z`) : Number.NaN;
+    const endUtc = Number.isFinite(fixedEnd)
+      ? fixedEnd
+      : Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     const totalDays = 371;
     const out: ActivityDay[] = [];
 
@@ -111,7 +113,7 @@ export function ActivityHeatmap({
       });
     }
     return out;
-  }, [dailyMinutes]);
+  }, [dailyMinutes, endDate]);
 
   const byDay = useMemo(() => {
     const map = new Map<number, ActivityDay>();

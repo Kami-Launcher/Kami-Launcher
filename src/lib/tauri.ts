@@ -36,6 +36,7 @@ import type {
   StorageOverview,
 } from "../types";
 import { getActiveLanguage, LOCALE_BY_LANG, pickText } from "./i18n";
+export { formatSize, formatPlaytime, formatMinutesShort } from "./format";
 
 export interface LauncherDiagnostics {
   report: {
@@ -337,40 +338,6 @@ export function resolveImageSrc(url: string | null | undefined): string {
     return url;
   }
   return convertFileSrc(url);
-}
-
-export function formatSize(bytes: number): string {
-  const lang = getActiveLanguage();
-  if (!bytes || bytes <= 0) {
-    return pickText(
-      lang,
-      "Taille inconnue",
-      "Unknown size",
-      "Tamaño desconocido",
-      "Unbekannte Größe"
-    );
-  }
-  const gb = bytes / (1024 * 1024 * 1024);
-  if (gb >= 1) {
-    return `${gb.toFixed(1)} ${pickText(lang, "Go", "GB", "GB", "GB")}`;
-  }
-  const mb = bytes / (1024 * 1024);
-  return `${Math.round(mb)} ${pickText(lang, "Mo", "MB", "MB", "MB")}`;
-}
-
-export function formatPlaytime(minutes: number): string {
-  if (!minutes || minutes <= 0) return "0 h";
-  if (minutes < 60) return `${minutes} min`;
-  const hours = minutes / 60;
-  return hours >= 100 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
-}
-
-export function formatMinutesShort(minutes: number): string {
-  if (!minutes || minutes <= 0) return "0 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return m > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${h}h`;
 }
 
 export function formatLastPlayed(unixSeconds: number): string {

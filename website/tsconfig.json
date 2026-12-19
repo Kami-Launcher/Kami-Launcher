@@ -2,7 +2,11 @@
   "compilerOptions": {
     "target": "ES2020",
     "useDefineForClassFields": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
@@ -14,8 +18,53 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": [
+        "./node_modules/@types/react/index.d.ts"
+      ],
+      "react/jsx-runtime": [
+        "./node_modules/@types/react/jsx-runtime.d.ts"
+      ],
+      "react/jsx-dev-runtime": [
+        "./node_modules/@types/react/jsx-dev-runtime.d.ts"
+      ],
+      "react-dom": [
+        "./node_modules/@types/react-dom/index.d.ts"
+      ],
+      "react-dom/client": [
+        "./node_modules/@types/react-dom/client.d.ts"
+      ],
+      "vite/client": [
+        "./node_modules/vite/client.d.ts"
+      ],
+      "framer-motion": [
+        "./node_modules/framer-motion"
+      ],
+      "lucide-react": [
+        "./node_modules/lucide-react"
+      ]
+    }
   },
-  "include": ["src"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": [
+    "src",
+    "../src/components/LibraryGrid.tsx",
+    "../src/components/ActivityHeatmap.tsx",
+    "../src/types/index.ts",
+    "../src/lib/format.ts",
+    "../src/lib/platforms.ts",
+    "../src/lib/fallbackArt.ts",
+    "../src/lib/overlayMotion.ts",
+    "../src/lib/i18n.tsx",
+    "../src/lib/i18n.fr-keys.ts",
+    "../src/lib/i18n.es.ts",
+    "../src/lib/i18n.de.ts",
+    "../src/lib/i18n.pl.ts"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
 }

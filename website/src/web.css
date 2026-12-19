@@ -1,0 +1,112 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #08090d;
+}
+body { overscroll-behavior: none; }
+.kami-demo-mode [data-tauri-drag-region] { pointer-events: none; }
+.kami-demo-mode #game-launcher-app-shell header > div:last-child button:nth-child(2),
+.kami-demo-mode #game-launcher-app-shell header > div:last-child button:nth-child(3) { display:none; }
+.kami-demo-layout {
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  height:100vh;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+  background:#08090d;
+}
+.kami-demo-banner {
+  position:relative;
+  z-index:150;
+  display:flex;
+  flex:0 0 44px;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  width:100%;
+  height:44px;
+  padding:0 18px;
+  border-bottom:1px solid rgba(255,255,255,.09);
+  background:linear-gradient(90deg,#121a18 0%,#101418 48%,#111519 100%);
+  box-shadow:0 5px 20px rgba(0,0,0,.22);
+  box-sizing:border-box;
+}
+.kami-demo-home {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:8px;
+  min-height:30px;
+  padding:0 12px;
+  border:1px solid rgba(142,212,176,.24);
+  border-radius:8px;
+  background:rgba(142,212,176,.08);
+  color:rgba(255,255,255,.9);
+  font:700 10px/1 Inter,sans-serif;
+  letter-spacing:.015em;
+  text-decoration:none;
+  transition:background .18s ease,border-color .18s ease,color .18s ease;
+}
+.kami-demo-home:hover {
+  color:#fff;
+  background:rgba(142,212,176,.16);
+  border-color:rgba(142,212,176,.5);
+}
+.kami-demo-home svg { color:#8ed4b0; }
+.kami-demo-banner-title {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  color:rgba(255,255,255,.43);
+  font:750 8px/1 Inter,sans-serif;
+  letter-spacing:.16em;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.kami-demo-banner-title b { color:#8ed4b0; padding:0 5px; }
+.kami-demo-banner-status {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:7px;
+  color:rgba(255,255,255,.4);
+  font:700 8px/1 Inter,sans-serif;
+  letter-spacing:.13em;
+}
+.kami-demo-banner-status i {
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#8ed4b0;
+  box-shadow:0 0 10px rgba(142,212,176,.55);
+}
+.kami-demo-viewport {
+  position:relative;
+  z-index:0;
+  flex:1 1 auto;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+}
+.kami-demo-viewport #game-launcher-app-shell {
+  width:100% !important;
+  height:100% !important;
+  /* The launcher uses fixed-position docks and toolbars. Make this shell their
+     containing block so top:0 starts below the demo banner, not at window top. */
+  transform:translateZ(0);
+}
+@media(max-width:700px) {
+  .kami-demo-banner { flex-basis:42px; height:42px; padding:0 10px; gap:8px; }
+  .kami-demo-home { min-height:29px; padding:0 9px; font-size:9px; }
+  .kami-demo-banner-title { display:none; }
+  .kami-demo-banner-status { font-size:7px; }
+}

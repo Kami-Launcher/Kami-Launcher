@@ -363,6 +363,7 @@ export function SettingsView({
   onRescanSteam,
   onClose,
 }: SettingsViewProps) {
+  const isKamiWebDemo = typeof document !== "undefined" && document.documentElement.classList.contains("kami-demo-mode");
   const leavingGuard = useLeavingGuard();
   useEffect(() => {
     dlog("mount", "SettingsView mounted");
@@ -781,6 +782,7 @@ export function SettingsView({
   const [igdbSearching, setIgdbSearching] = useState(false);
   const [igdbSearchNotice, setIgdbSearchNotice] = useState<string | null>(null);
   const [igdbConfigured, setIgdbConfigured] = useState<boolean | null>(null);
+  const [demoSgdbConfigured, setDemoSgdbConfigured] = useState<boolean | null>(null);
   const [igdbCredentialsEditing, setIgdbCredentialsEditing] = useState(false);
   const [igdbClientId, setIgdbClientId] = useState("");
   const [igdbClientSecret, setIgdbClientSecret] = useState("");
@@ -832,6 +834,23 @@ export function SettingsView({
       active = false;
     };
   }, [tab]);
+
+  useEffect(() => {
+    if (!isKamiWebDemo) return;
+    let active = true;
+    Promise.all([api.getIgdbStatus(), api.getSgdbStatus()])
+      .then(([igdbStatus, sgdbStatus]) => {
+        if (!active) return;
+        setIgdbConfigured(igdbStatus.configured);
+        setDemoSgdbConfigured(sgdbStatus.configured);
+      })
+      .catch(() => {
+        if (!active) return;
+        setIgdbConfigured(false);
+        setDemoSgdbConfigured(false);
+      });
+    return () => { active = false; };
+  }, [isKamiWebDemo]);
 
   const handleSaveIgdbCredentials = async () => {
     if (!igdbClientId.trim() || !igdbClientSecret.trim()) {
@@ -1675,6 +1694,33 @@ export function SettingsView({
                     <p className="text-[11px] leading-relaxed text-white/40">{tr("La clé publique Supabase n'est pas un secret administrateur. N'utilisez jamais une clé service_role ici. Cette étape configure et teste le serveur ; la connexion au compte et la synchronisation automatique seront activées par l'intégration suivante.")}</p>
                   </div>
                 </div>
+{isKamiWebDemo ? (
+  <section className="rounded-2xl border border-white/[0.08] bg-white/[0.04] p-5 flex flex-col gap-4">
+    <div>
+      <div className="text-sm font-semibold text-white">Services API de la démo</div>
+      <p className="mt-1 text-xs leading-relaxed text-white/45">
+        Les recherches utilisent les identifiants privés du serveur Vercel. Aucun secret n’est transmis au navigateur, enregistré localement ou affiché dans cette interface.
+      </p>
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="rounded-xl border border-white/[0.07] bg-black/10 p-4">
+        <div className="text-xs font-semibold text-white">IGDB</div>
+        <div className={igdbConfigured ? "mt-2 text-[11px] text-emerald-300" : "mt-2 text-[11px] text-amber-300"}>
+          {igdbConfigured === null ? "Vérification…" : igdbConfigured ? "Service configuré" : "Configuration serveur nécessaire"}
+        </div>
+      </div>
+      <div className="rounded-xl border border-white/[0.07] bg-black/10 p-4">
+        <div className="text-xs font-semibold text-white">SteamGridDB</div>
+        <div className={demoSgdbConfigured ? "mt-2 text-[11px] text-emerald-300" : "mt-2 text-[11px] text-amber-300"}>
+          {demoSgdbConfigured === null ? "Vérification…" : demoSgdbConfigured ? "Service configuré" : "Configuration serveur nécessaire"}
+        </div>
+      </div>
+    </div>
+    <p className="text-[10px] leading-relaxed text-white/35">
+      Les clés sont administrées dans les variables d’environnement Vercel. La démo ne permet ni de les saisir, ni de les modifier, ni de les révéler.
+    </p>
+  </section>
+) : (
                 <div className="flex flex-col gap-4">
                   <div className="px-4 pt-2 text-xs font-medium text-white/45 uppercase tracking-wider">
                     {pick("Clés API", "API keys")}
@@ -1814,6 +1860,7 @@ export function SettingsView({
                   <SgdbKeyCard showApiKey={showApiKeys || showSgdbKey} onToggleShow={async () => { const next = !showSgdbKey; if (next && !showApiKeys && !(await askConfirm(pick("Afficher la clé SteamGridDB à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the SteamGridDB key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowSgdbKey(next); }} />
                   <EgdataKeyCard onSaved={onRescanSteam} showApiKey={showApiKeys || showEgdataKey} onToggleShow={async () => { const next = !showEgdataKey; if (next && !showApiKeys && !(await askConfirm(pick("Afficher la clé EGData à l’écran ? Les clés API sont strictement confidentielles. Assurez-vous que personne ne peut voir votre écran avant de continuer.", "Reveal the EGData key on screen? API keys are strictly confidential. Make sure nobody else can see your screen before continuing.")))) return; setShowEgdataKey(next); }} />
                 </div>
+)}
               </div>
             )}
 
@@ -5241,7 +5288,7 @@ export function SettingsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher/releases")}
+                      onClick={() => openAboutUrl("https://github.com/LeNomade75/Kami-Launcher/releases")}
                       className="inline-flex items-center gap-1.5 text-xs text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
                     >
                       {pick("Toutes les versions", "All releases")}
@@ -5332,8 +5379,8 @@ export function SettingsView({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs">
-                    <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
-                    <button type="button" onClick={() => openAboutUrl("https://lenomade75.github.io/game-launcher/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
+                    <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/Kami-Launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
+                    <button type="button" onClick={() => openAboutUrl("https://kami-launcher.vercel.app/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
                     <button type="button" onClick={() => openAboutUrl("https://discord.gg/tMqwcEmC9W")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Discord</button>
                   </div>
                 </section>

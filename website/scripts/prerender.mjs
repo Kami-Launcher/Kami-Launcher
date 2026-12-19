@@ -6,6 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const distDir = path.join(rootDir, "dist");
 const ssrDir = path.join(rootDir, "dist-ssr");
+const deploymentBasePath = process.env.VERCEL === "1" ? "/" : "/Kami-Launcher/";
 
 function escapeHtml(str) {
   return String(str)
@@ -84,6 +85,16 @@ ${urlNodes}
   fs.writeFileSync(path.join(distDir, "sitemap.xml"), sitemapXml, "utf8");
   console.log(`Generated: sitemap.xml (${routes.length} URLs)`);
 
+  // Keep the sitemap URL aligned with the canonical origin and deployment base.
+  const sitemapUrl = new URL("sitemap.xml", routes[0].seo.canonical).href;
+  const robotsTxt = `User-agent: *
+Allow: /
+
+Sitemap: ${sitemapUrl}
+`;
+  fs.writeFileSync(path.join(distDir, "robots.txt"), robotsTxt, "utf8");
+  console.log("Generated: robots.txt");
+
   // Generate styled 404.html for GitHub Pages (with helpful links to Home & Blog)
   const notFoundHtml = `<!doctype html>
 <html lang="en" class="dark">
@@ -92,7 +103,7 @@ ${urlNodes}
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <title>404 — Page Not Found | Kami Launcher</title>
-    <link rel="icon" type="image/png" href="/Kami-Launcher/game-launcher-logo.png" />
+    <link rel="icon" type="image/png" href="${deploymentBasePath}game-launcher-logo.png" />
     <style>
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1f1f1f; color: #f5f5f5; font-family: system-ui, -apple-system, sans-serif; padding: 24px; }
       .card { max-width: 520px; width: 100%; background: #2a2a2a; border-radius: 28px; padding: 40px 32px; text-align: center; }
@@ -109,10 +120,10 @@ ${urlNodes}
     <main class="card">
       <div class="code">404 · PAGE NOT FOUND</div>
       <h1>This page doesn't exist</h1>
-      <p>The link may be outdated or mistyped. Jump back to Kami Launcher or browse Kami Launcher guides.</p>
+      <p>This page is not part of the Kami Launcher website. Return to the new Kami Launcher experience.</p>
       <div class="actions">
-        <a class="primary" href="/Kami-Launcher/">Kami Launcher Home</a>
-        <a class="secondary" href="/Kami-Launcher/blog/">Read the Blog</a>
+        <a class="primary" href="${deploymentBasePath}">Kami Launcher Home</a>
+        <a class="secondary" href="https://github.com/LeNomade75/Kami-Launcher">Open GitHub</a>
       </div>
     </main>
   </body>
