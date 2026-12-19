@@ -233,7 +233,7 @@ fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<Strin
 
 #[tauri::command]
 fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), String> {
-    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Image d’icône PNG invalide.".into());
     }
 

@@ -56,7 +56,7 @@ pub fn apply_desktop_shortcut(app: AppHandle, png: Vec<u8>) -> Result<String, St
     use std::process::Command;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Image d'icône invalide.".into());
     }
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -70,15 +70,6 @@ pub fn apply_desktop_shortcut(app: AppHandle, png: Vec<u8>) -> Result<String, St
     let ico_path = dir.join(format!("shortcut-icon-{stamp}.ico"));
     let ico_bytes = png_to_ico(&png)?;
     std::fs::write(&ico_path, ico_bytes).map_err(|e| e.to_string())?;
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with("shortcut-icon-") && name.ends_with(".ico") && entry.path() != ico_path {
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
-    }
-
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let script = r#"
 $ErrorActionPreference = 'Stop'
@@ -124,6 +115,15 @@ if ($updated -eq 0) { exit 3 }
     if !status.success() {
         return Err("Impossible de mettre à jour le raccourci du bureau.".into());
     }
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("shortcut-icon-") && name.ends_with(".ico") && entry.path() != ico_path {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
     // Ask Windows to refresh the icons it shows.
     let _ = Command::new("ie4uinit.exe").arg("-show").creation_flags(CREATE_NO_WINDOW).status();
     Ok(ico_path.to_string_lossy().to_string())

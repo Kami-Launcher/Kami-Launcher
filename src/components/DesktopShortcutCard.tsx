@@ -109,6 +109,7 @@ export function DesktopShortcutCard() {
         <img src={preview} alt="" className="h-14 w-14 shrink-0 bg-[repeating-conic-gradient(#2a2c35_0%_25%,#1b1c23_0%_50%)] bg-[length:12px_12px]" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
 {isWindows ? (
+          <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="w-32 shrink-0 text-xs text-white/65">{pick("Forme du raccourci", "Shortcut shape", "Forma del acceso directo", "Form der Verknüpfung", "Kształt skrótu")}</span>
             <SlidingChoice value={style.shape} options={SHAPES.map((value) => ({ value, label: shapeLabels[value] }))} onChange={(shape) => setStored({ ...style, shape })} />
@@ -117,6 +118,7 @@ export function DesktopShortcutCard() {
             <span className="w-32 shrink-0 text-xs text-white/65">{pick("Couleur du raccourci", "Shortcut colour", "Color del acceso directo", "Farbe der Verknüpfung", "Kolor skrótu")}</span>
             <SlidingChoice value={style.cat} options={CATS.map((value) => ({ value, label: catLabels[value] }))} onChange={(cat) => setStored({ ...style, cat })} />
           </div>
+          </>
           ) : (
             <p className="text-xs text-white/55">
               {pick(
