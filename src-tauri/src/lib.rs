@@ -231,14 +231,12 @@ fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<Strin
 }
 
 
-#[tauri::command]
-
 #[cfg(target_os = "macos")]
 fn update_macos_dock_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
     let (sender, receiver) = std::sync::mpsc::channel();
 
     app.run_on_main_thread(move || {
-        use objc2::MainThreadMarker;
+        use objc2::{AnyThread, MainThreadMarker};
         use objc2_app_kit::{NSApplication, NSImage};
         use objc2_foundation::NSData;
 
@@ -264,6 +262,7 @@ fn update_macos_dock_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
         .map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
 fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), String> {
     if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Image d’icône PNG invalide.".into());
