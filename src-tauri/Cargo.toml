@@ -45,6 +45,9 @@ windows = { version = "0.58", features = ["Foundation", "Foundation_Collections"
 libc = "0.2"
 cpal = "0.17.3"
 screencapturekit = { version = "12.0.2", features = ["macos_13_0"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage"] }
+objc2-foundation = { version = "0.3", features = ["NSData"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

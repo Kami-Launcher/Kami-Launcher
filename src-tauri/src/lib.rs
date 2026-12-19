@@ -232,6 +232,38 @@ fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<Strin
 
 
 #[tauri::command]
+
+#[cfg(target_os = "macos")]
+fn update_macos_dock_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    app.run_on_main_thread(move || {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSImage};
+        use objc2_foundation::NSData;
+
+        let result = (|| {
+            let marker = MainThreadMarker::new()
+                .ok_or("Thread principal AppKit indisponible")?;
+            let data = NSData::with_bytes(&png);
+            let image = NSImage::initWithData(NSImage::alloc(), &data)
+                .ok_or("Impossible de décoder l’icône du Dock")?;
+
+            unsafe {
+                NSApplication::sharedApplication(marker)
+                    .setApplicationIconImage(Some(&image));
+            }
+
+            Ok::<(), String>(())
+        })();
+
+        let _ = sender.send(result);
+    }).map_err(|error| error.to_string())?;
+
+    receiver.recv()
+        .map_err(|error| error.to_string())?
+}
+
 fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), String> {
     if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Image d’icône PNG invalide.".into());
@@ -246,6 +278,9 @@ fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), 
     #[cfg(target_os = "macos")]
     tray.set_icon_as_template(template)
         .map_err(|error| format!("Impossible de configurer l’icône de la barre des menus : {error}"))?;
+
+    #[cfg(target_os = "macos")]
+    update_macos_dock_icon(app.clone(), png.clone())?;
 
     #[cfg(not(target_os = "macos"))]
     let _ = template;
