@@ -113,7 +113,7 @@ export function ActivityHeatmap({
       });
     }
     return out;
-  }, [dailyMinutes]);
+  }, [dailyMinutes, endDate]);
 
   const byDay = useMemo(() => {
     const map = new Map<number, ActivityDay>();
