@@ -75,14 +75,19 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const isTray = target === "tray";
   const label = isTray ? pick("Icône du Tray / barre des menus", "Tray / menu bar icon")
     : platform?.os === "macos" ? pick("Icône du Dock", "Dock icon") : pick("Icône de la barre des tâches", "Taskbar icon");
-  const apply = async () => {
+  const applyStyle = async (nextStyle: SystemIconStyle) => {
     setBusy(true); setNotice(null);
     try {
-      const png = await makePng(style);
+      const png = await makePng(nextStyle);
       if (isTray) await api.updateTrayIcon(png, false); else await api.updateAppIcon(png);
       setNotice({ ok: true, text: pick("Icône mise à jour.", "Icon updated.") });
     } catch (error) { setNotice({ ok: false, text: String(error) }); }
     finally { setBusy(false); }
+  };
+  const apply = () => applyStyle(style);
+  const resetToDefault = () => {
+    setStored({ ...DEFAULT_STYLE });
+    void applyStyle({ ...DEFAULT_STYLE });
   };
   return <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
     <div><div className="text-xs font-medium text-white/45 uppercase tracking-wider">{label}</div>
@@ -128,7 +133,10 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
         </div>
       )}
     </div>
-    <div><button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button></div>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={resetToDefault} disabled={busy} className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white/75 hover:bg-white/10 hover:text-white disabled:opacity-50">{pick("Par défaut", "Default")}</button>
+      <button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button>
+    </div>
     {notice && <p className={`text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>}
   </div>;
 }
