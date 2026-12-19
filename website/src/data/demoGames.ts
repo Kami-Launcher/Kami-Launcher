@@ -16,6 +16,10 @@ interface DemoGameSeed {
   recentMinutes: number;
   tag: string;
   artSteamAppId?: string;
+  heroUrl?: string;
+  coverUrl?: string;
+  logoUrl?: string;
+  iconUrl?: string;
   favorite?: boolean;
   installDir: string;
 }
@@ -33,10 +37,10 @@ function makeDemoGame(seed: DemoGameSeed): Game {
     playtime_2weeks_minutes: seed.recentMinutes,
     exe_path: null,
     install_dir: seed.installDir,
-    hero_url: artworkId ? steamAsset(artworkId, "library_hero.jpg") : "",
-    logo_url: artworkId ? steamAsset(artworkId, "logo.png") : "",
-    cover_url: artworkId ? steamAsset(artworkId, "library_600x900.jpg") : "",
-    icon_url: artworkId ? steamAsset(artworkId, "capsule_184x69.jpg") : "",
+    hero_url: seed.heroUrl ?? (artworkId ? steamAsset(artworkId, "library_hero.jpg") : ""),
+    logo_url: seed.logoUrl ?? (artworkId ? steamAsset(artworkId, "logo.png") : ""),
+    cover_url: seed.coverUrl ?? (artworkId ? steamAsset(artworkId, "library_600x900.jpg") : ""),
+    icon_url: seed.iconUrl ?? (artworkId ? steamAsset(artworkId, "capsule_184x69.jpg") : ""),
     is_favorite: seed.favorite ?? false,
     tag: seed.tag,
   };
@@ -76,15 +80,9 @@ const EXTRA_DEMO_GAMES: Game[] = [
   makeDemoGame({ id: "demo-forza5", name: "Forza Horizon 5", source: "xbox", sizeGb: 108, daysAgo: 2, playtimeMinutes: 4320, recentMinutes: 190, tag: "Racing", artSteamAppId: "1551360", installDir: "/demo/xbox/forza-horizon-5" }),
   makeDemoGame({ id: "demo-sea-of-thieves", name: "Sea of Thieves", source: "xbox", sizeGb: 95, daysAgo: 6, playtimeMinutes: 2710, recentMinutes: 110, tag: "Adventure / Coop", artSteamAppId: "1172620", installDir: "/demo/xbox/sea-of-thieves" }),
 
-  makeDemoGame({ id: "demo-prism-better-mc", appid: "prism-better-mc", name: "Better MC [FORGE]", source: "prism", sizeGb: 38, daysAgo: 1, playtimeMinutes: 3280, recentMinutes: 390, tag: "Prism · Instance 1", installDir: "/demo/PrismLauncher/instances/Better-MC-Forge", favorite: true }),
-  makeDemoGame({ id: "demo-prism-cobblemon", appid: "prism-cobblemon", name: "Cobblemon Official Modpack", source: "prism", sizeGb: 24, daysAgo: 3, playtimeMinutes: 1840, recentMinutes: 240, tag: "Prism · Instance 2", installDir: "/demo/PrismLauncher/instances/Cobblemon-Fabric" }),
+  makeDemoGame({ id: "demo-prism-better-mc", appid: "prism-better-mc", name: "Better MC [FORGE]", source: "prism", sizeGb: 38, daysAgo: 1, playtimeMinutes: 3280, recentMinutes: 390, tag: "Prism · Instance 1", installDir: "/demo/PrismLauncher/instances/Better-MC-Forge", coverUrl: "https://cdn2.steamgriddb.com/grid/6a2f228c239f972707a1d91160d55484.png", logoUrl: "https://cdn2.steamgriddb.com/logo/5a50992c27d7a7c0c845505e12c7e4ff.png", iconUrl: "https://cdn2.steamgriddb.com/icon/776174b25a2867e6384f5cb3e00fd8c9.png", favorite: true }),
+  makeDemoGame({ id: "demo-prism-cobblemon", appid: "prism-cobblemon", name: "Cobblemon Official Modpack", source: "prism", sizeGb: 24, daysAgo: 3, playtimeMinutes: 1840, recentMinutes: 240, tag: "Prism · Instance 2", installDir: "/demo/PrismLauncher/instances/Cobblemon-Fabric", coverUrl: "https://cdn2.steamgriddb.com/grid/c6afeaa9307cbb1793487e55c85c6cb7.png", logoUrl: "https://cdn2.steamgriddb.com/logo/695c1f11339606e5ba7ae0d4ecbdf3da.png", iconUrl: "https://cdn2.steamgriddb.com/icon/5cc8dfeade12d0c5cd741edb9ae24d81.png" }),
 
-  makeDemoGame({ id: "demo-multimc-atm9", name: "All the Mods 9", source: "multimc", sizeGb: 34, daysAgo: 11, playtimeMinutes: 1060, recentMinutes: 0, tag: "MultiMC Instance", installDir: "/demo/MultiMC/instances/All-the-Mods-9" }),
-  makeDemoGame({ id: "demo-atlauncher-skyfactory", name: "SkyFactory 4", source: "atlauncher", sizeGb: 8, daysAgo: 19, playtimeMinutes: 1180, recentMinutes: 0, tag: "ATLauncher Instance", installDir: "/demo/ATLauncher/instances/SkyFactory-4" }),
-  makeDemoGame({ id: "demo-curseforge-rlcraft", name: "RLCraft", source: "curseforge", sizeGb: 12, daysAgo: 13, playtimeMinutes: 1540, recentMinutes: 0, tag: "CurseForge Modpack", installDir: "/demo/CurseForge/Minecraft/Instances/RLCraft" }),
-  makeDemoGame({ id: "demo-modrinth-optimized", name: "Fabulously Optimized", source: "modrinth", sizeGb: 3, daysAgo: 5, playtimeMinutes: 720, recentMinutes: 85, tag: "Modrinth Modpack", installDir: "/demo/ModrinthApp/profiles/Fabulously-Optimized" }),
-  makeDemoGame({ id: "demo-playnite-ori", name: "Ori and the Will of the Wisps", source: "playnite", sizeGb: 20, daysAgo: 20, playtimeMinutes: 920, recentMinutes: 0, tag: "Metroidvania", artSteamAppId: "1057090", installDir: "/demo/Playnite/Library/Ori" }),
-  makeDemoGame({ id: "demo-roblox", name: "Roblox", source: "roblox", sizeGb: 1.5, daysAgo: 1, playtimeMinutes: 3640, recentMinutes: 420, tag: "Sandbox", installDir: "/demo/roblox" }),
 ];
 
 /** Browser preview catalogue. The UI is real; only the local machine data is simulated. */
