@@ -1,8 +1,13 @@
 import { BLOG_ARTICLES, getArticleById, type ArticleId } from "./gameLauncherBlog";
 import { GAME_LAUNCHER_LINKS } from "./gameLauncherData";
 
-export const SITE_ORIGIN = "https://lenomade75.github.io";
-export const BASE_PATH = "/Kami-Launcher/";
+const configuredSiteOrigin = import.meta.env.VITE_SITE_ORIGIN?.replace(/\/+$/, "");
+export const SITE_ORIGIN =
+  configuredSiteOrigin ||
+  (import.meta.env.BASE_URL === "/"
+    ? "https://kami-launcher.vercel.app"
+    : "https://lenomade75.github.io");
+export const BASE_PATH = import.meta.env.BASE_URL || "/Kami-Launcher/";
 
 export type RouteView =
   | { kind: "home" }
