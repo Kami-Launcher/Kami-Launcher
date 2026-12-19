@@ -31,26 +31,19 @@ function drawIcon(canvas: HTMLCanvasElement, style: SystemIconStyle, size: numbe
   const ctx = canvas.getContext("2d"); if (!ctx) return;
   ctx.clearRect(0, 0, size, size);
   if (style.backgroundMode === "color") {
-    // Match the rounded icon tile used by the Dock/taskbar and Tray previews.
-    const radius = size * (12 / 56);
+    // Match the official app icon: a full-bleed, heavily rounded square tile.
+    const radius = size * 0.285;
     ctx.beginPath();
-    ctx.moveTo(radius, 0);
-    ctx.lineTo(size - radius, 0);
-    ctx.quadraticCurveTo(size, 0, size, radius);
-    ctx.lineTo(size, size - radius);
-    ctx.quadraticCurveTo(size, size, size - radius, size);
-    ctx.lineTo(radius, size);
-    ctx.quadraticCurveTo(0, size, 0, size - radius);
-    ctx.lineTo(0, radius);
-    ctx.quadraticCurveTo(0, 0, radius, 0);
-    ctx.closePath();
+    ctx.roundRect(0, 0, size, size, radius);
     ctx.fillStyle = style.backgroundColor;
     ctx.fill();
   }
   const colors = resolveLogoColors(style);
   const theme = getComputedStyle(document.documentElement).getPropertyValue("--gl-logo-theme").trim() || "#0b0c10";
   const color = (value: string) => value.startsWith("var(") ? theme : value;
-  const height = size * 0.92, scale = height / 108.1354, width = 104.88437 * scale;
+  // The official icon leaves generous, even breathing room around the mascot.
+  // Keep the original logo proportions and center it in the icon tile.
+  const height = size * 0.66, scale = height / 108.1354, width = 104.88437 * scale;
   ctx.save(); ctx.translate((size - width) / 2, (size - height) / 2); ctx.scale(scale, scale);
   ctx.fillStyle = color(colors.body); ctx.fill(new Path2D(KAMI_BODY));
   ctx.fillStyle = color(colors.eyes); ctx.fill(new Path2D(KAMI_EYES));
