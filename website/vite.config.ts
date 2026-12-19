@@ -25,7 +25,7 @@ const sharedPackagesPlugin: Plugin = {
 };
 
 export default defineConfig({
-  base: "/Kami-Launcher/",
+  base: process.env.VERCEL === "1" ? "/" : "/Kami-Launcher/",
   plugins: [sharedPackagesPlugin, react()],
   ssr: {
     external: ["react", "react-dom"],
