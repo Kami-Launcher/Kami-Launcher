@@ -44,7 +44,7 @@ const FEATURES = [
       "Filtrez, recherchez et triez votre collection.",
       "Retrouvez rapidement vos favoris et vos jeux récents.",
     ],
-    image: "game-launcher-library.png",
+    image: "game-launcher-library.webp",
     imageAlt: "Capture de la bibliothèque de jeux Kami Launcher",
   },
   {
@@ -61,7 +61,7 @@ const FEATURES = [
       "Visualisez votre activité dans le calendrier et les heatmaps.",
       "Retrouvez des statistiques détaillées par jeu.",
     ],
-    image: "game-launcher-wrapped.png",
+    image: "game-launcher-wrapped.webp",
     imageAlt: "Capture des statistiques et du récapitulatif d’activité de Kami Launcher",
   },
   {
@@ -78,7 +78,7 @@ const FEATURES = [
       "Retrouvez vos clips et captures d’écran au même endroit.",
       "Configurez vos raccourcis et vos marqueurs.",
     ],
-    image: "game-launcher-replay.png",
+    image: "game-launcher-replay.webp",
     imageAlt: "Capture de l’espace Capture Studio et du replay buffer de Kami Launcher",
   },
   {
@@ -112,7 +112,7 @@ const FEATURES = [
       "Ajustez les priorités du jeu et les options processeur disponibles.",
       "Retrouvez les réglages système dans un panneau dédié.",
     ],
-    image: "game-launcher-boost.png",
+    image: "game-launcher-boost.webp",
     imageAlt: "Capture des outils de performance et des profils d’optimisation de Kami Launcher",
   },
   {
@@ -134,53 +134,30 @@ const FEATURES = [
   },
 ];
 
-const SHOWCASES = [
-  {
-    image: "game-launcher-replay.png",
-    eyebrow: "CAPTURE STUDIO",
-    title: "Ne perdez plus vos meilleurs moments.",
-    copy: "Replay buffer, clips et captures réunis dans un espace dédié.",
-    size: "showcase-large",
-  },
-  {
-    image: "game-launcher-boost.png",
-    eyebrow: "PERFORMANCE",
-    title: "Gardez le contrôle.",
-    copy: "Retrouvez vos profils et réglages de performance.",
-    size: "",
-  },
-  {
-    image: "game-launcher-social.png",
-    eyebrow: "SOCIAL",
-    title: "Jouez ensemble.",
-    copy: "Profil, présence et activité de vos amis.",
-    size: "",
-  },
-  {
-    image: "game-launcher-wrapped.png",
-    eyebrow: "STATISTIQUES",
-    title: "Revivez votre année de jeu.",
-    copy: "Sessions, temps de jeu et récapitulatifs.",
-    size: "showcase-wide",
-  },
-];
-
 function Screenshot({
   file,
   alt,
   className = "",
+  loading = "lazy",
+  fetchPriority = "auto",
 }: {
   file: string;
   alt: string;
   className?: string;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
 }) {
   return (
     <img
       className={className}
       src={BASE + "screenshots/" + file}
       alt={alt}
-      loading="lazy"
+      width={720}
+      height={434}
+      sizes="(max-width: 760px) 100vw, 50vw"
+      loading={loading}
       decoding="async"
+      fetchPriority={fetchPriority}
     />
   );
 }
@@ -210,7 +187,6 @@ export default function LandingPage() {
           <div className="nav-links">
             <a href="#interface">L’interface</a>
             <a href="#features">Fonctionnalités</a>
-            <a href="#showcase">Aperçus</a>
           </div>
           <div className="nav-actions">
             <DemoButton compact secondary />
@@ -283,7 +259,9 @@ export default function LandingPage() {
               </div>
               <div className="product-image-wrap">
                 <Screenshot
-                  file="game-launcher-hero.png"
+                  file="game-launcher-hero.webp"
+                  loading="eager"
+                  fetchPriority="high"
                   alt="Écran d’accueil de Kami Launcher avec les détails d’un jeu"
                   className="product-image"
                 />
@@ -325,7 +303,7 @@ export default function LandingPage() {
           <a className="library-feature" href={DEMO_URL}>
             <div className="library-feature-image">
               <Screenshot
-                file="game-launcher-library.png"
+                file="game-launcher-library.webp"
                 alt="Bibliothèque de jeux de Kami Launcher"
               />
               <span className="image-corner-label"><Gamepad2 size={13} /> BIBLIOTHÈQUE</span>
@@ -382,8 +360,8 @@ export default function LandingPage() {
                 <h3>Chaque fonctionnalité mérite son espace.</h3>
               </div>
               <p>
-                Découvrez à quoi sert chaque partie de Kami et visualisez l’écran correspondant.
-                Les aperçus interactifs ouvrent directement la bonne page du launcher.
+                Découvrez à quoi sert chaque partie de Kami grâce à une capture optimisée.
+                Chaque bouton ouvre directement l’écran correspondant dans la démo du launcher.
               </p>
             </div>
 
@@ -412,55 +390,19 @@ export default function LandingPage() {
                     <div className="feature-preview-toolbar">
                       <span className="feature-preview-lights"><i /><i /><i /></span>
                       <span className="feature-preview-label">KAMI LAUNCHER <b>/</b> {feature.title}</span>
-                      <span className="feature-preview-tag">{feature.image ? "CAPTURE DE L’APP" : "APERÇU INTERACTIF"}</span>
+                      <span className="feature-preview-tag">CAPTURE DE L’APP</span>
                     </div>
                     <div className="feature-preview-screen">
-                      {feature.image ? (
-                        <Screenshot file={feature.image} alt={feature.imageAlt || feature.title} className="feature-preview-image" />
-                      ) : (
-                        <iframe
-                          className="feature-live-preview"
-                          src={`${demoPageUrl(feature.page)}&embedded=1`}
-                          title={`Aperçu interactif de ${feature.title} dans Kami Launcher`}
-                          loading="lazy"
-                        />
-                      )}
+                      <Screenshot
+                        file={feature.image}
+                        alt={feature.imageAlt || feature.title}
+                        className="feature-preview-image"
+                      />
                     </div>
                   </div>
                 </article>
               ))}
             </div>
-          </div>
-        </section>
-
-        <section id="showcase" className="showcase-section section-block site-shell">
-          <div className="section-heading">
-            <div>
-              <span className="section-eyebrow">CHAQUE ÉCRAN A SA PLACE</span>
-              <h2>Conçu pour être<br /><span>agréable à utiliser.</span></h2>
-            </div>
-            <p>
-              Des panneaux détaillés aux statistiques, chaque partie du launcher conserve la même
-              identité visuelle et les mêmes repères.
-            </p>
-          </div>
-          <div className="showcase-grid">
-            {SHOWCASES.map((item) => (
-              <a className={`showcase-card glass-panel ${item.size}`} href={DEMO_URL} key={item.image}>
-                <div className="showcase-copy">
-                  <span className="section-eyebrow">{item.eyebrow}</span>
-                  <h3>{item.title}</h3>
-                  <p>{item.copy}</p>
-                </div>
-                <div className="showcase-image">
-                  <Screenshot file={item.image} alt={item.title} />
-                </div>
-              </a>
-            ))}
-          </div>
-          <div className="showcase-cta">
-            <span>Envie de parcourir chaque page par vous-même ?</span>
-            <DemoButton compact />
           </div>
         </section>
 
