@@ -186,13 +186,7 @@ const plugins: PluginInfo[] = [
   { id: "ea", name: "EA app", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/EA app", instance_count: 1, direct_launch: true },
   { id: "rockstar", name: "Rockstar Games Launcher", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Rockstar Games", instance_count: 1, direct_launch: true },
   { id: "xbox", name: "Xbox app", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Xbox", instance_count: 1, direct_launch: true },
-  { id: "playnite", name: "Playnite", category: "launcher", platforms: ["windows"], supported: true, enabled: true, detected: true, data_path: "/demo/Playnite", instance_count: 1, direct_launch: true },
-  { id: "roblox", name: "Roblox", category: "launcher", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/Roblox", instance_count: 1, direct_launch: true },
   { id: "prism", name: "Prism Launcher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/PrismLauncher", instance_count: 2, direct_launch: true },
-  { id: "multimc", name: "MultiMC", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/MultiMC", instance_count: 1, direct_launch: true },
-  { id: "atlauncher", name: "ATLauncher", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/ATLauncher", instance_count: 1, direct_launch: true },
-  { id: "curseforge", name: "CurseForge", category: "minecraft", platforms: ["windows", "macos"], supported: true, enabled: true, detected: true, data_path: "/demo/CurseForge", instance_count: 1, direct_launch: true },
-  { id: "modrinth", name: "Modrinth App", category: "minecraft", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/ModrinthApp", instance_count: 1, direct_launch: true },
 ];
 
 function readSettings(): AppSettings {
@@ -208,10 +202,10 @@ function readSettings(): AppSettings {
     ...stored,
     capture: { ...defaultCapture, ...(stored.capture ?? {}) },
     boost: { ...defaultBoost, ...(stored.boost ?? {}) },
-    custom_heroes: stored.custom_heroes ?? {},
-    custom_covers: stored.custom_covers ?? {},
-    custom_logos: stored.custom_logos ?? {},
-    custom_icons: stored.custom_icons ?? {},
+    custom_heroes: stored.custom_heroes ?? defaultSettings.custom_heroes,
+    custom_covers: stored.custom_covers ?? defaultSettings.custom_covers,
+    custom_logos: stored.custom_logos ?? defaultSettings.custom_logos,
+    custom_icons: stored.custom_icons ?? defaultSettings.custom_icons,
     game_boost_profiles: stored.game_boost_profiles ?? {},
     game_launch_args: stored.game_launch_args ?? {},
     game_discord_rpc_profiles: stored.game_discord_rpc_profiles ?? {},
@@ -250,6 +244,10 @@ function getGames(): Game[] {
     .filter((game) => plugins.find((plugin) => plugin.id === game.source)?.enabled !== false)
     .map((game) => ({
       ...game,
+      hero_url: settings.custom_heroes?.[game.id] || game.hero_url,
+      cover_url: settings.custom_covers?.[game.id] || game.cover_url,
+      logo_url: settings.custom_logos?.[game.id] || game.logo_url,
+      icon_url: settings.custom_icons?.[game.id] || game.icon_url,
       is_favorite: favoriteIds.has(game.id),
     }));
   const custom = settings.custom_games.map((game) => ({
@@ -428,20 +426,20 @@ const demoFriends: SteamProfile[] = [
   steamProfile("Mika", "76561198000000003", 3, "Stardew Valley"),
   steamProfile("Sacha", "76561198000000004", 1, "Minecraft"),
   steamProfile("Jules", "76561198000000007", 1, "Rocket League"),
-  steamProfile("Inès", "76561198000000008", 1, "VALORANT"),
-  steamProfile("Maxime", "76561198000000009", 3, "Fortnite"),
-  steamProfile("Yuki", "76561198000000010", 1, "Overwatch 2"),
+  steamProfile("Inès", "76561198000000008", 3, "VALORANT"),
+  steamProfile("Maxime", "76561198000000009", 0, "Fortnite"),
+  steamProfile("Yuki", "76561198000000010", 0, "Overwatch 2"),
   steamProfile("Noah", "76561198000000005", 0),
-  steamProfile("Léa", "76561198000000006", 1),
+  steamProfile("Léa", "76561198000000006", 3),
   steamProfile("Emma", "76561198000000011", 0),
-  steamProfile("Lucas", "76561198000000012", 1, "Grand Theft Auto V"),
-  steamProfile("Chloé", "76561198000000013", 1, "Fall Guys"),
+  steamProfile("Lucas", "76561198000000012", 0, "Grand Theft Auto V"),
+  steamProfile("Chloé", "76561198000000013", 3, "Fall Guys"),
   steamProfile("Théo", "76561198000000014", 0),
   steamProfile("Maya", "76561198000000015", 3, "League of Legends"),
-  steamProfile("Rayan", "76561198000000016", 1, "Diablo IV"),
+  steamProfile("Rayan", "76561198000000016", 0, "Diablo IV"),
   steamProfile("Iris", "76561198000000017", 0),
-  steamProfile("Kylian", "76561198000000018", 1, "Forza Horizon 5"),
-  steamProfile("Sam", "76561198000000019", 1, "Cobblemon"),
+  steamProfile("Kylian", "76561198000000018", 0, "Forza Horizon 5"),
+  steamProfile("Sam", "76561198000000019", 3, "Cobblemon"),
   steamProfile("Aïcha", "76561198000000020", 0),
 ];
 
@@ -489,7 +487,7 @@ const prismDemoDetails: Record<string, PrismInstanceDetails> = {
 
 const platformInfo = {
   os: "windows" as const,
-  launchers: ["steam", "epic", "riot", "gog", "battlenet", "ubisoft", "ea", "rockstar", "xbox", "prism", "multimc", "atlauncher", "curseforge", "modrinth", "playnite", "roblox", "local"] as GameSource[],
+  launchers: ["steam", "epic", "riot", "gog", "battlenet", "ubisoft", "ea", "rockstar", "xbox", "prism", "local"] as GameSource[],
   hyperboost: true,
   timer_resolution: true,
   directx: true,
