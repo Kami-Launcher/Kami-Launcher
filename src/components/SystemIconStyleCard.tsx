@@ -43,7 +43,8 @@ function drawIcon(canvas: HTMLCanvasElement, style: SystemIconStyle, size: numbe
   const color = (value: string) => value.startsWith("var(") ? theme : value;
   // The official icon leaves generous, even breathing room around the mascot.
   // Keep the original logo proportions and center it in the icon tile.
-  const height = size * 0.66, scale = height / 108.1354, width = 104.88437 * scale;
+  const height = size * (style.backgroundMode === "color" ? 0.66 : 0.92);
+  const scale = height / 108.1354, width = 104.88437 * scale;
   ctx.save(); ctx.translate((size - width) / 2, (size - height) / 2); ctx.scale(scale, scale);
   ctx.fillStyle = color(colors.body); ctx.fill(new Path2D(KAMI_BODY));
   ctx.fillStyle = color(colors.eyes); ctx.fill(new Path2D(KAMI_EYES));
