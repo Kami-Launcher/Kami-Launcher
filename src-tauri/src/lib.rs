@@ -374,8 +374,13 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
-            // The main window is visible on normal launch, so start as a regular
-            // macOS app. Closing the window switches to accessory mode below.
+            // Login autostart must remain hidden; regular launches should reveal
+            // the native macOS window before any potentially slow startup work.
+            let started_hidden = std::env::args().any(|arg| arg == "--background");
+            if started_hidden {
+                STARTED_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+
             #[cfg(target_os = "macos")]
             {
                 let handle = app.handle();
@@ -384,6 +389,18 @@ pub fn run() {
                 }
                 if let Err(error) = handle.set_dock_visibility(true) {
                     eprintln!("Could not show Kami Launcher in the macOS Dock: {error}");
+                }
+
+                // The window is configured as initially invisible to avoid flashes.
+                // Show it here, before settings, tray and library initialization,
+                // so the WebView can display its startup splash while those tasks run.
+                if !started_hidden {
+                    if let Some(window) = app.get_webview_window("main") {
+                        if let Err(error) = window.show() {
+                            eprintln!("Could not show the macOS startup window: {error}");
+                        }
+                        let _ = window.set_focus();
+                    }
                 }
             }
 
@@ -530,8 +547,7 @@ pub fn run() {
 
                 // The autostart plugin registers --background so login launches
                 // keep the UI hidden until the user clicks the tray/menu-bar icon.
-                if std::env::args().any(|arg| arg == "--background") {
-                    STARTED_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+                if started_hidden {
                     let _ = window.hide();
                 } else {
                     // Safety net: if the interface never asks, show the window anyway.
