@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import {
-  Activity, ArrowDown, ArrowRight, AudioLines, Cloud, Download, Gamepad2,
+  Activity, ArrowDown, AudioLines, Cloud, Download, Gamepad2,
   Github, HardDrive, Heart, Monitor, Palette, ShieldCheck, Sparkles, Video, Zap,
 } from "lucide-react";
 import { LibraryGrid } from "../../src/components/LibraryGrid";
@@ -169,7 +169,7 @@ function LandingPage() {
             </div>
             <div className="activity-panel glass-panel">
               <div className="activity-panel-head"><div><span className="section-eyebrow">ACTIVITÉ SUR 12 MOIS</span><h3>Un aperçu de votre rythme</h3></div><span className="demo-tag">DONNÉES DE DÉMO</span></div>
-              <ActivityHeatmap dailyMinutes={DEMO_ACTIVITY} palette="sage" />
+              <ActivityHeatmap dailyMinutes={DEMO_ACTIVITY} palette="sage" endDate="2026-12-19" />
               <div className="activity-footnote"><span><Activity size={14} /> Jours actifs et durée de jeu simulés</span><span>Composant source : ActivityHeatmap.tsx</span></div>
             </div>
           </section>
