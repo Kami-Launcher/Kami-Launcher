@@ -105,16 +105,14 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
         <span className="font-medium text-white/80">{pick("Fond de l’icône", "Icon background")}</span>
         <span className="text-white/55">{style.backgroundMode === "color" ? pick("Fond coloré", "Coloured") : pick("Transparent", "Transparent")}</span>
       </div>
-      <input
-        type="range" min="0" max="1" step="1"
-        value={style.backgroundMode === "color" ? 1 : 0}
-        onChange={event => setStored({ ...style, backgroundMode: Number(event.target.value) === 1 ? "color" : "transparent" })}
-        aria-label={pick("Fond transparent ou coloré", "Transparent or coloured background")}
-        className="h-2 w-full cursor-pointer accent-white"
-      />
-      <div className="mt-1 flex justify-between text-[11px] text-white/45">
-        <span>{pick("Transparent", "Transparent")}</span>
-        <span>{pick("Coloré", "Coloured")}</span>
+      <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1" role="group" aria-label={pick("Fond transparent ou coloré", "Transparent or coloured background")}>
+        {([["transparent", pick("Transparent", "Transparent")], ["color", pick("Fond coloré", "Coloured background")]] as const).map(([mode, modeLabel]) => (
+          <button key={mode} type="button" aria-pressed={style.backgroundMode === mode}
+            onClick={() => setStored({ ...style, backgroundMode: mode })}
+            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${style.backgroundMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
+            {modeLabel}
+          </button>
+        ))}
       </div>
       {style.backgroundMode === "color" && (
         <div className="mt-3 flex items-center gap-2.5 text-xs">
