@@ -83,8 +83,12 @@ const DEMO_PAGE_SETTINGS_TABS: Record<string, SettingsTab> = {
   boost: "boost",
   saves: "saves",
 };
-const INITIAL_DEMO_VIEW_MODE = (DEMO_PAGE && DEMO_PAGE_VIEW_MODES[DEMO_PAGE]) ?? "hero";
-const INITIAL_DEMO_SETTINGS_TAB = (DEMO_PAGE && DEMO_PAGE_SETTINGS_TABS[DEMO_PAGE]) ?? "account";
+const INITIAL_DEMO_VIEW_MODE: ViewMode = DEMO_PAGE
+  ? (DEMO_PAGE_VIEW_MODES[DEMO_PAGE] ?? "hero")
+  : "hero";
+const INITIAL_DEMO_SETTINGS_TAB: SettingsTab = DEMO_PAGE
+  ? (DEMO_PAGE_SETTINGS_TABS[DEMO_PAGE] ?? "account")
+  : "account";
 
 type NavigationSnapshot = {
   viewMode: ViewMode;
