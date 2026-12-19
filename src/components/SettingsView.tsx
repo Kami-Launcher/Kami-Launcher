@@ -5288,7 +5288,7 @@ export function SettingsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher/releases")}
+                      onClick={() => openAboutUrl("https://github.com/LeNomade75/Kami-Launcher/releases")}
                       className="inline-flex items-center gap-1.5 text-xs text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
                     >
                       {pick("Toutes les versions", "All releases")}
@@ -5379,7 +5379,7 @@ export function SettingsView({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs">
-                    <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/game-launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
+                    <button type="button" onClick={() => openAboutUrl("https://github.com/LeNomade75/Kami-Launcher")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">GitHub</button>
                     <button type="button" onClick={() => openAboutUrl("https://kami-launcher.vercel.app/")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Website</button>
                     <button type="button" onClick={() => openAboutUrl("https://discord.gg/tMqwcEmC9W")} className="text-white/65 underline decoration-white/20 underline-offset-4 hover:text-white">Discord</button>
                   </div>
