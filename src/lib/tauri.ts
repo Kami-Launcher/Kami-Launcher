@@ -126,6 +126,8 @@ export const api = {
     invoke<PluginInfo[]>("set_plugin_enabled", { id, enabled }),
   removeDesktopShortcut: () => invoke<number>("remove_desktop_shortcut"),
   applyDesktopShortcut: (png: number[]) => invoke<string>("apply_desktop_shortcut", { png }),
+  updateTrayIcon: (png: number[], template = false) =>
+    invoke<void>("update_tray_icon", { png, template }),
   revealMainWindow: () => invoke<void>("reveal_main_window"),
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) =>

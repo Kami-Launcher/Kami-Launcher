@@ -3,15 +3,50 @@
 
 use tauri::{AppHandle, Manager};
 
-/// Wraps a PNG in a single-image .ico container (PNG-in-ICO is supported since Windows Vista).
-fn png_to_ico(png: &[u8]) -> Vec<u8> {
-    let mut ico = Vec::with_capacity(22 + png.len());
-    ico.extend_from_slice(&[0, 0, 1, 0, 1, 0]); // header: reserved, type = icon, 1 image
-    ico.extend_from_slice(&[0, 0, 0, 0, 1, 0, 32, 0]); // 256x256, no palette, 1 plane, 32 bpp
-    ico.extend_from_slice(&(png.len() as u32).to_le_bytes());
-    ico.extend_from_slice(&22u32.to_le_bytes());
-    ico.extend_from_slice(png);
-    ico
+/// Builds a multi-resolution ICO. PNG-compressed frames are supported by Windows Vista and later.
+fn png_to_ico(png: &[u8]) -> Result<Vec<u8>, String> {
+    use image::{imageops::FilterType, ImageFormat};
+    use std::io::Cursor;
+
+    let source = image::load_from_memory(png)
+        .map_err(|error| format!("PNG d’icône invalide : {error}"))?;
+    let sizes = [16u32, 32, 48, 256];
+    let mut frames = Vec::with_capacity(sizes.len());
+
+    for size in sizes {
+        let resized = source.resize_exact(size, size, FilterType::Lanczos3);
+        let mut output = Cursor::new(Vec::new());
+        resized.write_to(&mut output, ImageFormat::Png)
+            .map_err(|error| format!("Impossible de générer l’image ICO {size}px : {error}"))?;
+        frames.push(output.into_inner());
+    }
+
+    let directory_size = 6 + frames.len() * 16;
+    let mut offset = directory_size;
+    let mut ico = Vec::with_capacity(directory_size + frames.iter().map(Vec::len).sum::<usize>());
+
+    // ICONDIR header.
+    ico.extend_from_slice(&[0, 0, 1, 0]);
+    ico.extend_from_slice(&(frames.len() as u16).to_le_bytes());
+
+    // ICONDIRENTRY records.
+    for (index, frame) in frames.iter().enumerate() {
+        let size = sizes[index];
+        ico.push(if size == 256 { 0 } else { size as u8 });
+        ico.push(if size == 256 { 0 } else { size as u8 });
+        ico.extend_from_slice(&[0, 0]); // palette count and reserved
+        ico.extend_from_slice(&1u16.to_le_bytes()); // planes
+        ico.extend_from_slice(&32u16.to_le_bytes()); // bits per pixel
+        ico.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+        ico.extend_from_slice(&(offset as u32).to_le_bytes());
+        offset += frame.len();
+    }
+
+    for frame in frames {
+        ico.extend_from_slice(&frame);
+    }
+
+    Ok(ico)
 }
 
 #[cfg(target_os = "windows")]
@@ -21,7 +56,7 @@ pub fn apply_desktop_shortcut(app: AppHandle, png: Vec<u8>) -> Result<String, St
     use std::process::Command;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-    if png.len() < 8 || &png[1..4] != b"PNG" {
+    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
         return Err("Image d'icône invalide.".into());
     }
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -30,10 +65,11 @@ pub fn apply_desktop_shortcut(app: AppHandle, png: Vec<u8>) -> Result<String, St
     // A new file name each time: Windows caches icons by path.
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let ico_path = dir.join(format!("shortcut-icon-{stamp}.ico"));
-    std::fs::write(&ico_path, png_to_ico(&png)).map_err(|e| e.to_string())?;
+    let ico_bytes = png_to_ico(&png)?;
+    std::fs::write(&ico_path, ico_bytes).map_err(|e| e.to_string())?;
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();

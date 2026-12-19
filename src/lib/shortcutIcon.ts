@@ -67,3 +67,41 @@ export async function shortcutPngBytes(style: ShortcutStyle, size = 256): Promis
   if (!blob) throw new Error("PNG");
   return Array.from(new Uint8Array(await blob.arrayBuffer()));
 }
+
+
+/** Draws a monochrome alpha-mask icon for the macOS menu bar template API. */
+export function drawTrayTemplateIcon(canvas: HTMLCanvasElement, size = 64) {
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, size, size);
+  const catHeight = size * 0.92;
+  const scale = catHeight / 108.1354;
+  const catWidth = 104.88437 * scale;
+
+  ctx.save();
+  ctx.translate((size - catWidth) / 2, (size - catHeight) / 2);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#000000";
+  ctx.fill(new Path2D(KAMI_BODY));
+  // Cut the eyes out so the icon remains a single-colour alpha mask.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fill(new Path2D(KAMI_EYES));
+  ctx.restore();
+}
+
+export function trayTemplatePreviewUrl(size = 96): string {
+  const canvas = document.createElement("canvas");
+  drawTrayTemplateIcon(canvas, size);
+  return canvas.toDataURL("image/png");
+}
+
+export async function trayTemplatePngBytes(size = 64): Promise<number[]> {
+  const canvas = document.createElement("canvas");
+  drawTrayTemplateIcon(canvas, size);
+  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("PNG");
+  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+}

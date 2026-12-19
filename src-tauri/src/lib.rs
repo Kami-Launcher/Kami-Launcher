@@ -230,6 +230,38 @@ fn toggle_tray_favorite_pin(app: AppHandle, game_id: String) -> Result<Vec<Strin
     Ok(updated)
 }
 
+
+#[tauri::command]
+fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), String> {
+    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
+        return Err("Image d’icône PNG invalide.".into());
+    }
+
+    let tray_icon = tauri::image::Image::from_bytes(&png)
+        .map_err(|error| format!("Impossible de décoder l’icône : {error}"))?;
+    let tray = app.state::<tauri::tray::TrayIcon>();
+    tray.set_icon(Some(tray_icon))
+        .map_err(|error| format!("Impossible de mettre à jour le Tray : {error}"))?;
+
+    #[cfg(target_os = "macos")]
+    tray.set_icon_as_template(template)
+        .map_err(|error| format!("Impossible de configurer l’icône de la barre des menus : {error}"))?;
+
+    #[cfg(not(target_os = "macos"))]
+    let _ = template;
+
+    // On Windows, also update the icon used by the main window/taskbar.
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("main") {
+        let window_icon = tauri::image::Image::from_bytes(&png)
+            .map_err(|error| format!("Impossible de décoder l’icône de fenêtre : {error}"))?;
+        window.set_icon(window_icon)
+            .map_err(|error| format!("Impossible de mettre à jour l’icône de fenêtre : {error}"))?;
+    }
+
+    Ok(())
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     {
@@ -514,6 +546,7 @@ pub fn run() {
             get_games,
             sync_tray_favorites,
             toggle_tray_favorite_pin,
+            update_tray_icon,
             get_plugins,
             set_plugin_enabled,
             get_uninstalled_steam_games,
