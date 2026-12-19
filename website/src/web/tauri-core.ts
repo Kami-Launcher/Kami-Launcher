@@ -225,7 +225,7 @@ function patchSettings(patch: Partial<AppSettings>): AppSettings {
     ...current,
     ...patch,
     capture: { ...current.capture, ...(patch.capture ?? {}) },
-    boost: { ...current.boost, ...(patch.boost ?? {}) },
+    boost: { ...defaultBoost, ...current.boost, ...(patch.boost ?? {}) },
   });
 }
 
@@ -761,7 +761,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = patchSettings({ boost: args.boostSettings as BoostSettings });
       break;
     case "apply_boost_preset":
-      result = patchSettings({ boost: { ...readSettings().boost, profile: String(args.preset ?? "balanced") } });
+      result = patchSettings({ boost: { ...defaultBoost, ...readSettings().boost, profile: String(args.preset ?? "balanced") } });
       break;
     case "update_discord_settings":
       result = patchSettings({

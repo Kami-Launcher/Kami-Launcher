@@ -30,6 +30,15 @@
       "react/jsx-dev-runtime": [
         "./node_modules/@types/react/jsx-dev-runtime.d.ts"
       ],
+      "react-dom": [
+        "./node_modules/@types/react-dom/index.d.ts"
+      ],
+      "react-dom/client": [
+        "./node_modules/@types/react-dom/client.d.ts"
+      ],
+      "vite/client": [
+        "./node_modules/vite/client.d.ts"
+      ],
       "framer-motion": [
         "./node_modules/framer-motion"
       ],

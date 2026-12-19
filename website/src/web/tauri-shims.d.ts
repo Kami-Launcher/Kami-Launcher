@@ -11,7 +11,14 @@ declare module "@tauri-apps/api/event" {
 }
 
 declare module "@tauri-apps/api/window" {
-  export function getCurrentWindow(): any;
+  interface BrowserWindow {
+    isFullscreen(): Promise<boolean>;
+    setFullscreen(enabled: boolean): Promise<void>;
+    minimize(): Promise<void>;
+    close(): Promise<void>;
+    onResized(callback: () => void): Promise<() => void>;
+  }
+  export function getCurrentWindow(): BrowserWindow;
 }
 
 declare module "@tauri-apps/api/webviewWindow" {
@@ -21,6 +28,11 @@ declare module "@tauri-apps/api/webviewWindow" {
     setSize(size: unknown): Promise<void>;
     setFocus(): Promise<void>;
     close(): Promise<void>;
+    unmaximize(): Promise<void>;
+    center(): Promise<void>;
+    innerSize(): Promise<{ width: number; height: number }>;
+    scaleFactor(): Promise<number>;
+    onResized(callback: () => void): Promise<() => void>;
     once(event: string, handler: (event: unknown) => void): Promise<() => void>;
     onCloseRequested(handler: (event: unknown) => void): Promise<() => void>;
   }

@@ -8,6 +8,18 @@ export class WebviewWindow {
   async setSize(_size: unknown): Promise<void> {}
   async setFocus(): Promise<void> {}
   async close(): Promise<void> {}
+  async unmaximize(): Promise<void> {}
+  async center(): Promise<void> {}
+  async innerSize(): Promise<{ width: number; height: number }> {
+    return { width: window.innerWidth, height: window.innerHeight };
+  }
+  async scaleFactor(): Promise<number> {
+    return window.devicePixelRatio || 1;
+  }
+  async onResized(handler: () => void): Promise<() => void> {
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }
   async once(_event: string, _handler: (event: unknown) => void): Promise<() => void> {
     return () => undefined;
   }
