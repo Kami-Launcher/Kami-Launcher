@@ -54,3 +54,17 @@ declare module "@tauri-apps/plugin-dialog" {
 declare module "@tauri-apps/plugin-opener" {
   export function openUrl(url: string | URL): Promise<void>;
 }
+
+// The web entry owns the Vite ambient types; shared root modules are compiled
+// from outside the website folder, so keep the minimal ImportMeta shape available here.
+declare global {
+  interface ImportMetaEnv {
+    readonly BASE_URL: string;
+    readonly DEV: boolean;
+    readonly PROD: boolean;
+    readonly MODE: string;
+  }
+  interface ImportMeta {
+    readonly env: ImportMetaEnv;
+  }
+}
