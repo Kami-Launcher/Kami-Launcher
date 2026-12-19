@@ -106,6 +106,10 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
             <span>{entryLabel}</span>
           </button>;
         })}
+        <button type="button" onClick={resetToDefault} disabled={busy}
+          className="flex items-center justify-center gap-2 rounded-xl bg-white/[0.05] p-2 text-xs text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
+          {pick("Par défaut", "Default")}
+        </button>
       </div>
     </div>
     {style.preset === "custom" && <div className="flex flex-wrap items-center gap-6 text-xs">
@@ -133,10 +137,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
         </div>
       )}
     </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={resetToDefault} disabled={busy} className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white/75 hover:bg-white/10 hover:text-white disabled:opacity-50">{pick("Par défaut", "Default")}</button>
-      <button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button>
-    </div>
+    <div><button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button></div>
     {notice && <p className={`text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>}
   </div>;
 }
