@@ -288,7 +288,7 @@ fn update_tray_icon(app: AppHandle, png: Vec<u8>, template: bool) -> Result<(), 
 
 #[tauri::command]
 fn update_app_icon(app: AppHandle, png: Vec<u8>) -> Result<(), String> {
-    if png.len() < 8 || &png[..8] != b"\\x89PNG\\r\\n\\x1a\\n" {
+    if png.len() < 8 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Image d’icône PNG invalide.".into());
     }
 
