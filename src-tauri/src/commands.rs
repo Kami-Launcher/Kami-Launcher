@@ -3768,6 +3768,25 @@ fn pick_platform_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
     }
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppBuildInfo {
+    pub display_version: String,
+    pub build_type: String,
+    pub commit_short: String,
+    pub commit_full: String,
+}
+
+#[tauri::command]
+pub fn get_app_build_info() -> AppBuildInfo {
+    AppBuildInfo {
+        display_version: env!("KAMI_BUILD_VERSION").to_string(),
+        build_type: env!("KAMI_BUILD_KIND").to_string(),
+        commit_short: env!("KAMI_BUILD_COMMIT_SHORT").to_string(),
+        commit_full: env!("KAMI_BUILD_COMMIT").to_string(),
+    }
+}
+
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
