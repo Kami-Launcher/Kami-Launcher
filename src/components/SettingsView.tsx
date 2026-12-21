@@ -684,7 +684,7 @@ export function SettingsView({
   // On macOS, device enumeration is explicitly user-triggered so it cannot
   // accidentally start the TCC microphone permission flow during navigation.
   useEffect(() => {
-    if (tab !== "captures" || platform?.os === "macos") return;
+    if (tab !== "captures" || (platform?.os !== "windows" && platform?.os !== "linux")) return;
     let active = true;
     void api
       .listAudioDevices()
