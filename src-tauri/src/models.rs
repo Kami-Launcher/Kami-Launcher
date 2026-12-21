@@ -162,6 +162,10 @@ fn default_overlay_position() -> String {
     "top-right".to_string()
 }
 
+fn default_medal_sync_pages() -> u32 {
+    3
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CaptureSettings {
@@ -218,6 +222,8 @@ pub struct CaptureSettings {
     pub overlay_enabled: bool,
     #[serde(default = "default_overlay_position")]
     pub overlay_position: String,
+    #[serde(default = "default_medal_sync_pages")]
+    pub medal_sync_pages: u32,
 }
 
 impl Default for CaptureSettings {
@@ -249,6 +255,7 @@ impl Default for CaptureSettings {
             max_storage_gb: 0,
             overlay_enabled: true,
             overlay_position: default_overlay_position(),
+            medal_sync_pages: default_medal_sync_pages(),
         }
     }
 }
