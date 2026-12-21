@@ -231,7 +231,7 @@ export default function LandingPage() {
           <div className="nav-actions">
             <DemoButton compact secondary />
             <a className="nav-download" href="#downloads">
-              <Download size={15} /> Télécharger
+              <Download size={15} /> Téléchargements
             </a>
           </div>
         </nav>
