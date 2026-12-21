@@ -327,13 +327,13 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
 }
 
 fn merge_recent_medal_clips(existing: &mut Vec<MedalClip>, incoming: Vec<MedalClip>) {
-    let mut positions: HashMap<String, usize> = existing
+    let positions: HashMap<String, usize> = existing
         .iter()
         .enumerate()
         .map(|(index, clip)| (clip.id.clone(), index))
         .collect();
     let mut seen_incoming = HashSet::with_capacity(incoming.len());
-    let mut new_clips = Vec::new();
+    let mut recent_clips = Vec::with_capacity(incoming.len());
 
     for clip in incoming {
         if !seen_incoming.insert(clip.id.clone()) {
@@ -354,13 +354,17 @@ fn merge_recent_medal_clips(existing: &mut Vec<MedalClip>, incoming: Vec<MedalCl
             if let Some(path) = cached_thumbnail {
                 current.thumbnail = path;
             }
+            recent_clips.push(current.clone());
         } else {
-            new_clips.push(clip);
+            recent_clips.push(clip);
         }
     }
 
-    // Medal sorts newest first, so unseen clips from the recent scan belong at the front.
-    existing.splice(0..0, new_clips);
+    // Put every rescanned clip (new or already cached) back in Medal's newest-first order.
+    let recent_ids: HashSet<String> = recent_clips.iter().map(|clip| clip.id.clone()).collect();
+    let mut merged = recent_clips;
+    merged.extend(existing.drain(..).filter(|clip| !recent_ids.contains(&clip.id)));
+    *existing = merged;
 }
 
 #[tauri::command]
