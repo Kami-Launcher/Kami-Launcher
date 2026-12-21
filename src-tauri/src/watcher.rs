@@ -1147,7 +1147,6 @@ pub fn start_background_watcher(app: AppHandle) {
         let mut auto_started_replay = false;
         let mut was_game_running = false;
         let mut cached_games: Vec<Game> = Vec::new();
-        let mut last_rpc_debug_signature: Option<String> = None;
         let mut cached_games_at: Option<Instant> = None;
         let mut last_cloud_sync = Instant::now() - Duration::from_secs(60);
         // Match bracketing for the end-of-match recap.
@@ -1164,17 +1163,6 @@ pub fn start_background_watcher(app: AppHandle) {
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
-            if !settings.discord_rpc_enabled {
-                if last_rpc_debug_signature.as_deref() != Some("disabled") {
-                    record_engine_event("[Discord RPC][watcher] RPC désactivé dans les réglages.".to_string());
-                    last_rpc_debug_signature = Some("disabled".to_string());
-                }
-            } else if !any_game_running {
-                if last_rpc_debug_signature.as_deref() != Some("idle") {
-                    record_engine_event("[Discord RPC][watcher] Aucun jeu détecté, passage en présence idle.".to_string());
-                    last_rpc_debug_signature = Some("idle".to_string());
-                }
-            }
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the
@@ -1490,17 +1478,7 @@ pub fn start_background_watcher(app: AppHandle) {
                     game_art_url.is_some(),
                     synchronized_cover_url.is_some(),
                 );
-                if last_rpc_debug_signature.as_deref() != Some(rpc_debug_signature.as_str()) {
-                    record_engine_event(format!("[Discord RPC][watcher] {rpc_debug_signature}"));
-                    last_rpc_debug_signature = Some(rpc_debug_signature);
-                }
                 let use_game_art = effective_mode == "kami" && matches!(kami_artwork, "cover" | "icon");
-                if use_game_art && game_art_url.is_none() {
-                    record_engine_event(format!(
-                        "[Discord RPC][watcher] Game artwork demandé mais aucune URL HTTPS exploitable pour {}.",
-                        active_game_name.as_deref().unwrap_or("<unknown>")
-                    ));
-                }
                 crate::discord_rpc::sync_discord_presence_with_assets(
                     settings.discord_rpc_enabled,
                     &settings.discord_client_id,
