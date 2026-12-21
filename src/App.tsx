@@ -1096,7 +1096,8 @@ export default function App() {
       minimize_on_launch:
         patch.minimize_on_launch ?? settings.minimize_on_launch ?? false,
       process_poll_secs: patch.process_poll_secs ?? settings.process_poll_secs ?? 3,
-      language: patch.language ?? settings.language ?? detectSystemLanguage(),
+      // Keep the first-run language prompt pending until the visitor explicitly chooses.
+      language: patch.language ?? settings.language,
     };
     const updated = await api.updatePreferences(nextPrefs);
     setSettings(updated);
