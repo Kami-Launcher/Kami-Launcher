@@ -144,6 +144,96 @@ let settingsCache: AppSettings | null = null;
 let runningGameIds = new Set<string>();
 let replayActive = false;
 let replaySeconds = 18;
+
+type DemoMedalClip = {
+  id: string;
+  title: string;
+  game: string;
+  /** Unix timestamp in milliseconds, matching the desktop MedalClip contract. */
+  created: number;
+  seconds: number;
+  views: number;
+  thumbnail: string;
+  privacy: number;
+  pinned: boolean;
+};
+
+type DemoMedalClipPage = {
+  clips: DemoMedalClip[];
+  nextOffset: number | null;
+};
+
+const DEMO_MEDAL_PINS_KEY = "kami-web-demo-medal-pins";
+const DEMO_MEDAL_PREVIEW_VIDEO =
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4";
+
+function demoMedalThumbnail(gameId: string): string {
+  const game = DEMO_GAMES.find((item) => item.id === gameId);
+  return game?.hero_url || game?.cover_url || BASE + "screenshots/game-launcher-replay.webp";
+}
+
+const demoMedalSeeds = [
+  { id: "demo-medal-cs2-ace", title: "ACE clutch sur Mirage", gameId: "demo-cs2", game: "Counter-Strike 2", age: 18 * 60, seconds: 34, views: 1842, privacy: 0 },
+  { id: "demo-medal-fortnite-win", title: "Dernier cercle — victoire royale", gameId: "demo-fortnite", game: "Fortnite", age: 2 * 3600, seconds: 48, views: 936, privacy: 0 },
+  { id: "demo-medal-valorant-1v3", title: "Un 1v3 qui termine le round", gameId: "demo-valorant", game: "VALORANT", age: 9 * 3600, seconds: 29, views: 2741, privacy: 1 },
+  { id: "demo-medal-elden-boss", title: "Le boss tombe enfin", gameId: "demo-elden-ring", game: "ELDEN RING", age: 26 * 3600, seconds: 62, views: 510, privacy: 0 },
+  { id: "demo-medal-hades-run", title: "Une sortie parfaite des Enfers", gameId: "demo-hades", game: "Hades", age: 2 * 86400, seconds: 41, views: 1280, privacy: 0 },
+  { id: "demo-medal-cyberpunk", title: "Night City sous les néons", gameId: "demo-cyberpunk", game: "Cyberpunk 2077", age: 4 * 86400, seconds: 55, views: 702, privacy: 1 },
+  { id: "demo-medal-bg3", title: "Le plan qui retourne le combat", gameId: "demo-bg3", game: "Baldur’s Gate 3", age: 6 * 86400, seconds: 73, views: 398, privacy: 0 },
+  { id: "demo-medal-witcher", title: "Un contrat de sorceleur mouvementé", gameId: "demo-witcher3-gog", game: "The Witcher 3: Wild Hunt", age: 9 * 86400, seconds: 46, views: 861, privacy: 0 },
+] as const;
+
+function readDemoMedalPins(): Set<string> {
+  try {
+    const stored = localStorage.getItem(DEMO_MEDAL_PINS_KEY);
+    if (stored !== null) {
+      const parsed = JSON.parse(stored) as unknown;
+      return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+    }
+  } catch {
+    // The preview remains usable when browser storage is unavailable or invalid.
+  }
+  return new Set(["demo-medal-fortnite-win"]);
+}
+
+let demoMedalClips: DemoMedalClip[] = (() => {
+  const pinnedIds = readDemoMedalPins();
+  const currentTime = Date.now();
+  return demoMedalSeeds.map((seed) => ({
+    id: seed.id,
+    title: seed.title,
+    game: seed.game,
+    created: currentTime - seed.age * 1000,
+    seconds: seed.seconds,
+    views: seed.views,
+    thumbnail: demoMedalThumbnail(seed.gameId),
+    privacy: seed.privacy,
+    pinned: pinnedIds.has(seed.id),
+  }));
+})();
+
+function persistDemoMedalPins(): void {
+  try {
+    localStorage.setItem(
+      DEMO_MEDAL_PINS_KEY,
+      JSON.stringify(demoMedalClips.filter((clip) => clip.pinned).map((clip) => clip.id)),
+    );
+  } catch {
+    // Pins remain active for the current page session when browser storage is unavailable.
+  }
+}
+
+function demoMedalPage(offset = 0, limit = 100): DemoMedalClipPage {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const clips = demoMedalClips.slice(safeOffset, safeOffset + safeLimit).map((clip) => ({ ...clip }));
+  const nextOffset = safeOffset + clips.length < demoMedalClips.length
+    ? safeOffset + clips.length
+    : null;
+  return { clips, nextOffset };
+}
+
+
 let captureItems: CaptureItem[] = [
   {
     id: "web-capture-library",
@@ -750,6 +840,39 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_replay_status":
       result = getReplayStatus();
       break;
+    // Medal commands are simulated locally for the public website demo.
+    // These records never connect to or read a visitor's Medal account.
+    case "medal_cached_clips":
+      result = demoMedalPage();
+      break;
+    case "medal_list_clips": {
+      result = demoMedalPage(Number(args.offset ?? 0));
+      break;
+    }
+    case "medal_sync_recent_clips": {
+      const pages = Math.max(1, Math.min(20, Number(args.pages ?? 3)));
+      result = demoMedalPage(0, pages * 100);
+      break;
+    }
+    case "medal_toggle_pin": {
+      const clipId = String(args.clipId ?? "");
+      const clip = demoMedalClips.find((item) => item.id === clipId);
+      if (!clip) throw new Error("Clip Medal de démonstration introuvable.");
+      clip.pinned = !clip.pinned;
+      persistDemoMedalPins();
+      result = clip.pinned;
+      break;
+    }
+    case "medal_clip_stream": {
+      const clipId = String(args.clipId ?? "");
+      if (!demoMedalClips.some((item) => item.id === clipId)) {
+        throw new Error("Clip Medal de démonstration introuvable.");
+      }
+      result = DEMO_MEDAL_PREVIEW_VIDEO;
+      break;
+    }
+    case "medal_open_login":
+      throw new Error("La connexion à un compte Medal n'est pas disponible dans la démo web. Les clips affichés sont des exemples fictifs.");
     case "list_captures":
       result = captureItems;
       break;
