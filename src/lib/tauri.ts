@@ -96,6 +96,26 @@ export interface PlayniteImportResult {
   already_completed: boolean;
 }
 
+export interface MedalClip {
+  id: string;
+  title: string;
+  game: string;
+  /** Unix timestamp in milliseconds. */
+  created: number;
+  seconds: number;
+  views: number;
+  thumbnail: string;
+  /** Medal privacy value: 0 is public, non-zero values are non-public. */
+  privacy: number;
+  /** User pin stored locally by Kami. */
+  pinned: boolean;
+}
+
+export interface MedalClipPage {
+  clips: MedalClip[];
+  nextOffset: number | null;
+}
+
 export const api = {
   getPlatformInfo: () => invoke<PlatformInfo>("get_platform_info"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
@@ -291,8 +311,15 @@ export const api = {
   installCs2Gsi: () => invoke<string>("install_cs2_gsi"),
   installDota2Gsi: () => invoke<string>("install_dota2_gsi"),
   listAudioDevices: () => invoke<string[]>("list_audio_devices"),
+  listOutputDevices: () => invoke<string[]>("list_output_devices"),
   getMicrophoneInputLevel: (deviceName: string) =>
     invoke<number>("get_microphone_input_level", { deviceName }),
+  startMicrophoneTest: (deviceName: string) =>
+    invoke<void>("start_microphone_test", { deviceName }),
+  getMicrophoneTestLevel: () =>
+    invoke<number | null>("get_microphone_test_level"),
+  stopMicrophoneTest: () =>
+    invoke<void>("stop_microphone_test"),
   getReplayStatus: () => invoke<ReplayStatus>("get_replay_status"),
   startReplayBuffer: () => invoke<ReplayStatus>("start_replay_buffer"),
   stopReplayBuffer: () => invoke<ReplayStatus>("stop_replay_buffer"),
@@ -332,6 +359,12 @@ export const api = {
   listCaptures: () => invoke<CaptureItem[]>("list_captures"),
   deleteCapture: (path: string) => invoke<void>("delete_capture", { path }),
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
+  medalOpenLogin: () => invoke<void>("medal_open_login"),
+  medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
+  medalTogglePin: (clipId: string) => invoke<boolean>("medal_toggle_pin", { clipId }),
+  medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
+  medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
+  medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
   uninstallApp: () => invoke<void>("uninstall_app"),
   getAppVersion: () => invoke<string>("get_app_version"),
   getAppBuildInfo: () => invoke<AppBuildInfo>("get_app_build_info"),

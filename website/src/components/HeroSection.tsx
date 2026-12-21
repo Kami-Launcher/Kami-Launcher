@@ -7,9 +7,10 @@ import {
   Maximize2,
   Sparkles,
 } from "lucide-react";
-import { GAME_LAUNCHER_LINKS, type PaletteConfig } from "../data/gameLauncherData";
+import type { PaletteConfig } from "../data/gameLauncherData";
 import { AppleIcon, WindowsIcon } from "./BrandIcons";
 import type { LightboxImage } from "./ImageLightbox";
+import { detectDownloadPlatform, downloadLatestBuild, type DownloadPlatform } from "../data/downloads";
 
 interface HeroSectionProps {
   palette: PaletteConfig;
@@ -23,7 +24,12 @@ export function HeroSection({
   onOpenLightbox,
 }: HeroSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [downloadPlatform, setDownloadPlatform] = useState<DownloadPlatform>("other");
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDownloadPlatform(detectDownloadPlatform());
+  }, []);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -103,10 +109,16 @@ export function HeroSection({
               >
                 <button
                   type="button"
-                  onClick={onOpenDownload}
+                  onClick={() => void downloadLatestBuild(downloadPlatform)}
                   className="game-launcher-press inline-flex items-center gap-2.5 pl-[22px] pr-3 min-h-[58px] text-[15px] font-semibold leading-none tracking-[0.01em] hover:opacity-90"
                 >
-                  <WindowsIcon className="w-[18px] h-[18px]" />
+                  {downloadPlatform === "macos" ? (
+                    <AppleIcon className="w-[18px] h-[18px]" />
+                  ) : downloadPlatform === "linux" ? (
+                    <Cpu className="w-[18px] h-[18px]" />
+                  ) : (
+                    <WindowsIcon className="w-[18px] h-[18px]" />
+                  )}
                   <span>Download Kami Launcher</span>
                 </button>
                 <button
@@ -138,11 +150,12 @@ export function HeroSection({
                       <span className="font-mono">Tauri v2</span>
                     </div>
 
-                    <a
-                      href={GAME_LAUNCHER_LINKS.release}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setDropdownOpen(false)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        void downloadLatestBuild("windows");
+                      }}
                       className="w-full grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 rounded-[14px] hover:bg-[#3f3f3f] transition-colors text-left"
                     >
                       <span className="w-10 h-10 rounded-xl bg-[#262626] flex items-center justify-center text-[#f5f5f5]">
@@ -159,13 +172,14 @@ export function HeroSection({
                       <span className="px-2 py-1 rounded-md bg-[#262626] text-[11px] font-mono font-semibold text-[#e4e4e4]">
                         .EXE
                       </span>
-                    </a>
+                    </button>
 
-                    <a
-                      href={GAME_LAUNCHER_LINKS.release}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setDropdownOpen(false)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        void downloadLatestBuild("macos");
+                      }}
                       className="w-full grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 rounded-[14px] hover:bg-[#3f3f3f] transition-colors text-left"
                     >
                       <span className="w-10 h-10 rounded-xl bg-[#262626] flex items-center justify-center text-[#f5f5f5]">
@@ -182,7 +196,25 @@ export function HeroSection({
                       <span className="px-2 py-1 rounded-md bg-[#262626] text-[11px] font-mono font-semibold text-[#e4e4e4]">
                         .DMG
                       </span>
-                    </a>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        void downloadLatestBuild("linux");
+                      }}
+                      className="w-full grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 rounded-[14px] hover:bg-[#3f3f3f] transition-colors text-left"
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-[#262626] flex items-center justify-center text-[#f5f5f5]">
+                        <Cpu className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <strong className="block text-[15px] font-semibold text-[#f5f5f5]">Linux (AppImage)</strong>
+                        <span className="block text-[12px] text-[#b4b4b4]">Linux x64 · Portable</span>
+                      </span>
+                      <span className="px-2 py-1 rounded-md bg-[#262626] text-[11px] font-mono font-semibold text-[#e4e4e4]">.APPIMAGE</span>
+                    </button>
 
                     <button
                       type="button"
@@ -208,6 +240,17 @@ export function HeroSection({
                   </motion.div>
                 )}
               </AnimatePresence>
+            </div>
+
+            <div className="w-full basis-full text-center -mt-1">
+              <a
+                href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-[#a3a3a3] hover:text-white underline underline-offset-4 transition-colors"
+              >
+                Autres téléchargements sur GitHub
+              </a>
             </div>
 
             <a

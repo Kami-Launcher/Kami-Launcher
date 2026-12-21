@@ -173,6 +173,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos-latest' && '-' || '' }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: "Kami Launcher ${{ env.RELEASE_TAG }}"
@@ -181,6 +182,32 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
           assetNamePattern: 'KamiLauncher-[version]-${{ matrix.release_os }}-[arch][setup][ext]'
+
+      - name: Verify macOS ad-hoc signature and microphone metadata
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          app=$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)
+          if [[ -z "$app" ]]; then
+            echo "::error::The macOS .app bundle was not found after the Tauri build."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          signature=$(codesign -dv --verbose=4 -r- "$app" 2>&1)
+          echo "$signature"
+          grep -q "Signature=adhoc" <<< "$signature" || {
+            echo "::error::The packaged app is not ad-hoc signed. Check bundle.macOS.signingIdentity."
+            exit 1
+          }
+          entitlements=$(codesign -d --entitlements :- "$app" 2>&1)
+          echo "$entitlements"
+          grep -q "com.apple.security.device.audio-input" <<< "$entitlements" || {
+            echo "::error::The microphone audio-input entitlement is missing from the signed app."
+            exit 1
+          }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSScreenCaptureUsageDescription" "$app/Contents/Info.plist"
 
       - name: Install MSBuild for Playnite exporter
         if: matrix.platform == 'windows-latest'

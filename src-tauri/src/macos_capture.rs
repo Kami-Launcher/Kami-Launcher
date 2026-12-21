@@ -18,9 +18,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -348,6 +348,129 @@ fn microphone_samples_to_f32(data: &cpal::Data, sample_format: cpal::SampleForma
     output
 }
 
+struct MacMicrophoneTestSession {
+    stop_sender: mpsc::Sender<()>,
+    worker: Option<JoinHandle<()>>,
+    level: Arc<AtomicU32>,
+}
+
+static MAC_MICROPHONE_TEST: OnceLock<Mutex<Option<MacMicrophoneTestSession>>> = OnceLock::new();
+
+/// Opens the selected CoreAudio input and keeps its stream alive until explicitly stopped.
+pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
+    stop_microphone_test();
+
+    let level = Arc::new(AtomicU32::new(0.0f32.to_bits()));
+    let callback_level = Arc::clone(&level);
+    let device_name = device_name.to_string();
+    let (stop_sender, stop_receiver) = mpsc::channel::<()>();
+    let (ready_sender, ready_receiver) = mpsc::sync_channel::<Result<(), String>>(1);
+
+    let worker = thread::Builder::new()
+        .name("kami-microphone-test".to_string())
+        .spawn(move || {
+            let stream_result = (|| -> Result<cpal::Stream, String> {
+                let device = find_input_device(&device_name)?;
+                let supported = device.default_input_config().map_err(|error| {
+                    format!("Impossible de lire l'entrée microphone « {device_name} » : {error}")
+                })?;
+                let sample_format = supported.sample_format();
+                let config: cpal::StreamConfig = supported.into();
+                let sample_level = Arc::clone(&callback_level);
+                let stream = device
+                    .build_input_stream_raw(
+                        &config,
+                        sample_format,
+                        move |data, _| {
+                            let bytes = microphone_samples_to_f32(data, sample_format);
+                            let mut sum = 0.0f64;
+                            let mut count = 0usize;
+                            for sample in bytes.chunks_exact(4) {
+                                let value = f32::from_le_bytes([
+                                    sample[0], sample[1], sample[2], sample[3],
+                                ]);
+                                if value.is_finite() {
+                                    sum += (value as f64) * (value as f64);
+                                    count += 1;
+                                }
+                            }
+                            if count > 0 {
+                                let rms = (sum / count as f64).sqrt().clamp(0.0, 1.0) as f32;
+                                sample_level.store(rms.to_bits(), Ordering::Release);
+                            }
+                        },
+                        |error| eprintln!("Microphone test stream error: {error}"),
+                        Some(Duration::from_secs(2)),
+                    )
+                    .map_err(|error| format!("Ouverture du microphone impossible : {error}"))?;
+                stream
+                    .play()
+                    .map_err(|error| format!("Démarrage du microphone impossible : {error}"))?;
+                Ok(stream)
+            })();
+
+            match stream_result {
+                Ok(stream) => {
+                    let _ = ready_sender.send(Ok(()));
+                    let _ = stop_receiver.recv();
+                    drop(stream);
+                }
+                Err(error) => {
+                    let _ = ready_sender.send(Err(error));
+                }
+            }
+        })
+        .map_err(|error| format!("Impossible de lancer le test microphone : {error}"))?;
+
+    match ready_receiver.recv_timeout(Duration::from_secs(30)) {
+        Ok(Ok(())) => {
+            let session = MacMicrophoneTestSession {
+                stop_sender,
+                worker: Some(worker),
+                level,
+            };
+            let state = MAC_MICROPHONE_TEST.get_or_init(|| Mutex::new(None));
+            *state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(session);
+            Ok(())
+        }
+        Ok(Err(error)) => {
+            let _ = worker.join();
+            Err(error)
+        }
+        Err(_) => {
+            let _ = stop_sender.send(());
+            let _ = worker.join();
+            Err("Le microphone n'a pas pu démarrer dans les 30 secondes. Vérifiez l'autorisation Microphone de macOS.".to_string())
+        }
+    }
+}
+
+/// Returns the latest RMS value without reopening the CoreAudio device.
+pub fn microphone_test_level() -> Option<f32> {
+    let state = MAC_MICROPHONE_TEST.get()?;
+    let guard = state.lock().ok()?;
+    guard.as_ref().map(|session| {
+        f32::from_bits(session.level.load(Ordering::Acquire)).clamp(0.0, 1.0)
+    })
+}
+
+/// Closes the persistent CoreAudio stream used by the microphone test.
+pub fn stop_microphone_test() {
+    let Some(state) = MAC_MICROPHONE_TEST.get() else {
+        return;
+    };
+    let session = state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    if let Some(mut session) = session {
+        let _ = session.stop_sender.send(());
+        if let Some(worker) = session.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 /// Samples the selected CoreAudio input briefly and returns its normalized RMS level.
 pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
     let device = find_input_device(device_name)?;
@@ -387,9 +510,12 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
     // The first CoreAudio buffers of some inputs (USB, Bluetooth, aggregate
     // devices) are warm-up silence. Wait for the first buffer, then keep the
     // loudest level seen over a short window instead of trusting that one buffer.
+    // macOS may display a system permission dialog when CoreAudio is first
+    // opened. Keep this user-triggered test alive long enough for the user to
+    // answer instead of timing out and encouraging another prompt on retry.
     let first = receiver
-        .recv_timeout(Duration::from_millis(1200))
-        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
+        .recv_timeout(Duration::from_secs(30))
+        .map_err(|_| "Aucun échantillon reçu du microphone après 30 secondes. Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
     let mut peak = first;
     let deadline = std::time::Instant::now() + Duration::from_millis(300);
     while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {

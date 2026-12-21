@@ -4,6 +4,10 @@ mod desktop_shortcut;
 mod igdb;
 mod sgdb;
 mod capture;
+#[cfg(any(target_os = "windows", test))]
+mod audio_timeline;
+#[cfg(target_os = "windows")]
+mod windows_capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
 mod commands;
@@ -18,6 +22,7 @@ mod epic_log;
 #[cfg(target_os = "linux")]
 mod heroic_local;
 mod launchers_local;
+mod medal;
 mod models;
 mod ocr;
 mod optimizer;
@@ -41,7 +46,7 @@ use commands::{
     get_app_build_info, get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
-    debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
+    debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, get_microphone_test_level, start_microphone_test, stop_microphone_test, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
     open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, set_game_discord_rpc_kami_option, sync_discord_rpc_cover_urls, remove_game_discord_rpc_appearance_override, reset_all_discord_rpc_appearance_overrides, rename_capture,
     reset_custom_heroes, reset_local_playtime_data, restore_boost, run_manual_boost, save_replay_clip, save_settings,
     send_capture_to_discord_webhook, set_custom_art, set_custom_hero, set_playtime_offset, set_game_boost_config, share_clip_link,
@@ -668,7 +673,11 @@ pub fn run() {
             install_cs2_gsi,
             install_dota2_gsi,
             list_audio_devices,
+            commands::list_output_devices,
             get_microphone_input_level,
+            get_microphone_test_level,
+            start_microphone_test,
+            stop_microphone_test,
             get_platform_info,
             ffmpeg::install_ffmpeg,
             igdb::get_igdb_status,
@@ -717,6 +726,12 @@ pub fn run() {
             list_captures,
             delete_capture,
             open_captures_folder,
+            medal::medal_open_login,
+            medal::medal_list_clips,
+            medal::medal_sync_recent_clips,
+            medal::medal_cached_clips,
+            medal::medal_toggle_pin,
+            medal::medal_clip_stream,
             get_app_version,
             get_app_build_info,
             check_for_update,
