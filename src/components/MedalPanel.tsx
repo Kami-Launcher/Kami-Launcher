@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ChevronDown, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
 
-const CLIPS_PER_BATCH = 100;
+const CLIPS_PER_PAGE = 100;
 
 function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalClip[] {
   const merged = [...existing];
@@ -41,7 +41,7 @@ function formatClipDate(created: number, locale: string): string {
 export function MedalPanel() {
   const { pick, locale } = useI18n();
   const [clips, setClips] = useState<MedalClip[]>([]);
-  const [visibleCount, setVisibleCount] = useState(CLIPS_PER_BATCH);
+  const [pageStart, setPageStart] = useState(0);
   const [nextOffset, setNextOffset] = useState<number | null>(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -59,6 +59,7 @@ export function MedalPanel() {
     try {
       const page = await api.medalListClips(0);
       setClips((current) => mergeMedalClips(current, page.clips));
+      setPageStart(0);
       // Keep the saved cursor when cached pages already extend past the first page.
       setNextOffset((current) => {
         if (current === null) return null;
@@ -80,7 +81,7 @@ export function MedalPanel() {
         const cachedPage = await api.medalCachedClips();
         if (active) {
           setClips(cachedPage.clips);
-          setVisibleCount(Math.min(CLIPS_PER_BATCH, cachedPage.clips.length));
+          setPageStart(0);
           setNextOffset(cachedPage.nextOffset);
           setUsingCache(cachedPage.clips.length > 0);
         }
@@ -93,14 +94,13 @@ export function MedalPanel() {
     return () => { active = false; };
   }, [refresh]);
 
-  const loadMore = async () => {
+  const goToNextPage = async () => {
     if (loadingMore || loading) return;
 
-    // Reveal cached clips immediately, while also fetching the next Medal page.
-    // This lets a legacy 5,000-clip cache resume beyond its old stopping point.
-    const revealingCached = visibleCount < clips.length;
-    if (revealingCached) {
-      setVisibleCount(Math.min(visibleCount + CLIPS_PER_BATCH, clips.length));
+    // Cached clips are browsed locally, 100 at a time, without growing the DOM.
+    if (pageStart + CLIPS_PER_PAGE < clips.length) {
+      setPageStart(pageStart + CLIPS_PER_PAGE);
+      return;
     }
     if (nextOffset === null) return;
 
@@ -109,8 +109,11 @@ export function MedalPanel() {
     try {
       const page = await api.medalListClips(nextOffset);
       const merged = mergeMedalClips(clips, page.clips);
+      const previousLength = clips.length;
       setClips(merged);
-      if (!revealingCached) setVisibleCount(merged.length);
+      if (merged.length > previousLength) {
+        setPageStart(previousLength);
+      }
       setNextOffset(page.nextOffset);
       setUsingCache(false);
     } catch (reason) {
@@ -229,7 +232,7 @@ export function MedalPanel() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {clips.slice(0, visibleCount).map((clip) => (
+          {clips.slice(pageStart, pageStart + CLIPS_PER_PAGE).map((clip) => (
             <button type="button" key={clip.id} onClick={() => void playClip(clip)} className="group min-w-0 text-left">
               <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
                 {clip.thumbnail ? (
@@ -267,29 +270,35 @@ export function MedalPanel() {
         </div>
       )}
 
-      {(visibleCount < clips.length || nextOffset !== null) && clips.length > 0 && (
-        <div className="flex flex-col items-center gap-2 pt-2">
+      {clips.length > 0 && (
+        <div className="flex items-center justify-center gap-4 pt-2">
           <button
             type="button"
-            onClick={() => void loadMore()}
-            disabled={loading || loadingMore}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-50"
+            onClick={() => setPageStart(Math.max(0, pageStart - CLIPS_PER_PAGE))}
+            disabled={pageStart === 0 || loading || loadingMore}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
           >
-            {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
-            {loadingMore
-              ? pick("Chargement…", "Loading…", "Cargando…", "Laden…")
-              : visibleCount < clips.length
-                ? pick("Afficher les 100 suivants", "Show the next 100", "Mostrar los siguientes 100", "Die nächsten 100 anzeigen")
-                : pick("Charger 100 clips supplémentaires", "Load 100 more clips", "Cargar 100 clips más", "100 weitere Clips laden")}
+            <ChevronLeft className="h-4 w-4" />
+            {pick("Précédent", "Previous", "Anterior", "Zurück")}
           </button>
-          <p className="text-[10px] text-white/35">
+          <div className="min-w-0 text-center text-[10px] text-white/40 tabular-nums">
             {pick(
-              `${Math.min(visibleCount, clips.length)} affichés sur ${clips.length} chargés`,
-              `${Math.min(visibleCount, clips.length)} shown of ${clips.length} loaded`,
-              `${Math.min(visibleCount, clips.length)} mostrados de ${clips.length} cargados`,
-              `${Math.min(visibleCount, clips.length)} von ${clips.length} geladen angezeigt`
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} sur ${clips.length} chargés`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} of ${clips.length} loaded`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} de ${clips.length} cargados`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} von ${clips.length} geladen`
             )}
-          </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void goToNextPage()}
+            disabled={loading || loadingMore || (pageStart + CLIPS_PER_PAGE >= clips.length && nextOffset === null)}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
+          >
+            {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {pick("Suivant", "Next", "Siguiente", "Weiter")}
+            {!loadingMore && <ChevronRight className="h-4 w-4" />}
+          </button>
         </div>
       )}
 
