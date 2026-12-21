@@ -1,9 +1,83 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { Home, RotateCcw } from "lucide-react";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Missing #root application mount point.");
 const root = rootElement as HTMLElement;
+
+type DemoChromeLanguage = "fr" | "en";
+
+function detectDemoChromeLanguage(): DemoChromeLanguage {
+  if (typeof navigator === "undefined") return "en";
+  const languages = [
+    ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+    navigator.language || "",
+  ];
+  for (const value of languages) {
+    const code = value.trim().toLowerCase().split(/[-_]/)[0];
+    if (code === "fr") return "fr";
+    if (code === "en") return "en";
+  }
+  return "en";
+}
+
+function DemoLayout({
+  base,
+  onReset,
+  children,
+}: {
+  base: string;
+  onReset: () => void;
+  children: ReactNode;
+}) {
+  const [language, setLanguage] = useState<DemoChromeLanguage>(() => {
+    try {
+      const selected = localStorage.getItem("kami-web-demo-language-choice");
+      if (selected === "fr" || selected === "en") return selected;
+    } catch {
+      // Use the browser language if storage is unavailable.
+    }
+    return detectDemoChromeLanguage();
+  });
+
+  useEffect(() => {
+    const onLanguageChange = (event: Event) => {
+      const selected = (event as CustomEvent<string>).detail;
+      if (selected === "fr" || selected === "en") setLanguage(selected);
+    };
+    window.addEventListener("kami-web-demo-language-changed", onLanguageChange);
+    return () => window.removeEventListener("kami-web-demo-language-changed", onLanguageChange);
+  }, []);
+
+  const english = language === "en";
+
+  return (
+    <div className="kami-demo-layout">
+      <div className="kami-demo-banner">
+        <div className="kami-demo-actions">
+          <a className="kami-demo-home" href={base} aria-label={english ? "Back to Kami Launcher website" : "Retour au site Kami Launcher"}>
+            <Home size={15} />
+            <span>{english ? "Back to website" : "Retour au site"}</span>
+          </a>
+          <button
+            type="button"
+            className="kami-demo-reset"
+            onClick={onReset}
+            aria-label={english ? "Reset the demo" : "Réinitialiser la démo"}
+            title={english ? "Clear browser data and reset the demo" : "Effacer les données du navigateur et réinitialiser la démo"}
+          >
+            <RotateCcw size={14} />
+            <span>{english ? "Reset demo" : "Reset la démo"}</span>
+          </button>
+        </div>
+        <span className="kami-demo-banner-title">KAMI LAUNCHER <b>/</b> {english ? "INTERACTIVE DEMO" : "DÉMONSTRATION INTERACTIVE"}</span>
+        <span className="kami-demo-banner-status"><i /> {english ? "DEMO MODE" : "MODE DÉMO"}</span>
+      </div>
+      <div className="kami-demo-viewport">{children}</div>
+    </div>
+  );
+}
 
 function isDemoRoute() {
   const basePath = new URL(import.meta.env.BASE_URL || "/", window.location.origin).pathname.replace(/\/+$/, "");
@@ -16,10 +90,7 @@ async function bootstrap() {
     document.documentElement.classList.add("kami-demo-mode");
     await import("../../src/index.css");
     await import("./web.css");
-    const [{ default: LauncherApp }, { Home, RotateCcw }] = await Promise.all([
-      import("../../src/App"),
-      import("lucide-react"),
-    ]);
+    const { default: LauncherApp } = await import("../../src/App");
     const base = import.meta.env.BASE_URL || "/";
     const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
 
@@ -66,31 +137,9 @@ async function bootstrap() {
         {embedded ? (
           <LauncherApp />
         ) : (
-          <div className="kami-demo-layout">
-            <div className="kami-demo-banner">
-              <div className="kami-demo-actions">
-                <a className="kami-demo-home" href={base} aria-label="Retour au site Kami Launcher">
-                  <Home size={15} />
-                  <span>Retour au site</span>
-                </a>
-                <button
-                  type="button"
-                  className="kami-demo-reset"
-                  onClick={resetDemo}
-                  aria-label="Réinitialiser la démo"
-                  title="Effacer les données du navigateur et réinitialiser la démo"
-                >
-                  <RotateCcw size={14} />
-                  <span>Reset la démo</span>
-                </button>
-              </div>
-              <span className="kami-demo-banner-title">KAMI LAUNCHER <b>/</b> DÉMONSTRATION INTERACTIVE</span>
-              <span className="kami-demo-banner-status"><i /> MODE DÉMO</span>
-            </div>
-            <div className="kami-demo-viewport">
-              <LauncherApp />
-            </div>
-          </div>
+          <DemoLayout base={base} onReset={resetDemo}>
+            <LauncherApp />
+          </DemoLayout>
         )}
       </StrictMode>
     );
