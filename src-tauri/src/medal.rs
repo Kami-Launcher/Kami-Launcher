@@ -431,6 +431,7 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
     let next_offset = match (saved_offset, scanned_next_offset) {
         (None, _) => None,
         (Some(previous), Some(scanned)) => Some(previous.max(scanned)),
+        (Some(0), None) => None,
         (Some(previous), None) => Some(previous),
     };
 
