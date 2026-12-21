@@ -169,6 +169,20 @@ fn is_medal_cdn_url(value: &str) -> bool {
         && url.host_str().is_some_and(|host| host == "cdn.medal.tv" || host.ends_with(".cdn.medal.tv"))
 }
 
+fn value_as_bool(value: Option<&Value>) -> Option<bool> {
+    match value? {
+        Value::Bool(value) => Some(*value),
+        Value::Number(value) => value.as_i64().map(|n| n != 0)
+            .or_else(|| value.as_f64().map(|n| n != 0.0)),
+        Value::String(value) => match value.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
     let poster_id = value_id(value.get("poster").and_then(|poster| poster.get("userId")))?;
     if poster_id != own_user_id || value.get("privacy").and_then(Value::as_i64) != Some(0) {
@@ -178,9 +192,9 @@ fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return None;
     }
-    if value.get("requireLogin").and_then(Value::as_bool) == Some(true)
-        || value.get("hasAccess").and_then(Value::as_bool) == Some(false)
-        || value.get("processed").and_then(Value::as_bool) == Some(false)
+    if value_as_bool(value.get("requireLogin")) == Some(true)
+        || value_as_bool(value.get("hasAccess")) == Some(false)
+        || value_as_bool(value.get("processed")) == Some(false)
         || value.get("state").and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(false)
     {
         return None;
@@ -255,9 +269,9 @@ pub async fn medal_list_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> 
 fn is_public_playable(value: &Value) -> bool {
     let state = value.get("state");
     value.get("privacy").and_then(Value::as_i64) == Some(0)
-        && value.get("hasAccess").and_then(Value::as_bool) == Some(true)
-        && value.get("requireLogin").and_then(Value::as_bool) == Some(false)
-        && value.get("processed").and_then(Value::as_bool) == Some(true)
+        && value_as_bool(value.get("hasAccess")) == Some(true)
+        && value_as_bool(value.get("requireLogin")) == Some(false)
+        && value_as_bool(value.get("processed")) == Some(true)
         && state.and_then(|s| s.get("type")).and_then(Value::as_str) == Some("published")
         && state.and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(true)
 }
