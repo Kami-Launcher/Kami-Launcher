@@ -27,6 +27,9 @@ pub struct MedalClip {
     // Older cache files do not contain this field; missing means public.
     #[serde(default)]
     pub privacy: i64,
+    /// User pin stored in the local Medal cache, not synced from Medal.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -240,7 +243,7 @@ fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
         .filter_map(|key| value.get(*key).and_then(Value::as_str))
         .find(|url| is_medal_cdn_url(url)).unwrap_or("").to_owned();
 
-    Some(MedalClip { id, title, game, created, seconds, views, thumbnail, privacy })
+    Some(MedalClip { id, title, game, created, seconds, views, thumbnail, privacy, pinned: false })
 }
 
 #[tauri::command]
@@ -350,7 +353,9 @@ fn merge_recent_medal_clips(existing: &mut Vec<MedalClip>, incoming: Vec<MedalCl
             } else {
                 None
             };
+            let pinned = current.pinned;
             *current = clip;
+            current.pinned = pinned;
             if let Some(path) = cached_thumbnail {
                 current.thumbnail = path;
             }
@@ -626,6 +631,30 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
 }
 
 #[tauri::command]
+pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String> {
+    if clip_id.is_empty() || !clip_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Identifiant de clip Medal invalide.".into());
+    }
+
+    let directory = medal_cache_directory(&app)?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+    let mut clips = read_medal_cached_clip_list(&directory)?;
+    let clip = clips.iter_mut().find(|clip| clip.id == clip_id)
+        .ok_or_else(|| "Ce clip Medal n'est pas présent dans le cache local. Synchronise d'abord tes clips.".to_string())?;
+    clip.pinned = !clip.pinned;
+    let pinned = clip.pinned;
+
+    let serialized = serde_json::to_vec(&clips)
+        .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
+    let cache_file = directory.join("clips.json");
+    std::fs::write(cache_file, serialized)
+        .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+
+    Ok(pinned)
+}
+
+#[tauri::command]
 pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String> {
     let directory = medal_cache_directory(&app)?;
     let mut clips = read_medal_cached_clip_list(&directory)?;
@@ -730,6 +759,7 @@ mod tests {
             views: 0,
             thumbnail: String::new(),
             privacy: 0,
+            pinned: false,
         }
     }
 
@@ -791,5 +821,19 @@ mod tests {
             "older",
         ]);
         assert_eq!(cached[1].title, "Updated title");
+    }
+
+    #[test]
+    fn recent_sync_preserves_local_medal_pins() {
+        let mut cached = vec![stored_clip("keep-pinned", "Old title")];
+        cached[0].pinned = true;
+
+        merge_recent_medal_clips(
+            &mut cached,
+            vec![stored_clip("keep-pinned", "Updated title")],
+        );
+
+        assert!(cached[0].pinned);
+        assert_eq!(cached[0].title, "Updated title");
     }
 }
