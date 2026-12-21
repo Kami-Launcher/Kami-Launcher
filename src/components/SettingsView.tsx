@@ -443,7 +443,17 @@ export function SettingsView({
   const [outputDevices, setOutputDevices] = useState<string[]>([]);
   useEffect(() => {
     if (tab !== "captures") return;
-    api.listOutputDevices().then(setOutputDevices).catch(() => setOutputDevices([]));
+    let active = true;
+    void api.listOutputDevices()
+      .then((devices) => {
+        if (active) setOutputDevices(Array.isArray(devices) ? devices : []);
+      })
+      .catch(() => {
+        if (active) setOutputDevices([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [tab]);
   const audioDevicesRequestInFlight = useRef(false);
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
@@ -2590,7 +2600,7 @@ export function SettingsView({
                               )
                             : pick("Auto (Son PC)", "Auto (PC Audio)", "Auto (Audio PC)", "Auto (PC-Audio)")}
                       </button>
-                      {platform?.os !== "macos" && (platform?.os === "windows" ? outputDevices : audioDevices).slice(0, 6).map((dev) => {
+                      {platform?.os !== "macos" && (platform?.os === "windows" ? outputDevices : audioDevices).filter((dev): dev is string => typeof dev === "string").slice(0, 6).map((dev) => {
                         const on = settings.capture.audio_device === dev;
                         const shortLabel = dev.length > 26 ? `${dev.slice(0, 24)}…` : dev;
                         return (
