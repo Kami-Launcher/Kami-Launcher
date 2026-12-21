@@ -210,6 +210,17 @@ export function HeroSection({
               </AnimatePresence>
             </div>
 
+            <div className="w-full basis-full text-center -mt-1">
+              <a
+                href="https://github.com/LeNomade75/Kami-Launcher/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-[#a3a3a3] hover:text-white underline underline-offset-4 transition-colors"
+              >
+                Autres téléchargements sur GitHub
+              </a>
+            </div>
+
             <a
               href="#library"
               className="game-launcher-press inline-flex items-center justify-center min-h-[58px] px-6 rounded-full text-[15px] font-semibold bg-[#383838] hover:bg-[#484848] text-[#f5f5f5]"
