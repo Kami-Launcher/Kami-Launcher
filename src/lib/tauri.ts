@@ -105,6 +105,8 @@ export interface MedalClip {
   seconds: number;
   views: number;
   thumbnail: string;
+  /** Medal privacy value: 0 is public, non-zero values are non-public. */
+  privacy: number;
 }
 
 export const api = {
