@@ -80,6 +80,8 @@ function buildDailyMinutes(): Record<string, number> {
 
 const activityLog = buildDailyMinutes();
 
+const DEMO_LANGUAGE_CHOICE_KEY = "kami-web-demo-language-choice";
+
 const defaultSettings: AppSettings = {
   steam_api_key: "",
   steam_id: "",
@@ -120,7 +122,6 @@ const defaultSettings: AppSettings = {
   hide_unplayed_quick: false,
   minimize_on_launch: false,
   process_poll_secs: 3,
-  language: "fr",
   custom_heroes: {},
   custom_covers: {},
   custom_logos: {},
@@ -378,9 +379,21 @@ function readSettings(): AppSettings {
   } catch {
     stored = {};
   }
+  let chosenLanguage: AppSettings["language"] = undefined;
+  try {
+    const savedLanguage = localStorage.getItem(DEMO_LANGUAGE_CHOICE_KEY);
+    if (savedLanguage === "fr" || savedLanguage === "en" || savedLanguage === "es" || savedLanguage === "de" || savedLanguage === "pl") {
+      chosenLanguage = savedLanguage;
+    }
+  } catch {
+    // The LanguagePrompt still works in memory when browser storage is disabled.
+  }
   settingsCache = {
     ...defaultSettings,
     ...stored,
+    // Ignore legacy demo defaults: the language is considered chosen only after
+    // the visitor explicitly selects it in the first-run language prompt.
+    language: chosenLanguage,
     capture: { ...defaultCapture, ...(stored.capture ?? {}) },
     boost: { ...defaultBoost, ...(stored.boost ?? {}) },
     custom_heroes: stored.custom_heroes ?? defaultSettings.custom_heroes,
@@ -402,6 +415,7 @@ function persistSettings(next: AppSettings): AppSettings {
   settingsCache = next;
   try {
     localStorage.setItem("kami-web-demo-settings", JSON.stringify(next));
+    if (next.language) localStorage.setItem(DEMO_LANGUAGE_CHOICE_KEY, next.language);
   } catch {
     // The preview remains usable in memory if browser storage is disabled.
   }
