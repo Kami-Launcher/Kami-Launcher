@@ -1466,18 +1466,6 @@ pub fn start_background_watcher(app: AppHandle) {
                 let game_art_url = game_art_candidate
                     .map(remote_art_url)
                     .filter(|url| url.starts_with("https://"));
-                let rpc_debug_signature = format!(
-                    "game={};id={};mode={};artwork={};enabled={};allowed={};candidate_present={};https_art={};cover_sync={}",
-                    active_game_name.as_deref().unwrap_or("<none>"),
-                    selected_game_id.unwrap_or("<none>"),
-                    effective_mode,
-                    kami_artwork,
-                    settings.discord_rpc_enabled,
-                    rpc_game_allowed,
-                    game_art_candidate.is_some(),
-                    game_art_url.is_some(),
-                    synchronized_cover_url.is_some(),
-                );
                 let use_game_art = effective_mode == "kami" && matches!(kami_artwork, "cover" | "icon");
                 crate::discord_rpc::sync_discord_presence_with_assets(
                     settings.discord_rpc_enabled,
