@@ -3101,6 +3101,17 @@ pub fn stop_microphone_test() {
     crate::capture::stop_microphone_test();
 }
 
+/// Playback devices that can be recorded in loopback (Windows only).
+#[tauri::command(async)]
+pub fn list_output_devices() -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        return crate::windows_capture::list_outputs();
+    }
+    #[cfg(not(target_os = "windows"))]
+    Vec::new()
+}
+
 #[tauri::command]
 pub fn list_audio_devices() -> Vec<String> {
     capture::list_audio_devices()

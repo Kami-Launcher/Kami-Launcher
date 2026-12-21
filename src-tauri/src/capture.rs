@@ -2,15 +2,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
-#[cfg(target_os = "windows")]
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(target_os = "windows")]
-use std::sync::mpsc;
+use crate::windows_capture;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
@@ -21,7 +19,6 @@ use crate::overlay;
 use crate::storage::load_settings;
 
 const SEGMENT_SECS: u32 = 3;
-const WASAPI_LOOPBACK_DEVICE: &str = "__wasapi_loopback__";
 
 trait CommandNoWindow {
     fn no_window(&mut self) -> &mut Self;
@@ -46,8 +43,8 @@ struct ReplayState {
     audio_active: bool,
     mic_active: bool,
     audio_device: String,
-    audio_thread: Option<std::thread::JoinHandle<Result<(), String>>>,
-    audio_thread_stop: Option<Arc<AtomicBool>>,
+    #[cfg(target_os = "windows")]
+    windows_audio: Option<windows_capture::AudioSession>,
     #[cfg(target_os = "macos")]
     macos_session: Option<crate::macos_capture::MacCaptureSession>,
     buffer_dir: Option<PathBuf>,
@@ -65,8 +62,8 @@ impl Default for ReplayState {
             audio_active: false,
             mic_active: false,
             audio_device: String::new(),
-            audio_thread: None,
-            audio_thread_stop: None,
+            #[cfg(target_os = "windows")]
+            windows_audio: None,
             #[cfg(target_os = "macos")]
             macos_session: None,
             buffer_dir: None,
@@ -260,231 +257,18 @@ pub fn is_ffmpeg_available() -> bool {
 }
 
 #[cfg(target_os = "windows")]
-struct WindowsMicrophoneTestSession {
-    child: Child,
-    reader: Option<std::thread::JoinHandle<()>>,
-    stderr_reader: Option<std::thread::JoinHandle<()>>,
-    level: Arc<AtomicU32>,
-}
+pub use crate::windows_capture::{
+    list_microphones as list_audio_devices, microphone_test_level, start_microphone_test,
+    stop_microphone_test,
+};
 
-#[cfg(target_os = "windows")]
-static WINDOWS_MICROPHONE_TEST: OnceLock<Mutex<Option<WindowsMicrophoneTestSession>>> =
-    OnceLock::new();
-
-/// Starts a continuous DirectShow microphone stream and waits for its first PCM samples.
-#[cfg(target_os = "windows")]
-pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
-    stop_microphone_test();
-
-    let input = format!("audio={device_name}");
-    let mut child = Command::new("ffmpeg")
-        .args([
-            "-hide_banner", "-loglevel", "error",
-            "-f", "dshow", "-i", &input,
-            "-vn", "-ac", "1", "-ar", "16000",
-            "-f", "f32le", "pipe:1",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .no_window()
-        .spawn()
-        .map_err(|error| format!("Impossible de démarrer le test micro FFmpeg : {error}"))?;
-
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "Le flux audio du microphone n'a pas pu être ouvert.".to_string())?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "Le diagnostic FFmpeg du microphone n'a pas pu être lu.".to_string())?;
-
-    let diagnostic = Arc::new(Mutex::new(String::new()));
-    let stderr_diagnostic = Arc::clone(&diagnostic);
-    let stderr_reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = BufReader::new(stderr).read_to_string(&mut text);
-        *stderr_diagnostic.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = text;
-    });
-
-    let level = Arc::new(AtomicU32::new(0.0f32.to_bits()));
-    let reader_level = Arc::clone(&level);
-    let (ready_sender, ready_receiver) = mpsc::sync_channel::<Result<(), String>>(1);
-    let reader = std::thread::spawn(move || {
-        let mut reader = BufReader::new(stdout);
-        let mut bytes = vec![0u8; 1024 * 4];
-        let mut first_sample = true;
-        loop {
-            if let Err(error) = reader.read_exact(&mut bytes) {
-                if first_sample {
-                    let _ = ready_sender.send(Err(format!(
-                        "Le microphone n'a fourni aucun échantillon audio : {error}"
-                    )));
-                }
-                break;
-            }
-            let mut sum = 0.0f64;
-            let mut count = 0usize;
-            for sample in bytes.chunks_exact(4) {
-                let value = f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
-                if value.is_finite() {
-                    sum += (value as f64) * (value as f64);
-                    count += 1;
-                }
-            }
-            if count > 0 {
-                let rms = (sum / count as f64).sqrt().clamp(0.0, 1.0) as f32;
-                reader_level.store(rms.to_bits(), Ordering::Release);
-            }
-            if first_sample {
-                first_sample = false;
-                let _ = ready_sender.send(Ok(()));
-            }
-        }
-    });
-
-    let startup_result = ready_receiver.recv_timeout(Duration::from_secs(8));
-    match startup_result {
-        Ok(Ok(())) => {
-            let state = WINDOWS_MICROPHONE_TEST.get_or_init(|| Mutex::new(None));
-            *state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                Some(WindowsMicrophoneTestSession {
-                    child,
-                    reader: Some(reader),
-                    stderr_reader: Some(stderr_reader),
-                    level,
-                });
-            Ok(())
-        }
-        result => {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = reader.join();
-            let _ = stderr_reader.join();
-            let detail = diagnostic
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .trim()
-                .to_string();
-            match result {
-                Ok(Err(error)) => Err(if detail.is_empty() {
-                    error
-                } else {
-                    format!("{error}. Détail FFmpeg : {detail}")
-                }),
-                Err(_) => Err(if detail.is_empty() {
-                    "Le microphone n'a fourni aucun signal après 8 secondes. Vérifiez le périphérique sélectionné et les autorisations Windows.".to_string()
-                } else {
-                    format!("Impossible d'ouvrir le microphone. Détail FFmpeg : {detail}")
-                }),
-                _ => Err("Le démarrage du test microphone a échoué.".to_string()),
-            }
-        }
-    }
-}
-
-/// Reads the latest level from the existing FFmpeg process; does not reopen the mic.
-#[cfg(target_os = "windows")]
-pub fn microphone_test_level() -> Option<f32> {
-    let state = WINDOWS_MICROPHONE_TEST.get()?;
-    let guard = state.lock().ok()?;
-    guard.as_ref().map(|session| {
-        f32::from_bits(session.level.load(Ordering::Acquire)).clamp(0.0, 1.0)
-    })
-}
-
-/// Stops FFmpeg and releases the DirectShow microphone.
-#[cfg(target_os = "windows")]
-pub fn stop_microphone_test() {
-    let Some(state) = WINDOWS_MICROPHONE_TEST.get() else {
-        return;
-    };
-    let session = state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-    if let Some(mut session) = session {
-        let _ = session.child.kill();
-        let _ = session.child.wait();
-        if let Some(reader) = session.reader.take() {
-            let _ = reader.join();
-        }
-        if let Some(reader) = session.stderr_reader.take() {
-            let _ = reader.join();
-        }
-    }
-}
-
-/// Discovers all DirectShow audio capture devices available on Windows.
-/// Captures a short sample from the selected DirectShow microphone and measures RMS.
 #[cfg(target_os = "windows")]
 pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
-    let output = Command::new("ffmpeg")
-        .args([
-            "-hide_banner", "-loglevel", "error",
-            "-f", "dshow", "-i", &format!("audio={device_name}"),
-            "-t", "0.35", "-vn", "-ac", "1", "-ar", "16000",
-            "-f", "f32le", "pipe:1",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .no_window()
-        .output()
-        .map_err(|error| format!("Impossible de démarrer le test micro FFmpeg : {error}"))?;
-    if output.stdout.len() < 4 {
-        let detail = String::from_utf8_lossy(&output.stderr);
-        return Err(if detail.trim().is_empty() {
-            "Aucun échantillon reçu du microphone. Vérifiez le périphérique et les autorisations Windows.".to_string()
-        } else {
-            format!("Capture du microphone impossible : {}", detail.trim())
-        });
-    }
-    let mut sum = 0.0f64;
-    let mut count = 0usize;
-    for chunk in output.stdout.chunks_exact(4) {
-        let sample = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-        if sample.is_finite() {
-            sum += (sample as f64) * (sample as f64);
-            count += 1;
-        }
-    }
-    if count == 0 {
-        return Err("Le microphone n'a fourni aucun échantillon audio exploitable.".to_string());
-    }
-    Ok((sum / count as f64).sqrt().clamp(0.0, 1.0) as f32)
-}
-
-#[cfg(target_os = "windows")]
-pub fn list_audio_devices() -> Vec<String> {
-    let Ok(output) = Command::new("ffmpeg")
-        .args(["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .no_window()
-        .output()
-    else {
-        return Vec::new();
-    };
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let mut devices = Vec::new();
-    for line in stderr.lines() {
-        if !line.contains("(audio)") {
-            continue;
-        }
-        if let Some(first_q) = line.find('"') {
-            let rest = &line[first_q + 1..];
-            if let Some(second_q) = rest.find('"') {
-                let name = rest[..second_q].trim().to_string();
-                if !name.is_empty() && !devices.contains(&name) {
-                    devices.push(name);
-                }
-            }
-        }
-    }
-    devices
+    start_microphone_test(device_name)?;
+    std::thread::sleep(Duration::from_millis(350));
+    let level = microphone_test_level().unwrap_or(0.0);
+    stop_microphone_test();
+    Ok(level)
 }
 
 #[cfg(target_os = "linux")]
@@ -535,6 +319,7 @@ fn default_sink_monitor() -> Option<String> {
     }
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 /// ffmpeg input args for the desktop video source.
 fn video_input_args(fps: &str, draw_mouse: &str) -> Vec<String> {
     #[cfg(target_os = "linux")]
@@ -570,61 +355,17 @@ fn video_input_args(fps: &str, draw_mouse: &str) -> Vec<String> {
     }
 }
 
-/// FFmpeg input args for one capture source (native WASAPI pipe, DirectShow, or PulseAudio/PipeWire).
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+/// FFmpeg input args for one PulseAudio/PipeWire source (Linux).
 fn audio_input_args(device: &str) -> Vec<String> {
-    #[cfg(target_os = "windows")]
-    {
-        if device == WASAPI_LOOPBACK_DEVICE {
-            return vec![
-                "-thread_queue_size".into(),
-                "512".into(),
-                "-f".into(),
-                "s16le".into(),
-                "-ar".into(),
-                "48000".into(),
-                "-ac".into(),
-                "2".into(),
-                "-i".into(),
-                "pipe:0".into(),
-            ];
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        vec![
-            "-thread_queue_size".into(),
-            "512".into(),
-            "-f".into(),
-            "pulse".into(),
-            "-i".into(),
-            device.to_string(),
-        ]
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        vec![
-            "-f".into(),
-            "dshow".into(),
-            "-thread_queue_size".into(),
-            "512".into(),
-            "-audio_buffer_size".into(),
-            "50".into(),
-            "-i".into(),
-            format!("audio={device}"),
-        ]
-    }
+    ["-thread_queue_size", "512", "-f", "pulse", "-i", device].map(String::from).to_vec()
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn resolve_system_audio_device(requested: &str, available: &[String]) -> Option<String> {
     let req = requested.trim();
     if req.eq_ignore_ascii_case("none") {
         return None;
-    }
-
-    #[cfg(target_os = "windows")]
-    if req.is_empty() || req.eq_ignore_ascii_case("auto") {
-        // Capture the active Windows playback mix directly; no Stereo Mix device required.
-        return Some(WASAPI_LOOPBACK_DEVICE.to_string());
     }
 
     if available.is_empty() {
@@ -669,6 +410,7 @@ fn resolve_system_audio_device(requested: &str, available: &[String]) -> Option<
     None
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn resolve_mic_device(requested: &str, available: &[String], sys_dev: Option<&str>) -> Option<String> {
     let req = requested.trim();
     if req.is_empty() || req.eq_ignore_ascii_case("none") || available.is_empty() {
@@ -684,11 +426,15 @@ fn resolve_mic_device(requested: &str, available: &[String], sys_dev: Option<&st
     Some(found)
 }
 
+fn is_segment(path: &Path) -> bool {
+    matches!(path.extension().and_then(|e| e.to_str()), Some("ts" | "mkv"))
+}
+
 fn clear_buffer_ts(dir: &Path) {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("ts") {
+            if is_segment(&path) {
                 let _ = fs::remove_file(path);
             }
         }
@@ -703,7 +449,7 @@ fn count_valid_ts_segments(dir: &Path) -> u32 {
         .flatten()
         .filter(|e| {
             let p = e.path();
-            p.extension().and_then(|ext| ext.to_str()) == Some("ts")
+            is_segment(&p)
                 && e.metadata().map(|m| m.len() > 2048).unwrap_or(false)
         })
         .count() as u32
@@ -729,33 +475,19 @@ pub fn get_replay_status(app: &AppHandle) -> ReplayStatus {
             }
         }
     }
-    let audio_thread_finished = guard
-        .audio_thread
-        .as_ref()
-        .map(|thread| thread.is_finished())
-        .unwrap_or(false);
-    if child_exited || audio_thread_finished {
+    #[cfg(target_os = "windows")]
+    {
         if child_exited {
-            if let Some(stop) = guard.audio_thread_stop.as_ref() {
-                stop.store(true, Ordering::Release);
+            guard.windows_audio = None;
+        } else if active {
+            if let Some(warning) = guard.windows_audio.as_ref().and_then(|audio| audio.warning()) {
+                guard.last_error = Some(warning);
+            } else if guard.last_error.as_deref().is_some_and(|e| {
+                e.starts_with("Microphone :") || e.starts_with("Son du PC :")
+            }) {
+                guard.last_error = None;
             }
         }
-        if let Some(thread) = guard.audio_thread.take() {
-            match thread.join() {
-                Ok(Err(error)) => {
-                    guard.audio_active = false;
-                    guard.last_error = Some(format!("Capture audio WASAPI : {error}"));
-                }
-                Err(_) => {
-                    guard.audio_active = false;
-                    guard.last_error = Some("Le thread de capture audio WASAPI s’est interrompu.".into());
-                }
-                Ok(Ok(())) => {
-                    guard.audio_active = false;
-                }
-            }
-        }
-        guard.audio_thread_stop = None;
     }
 
     #[cfg(target_os = "macos")]
@@ -797,13 +529,12 @@ pub fn get_replay_status(app: &AppHandle) -> ReplayStatus {
 }
 
 pub fn stop_replay_buffer_process() {
+    #[cfg(target_os = "windows")]
+    REPLAY_GENERATION.fetch_add(1, Ordering::SeqCst);
     let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(target_os = "macos")]
     if let Some(session) = guard.macos_session.take() {
         let _ = session.stop();
-    }
-    if let Some(stop) = guard.audio_thread_stop.take() {
-        stop.store(true, Ordering::Release);
     }
     if let Some(mut child) = guard.child.take() {
         #[cfg(target_os = "macos")]
@@ -831,8 +562,10 @@ pub fn stop_replay_buffer_process() {
             let _ = child.wait();
         }
     }
-    if let Some(thread) = guard.audio_thread.take() {
-        let _ = thread.join();
+    // After FFmpeg is gone, so a blocked audio pipe write can return.
+    #[cfg(target_os = "windows")]
+    {
+        guard.windows_audio = None;
     }
     guard.encoder.clear();
     guard.audio_active = false;
@@ -857,11 +590,11 @@ fn quality_cq(quality: &str) -> &'static str {
     }
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 struct PipelineSpec {
     label: String,
     has_audio: bool,
     has_mic: bool,
-    uses_wasapi_loopback: bool,
     args: Vec<String>,
 }
 
@@ -1023,6 +756,7 @@ fn primary_screen_height() -> Option<u32> {
     None
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 /// Audio part of the filter graph: `(input args, filter chains, output maps)`.
 /// `first_idx` is the ffmpeg input index the first audio device will get.
 fn audio_graph(
@@ -1060,14 +794,8 @@ fn audio_graph(
     (inputs, vec![chain], maps)
 }
 
-/// Every capture pipeline worth trying, best first. On Windows:
-/// 1. Desktop Duplication straight into the GPU encoder (zero-copy: frames never
-///    leave VRAM, the Medal/ShadowPlay approach, near-zero CPU cost).
-/// 2. Desktop Duplication with a CPU round-trip (needed for downscaling).
-/// 3. GDI grab (legacy, slow; last resort).
-///
-/// Each is offered with system+mic audio, then system only, then video only, so
-/// an audio driver problem never prevents recording.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+/// Linux x11grab pipelines: system+mic, then system only, then video only.
 fn build_video_pipelines(
     fps: u32,
     codec: &str,
@@ -1085,45 +813,6 @@ fn build_video_pipelines(
     let append_audio_mode = |list: &mut Vec<PipelineSpec>, sys: Option<&str>, mic: Option<&str>| {
         let has_audio = sys.is_some() || mic.is_some();
         let has_mic = mic.is_some();
-        let uses_wasapi_loopback = sys == Some(WASAPI_LOOPBACK_DEVICE);
-
-        #[cfg(target_os = "windows")]
-        {
-            let dda = format!("ddagrab=framerate={fps}:draw_mouse={draw_mouse}");
-            let mut push_dda = |label: String, video_chain: String, enc_args: &Vec<String>| {
-                let (inputs, mut fc_parts, maps) = audio_graph(0, sys, mic, mic_ns);
-                fc_parts.insert(0, format!("{video_chain},setpts=PTS-STARTPTS[vout]"));
-                let mut args = vec!["-init_hw_device".to_string(), "d3d11va".to_string()];
-                args.extend(inputs);
-                args.extend(["-filter_complex".into(), fc_parts.join(";")]);
-                args.extend(["-map".into(), "[vout]".into()]);
-                args.extend(maps);
-                args.extend(enc_args.iter().cloned());
-                list.push(PipelineSpec { label, has_audio, has_mic, uses_wasapi_loopback, args });
-            };
-
-            // 1) Zero-copy: NVENC and AMF take D3D11 textures directly; QSV maps them.
-            if scale_opt.is_none() {
-                for (enc_label, family, enc_args) in &encoders {
-                    let chain = match *family {
-                        "nvenc" | "amf" => dda.clone(),
-                        "qsv" => format!("{dda},hwmap=derive_device=qsv,format=qsv"),
-                        _ => continue,
-                    };
-                    push_dda(format!("DDA+{enc_label} zero-copy"), chain, enc_args);
-                }
-            }
-
-            // 2) DDA with a CPU round-trip, for downscaling or encoders refusing GPU frames.
-            for (enc_label, family, enc_args) in &encoders {
-                let pix = if *family == "qsv" { "nv12" } else { "yuv420p" };
-                let scale = scale_opt.map(|sc| format!("{sc},")).unwrap_or_default();
-                let chain = format!("{dda},hwdownload,format=bgra,{scale}format={pix}");
-                push_dda(format!("DDA+{enc_label}"), chain, enc_args);
-            }
-        }
-
-        // 3) gdigrab (Windows) / x11grab (Linux).
         for (enc_label, family, enc_args) in &encoders {
             let mut args = video_input_args(&fps_str, draw_mouse);
             let (inputs, mut fc_parts, maps) = audio_graph(1, sys, mic, mic_ns);
@@ -1139,7 +828,6 @@ fn build_video_pipelines(
                 label: (*enc_label).to_string(),
                 has_audio,
                 has_mic,
-                uses_wasapi_loopback,
                 args,
             });
         }
@@ -1158,109 +846,6 @@ fn build_video_pipelines(
 
     out
 }
-
-#[cfg(target_os = "windows")]
-fn spawn_wasapi_loopback_capture(
-    mut writer: std::process::ChildStdin,
-    stop: Arc<AtomicBool>,
-) -> std::thread::JoinHandle<Result<(), String>> {
-    std::thread::spawn(move || {
-        use std::io::Write;
-        use wasapi::{
-            AudioClient, Direction, SampleType, StreamMode, WaveFormat,
-        };
-
-        let com_result = wasapi::initialize_mta();
-        if com_result.is_err() {
-            return Err(format!("Initialisation COM/WASAPI impossible : {com_result:?}"));
-        }
-
-        let result = (|| -> Result<(), String> {
-            // Windows captures the active render mix, then converts it to a stable
-            // 48 kHz / stereo / signed 16-bit stream for FFmpeg's raw PCM demuxer.
-            let mut client = AudioClient::new_default_device_client(Direction::Render)
-                .map_err(|error| format!("Sortie audio Windows inaccessible : {error:?}"))?;
-            let format = WaveFormat::new(16, 16, SampleType::Int, 48_000, 2, Some(3));
-            let (default_period_hns, _) = client
-                .get_device_period()
-                .map_err(|error| format!("Lecture de la fréquence audio Windows impossible : {error:?}"))?;
-            client
-                .initialize_client(
-                    &format,
-                    Direction::Capture,
-                    StreamMode::PollingShared {
-                        autoconvert: true,
-                        buffer_duration_hns: default_period_hns,
-                    },
-                    None,
-                )
-                .map_err(|error| format!("Démarrage WASAPI Loopback impossible : {error:?}"))?;
-
-            let capture = client
-                .get_audiocaptureclient()
-                .map_err(|error| format!("Initialisation de la capture WASAPI impossible : {error:?}"))?;
-            client
-                .start_stream()
-                .map_err(|error| format!("Impossible de démarrer le flux WASAPI : {error:?}"))?;
-
-            let block_align = format.get_blockalign() as usize;
-            let loop_result = loop {
-                if stop.load(Ordering::Acquire) {
-                    break Ok(());
-                }
-                let packet_frames = match capture.get_next_packet_size() {
-                    Ok(size) => size,
-                    Err(error) => break Err(format!("Lecture du tampon WASAPI impossible : {error:?}")),
-                };
-
-                if let Some(frames) = packet_frames.filter(|frames| *frames > 0) {
-                    let Some(byte_capacity) = (frames as usize).checked_mul(block_align) else {
-                        break Err("Taille de paquet WASAPI invalide.".into());
-                    };
-                    let mut packet = vec![0u8; byte_capacity];
-                    let (frames_read, _) = match capture.read_from_device(&mut packet) {
-                        Ok(data) => data,
-                        Err(error) => break Err(format!("Lecture audio WASAPI impossible : {error:?}")),
-                    };
-                    let byte_count = (frames_read as usize).saturating_mul(block_align);
-                    if byte_count > 0 {
-                        if let Err(error) = writer.write_all(&packet[..byte_count]) {
-                            if matches!(
-                                error.kind(),
-                                std::io::ErrorKind::BrokenPipe
-                                    | std::io::ErrorKind::ConnectionReset
-                                    | std::io::ErrorKind::NotConnected
-                            ) {
-                                break Ok(());
-                            }
-                            break Err(format!("Transmission audio vers FFmpeg impossible : {error}"));
-                        }
-                    }
-                } else {
-                    // Polling mode: leave the WASAPI engine time to produce its next packet.
-                    std::thread::sleep(Duration::from_millis(3));
-                }
-            };
-
-            drop(capture);
-            let _ = client.stop_stream();
-            loop_result
-        })();
-
-        // All WASAPI objects have been dropped before balancing COM initialization.
-        unsafe { wasapi::deinitialize(); }
-        result
-    })
-}
-
-#[cfg(not(target_os = "windows"))]
-fn spawn_wasapi_loopback_capture(
-    _writer: std::process::ChildStdin,
-    _stop: Arc<AtomicBool>,
-) -> std::thread::JoinHandle<Result<(), String>> {
-    std::thread::spawn(|| Err("WASAPI Loopback est disponible uniquement sous Windows.".into()))
-}
-
 
 #[cfg(target_os = "macos")]
 fn macos_video_encoder_candidates(codec: &str, quality: &str) -> Vec<(String, Vec<String>)> {
@@ -1435,7 +1020,7 @@ fn start_replay_buffer_macos(app: &AppHandle) -> Result<ReplayStatus, String> {
             let graph = format!(
                 "[{system_input}:a]{normalize},asplit=2[sys_mix][sys_track];\
                  [{microphone_input}:a]{mic_prefix}{normalize},asplit=2[mic_mix][mic_track];\
-                 [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
+                 [sys_mix][mic_mix]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mixed]"
             );
             command.args([
                 "-filter_complex", &graph,
@@ -1637,7 +1222,12 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
         return start_replay_buffer_macos(app);
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        return start_replay_buffer_windows(app, None);
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
     let _starting = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let current = get_replay_status(app);
@@ -1695,7 +1285,7 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
     }
 
     let mut last_stderr_msg = String::new();
-    let mut last_audio_error: Option<String> = None;
+    let last_audio_error: Option<String> = None;
 
     for spec in pipelines {
         let mut cmd = Command::new("ffmpeg");
@@ -1716,7 +1306,7 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             "1",
             &seg_pattern,
         ]);
-        cmd.stdin(if spec.uses_wasapi_loopback { Stdio::piped() } else { Stdio::null() })
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .no_window();
@@ -1725,27 +1315,6 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             continue;
         };
         crate::platform::tie_to_app_lifetime(&child);
-
-        let audio_thread_stop = if spec.uses_wasapi_loopback {
-            Some(Arc::new(AtomicBool::new(false)))
-        } else {
-            None
-        };
-        let mut audio_thread = if spec.uses_wasapi_loopback {
-            child.stdin.take().zip(audio_thread_stop.as_ref()).map(|(stdin, stop)| {
-                spawn_wasapi_loopback_capture(stdin, Arc::clone(stop))
-            })
-        } else {
-            None
-        };
-        if spec.uses_wasapi_loopback && audio_thread.is_none() {
-            if let Some(stop) = audio_thread_stop.as_ref() {
-                stop.store(true, Ordering::Release);
-            }
-            let _ = child.kill();
-            let _ = child.wait();
-            continue;
-        }
 
         let stderr_tail = Arc::new(Mutex::new(String::new()));
         if let Some(stderr) = child.stderr.take() {
@@ -1789,21 +1358,11 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
 
         if healthy {
             let audio_label = if spec.has_audio {
-                if spec.uses_wasapi_loopback {
-                    if spec.has_mic {
-                        "WASAPI Loopback + Microphone".to_string()
-                    } else {
-                        "WASAPI Loopback".to_string()
-                    }
-                } else {
-                    sys_audio.clone().or_else(|| mic_audio.clone()).unwrap_or_default()
-                }
+                sys_audio.clone().or_else(|| mic_audio.clone()).unwrap_or_default()
             } else {
                 String::new()
             };
             let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
-            guard.audio_thread = audio_thread.take();
-            guard.audio_thread_stop = audio_thread_stop;
             guard.child = Some(child);
             guard.encoder = spec.label.clone();
             guard.audio_active = spec.has_audio;
@@ -1828,23 +1387,10 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
             return Ok(get_replay_status(app));
         }
 
-        if let Some(stop) = audio_thread_stop.as_ref() {
-            stop.store(true, Ordering::Release);
-        }
         if !exited_early {
             let _ = child.kill();
         }
         let _ = child.wait();
-        if let Some(thread) = audio_thread.take() {
-            match thread.join() {
-                Ok(Err(error)) => {
-                    last_audio_error = Some(error.clone());
-                    last_stderr_msg = format!("WASAPI Loopback : {error}");
-                },
-                Err(_) => last_stderr_msg = "Le thread WASAPI Loopback s’est interrompu.".into(),
-                Ok(Ok(())) => {}
-            }
-        }
         if let Ok(g) = stderr_tail.lock() {
             if last_stderr_msg.is_empty() && !g.trim().is_empty() {
                 last_stderr_msg = g.trim().to_string();
@@ -1874,6 +1420,242 @@ pub fn start_replay_buffer(app: &AppHandle) -> Result<ReplayStatus, String> {
     guard.last_error = Some(final_err.clone());
     Err(final_err)
     }
+}
+
+#[cfg(target_os = "windows")]
+static REPLAY_GENERATION: AtomicU64 = AtomicU64::new(0);
+#[cfg(target_os = "windows")]
+static RESTARTS: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+
+/// `resume` is the generation being restarted after FFmpeg died: the buffer is
+/// then kept, and nothing happens if the user stopped Replay meanwhile.
+#[cfg(target_os = "windows")]
+fn start_replay_buffer_windows(app: &AppHandle, resume: Option<u64>) -> Result<ReplayStatus, String> {
+    let _starting = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let generation = REPLAY_GENERATION.load(Ordering::SeqCst);
+    let current = get_replay_status(app);
+    if current.active || resume.is_some_and(|wanted| wanted != generation) {
+        return Ok(current);
+    }
+
+    let cfg = load_settings(app).capture;
+    let fps = match cfg.fps {
+        30 => 30,
+        120 => 120,
+        _ => 60,
+    };
+    let scale = match cfg.resolution.as_str() {
+        "1440p" => Some((1440, "scale=-2:1440")),
+        "1080p" => Some((1080, "scale=-2:1080")),
+        "720p" => Some((720, "scale=-2:720")),
+        _ => None,
+    }
+    .filter(|(height, _)| primary_screen_height().is_none_or(|screen| screen > *height))
+    .map(|(_, filter)| filter);
+
+    let system_name = cfg.audio_device.trim();
+    let system = match system_name.to_ascii_lowercase().as_str() {
+        "none" => None,
+        "" | "auto" => Some(windows_capture::Source::DefaultOutput),
+        _ => Some(windows_capture::Source::Output(system_name.to_string())),
+    };
+    let mic_name = cfg.mic_device.trim();
+    let microphone = (!mic_name.is_empty() && !mic_name.eq_ignore_ascii_case("none"))
+        .then(|| windows_capture::Source::Microphone(mic_name.to_string()));
+    let (has_system, has_mic) = (system.is_some(), microphone.is_some());
+    let has_audio = has_system || has_mic;
+
+    let buf_dir = buffer_dir(app)?;
+    if resume.is_none() {
+        clear_buffer_ts(&buf_dir);
+    }
+    // A unique prefix per FFmpeg run, so a restart never overwrites footage.
+    let run = format!("seg_{}_{}", now_unix(), FILE_SEQ.fetch_add(1, Ordering::Relaxed));
+    let wrap = ((cfg.replay_duration / SEGMENT_SECS).max(4) + 3).to_string();
+
+    let mut candidates = windows_capture::video_candidates(
+        fps,
+        cfg.include_cursor,
+        scale,
+        quality_cq(&cfg.quality),
+        &encoder_candidates_for_codec(&cfg.codec, quality_cq(&cfg.quality)),
+    );
+    if let Some(good) = LAST_GOOD_PIPELINE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        candidates.sort_by_key(|candidate| candidate.label != good);
+    }
+
+    let mut last_error = "aucun encodeur compatible".to_string();
+    for candidate in candidates {
+        let av1 = candidate.encoder.iter().any(|arg| arg.starts_with("av1_"));
+        let (extension, container) = if av1 { ("mkv", "matroska") } else { ("ts", "mpegts") };
+        let gdi = candidate.input.iter().any(|arg| arg == "gdigrab");
+
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-y", "-hide_banner", "-loglevel", "error"]).args(&candidate.input);
+        let mut graph = candidate.chain.clone();
+        let mut audio_args = Vec::new();
+        if has_audio {
+            cmd.args(windows_capture::audio_input_args());
+            let (chain, args) = windows_capture::audio_output_args(
+                usize::from(gdi),
+                has_system,
+                has_mic,
+                cfg.mic_noise_suppression,
+            );
+            graph = format!("{graph};{chain}");
+            audio_args = args;
+        }
+        cmd.args(["-filter_complex", &graph, "-map", "[vout]"])
+            .args(&audio_args)
+            .args(&candidate.encoder)
+            .args(["-g", &fps.to_string(), "-f", "segment", "-segment_time", &SEGMENT_SECS.to_string()])
+            .args(["-segment_wrap", &wrap, "-segment_format", container, "-reset_timestamps", "1"])
+            .arg(buf_dir.join(format!("{run}_%03d.{extension}")))
+            .stdin(if has_audio { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .no_window();
+
+        let Ok(mut child) = cmd.spawn() else {
+            last_error = "impossible de lancer FFmpeg".into();
+            continue;
+        };
+        crate::platform::tie_to_app_lifetime(&child);
+        let stderr_tail = Arc::new(Mutex::new(Vec::<String>::new()));
+        if let Some(stderr) = child.stderr.take() {
+            let tail = stderr_tail.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    let mut lines = tail.lock().unwrap_or_else(|e| e.into_inner());
+                    lines.push(line);
+                    if lines.len() > 8 {
+                        lines.remove(0);
+                    }
+                }
+            });
+        }
+        let audio = child
+            .stdin
+            .take()
+            .map(|pipe| windows_capture::AudioSession::start(pipe, system.clone(), microphone.clone()));
+
+        let mut healthy = false;
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(200));
+            if !matches!(child.try_wait(), Ok(None)) {
+                break;
+            }
+            healthy = fs::read_dir(&buf_dir).is_ok_and(|entries| {
+                entries.flatten().any(|entry| {
+                    entry.file_name().to_string_lossy().starts_with(&run)
+                        && entry.metadata().is_ok_and(|meta| meta.len() > 4096)
+                })
+            });
+            if healthy {
+                break;
+            }
+        }
+        let cancelled = REPLAY_GENERATION.load(Ordering::SeqCst) != generation;
+
+        if healthy && !cancelled {
+            let next = REPLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+            let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
+            guard.child = Some(child);
+            guard.windows_audio = audio;
+            guard.encoder = candidate.label.clone();
+            guard.audio_active = has_system;
+            guard.mic_active = has_mic;
+            guard.audio_device = match (has_system, has_mic) {
+                (true, true) => format!("Son du PC + Microphone ({mic_name})"),
+                (true, false) => "Son du PC (WASAPI)".into(),
+                (false, true) => format!("Microphone ({mic_name})"),
+                _ => String::new(),
+            };
+            guard.buffer_dir = Some(buf_dir);
+            guard.last_error = None;
+            guard.last_event = Some(format!("Replay actif ({})", candidate.label));
+            drop(guard);
+            *LAST_GOOD_PIPELINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(candidate.label);
+            watch_replay_windows(app.clone(), next);
+            return Ok(get_replay_status(app));
+        }
+
+        let _ = child.kill();
+        let _ = child.wait();
+        drop(audio);
+        if cancelled {
+            return Ok(get_replay_status(app));
+        }
+        let detail = stderr_tail.lock().unwrap_or_else(|e| e.into_inner()).join(" | ");
+        last_error = if detail.is_empty() { "aucune image capturée".into() } else { detail };
+        if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(buf_dir.join("replay.log")) {
+            use std::io::Write;
+            let _ = writeln!(log, "{} {}: {last_error}", now_unix(), candidate.label);
+        }
+        if let Ok(entries) = fs::read_dir(&buf_dir) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&run) {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+
+    let message = format!("Échec buffer Replay : {last_error}");
+    state_mutex().lock().unwrap_or_else(|e| e.into_inner()).last_error = Some(message.clone());
+    Err(message)
+}
+
+/// Restarts FFmpeg when it dies (Desktop Duplication loses access on UAC,
+/// resolution or fullscreen changes) and prunes footage older than the buffer.
+#[cfg(target_os = "windows")]
+fn watch_replay_windows(app: AppHandle, generation: u64) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(2));
+        if REPLAY_GENERATION.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        let cfg = load_settings(&app).capture;
+        let max_age = Duration::from_secs(u64::from(cfg.replay_duration + 4 * SEGMENT_SECS));
+        let (dead, dir) = {
+            let mut guard = state_mutex().lock().unwrap_or_else(|e| e.into_inner());
+            let dead = !guard.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            (dead, guard.buffer_dir.clone())
+        };
+        if !dead {
+            if let Some(entries) = dir.and_then(|d| fs::read_dir(d).ok()) {
+                for entry in entries.flatten() {
+                    let old = entry
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|m| m.elapsed().ok())
+                        .is_some_and(|age| age > max_age);
+                    if old && is_segment(&entry.path()) {
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
+            }
+            continue;
+        }
+        if !cfg.enabled {
+            return;
+        }
+        {
+            let mut restarts = RESTARTS.lock().unwrap_or_else(|e| e.into_inner());
+            restarts.retain(|at| at.elapsed() < Duration::from_secs(60));
+            if restarts.len() >= 5 {
+                state_mutex().lock().unwrap_or_else(|e| e.into_inner()).last_error =
+                    Some("Le Replay s'est interrompu trop souvent ; relancez-le.".into());
+                return;
+            }
+            restarts.push(Instant::now());
+        }
+        // Success starts a new watcher; on failure keep retrying from this one.
+        if start_replay_buffer_windows(&app, Some(generation)).is_ok() {
+            return;
+        }
+    });
 }
 
 /// Automatically deletes oldest UNPINNED captures when folder size exceeds max_storage_gb.
@@ -1956,7 +1738,7 @@ pub fn save_replay_clip_with_meta(
 
     let _lock = export_lock().lock().unwrap_or_else(|e| e.into_inner());
     let cap_cfg = load_settings(app).capture;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let audio_tracks = {
         let mut tracks = Vec::new();
         if status.audio_active && status.mic_active {
@@ -1971,7 +1753,7 @@ pub fn save_replay_clip_with_meta(
         }
         tracks
     };
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let audio_tracks: Vec<String> = Vec::new();
     let keep_segments = ((cap_cfg.replay_duration / SEGMENT_SECS).max(4)) as usize;
     let buf_dir = buffer_dir(app)?;
@@ -1982,7 +1764,7 @@ pub fn save_replay_clip_with_meta(
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("ts") {
+            if !is_segment(&path) {
                 return None;
             }
             let meta = entry.metadata().ok()?;
@@ -2430,7 +2212,7 @@ pub fn apply_clip_audio_volumes(
         let graph = format!(
             "[0:a:{system_index}]volume={system_volume:.3},asplit=2[sys_mix][sys_track];\
              [0:a:{microphone_index}]volume={microphone_volume:.3},asplit=2[mic_mix][mic_track];\
-             [sys_mix][mic_mix]amix=inputs=2:duration=longest:dropout_transition=0[mixed]"
+             [sys_mix][mic_mix]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false[mixed]"
         );
         command.args([
             "-filter_complex", &graph,
@@ -3443,8 +3225,20 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
     let filename = format!("screen_{ts}_{seq}.png");
     let out_path = out_dir.join(&filename);
 
+    // Desktop Duplication also sees fullscreen games that GDI captures as black.
     #[cfg(target_os = "windows")]
-    {
+    let grabbed = Command::new("ffmpeg")
+        .args(["-y", "-hide_banner", "-loglevel", "error", "-filter_complex"])
+        .arg(format!("ddagrab=draw_mouse={draw_mouse},hwdownload,format=bgra"))
+        .args(["-frames:v", "1"])
+        .arg(&out_path)
+        .stdin(Stdio::null())
+        .no_window()
+        .status()
+        .is_ok_and(|status| status.success());
+
+    #[cfg(target_os = "windows")]
+    if !grabbed {
         let status = Command::new("ffmpeg")
             .args([
                 "-y",

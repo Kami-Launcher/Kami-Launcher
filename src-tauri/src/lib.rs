@@ -4,6 +4,10 @@ mod desktop_shortcut;
 mod igdb;
 mod sgdb;
 mod capture;
+#[cfg(any(target_os = "windows", test))]
+mod audio_timeline;
+#[cfg(target_os = "windows")]
+mod windows_capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
 mod commands;
@@ -668,6 +672,7 @@ pub fn run() {
             install_cs2_gsi,
             install_dota2_gsi,
             list_audio_devices,
+            commands::list_output_devices,
             get_microphone_input_level,
             get_microphone_test_level,
             start_microphone_test,

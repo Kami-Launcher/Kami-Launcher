@@ -440,6 +440,11 @@ export function SettingsView({
   const [ffmpegInstallNotice, setFfmpegInstallNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [audioDevices, setAudioDevices] = useState<string[]>([]);
   const [audioDevicesLoading, setAudioDevicesLoading] = useState(false);
+  const [outputDevices, setOutputDevices] = useState<string[]>([]);
+  useEffect(() => {
+    if (tab !== "captures") return;
+    api.listOutputDevices().then(setOutputDevices).catch(() => setOutputDevices([]));
+  }, [tab]);
   const audioDevicesRequestInFlight = useRef(false);
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
   const [microphoneMeterError, setMicrophoneMeterError] = useState<string | null>(null);
@@ -2552,10 +2557,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Enregistre le son du Mac ; il sera mixé avec le micro si celui-ci est activé.",
-                          "Records Mac system audio and mixes it with the microphone when enabled.",
-                          "Graba el audio del Mac y lo mezcla con el micrófono si está activado.",
-                          "Nimmt Mac-Systemaudio auf und mischt es bei Bedarf mit dem Mikrofon."
+                          "Enregistre le son de l'ordinateur, sur une piste séparée de celle du micro.",
+                          "Records computer audio on its own track, separate from the microphone.",
+                          "Graba el audio del ordenador en una pista separada del micrófono.",
+                          "Nimmt den Computerton auf einer eigenen Spur, getrennt vom Mikrofon, auf."
                         )}
                       </div>
                     </div>
@@ -2585,7 +2590,7 @@ export function SettingsView({
                               )
                             : pick("Auto (Son PC)", "Auto (PC Audio)", "Auto (Audio PC)", "Auto (PC-Audio)")}
                       </button>
-                      {platform?.os !== "macos" && audioDevices.slice(0, 4).map((dev) => {
+                      {platform?.os !== "macos" && (platform?.os === "windows" ? outputDevices : audioDevices).slice(0, 6).map((dev) => {
                         const on = settings.capture.audio_device === dev;
                         const shortLabel = dev.length > 26 ? `${dev.slice(0, 24)}…` : dev;
                         return (
