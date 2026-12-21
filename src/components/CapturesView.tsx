@@ -6,6 +6,8 @@ import {
   Check,
   Bookmark,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Download as DownloadIcon,
   Copy,
   FolderOpen,
@@ -143,6 +145,7 @@ export function CapturesView({
   const [medalPreview, setMedalPreview] = useState<MedalClip | null>(null);
   const [medalStreamUrl, setMedalStreamUrl] = useState<string | null>(null);
   const [loadingMedalClip, setLoadingMedalClip] = useState(false);
+  const [medalPlaybackError, setMedalPlaybackError] = useState<string | null>(null);
   const medalPlayRequestRef = useRef(0);
   const [audioVolumes, setAudioVolumes] = useState({ system: 100, microphone: 100 });
   const [applyingAudioVolumes, setApplyingAudioVolumes] = useState(false);
@@ -279,6 +282,7 @@ export function CapturesView({
   const playMedalClip = async (clip: MedalClip) => {
     const requestId = medalPlayRequestRef.current + 1;
     medalPlayRequestRef.current = requestId;
+    setMedalPlaybackError(null);
     setMedalPreview(clip);
     setMedalStreamUrl(null);
     setLoadingMedalClip(true);
@@ -288,7 +292,7 @@ export function CapturesView({
     } catch (reason) {
       if (medalPlayRequestRef.current === requestId) {
         setMedalPreview(null);
-        setError(String(reason));
+        setMedalPlaybackError(String(reason));
       }
     } finally {
       if (medalPlayRequestRef.current === requestId) setLoadingMedalClip(false);
@@ -912,6 +916,13 @@ export function CapturesView({
             <MedalPanel syncPages={medalSyncPages} />
           ) : filter === "all" ? (
             <>
+              {medalPlaybackError && (
+                <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3 text-xs text-rose-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="min-w-0 break-words">{medalPlaybackError}</span>
+                </div>
+              )}
+
               {medalCacheLoading && medalClips.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-5 text-xs text-white/45">
                   <Loader2 className="h-4 w-4 animate-spin" />
