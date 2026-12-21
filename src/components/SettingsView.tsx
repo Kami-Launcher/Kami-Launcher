@@ -3193,6 +3193,39 @@ export function SettingsView({
                       })}
                     </div>
                   </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white">
+                        {pick("Synchronisation des clips Medal", "Medal clip sync", "Sincronización de clips Medal", "Medal-Clip-Synchronisierung")}
+                      </div>
+                      <div className="mt-0.5 max-w-xl text-xs text-white/50">
+                        {pick(
+                          "Nombre de pages récentes à rescanner à chaque synchronisation. Une page contient jusqu'à 100 clips.",
+                          "Number of recent pages to rescan on each sync. Each page contains up to 100 clips.",
+                          "Número de páginas recientes que se vuelven a buscar en cada sincronización. Cada página contiene hasta 100 clips.",
+                          "Anzahl der neuesten Seiten, die bei jeder Synchronisierung erneut geprüft werden. Jede Seite enthält bis zu 100 Clips."
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {[1, 3, 5, 10, 20].map((pages) => {
+                        const on = (settings.capture.medal_sync_pages ?? 3) === pages;
+                        return (
+                          <button
+                            key={pages}
+                            type="button"
+                            onClick={() => void applyCapturePatch({ medal_sync_pages: pages })}
+                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                              on ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"
+                            }`}
+                          >
+                            {pages}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
