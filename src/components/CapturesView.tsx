@@ -40,6 +40,7 @@ interface CapturesViewProps {
   takingScreen: boolean;
   hasFriendsDock: boolean;
   hasDiscordWebhook: boolean;
+  medalSyncPages: number;
   onToggleReplay: () => Promise<void>;
   onSaveClip: () => Promise<void>;
   onAddBookmark: () => Promise<void>;
@@ -111,6 +112,7 @@ export function CapturesView({
   takingScreen,
   hasFriendsDock,
   hasDiscordWebhook,
+  medalSyncPages,
   onToggleReplay,
   onSaveClip,
   onAddBookmark,
@@ -695,7 +697,7 @@ export function CapturesView({
         {/* Media Grid */}
         <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
           {filter === "medal" ? (
-            <MedalPanel />
+            <MedalPanel syncPages={medalSyncPages} />
           ) : filtered.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
               <ClipIcon className="w-10 h-10 text-white/25" />
