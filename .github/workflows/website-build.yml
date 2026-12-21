@@ -2,7 +2,7 @@ name: Validate Website Build (Vercel)
 
 on:
   push:
-    branches: ["master", "KamiWebsite"]
+    branches: ["master", "KamiWebsite", "feat/medal-public-clips-integration"]
   workflow_dispatch:
 
 permissions:
