@@ -360,6 +360,7 @@ export const api = {
   medalOpenLogin: () => invoke<void>("medal_open_login"),
   medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
   medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
+  medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
   medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
   uninstallApp: () => invoke<void>("uninstall_app"),
   getAppVersion: () => invoke<string>("get_app_version"),
