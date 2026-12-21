@@ -387,9 +387,12 @@ pub fn microphone_input_level(device_name: &str) -> Result<f32, String> {
     // The first CoreAudio buffers of some inputs (USB, Bluetooth, aggregate
     // devices) are warm-up silence. Wait for the first buffer, then keep the
     // loudest level seen over a short window instead of trusting that one buffer.
+    // macOS may display a system permission dialog when CoreAudio is first
+    // opened. Keep this user-triggered test alive long enough for the user to
+    // answer instead of timing out and encouraging another prompt on retry.
     let first = receiver
-        .recv_timeout(Duration::from_millis(1200))
-        .map_err(|_| "Aucun échantillon reçu du microphone (délai dépassé). Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
+        .recv_timeout(Duration::from_secs(30))
+        .map_err(|_| "Aucun échantillon reçu du microphone après 30 secondes. Vérifiez l'autorisation Microphone de macOS et le périphérique sélectionné.".to_string())?;
     let mut peak = first;
     let deadline = std::time::Instant::now() + Duration::from_millis(300);
     while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
