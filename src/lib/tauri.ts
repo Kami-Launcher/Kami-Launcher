@@ -109,6 +109,11 @@ export interface MedalClip {
   privacy: number;
 }
 
+export interface MedalClipPage {
+  clips: MedalClip[];
+  nextOffset: number | null;
+}
+
 export const api = {
   getPlatformInfo: () => invoke<PlatformInfo>("get_platform_info"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
@@ -353,8 +358,8 @@ export const api = {
   deleteCapture: (path: string) => invoke<void>("delete_capture", { path }),
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   medalOpenLogin: () => invoke<void>("medal_open_login"),
-  medalCachedClips: () => invoke<MedalClip[]>("medal_cached_clips"),
-  medalListClips: () => invoke<MedalClip[]>("medal_list_clips"),
+  medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
+  medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
   medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
   uninstallApp: () => invoke<void>("uninstall_app"),
   getAppVersion: () => invoke<string>("get_app_version"),
