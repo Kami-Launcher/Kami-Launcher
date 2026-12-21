@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -15,7 +15,9 @@ import {
   Lock,
   Mic,
   Pin,
+  Pencil,
   Play,
+  Search,
   Send,
   SlidersHorizontal,
   Trash2,
@@ -48,6 +50,7 @@ interface CapturesViewProps {
   onSaveClip: () => Promise<void>;
   onAddBookmark: () => Promise<void>;
   onTogglePin: (filename: string) => Promise<void>;
+  onRenameCapture: (filename: string, title: string) => Promise<void>;
   onCopyCapture: (path: string) => Promise<void>;
   onSendToDiscord: (path: string) => Promise<void>;
   onTakeScreenshot: () => Promise<void>;
@@ -120,6 +123,7 @@ export function CapturesView({
   onSaveClip,
   onAddBookmark,
   onTogglePin,
+  onRenameCapture,
   onCopyCapture,
   onSendToDiscord,
   onTakeScreenshot,
@@ -138,6 +142,11 @@ export function CapturesView({
   const platform = usePlatformInfo();
   const [filter, setFilter] = useState<CaptureFilter>("all");
   const [gameFilter, setGameFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [renameDialog, setRenameDialog] = useState<CaptureItem | null>(null);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [savingRename, setSavingRename] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<CaptureItem | null>(null);
   const [medalClips, setMedalClips] = useState<MedalClip[]>([]);
   const [medalCacheLoading, setMedalCacheLoading] = useState(false);
@@ -219,7 +228,7 @@ export function CapturesView({
   }, [previewItem?.path]);
 
   useEffect(() => {
-    if (filter !== "all") return;
+    if (filter !== "all" && filter !== "pinned") return;
     let active = true;
     setAllPageStart(0);
     setMedalCacheLoading(true);
@@ -228,13 +237,16 @@ export function CapturesView({
         const cachedPage = await api.medalCachedClips();
         if (active) setMedalClips(cachedPage.clips);
 
-        // Keep the former Medal panel's lightweight refresh when opening "All".
-        try {
-          await api.medalSyncRecentClips(1);
-          const refreshedPage = await api.medalCachedClips();
-          if (active) setMedalClips(refreshedPage.clips);
-        } catch {
-          // Offline or signed-out sessions still retain their local Medal cache.
+        // Keep the lightweight refresh only when opening "All"; pinned view uses
+        // the latest locally stored pin state without an extra network request.
+        if (filter === "all") {
+          try {
+            await api.medalSyncRecentClips(1);
+            const refreshedPage = await api.medalCachedClips();
+            if (active) setMedalClips(refreshedPage.clips);
+          } catch {
+            // Offline or signed-out sessions still retain their local Medal cache.
+          }
         }
       } catch {
         // A missing Medal cache should not hide local captures.
@@ -246,6 +258,14 @@ export function CapturesView({
       active = false;
     };
   }, [filter]);
+
+  useEffect(() => {
+    setAllPageStart(0);
+  }, [gameFilter, searchQuery, filter]);
+
+  const handleMedalClipsChange = useCallback((nextClips: MedalClip[]) => {
+    setMedalClips(nextClips);
+  }, []);
 
   useEffect(() => {
     setAudioPreview(null);
@@ -334,14 +354,22 @@ export function CapturesView({
   }, [captures]);
 
   const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
     return captures.filter((c) => {
       if (gameFilter !== "ALL" && c.game_name !== gameFilter) return false;
-      if (filter === "auto") return c.auto_captured;
-      if (filter === "pinned") return c.pinned;
-      if (filter === "clip" || filter === "screenshot") return c.kind === filter;
-      return true;
+      if (filter === "auto" && !c.auto_captured) return false;
+      if (filter === "pinned" && !c.pinned) return false;
+      if ((filter === "clip" || filter === "screenshot") && c.kind !== filter) return false;
+      if (!query) return true;
+      return [
+        c.custom_title,
+        c.game_name,
+        c.filename,
+        c.trigger_label,
+        c.kind,
+      ].some((value) => value?.toLocaleLowerCase().includes(query));
     });
-  }, [captures, filter, gameFilter]);
+  }, [captures, filter, gameFilter, searchQuery]);
 
   const allMedia = useMemo(() => {
     const localEntries = filtered.map((item) => ({
@@ -350,12 +378,16 @@ export function CapturesView({
       createdAt: (Number(item.created_at) || 0) * 1000,
       item,
     }));
-    const medalEntries = medalClips.map((clip) => ({
-      type: "medal" as const,
-      key: `medal:${clip.id}`,
-      createdAt: Number(clip.created) || 0,
-      clip,
-    }));
+    const query = searchQuery.trim().toLocaleLowerCase();
+    const medalEntries = (filter === "all" || filter === "pinned" ? medalClips : [])
+      .filter((clip) => filter !== "pinned" || clip.pinned)
+      .filter((clip) => !query || `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query))
+      .map((clip) => ({
+        type: "medal" as const,
+        key: `medal:${clip.id}`,
+        createdAt: Number(clip.created) || 0,
+        clip,
+      }));
     return [...localEntries, ...medalEntries].sort((a, b) => {
       const byDate = b.createdAt - a.createdAt;
       if (byDate !== 0) return byDate;
@@ -363,6 +395,32 @@ export function CapturesView({
       return a.type === b.type ? 0 : a.type === "local" ? -1 : 1;
     });
   }, [filtered, medalClips]);
+
+  const toggleMedalPin = async (clip: MedalClip) => {
+    try {
+      const pinned = await api.medalTogglePin(clip.id);
+      setMedalClips((current) =>
+        current.map((item) => item.id === clip.id ? { ...item, pinned } : item)
+      );
+      setMedalPlaybackError(null);
+    } catch (reason) {
+      setMedalPlaybackError(String(reason));
+    }
+  };
+
+  const saveRename = async () => {
+    if (!renameDialog || savingRename) return;
+    setSavingRename(true);
+    setRenameError(null);
+    try {
+      await onRenameCapture(renameDialog.filename, renameTitle);
+      setRenameDialog(null);
+    } catch (reason) {
+      setRenameError(String(reason));
+    } finally {
+      setSavingRename(false);
+    }
+  };
 
   const renderCaptureCard = (item: CaptureItem) => {
     const src = resolveImageSrc(item.path);
@@ -395,6 +453,22 @@ export function CapturesView({
           )}
 
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+            {item.kind === "clip" && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenameDialog(item);
+                  setRenameTitle(item.custom_title ?? "");
+                  setRenameError(null);
+                }}
+                title={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                aria-label={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -503,13 +577,13 @@ export function CapturesView({
     },
     {
       id: "pinned",
-      label: `${pick("Épinglés", "Pinned", "Fijados", "Angeheftet")} (${captures.filter((c) => c.pinned).length})`,
+      label: `${pick("Épinglés", "Pinned", "Fijados", "Angeheftet")} (${captures.filter((c) => c.pinned).length + medalClips.filter((clip) => clip.pinned).length})`,
     },
     {
       id: "screenshot",
       label: `${pick("Screens", "Shots", "Capturas", "Shots")} (${captures.filter((c) => c.kind === "screenshot").length})`,
     },
-    { id: "medal", label: "Medal" },
+    { id: "medal", label: `Medal (${medalClips.length})` },
   ];
   const filterIdx = filters.findIndex((f) => f.id === filter);
 
@@ -925,9 +999,38 @@ export function CapturesView({
 
         {/* Media Grid */}
         <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
+          {["all", "clip", "screenshot", "pinned"].includes(filter) && (
+            <div className="mb-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3">
+              <Search className="h-4 w-4 shrink-0 text-white/40" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder={pick(
+                  "Rechercher par titre, jeu ou nom de fichier…",
+                  "Search by title, game or filename…",
+                  "Buscar por título, juego o nombre de archivo…",
+                  "Nach Titel, Spiel oder Dateiname suchen…"
+                )}
+                aria-label={pick("Rechercher dans les captures et clips", "Search captures and clips", "Buscar capturas y clips", "Aufnahmen und Clips durchsuchen")}
+                className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={pick("Effacer la recherche", "Clear search", "Borrar búsqueda", "Suche löschen")}
+                  className="rounded-full p-1 text-white/45 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
+
           {filter === "medal" ? (
-            <MedalPanel syncPages={medalSyncPages} />
-          ) : filter === "all" ? (
+            <MedalPanel syncPages={medalSyncPages} onClipsChange={handleMedalClipsChange} />
+          ) : filter === "all" || filter === "pinned" ? (
             <>
               {medalPlaybackError && (
                 <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3 text-xs text-rose-200">
@@ -948,10 +1051,18 @@ export function CapturesView({
                   <ClipIcon className="w-10 h-10 text-white/25" />
                   <p className="text-sm text-white/60">
                     {pick(
-                      "Aucune capture ou clip Medal",
-                      "No captures or Medal clips",
-                      "No hay capturas ni clips de Medal",
-                      "Keine Aufnahmen oder Medal-Clips"
+                      filter === "pinned"
+                        ? "Aucun clip ou capture épinglé"
+                        : "Aucune capture ou clip Medal",
+                      filter === "pinned"
+                        ? "No pinned clips or captures"
+                        : "No captures or Medal clips",
+                      filter === "pinned"
+                        ? "No hay clips ni capturas fijados"
+                        : "No hay capturas ni clips de Medal",
+                      filter === "pinned"
+                        ? "Keine angehefteten Clips oder Aufnahmen"
+                        : "Keine Aufnahmen oder Medal-Clips"
                     )}
                   </p>
                 </div>
@@ -963,54 +1074,73 @@ export function CapturesView({
                       .map((entry) => entry.type === "local" ? (
                         renderCaptureCard(entry.item)
                       ) : (
-                        <button
-                          type="button"
-                          key={entry.key}
-                          onClick={() => void playMedalClip(entry.clip)}
-                          className="group min-w-0 text-left"
-                        >
-                          <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
-                            {entry.clip.thumbnail ? (
-                              <img
-                                src={resolveImageSrc(entry.clip.thumbnail)}
-                                alt=""
-                                loading="lazy"
-                                decoding="async"
-                                className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
-                            )}
-                            <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/35">
-                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-zinc-950 shadow-lg">
-                                <Play className="ml-0.5 h-4 w-4 fill-current" />
+                        <div key={entry.key} className="group relative min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => void playMedalClip(entry.clip)}
+                            className="block w-full min-w-0 text-left"
+                          >
+                            <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+                              {entry.clip.thumbnail ? (
+                                <img
+                                  src={resolveImageSrc(entry.clip.thumbnail)}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
+                              )}
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/35">
+                                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-zinc-950 shadow-lg">
+                                  <Play className="ml-0.5 h-4 w-4 fill-current" />
+                                </span>
                               </span>
-                            </span>
-                            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
-                              Medal
-                            </span>
-                            {entry.clip.privacy !== 0 && (
-                              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
-                                <Lock className="h-3 w-3" />
-                                {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
+                              <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                                Medal
                               </span>
-                            )}
-                            {entry.clip.seconds > 0 && (
-                              <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
-                                {Math.floor(entry.clip.seconds / 60)}:{String(Math.floor(entry.clip.seconds % 60)).padStart(2, "0")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-2 min-w-0">
-                            <p className="truncate text-xs font-semibold text-white/90">{entry.clip.title}</p>
-                            <p className="mt-0.5 truncate text-[11px] text-white/45">{entry.clip.game}</p>
-                            <p className="mt-1 text-[10px] text-white/35">
-                              {entry.clip.created
-                                ? new Date(entry.clip.created).toLocaleString(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-                                : ""}
-                            </p>
-                          </div>
-                        </button>
+                              {entry.clip.privacy !== 0 && (
+                                <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                                  <Lock className="h-3 w-3" />
+                                  {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
+                                </span>
+                              )}
+                              {entry.clip.seconds > 0 && (
+                                <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
+                                  {Math.floor(entry.clip.seconds / 60)}:{String(Math.floor(entry.clip.seconds % 60)).padStart(2, "0")}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-2 min-w-0">
+                              <p className="truncate text-xs font-semibold text-white/90">{entry.clip.title}</p>
+                              <p className="mt-0.5 truncate text-[11px] text-white/45">{entry.clip.game}</p>
+                              <p className="mt-1 text-[10px] text-white/35">
+                                {entry.clip.created
+                                  ? new Date(entry.clip.created).toLocaleString(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+                                  : ""}
+                              </p>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void toggleMedalPin(entry.clip)}
+                            title={entry.clip.pinned
+                              ? pick("Retirer des épinglés", "Unpin clip", "Quitar de fijados", "Clip lösen")
+                              : pick("Épingler ce clip", "Pin this clip", "Fijar este clip", "Clip anheften")}
+                            aria-label={entry.clip.pinned
+                              ? pick("Retirer des épinglés", "Unpin clip", "Quitar de fijados", "Clip lösen")
+                              : pick("Épingler ce clip", "Pin this clip", "Fijar este clip", "Clip anheften")}
+                            aria-pressed={entry.clip.pinned}
+                            className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 shadow-lg transition ${
+                              entry.clip.pinned
+                                ? "bg-white text-zinc-950"
+                                : "bg-black/70 text-white/80 opacity-70 hover:opacity-100"
+                            }`}
+                          >
+                            <Pin className={`h-3.5 w-3.5 ${entry.clip.pinned ? "fill-current" : ""}`} />
+                          </button>
+                        </div>
                       ))}
                   </div>
 
@@ -1086,6 +1216,74 @@ export function CapturesView({
           )}
         </div>
       </div>
+
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {renameDialog && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !savingRename && setRenameDialog(null)}
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-5 backdrop-blur-xl text-white"
+            >
+              <motion.form
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveRename();
+                }}
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-950/95 p-5 shadow-2xl"
+              >
+                <div className="mb-4">
+                  <h3 className="text-sm font-semibold">
+                    {pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                  </h3>
+                  <p className="mt-1 text-xs text-white/45">{renameDialog.filename}</p>
+                </div>
+                <input
+                  autoFocus
+                  type="text"
+                  value={renameTitle}
+                  onChange={(event) => setRenameTitle(event.target.value)}
+                  maxLength={120}
+                  placeholder={pick("Nom personnalisé", "Custom name", "Nombre personalizado", "Eigener Name")}
+                  aria-label={pick("Nom du clip", "Clip name", "Nombre del clip", "Clipname")}
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/30 focus:border-white/35"
+                />
+                <p className="mt-2 text-[11px] text-white/40">
+                  {pick("Laisse vide pour revenir au nom par défaut.", "Leave empty to restore the default name.", "Déjalo vacío para volver al nombre predeterminado.", "Leer lassen, um den Standardnamen wiederherzustellen.")}
+                </p>
+                {renameError && (
+                  <p role="alert" className="mt-3 text-xs text-rose-300">{renameError}</p>
+                )}
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={savingRename}
+                    onClick={() => setRenameDialog(null)}
+                    className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-white/75 transition hover:bg-white/10 disabled:opacity-40"
+                  >
+                    {pick("Annuler", "Cancel", "Cancelar", "Abbrechen")}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingRename}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50"
+                  >
+                    {savingRename && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {pick("Enregistrer", "Save", "Guardar", "Speichern")}
+                  </button>
+                </div>
+              </motion.form>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Medal player for clips shown inside the combined chronological feed. */}
       {typeof document !== "undefined" && createPortal(
