@@ -334,6 +334,7 @@ try {
 } catch {
   // Use the example captures when browser storage is unavailable or invalid.
 }
+demoLocalClipSequence = captureItems.filter((capture) => capture.kind === "clip").length;
 
 function persistDemoCaptures(): void {
   try {
