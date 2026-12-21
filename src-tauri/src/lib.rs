@@ -728,6 +728,7 @@ pub fn run() {
             open_captures_folder,
             medal::medal_open_login,
             medal::medal_list_clips,
+            medal::medal_sync_recent_clips,
             medal::medal_cached_clips,
             medal::medal_clip_stream,
             get_app_version,
