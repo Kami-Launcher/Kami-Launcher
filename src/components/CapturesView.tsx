@@ -700,7 +700,7 @@ export function CapturesView({
             <MedalPanel syncPages={medalSyncPages} />
           )}
 
-          {filter !== "medal" && (filtered.length === 0 ? (
+          {filter !== "medal" && (filtered.length === 0 && filter !== "all" ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
               <ClipIcon className="w-10 h-10 text-white/25" />
               <p className="text-sm text-white/60">
