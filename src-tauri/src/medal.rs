@@ -341,10 +341,9 @@ fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Optio
         Ok(value) => value.trim().parse::<usize>()
             .map(Some)
             .map_err(|error| format!("Curseur du cache Medal invalide : {error}")),
-        // Migrate old caches: the previous implementation stopped at 5,000.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok(Some(if cached_count >= 5_000 { 5_000 } else { 0 }))
-        }
+        // Migrate old caches by resuming at the number of saved clips.
+        // This may re-read a few entries filtered out by the old sync, but never skips clips.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Some(cached_count)),
         Err(error) => Err(format!("Lecture du curseur Medal impossible : {error}")),
     }
 }
