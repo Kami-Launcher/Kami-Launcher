@@ -439,6 +439,8 @@ export function SettingsView({
   const [ffmpegInstalled, setFfmpegInstalled] = useState(false);
   const [ffmpegInstallNotice, setFfmpegInstallNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [audioDevices, setAudioDevices] = useState<string[]>([]);
+  const [audioDevicesLoading, setAudioDevicesLoading] = useState(false);
+  const audioDevicesRequestInFlight = useRef(false);
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
   const [microphoneMeterError, setMicrophoneMeterError] = useState<string | null>(null);
   const [microphoneTestBusy, setMicrophoneTestBusy] = useState(false);
@@ -678,13 +680,38 @@ export function SettingsView({
     onTabChange?.(initialTab);
   }, [initialTab, onTabChange]);
 
+  // Do not touch CoreAudio just because the user opened Capture settings.
+  // On macOS, device enumeration is explicitly user-triggered so it cannot
+  // accidentally start the TCC microphone permission flow during navigation.
   useEffect(() => {
-    if (tab !== "captures") return;
+    if (tab !== "captures" || platform?.os === "macos") return;
+    let active = true;
     void api
       .listAudioDevices()
-      .then((devs) => setAudioDevices(devs))
-      .catch(() => setAudioDevices([]));
-  }, [tab]);
+      .then((devs) => {
+        if (active) setAudioDevices(devs);
+      })
+      .catch(() => {
+        if (active) setAudioDevices([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, platform?.os]);
+
+  const refreshAudioDevices = async () => {
+    if (audioDevicesRequestInFlight.current) return;
+    audioDevicesRequestInFlight.current = true;
+    setAudioDevicesLoading(true);
+    try {
+      setAudioDevices(await api.listAudioDevices());
+    } catch {
+      setAudioDevices([]);
+    } finally {
+      audioDevicesRequestInFlight.current = false;
+      setAudioDevicesLoading(false);
+    }
+  };
 
   // Keep the microphone meter passive until the user explicitly starts a test.
   // Opening CoreAudio from a short polling interval can repeatedly trigger the
@@ -2598,6 +2625,20 @@ export function SettingsView({
                             </button>
                           );
                         })}
+                      {platform?.os === "macos" && (
+                        <button
+                          type="button"
+                          disabled={audioDevicesLoading}
+                          onClick={() => void refreshAudioDevices()}
+                          className="inline-flex items-center gap-1.5 px-3 h-7 rounded-full text-xs font-semibold text-white/65 bg-white/[0.06] hover:bg-white/[0.12] hover:text-white transition disabled:opacity-50"
+                        >
+                          <RefreshCw className={audioDevicesLoading ? "h-3 w-3 animate-spin" : "h-3 w-3"} />
+                          {audioDevicesLoading
+                            ? pick("Chargement…", "Loading…", "Cargando…", "Laden…")
+                            : pick("Charger les micros", "Load microphones", "Cargar micrófonos", "Mikrofone laden")}
+                        </button>
+                      )}
+
                     </div>
                   </div>
 
