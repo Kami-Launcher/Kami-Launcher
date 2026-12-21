@@ -2,7 +2,11 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+// Serialise local pin changes with cache refresh writes so a concurrent Medal sync
+// cannot overwrite a pin that the user just changed.
+static MEDAL_CACHE_WRITE_LOCK: Mutex<()> = Mutex::new(());
 use tokio::sync::Semaphore;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -621,6 +625,21 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
         }
     }
 
+    // A pin may have changed while thumbnails were downloading. Merge the latest
+    // locally persisted pin flags before writing so refreshes never undo user pins.
+    let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    if let Ok(previous_clips) = read_medal_cached_clip_list(&directory) {
+        let previous_pins: HashMap<String, bool> = previous_clips
+            .into_iter()
+            .map(|clip| (clip.id, clip.pinned))
+            .collect();
+        for clip in clips.iter_mut() {
+            if let Some(pinned) = previous_pins.get(&clip.id) {
+                clip.pinned = *pinned;
+            }
+        }
+    }
+
     let cache_file = directory.join("clips.json");
     let serialized = serde_json::to_vec(clips)
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
@@ -639,6 +658,7 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
     let directory = medal_cache_directory(&app)?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+    let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut clips = read_medal_cached_clip_list(&directory)?;
     let clip = clips.iter_mut().find(|clip| clip.id == clip_id)
         .ok_or_else(|| "Ce clip Medal n'est pas présent dans le cache local. Synchronise d'abord tes clips.".to_string())?;
