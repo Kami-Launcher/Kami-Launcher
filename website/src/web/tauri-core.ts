@@ -45,6 +45,7 @@ const defaultCapture = {
   max_storage_gb: 0,
   overlay_enabled: true,
   overlay_position: "top-right" as const,
+  medal_sync_pages: 3,
 };
 
 const defaultBoost: BoostSettings = {
