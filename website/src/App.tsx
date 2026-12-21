@@ -15,9 +15,12 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  Terminal,
   Video,
   Zap,
 } from "lucide-react";
+import { AppleIcon, WindowsIcon } from "./components/BrandIcons";
+import { downloadLatestBuild } from "./data/downloads";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const DEMO_URL = BASE + "demo/";
@@ -175,6 +178,43 @@ function DemoButton({ secondary = false, compact = false }: { secondary?: boolea
   );
 }
 
+function PlatformDownloads({ id }: { id?: string }) {
+  return (
+    <div className="platform-downloads" id={id}>
+      <div className="platform-download-buttons">
+        <button
+          type="button"
+          className="site-button site-button-download platform-download-button"
+          onClick={() => void downloadLatestBuild("windows")}
+        >
+          <WindowsIcon className="platform-download-icon" />
+          <span>Télécharger pour Windows</span>
+        </button>
+        <button
+          type="button"
+          className="site-button site-button-download platform-download-button"
+          onClick={() => void downloadLatestBuild("macos")}
+        >
+          <AppleIcon className="platform-download-icon" />
+          <span>Télécharger pour Mac</span>
+        </button>
+        <button
+          type="button"
+          className="site-button site-button-download platform-download-button"
+          onClick={() => void downloadLatestBuild("linux")}
+        >
+          <Terminal size={16} />
+          <span>Télécharger pour Linux</span>
+        </button>
+      </div>
+      <a className="platform-download-more" href={RELEASES_URL} target="_blank" rel="noreferrer">
+        Autres téléchargements sur GitHub
+        <ArrowUpRight size={12} />
+      </a>
+    </div>
+  );
+}
+
 export default function LandingPage() {
   return (
     <div className="kami-site">
@@ -190,7 +230,7 @@ export default function LandingPage() {
           </div>
           <div className="nav-actions">
             <DemoButton compact secondary />
-            <a className="nav-download" href={RELEASES_URL} target="_blank" rel="noreferrer">
+            <a className="nav-download" href="#downloads">
               <Download size={15} /> Télécharger
             </a>
           </div>
@@ -232,10 +272,8 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.18, duration: 0.55 }}
             >
+              <PlatformDownloads id="downloads" />
               <DemoButton />
-              <a className="site-button site-button-download" href={RELEASES_URL} target="_blank" rel="noreferrer">
-                <Download size={16} /> Télécharger Kami
-              </a>
             </motion.div>
             <div className="hero-meta">
               <span><ShieldCheck size={14} /> Open source</span>
@@ -436,9 +474,7 @@ export default function LandingPage() {
             </p>
             <div className="final-actions">
               <DemoButton />
-              <a className="site-button site-button-secondary" href={RELEASES_URL} target="_blank" rel="noreferrer">
-                <Download size={16} /> Télécharger la dernière version
-              </a>
+              <PlatformDownloads />
             </div>
             <span className="platform-note">Windows · Linux · macOS — fonctionnalités selon la plateforme</span>
           </div>
