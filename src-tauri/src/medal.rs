@@ -1,6 +1,8 @@
 use reqwest::Client;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
@@ -8,8 +10,10 @@ use url::Url;
 const MEDAL_BASE: &str = "https://medal.tv";
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 50;
+const MAX_CACHED_THUMBNAILS: usize = 200;
+const MAX_THUMBNAIL_BYTES: usize = 8 * 1024 * 1024;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MedalClip {
     pub id: String,
@@ -263,6 +267,172 @@ pub async fn medal_list_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> 
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
+    Ok(clips)
+}
+
+
+fn medal_cache_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map(|directory| directory.join("medal"))
+        .map_err(|error| format!("Dossier cache Medal indisponible : {error}"))
+}
+
+fn existing_cached_thumbnail(directory: &Path, clip_id: &str) -> Option<PathBuf> {
+    for extension in ["jpg", "png", "webp"] {
+        let path = directory.join(format!("{clip_id}.{extension}"));
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn thumbnail_extension(content_type: &str) -> Option<&'static str> {
+    match content_type.split(';').next()?.trim().to_ascii_lowercase().as_str() {
+        "image/jpeg" | "image/jpg" => Some("jpg"),
+        "image/png" => Some("png"),
+        "image/webp" => Some("webp"),
+        _ => None,
+    }
+}
+
+async fn download_medal_thumbnail(
+    client: Client,
+    directory: PathBuf,
+    clip_id: String,
+    thumbnail_url: String,
+) -> Option<String> {
+    let response = client.get(&thumbnail_url).send().await.ok()?;
+    if !response.status().is_success() || !is_medal_cdn_url(response.url().as_str()) {
+        return None;
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_THUMBNAIL_BYTES as u64)
+    {
+        return None;
+    }
+
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)?
+        .to_str()
+        .ok()?;
+    let extension = thumbnail_extension(content_type)?;
+    let bytes = response.bytes().await.ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_THUMBNAIL_BYTES {
+        return None;
+    }
+
+    let path = directory.join(format!("{clip_id}.{extension}"));
+    if path.is_file() {
+        return Some(path.to_string_lossy().into_owned());
+    }
+
+    let temporary_path = directory.join(format!("{clip_id}.{extension}.tmp"));
+    if std::fs::write(&temporary_path, &bytes).is_err() {
+        return None;
+    }
+    if std::fs::rename(&temporary_path, &path).is_err() {
+        let _ = std::fs::remove_file(&temporary_path);
+        return if path.is_file() {
+            Some(path.to_string_lossy().into_owned())
+        } else {
+            None
+        };
+    }
+
+    Some(path.to_string_lossy().into_owned())
+}
+
+async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result<(), String> {
+    let directory = medal_cache_directory(app)?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+
+    let thumbnail_client = Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("Mozilla/5.0 (compatible; KamiLauncher/2.0)")
+        .build()
+        .map_err(|error| format!("Client du cache Medal indisponible : {error}"))?;
+
+    let mut downloads = tokio::task::JoinSet::new();
+    for index in 0..clips.len().min(MAX_CACHED_THUMBNAILS) {
+        let clip_id = clips[index].id.clone();
+        let thumbnail_url = clips[index].thumbnail.clone();
+
+        if let Some(path) = existing_cached_thumbnail(&directory, &clip_id) {
+            clips[index].thumbnail = path.to_string_lossy().into_owned();
+            continue;
+        }
+        if !is_medal_cdn_url(&thumbnail_url) {
+            continue;
+        }
+
+        let client = thumbnail_client.clone();
+        let cache_directory = directory.clone();
+        downloads.spawn(async move {
+            download_medal_thumbnail(client, cache_directory, clip_id, thumbnail_url)
+                .await
+                .map(|path| (index, path))
+        });
+    }
+
+    while let Some(result) = downloads.join_next().await {
+        if let Ok(Some((index, path))) = result {
+            clips[index].thumbnail = path;
+        }
+    }
+
+    // Keep only thumbnails belonging to the most recent cached clips.
+    let cached_ids: HashSet<String> = clips
+        .iter()
+        .take(MAX_CACHED_THUMBNAILS)
+        .filter(|clip| Path::new(&clip.thumbnail).starts_with(&directory))
+        .map(|clip| clip.id.clone())
+        .collect();
+    if let Ok(entries) = std::fs::read_dir(&directory) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_thumbnail = path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| ["jpg", "png", "webp"].contains(&extension));
+            let clip_id = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
+            if is_thumbnail && !cached_ids.contains(clip_id) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
+    let cache_file = directory.join("clips.json");
+    let serialized = serde_json::to_vec(clips)
+        .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
+    std::fs::write(cache_file, serialized)
+        .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn medal_cached_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> {
+    let cache_file = medal_cache_directory(&app)?.join("clips.json");
+    let serialized = match std::fs::read(cache_file) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Lecture du cache Medal impossible : {error}")),
+    };
+
+    let mut clips: Vec<MedalClip> = serde_json::from_slice(&serialized)
+        .map_err(|error| format!("Cache Medal illisible : {error}"))?;
+    for clip in &mut clips {
+        if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
+            clip.thumbnail.clear();
+        }
+    }
+    // Cache the successful sync without making cache failures block clip display.
+    let _ = persist_medal_cache(&app, &mut clips).await;
     Ok(clips)
 }
 

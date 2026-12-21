@@ -351,6 +351,7 @@ export const api = {
   deleteCapture: (path: string) => invoke<void>("delete_capture", { path }),
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   medalOpenLogin: () => invoke<void>("medal_open_login"),
+  medalCachedClips: () => invoke<MedalClip[]>("medal_cached_clips"),
   medalListClips: () => invoke<MedalClip[]>("medal_list_clips"),
   medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
   uninstallApp: () => invoke<void>("uninstall_app"),

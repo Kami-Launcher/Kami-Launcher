@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ExternalLink, Loader2, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
-import { api, type MedalClip } from "../lib/tauri";
+import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
 
@@ -16,7 +16,8 @@ function formatClipDate(created: number, locale: string): string {
 export function MedalPanel() {
   const { pick, locale } = useI18n();
   const [clips, setClips] = useState<MedalClip[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [usingCache, setUsingCache] = useState(false);
   const [openingLogin, setOpeningLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedClip, setSelectedClip] = useState<MedalClip | null>(null);
@@ -29,6 +30,7 @@ export function MedalPanel() {
     setError(null);
     try {
       setClips(await api.medalListClips());
+      setUsingCache(false);
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -36,7 +38,23 @@ export function MedalPanel() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    const loadCacheThenRefresh = async () => {
+      try {
+        const cachedClips = await api.medalCachedClips();
+        if (active && cachedClips.length > 0) {
+          setClips(cachedClips);
+          setUsingCache(true);
+        }
+      } catch {
+        // A missing or unreadable cache should not prevent a normal Medal sync.
+      }
+      if (active) void refresh();
+    };
+    void loadCacheThenRefresh();
+    return () => { active = false; };
+  }, [refresh]);
 
   const openLogin = async () => {
     setOpeningLogin(true);
@@ -103,8 +121,11 @@ export function MedalPanel() {
           </div>
           <p className="mt-1 text-xs text-white/50">
             {clips.length > 0
-              ? clips.length + pick(" clips publics synchronisés", " public clips synced", " clips públicos sincronizados", " öffentliche Clips synchronisiert")
+              ? clips.length + (usingCache
+                ? pick(" clips publics en cache local", " public clips in local cache", " clips públicos en caché local", " öffentliche Clips im lokalen Cache")
+                : pick(" clips publics synchronisés", " public clips synced", " clips públicos sincronizados", " öffentliche Clips synchronisiert"))
               : pick("Connecte-toi à Medal pour synchroniser tes clips.", "Sign in to Medal to sync your clips.", "Inicia sesión en Medal para sincronizar tus clips.", "Melde dich bei Medal an, um deine Clips zu synchronisieren.")}
+            {usingCache && loading && <span className="text-white/35"> · {pick("actualisation…", "refreshing…", "actualizando…", "wird aktualisiert…")}</span>}
           </p>
         </div>
 
@@ -148,7 +169,7 @@ export function MedalPanel() {
             <button type="button" key={clip.id} onClick={() => void playClip(clip)} className="group min-w-0 text-left">
               <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
                 {clip.thumbnail ? (
-                  <img src={clip.thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
+                  <img src={resolveImageSrc(clip.thumbnail)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
                 )}
