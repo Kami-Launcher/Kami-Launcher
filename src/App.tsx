@@ -175,6 +175,7 @@ export default function App() {
       max_storage_gb: 0,
       overlay_enabled: true,
       overlay_position: "top-right",
+      medal_sync_pages: 3,
     },
   });
   const games = useMemo(
