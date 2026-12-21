@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, Search, ShieldCheck, Square, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, Search, ShieldCheck, Square, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
@@ -110,10 +110,16 @@ export function MedalPanel() {
   }, [refresh]);
 
   const goToNextPage = async () => {
-    if (loadingMore || loading) return;
+    if (loadingMore || loading || loadingAllRef.current) return;
+
+    const countMatches = (items: MedalClip[]) => {
+      const query = searchQuery.trim().toLocaleLowerCase();
+      return query ? items.filter((clip) => matchesClipSearch(clip, query)).length : items.length;
+    };
+    const matchCount = countMatches(clips);
 
     // Cached clips are browsed locally, 100 at a time, without growing the DOM.
-    if (pageStart + CLIPS_PER_PAGE < clips.length) {
+    if (pageStart + CLIPS_PER_PAGE < matchCount) {
       setPageStart(pageStart + CLIPS_PER_PAGE);
       return;
     }
@@ -124,13 +130,12 @@ export function MedalPanel() {
     try {
       const page = await api.medalListClips(nextOffset);
       const merged = mergeMedalClips(clips, page.clips);
-      const previousLength = clips.length;
       setClips(merged);
-      if (merged.length > previousLength) {
-        setPageStart(previousLength);
-      }
       setNextOffset(page.nextOffset);
       setUsingCache(false);
+      if (countMatches(merged) > pageStart + CLIPS_PER_PAGE) {
+        setPageStart(pageStart + CLIPS_PER_PAGE);
+      }
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -291,7 +296,7 @@ export function MedalPanel() {
               setSearchQuery(event.target.value);
               setPageStart(0);
             }}
-            placeholder={pick("Rechercher un clip, un jeu ou un ID…", "Search clips, games or IDs…", "Buscar clips, juegos o IDs…", "Clips, Spiele oder IDs suchen…")}
+            placeholder={pick("Rechercher dans les clips chargés…", "Search loaded clips…", "Buscar clips cargados…", "Geladene Clips durchsuchen…")}
             aria-label={pick("Rechercher dans les clips Medal", "Search Medal clips", "Buscar clips de Medal", "Medal-Clips durchsuchen")}
             className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
           />
@@ -374,7 +379,7 @@ export function MedalPanel() {
         </div>
       )}
 
-      {clips.length > 0 && (
+      {filteredClips.length > 0 && (
         <div className="flex items-center justify-center gap-4 pt-2">
           <button
             type="button"
