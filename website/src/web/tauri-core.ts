@@ -144,6 +144,12 @@ let settingsCache: AppSettings | null = null;
 let runningGameIds = new Set<string>();
 let replayActive = false;
 let replaySeconds = 18;
+const DEMO_LOCAL_CLIP_VIDEO_URLS = [
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+];
+let demoLocalClipSequence = 0;
 
 type DemoMedalClip = {
   id: string;
@@ -236,6 +242,51 @@ function demoMedalPage(offset = 0, limit = 100): DemoMedalClipPage {
 
 let captureItems: CaptureItem[] = [
   {
+    id: "web-local-clip-cs2",
+    filename: "kami-cs2-ace.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[0] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 12 * 60,
+    size_bytes: 18_420_000,
+    game_name: "Counter-Strike 2",
+    auto_captured: false,
+    trigger_label: "Clip manuel",
+    pinned: true,
+    custom_title: "ACE sur Mirage",
+    markers: [],
+    audio_tracks: [],
+  },
+  {
+    id: "web-local-clip-valorant",
+    filename: "kami-valorant-clutch.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[1] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 3 * 3600,
+    size_bytes: 24_800_000,
+    game_name: "VALORANT",
+    auto_captured: true,
+    trigger_label: "Élimination automatique",
+    pinned: false,
+    custom_title: "Clutch 1v3",
+    markers: [],
+    audio_tracks: [],
+  },
+  {
+    id: "web-local-clip-cyberpunk",
+    filename: "kami-cyberpunk-drive.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[2] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 2 * 86400,
+    size_bytes: 31_600_000,
+    game_name: "Cyberpunk 2077",
+    auto_captured: false,
+    trigger_label: "Clip manuel",
+    pinned: false,
+    custom_title: "Virée nocturne à Night City",
+    markers: [],
+    audio_tracks: [],
+  },
+  {
     id: "web-capture-library",
     filename: "kami-library-overview.png",
     path: BASE + "screenshots/game-launcher-library.png",
@@ -266,6 +317,31 @@ let captureItems: CaptureItem[] = [
     audio_tracks: [],
   },
 ];
+
+const WEB_DEMO_CAPTURES_KEY = "kami-web-demo-captures";
+try {
+  const savedCaptures = JSON.parse(localStorage.getItem(WEB_DEMO_CAPTURES_KEY) || "null") as unknown;
+  if (Array.isArray(savedCaptures)) {
+    captureItems = savedCaptures.filter((item): item is CaptureItem =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as CaptureItem).id === "string" &&
+      typeof (item as CaptureItem).filename === "string" &&
+      typeof (item as CaptureItem).path === "string" &&
+      ((item as CaptureItem).kind === "clip" || (item as CaptureItem).kind === "screenshot")
+    );
+  }
+} catch {
+  // Use the example captures when browser storage is unavailable or invalid.
+}
+
+function persistDemoCaptures(): void {
+  try {
+    localStorage.setItem(WEB_DEMO_CAPTURES_KEY, JSON.stringify(captureItems));
+  } catch {
+    // Capture interactions remain available in memory if browser storage is unavailable.
+  }
+}
 
 const plugins: PluginInfo[] = [
   { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Steam", instance_count: 1, direct_launch: true },
@@ -495,18 +571,22 @@ function makeScreenshot(): CaptureItem {
 }
 
 function makeClip(): CaptureItem {
+  const id = "web-clip-" + crypto.randomUUID();
+  const sequence = demoLocalClipSequence++;
+  const videoUrl = DEMO_LOCAL_CLIP_VIDEO_URLS[sequence % DEMO_LOCAL_CLIP_VIDEO_URLS.length];
+  const previewTime = (sequence % 12) * 0.5 + 0.1;
   return {
-    id: "web-clip-" + crypto.randomUUID(),
-    filename: "kami-web-preview-clip.mp4",
-    path: "",
+    id,
+    filename: `${id}.mp4`,
+    path: `${videoUrl}#t=${previewTime.toFixed(1)}`,
     kind: "clip",
     created_at: now(),
-    size_bytes: 0,
-    game_name: getGames()[0]?.name ?? null,
+    size_bytes: 18_420_000,
+    game_name: getGames()[0]?.name ?? "Jeu de démonstration",
     auto_captured: false,
     trigger_label: "Replay web simulé",
     pinned: false,
-    custom_title: "Clip de démonstration",
+    custom_title: "Nouveau clip de démonstration",
     markers: [],
     audio_tracks: [],
   };
@@ -1172,17 +1252,20 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "save_replay_clip": {
       const clip = makeClip();
       captureItems = [clip, ...captureItems];
+      persistDemoCaptures();
       result = clip;
       break;
     }
     case "take_screenshot": {
       const capture = makeScreenshot();
       captureItems = [capture, ...captureItems];
+      persistDemoCaptures();
       result = capture;
       break;
     }
     case "delete_capture":
       captureItems = captureItems.filter((capture) => capture.path !== String(args.path ?? ""));
+      persistDemoCaptures();
       result = undefined;
       break;
     case "toggle_pin_capture": {
@@ -1193,14 +1276,16 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
         pinned = !capture.pinned;
         return { ...capture, pinned };
       });
+      persistDemoCaptures();
       result = pinned;
       break;
     }
     case "rename_capture": {
       const filename = String(args.filename ?? "");
       const title = String(args.title ?? "");
-      captureItems = captureItems.map((capture) => capture.filename === filename ? { ...capture, custom_title: title } : capture);
-      result = title;
+      captureItems = captureItems.map((capture) => capture.filename === filename ? { ...capture, custom_title: title || null } : capture);
+      persistDemoCaptures();
+      result = title || null;
       break;
     }
     case "saveManagerStatus":
