@@ -1,7 +1,7 @@
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 use std::path::{Path, PathBuf};
@@ -323,6 +323,111 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
     Ok(MedalClipPage {
         clips: page_clips,
         next_offset,
+    })
+}
+
+fn merge_recent_medal_clips(existing: &mut Vec<MedalClip>, incoming: Vec<MedalClip>) {
+    let mut positions: HashMap<String, usize> = existing
+        .iter()
+        .enumerate()
+        .map(|(index, clip)| (clip.id.clone(), index))
+        .collect();
+    let mut seen_incoming = HashSet::with_capacity(incoming.len());
+    let mut new_clips = Vec::new();
+
+    for clip in incoming {
+        if !seen_incoming.insert(clip.id.clone()) {
+            continue;
+        }
+        if let Some(index) = positions.get(&clip.id).copied() {
+            let current = &mut existing[index];
+            let cached_thumbnail = if !current.thumbnail.starts_with("http://")
+                && !current.thumbnail.starts_with("https://")
+                && !current.thumbnail.is_empty()
+                && Path::new(&current.thumbnail).is_file()
+            {
+                Some(current.thumbnail.clone())
+            } else {
+                None
+            };
+            *current = clip;
+            if let Some(path) = cached_thumbnail {
+                current.thumbnail = path;
+            }
+        } else {
+            new_clips.push(clip);
+        }
+    }
+
+    // Medal sorts newest first, so unseen clips from the recent scan belong at the front.
+    existing.splice(0..0, new_clips);
+}
+
+#[tauri::command]
+pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<MedalClipPage, String> {
+    let page_count = pages.clamp(1, 20) as usize;
+    let (cookie_header, user_id) = medal_session(&app).await?;
+    let client = medal_client()?;
+    let mut recent_clips = Vec::with_capacity(page_count * PAGE_SIZE);
+    let mut seen_ids = HashSet::with_capacity(page_count * PAGE_SIZE);
+
+    for page_index in 0..page_count {
+        let offset = page_index * PAGE_SIZE;
+        let offset_string = offset.to_string();
+        let response = client.get(format!("{MEDAL_BASE}/api/content"))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .header(reqwest::header::COOKIE, &cookie_header)
+            .query(&[
+                ("userId", user_id.as_str()),
+                ("limit", "100"),
+                ("offset", offset_string.as_str()),
+                ("sortDirection", "DESC"),
+            ])
+            .send().await
+            .map_err(|error| format!("Impossible de récupérer les nouveaux clips Medal : {error}"))?;
+
+        let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            return Err("Medal a refusé la session. Rouvre la connexion Medal et réessaie.".into());
+        }
+        if !status.is_success() {
+            return Err(format!("Medal a répondu HTTP {status} pendant la synchronisation."));
+        }
+        let value = response.json::<Value>().await
+            .map_err(|error| format!("Liste Medal illisible : {error}"))?;
+        let Some(items) = value.as_array() else {
+            return Err("Medal a renvoyé un format de liste inattendu.".into());
+        };
+
+        let received = items.len();
+        for item in items {
+            if let Some(clip) = clip_from_list_item(item, &user_id) {
+                if seen_ids.insert(clip.id.clone()) {
+                    recent_clips.push(clip);
+                }
+            }
+        }
+
+        if received < PAGE_SIZE {
+            break;
+        }
+        if page_index + 1 < page_count {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    let directory = medal_cache_directory(&app)?;
+    let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
+    // Preserve the full-library cursor: Sync refreshes the newest pages only.
+    let saved_offset = read_medal_next_offset(&directory, all_clips.len())
+        .unwrap_or(Some(all_clips.len()));
+
+    merge_recent_medal_clips(&mut all_clips, recent_clips.clone());
+    persist_medal_cache(&app, &mut all_clips).await?;
+
+    Ok(MedalClipPage {
+        clips: recent_clips,
+        next_offset: saved_offset,
     })
 }
 
