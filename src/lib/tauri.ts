@@ -107,6 +107,8 @@ export interface MedalClip {
   thumbnail: string;
   /** Medal privacy value: 0 is public, non-zero values are non-public. */
   privacy: number;
+  /** User pin stored locally by Kami. */
+  pinned: boolean;
 }
 
 export interface MedalClipPage {
@@ -359,6 +361,7 @@ export const api = {
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   medalOpenLogin: () => invoke<void>("medal_open_login"),
   medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
+  medalTogglePin: (clipId: string) => invoke<boolean>("medal_toggle_pin", { clipId }),
   medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
   medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
   medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
