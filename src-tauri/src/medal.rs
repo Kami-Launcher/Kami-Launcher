@@ -2,6 +2,8 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -9,7 +11,6 @@ use url::Url;
 
 const MEDAL_BASE: &str = "https://medal.tv";
 const PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 50;
 const MAX_CACHED_THUMBNAILS: usize = 200;
 const MAX_THUMBNAIL_BYTES: usize = 8 * 1024 * 1024;
 
@@ -26,6 +27,13 @@ pub struct MedalClip {
     // Older cache files do not contain this field; missing means public.
     #[serde(default)]
     pub privacy: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MedalClipPage {
+    pub clips: Vec<MedalClip>,
+    pub next_offset: Option<usize>,
 }
 
 #[tauri::command]
@@ -236,55 +244,114 @@ fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
 }
 
 #[tauri::command]
-pub async fn medal_list_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> {
+pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClipPage, String> {
+    if offset > 1_000_000 {
+        return Err("Position de pagination Medal invalide.".into());
+    }
+
     let (cookie_header, user_id) = medal_session(&app).await?;
     let client = medal_client()?;
-    let mut clips: Vec<MedalClip> = Vec::new();
+    let offset_string = offset.to_string();
+    let response = client.get(format!("{MEDAL_BASE}/api/content"))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::COOKIE, &cookie_header)
+        .query(&[
+            ("userId", user_id.as_str()),
+            ("limit", "100"),
+            ("offset", offset_string.as_str()),
+            ("sortDirection", "DESC"),
+        ])
+        .send().await
+        .map_err(|e| format!("Impossible de récupérer les clips Medal : {e}"))?;
 
-    for page in 0..MAX_PAGES {
-        let offset = (page * PAGE_SIZE).to_string();
-        let response = client.get(format!("{MEDAL_BASE}/api/content"))
-            .header(reqwest::header::ACCEPT, "application/json")
-            .header(reqwest::header::COOKIE, &cookie_header)
-            .query(&[
-                ("userId", user_id.as_str()),
-                ("limit", "100"),
-                ("offset", offset.as_str()),
-                ("sortDirection", "DESC"),
-            ])
-            .send().await
-            .map_err(|e| format!("Impossible de récupérer les clips Medal : {e}"))?;
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        return Err("Medal a refusé la session. Rouvre la connexion Medal et réessaie.".into());
+    }
+    if !status.is_success() {
+        return Err(format!("Medal a répondu HTTP {status} pendant la synchronisation."));
+    }
+    let value = response.json::<Value>().await
+        .map_err(|e| format!("Liste Medal illisible : {e}"))?;
+    let Some(items) = value.as_array() else {
+        return Err("Medal a renvoyé un format de liste inattendu.".into());
+    };
 
-        let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-            return Err("Medal a refusé la session. Rouvre la connexion Medal et réessaie.".into());
-        }
-        if !status.is_success() {
-            return Err(format!("Medal a répondu HTTP {status} pendant la synchronisation."));
-        }
-        let value = response.json::<Value>().await
-            .map_err(|e| format!("Liste Medal illisible : {e}"))?;
-        let Some(items) = value.as_array() else {
-            return Err("Medal a renvoyé un format de liste inattendu.".into());
-        };
-        let received = items.len();
-        for item in items {
-            if let Some(clip) = clip_from_list_item(item, &user_id) {
-                if !clips.iter().any(|existing| existing.id == clip.id) {
-                    clips.push(clip);
-                }
+    let received = items.len();
+    let next_offset = if received == PAGE_SIZE {
+        Some(offset.saturating_add(received))
+    } else {
+        None
+    };
+
+    let mut page_clips = Vec::with_capacity(received);
+    let mut page_ids = HashSet::with_capacity(received);
+    for item in items {
+        if let Some(clip) = clip_from_list_item(item, &user_id) {
+            if page_ids.insert(clip.id.clone()) {
+                page_clips.push(clip);
             }
         }
-        if received < PAGE_SIZE {
-            break;
-        }
-        if page + 1 < MAX_PAGES {
-            tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+
+    let directory = medal_cache_directory(&app)?;
+    let mut all_clips = read_medal_cached_clip_list(&directory)?;
+    let cached_offset = read_medal_next_offset(&directory, all_clips.len())?;
+    let mut known_ids: HashSet<String> = all_clips.iter().map(|clip| clip.id.clone()).collect();
+    for clip in &page_clips {
+        if known_ids.insert(clip.id.clone()) {
+            all_clips.push(clip.clone());
         }
     }
-    // Cache the successful sync without making cache failures block clip display.
-    let _ = persist_medal_cache(&app, &mut clips).await;
-    Ok(clips)
+
+    // Refreshing the first page must not move an already-advanced cursor backwards.
+    // This lets a library cached up to 5,000+ items resume from where it stopped.
+    let saved_offset = match (offset, cached_offset) {
+        (0, Some(previous)) if previous > 0 => Some(previous),
+        (0, None) => None,
+        _ => next_offset,
+    };
+
+    // Cache the accumulated metadata and thumbnails, but never block clip display on cache errors.
+    let _ = persist_medal_cache(&app, &mut all_clips).await;
+    let _ = write_medal_next_offset(&directory, saved_offset);
+
+    Ok(MedalClipPage {
+        clips: page_clips,
+        next_offset,
+    })
+}
+
+fn read_medal_cached_clip_list(directory: &Path) -> Result<Vec<MedalClip>, String> {
+    let cache_file = directory.join("clips.json");
+    match std::fs::read(cache_file) {
+        Ok(contents) => serde_json::from_slice(&contents)
+            .map_err(|error| format!("Cache Medal illisible : {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("Lecture du cache Medal impossible : {error}")),
+    }
+}
+
+fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Option<usize>, String> {
+    let cursor_file = directory.join("next-offset.txt");
+    match std::fs::read_to_string(cursor_file) {
+        Ok(value) if value.trim() == "done" => Ok(None),
+        Ok(value) => value.trim().parse::<usize>()
+            .map(Some)
+            .map_err(|error| format!("Curseur du cache Medal invalide : {error}")),
+        // Migrate old caches: the previous implementation stopped at 5,000.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(Some(if cached_count >= 5_000 { 5_000 } else { 0 }))
+        }
+        Err(error) => Err(format!("Lecture du curseur Medal impossible : {error}")),
+    }
+}
+
+fn write_medal_next_offset(directory: &Path, next_offset: Option<usize>) -> Result<(), String> {
+    let cursor_file = directory.join("next-offset.txt");
+    let value = next_offset.map(|offset| offset.to_string()).unwrap_or_else(|| "done".into());
+    std::fs::write(cursor_file, value)
+        .map_err(|error| format!("Écriture du curseur Medal impossible : {error}"))
 }
 
 fn medal_cache_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -374,6 +441,7 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
         .map_err(|error| format!("Client du cache Medal indisponible : {error}"))?;
 
     let mut downloads = tokio::task::JoinSet::new();
+    let download_limit = Arc::new(Semaphore::new(8));
     for index in 0..clips.len().min(MAX_CACHED_THUMBNAILS) {
         let clip_id = clips[index].id.clone();
         let thumbnail_url = clips[index].thumbnail.clone();
@@ -388,7 +456,9 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
 
         let client = thumbnail_client.clone();
         let cache_directory = directory.clone();
+        let semaphore = Arc::clone(&download_limit);
         downloads.spawn(async move {
+            let _permit = semaphore.acquire_owned().await.ok()?;
             download_medal_thumbnail(client, cache_directory, clip_id, thumbnail_url)
                 .await
                 .map(|path| (index, path))
@@ -432,22 +502,16 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
 }
 
 #[tauri::command]
-pub async fn medal_cached_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> {
-    let cache_file = medal_cache_directory(&app)?.join("clips.json");
-    let serialized = match std::fs::read(cache_file) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("Lecture du cache Medal impossible : {error}")),
-    };
-
-    let mut clips: Vec<MedalClip> = serde_json::from_slice(&serialized)
-        .map_err(|error| format!("Cache Medal illisible : {error}"))?;
+pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String> {
+    let directory = medal_cache_directory(&app)?;
+    let mut clips = read_medal_cached_clip_list(&directory)?;
+    let next_offset = read_medal_next_offset(&directory, clips.len())?;
     for clip in &mut clips {
         if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
             clip.thumbnail.clear();
         }
     }
-    Ok(clips)
+    Ok(MedalClipPage { clips, next_offset })
 }
 
 fn playable_video_url(value: &Value) -> Option<String> {
