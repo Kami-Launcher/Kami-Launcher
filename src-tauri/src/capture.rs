@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
@@ -253,6 +253,101 @@ pub fn is_ffmpeg_available() -> bool {
     let ok = crate::ffmpeg::is_available();
     *probe = Some((ok, Instant::now()));
     ok
+}
+
+#[cfg(target_os = "windows")]
+struct WindowsMicrophoneTestSession {
+    child: Child,
+    reader: Option<std::thread::JoinHandle<()>>,
+    level: Arc<AtomicU32>,
+}
+
+#[cfg(target_os = "windows")]
+static WINDOWS_MICROPHONE_TEST: OnceLock<Mutex<Option<WindowsMicrophoneTestSession>>> =
+    OnceLock::new();
+
+/// Starts a continuous DirectShow microphone stream for the live settings meter.
+#[cfg(target_os = "windows")]
+pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
+    stop_microphone_test();
+
+    let input = format!("audio={device_name}");
+    let mut child = Command::new("ffmpeg")
+        .args([
+            "-hide_banner", "-loglevel", "error",
+            "-f", "dshow", "-i", &input,
+            "-vn", "-ac", "1", "-ar", "16000",
+            "-f", "f32le", "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .no_window()
+        .spawn()
+        .map_err(|error| format!("Impossible de démarrer le test micro FFmpeg : {error}"))?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Le flux audio du microphone n'a pas pu être ouvert.".to_string())?;
+    let level = Arc::new(AtomicU32::new(0.0f32.to_bits()));
+    let reader_level = Arc::clone(&level);
+    let reader = std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut bytes = vec![0u8; 1024 * 4];
+        loop {
+            if reader.read_exact(&mut bytes).is_err() {
+                break;
+            }
+            let mut sum = 0.0f64;
+            let mut count = 0usize;
+            for sample in bytes.chunks_exact(4) {
+                let value = f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
+                if value.is_finite() {
+                    sum += (value as f64) * (value as f64);
+                    count += 1;
+                }
+            }
+            if count > 0 {
+                let rms = (sum / count as f64).sqrt().clamp(0.0, 1.0) as f32;
+                reader_level.store(rms.to_bits(), Ordering::Release);
+            }
+        }
+    });
+
+    let state = WINDOWS_MICROPHONE_TEST.get_or_init(|| Mutex::new(None));
+    *state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+        Some(WindowsMicrophoneTestSession { child, reader: Some(reader), level });
+    Ok(())
+}
+
+/// Reads the latest level from the existing FFmpeg process; does not reopen the mic.
+#[cfg(target_os = "windows")]
+pub fn microphone_test_level() -> Option<f32> {
+    let state = WINDOWS_MICROPHONE_TEST.get()?;
+    let guard = state.lock().ok()?;
+    guard.as_ref().map(|session| {
+        f32::from_bits(session.level.load(Ordering::Acquire)).clamp(0.0, 1.0)
+    })
+}
+
+/// Stops FFmpeg and releases the DirectShow microphone.
+#[cfg(target_os = "windows")]
+pub fn stop_microphone_test() {
+    let Some(state) = WINDOWS_MICROPHONE_TEST.get() else {
+        return;
+    };
+    let session = state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    if let Some(mut session) = session {
+        let _ = session.child.kill();
+        let _ = session.child.wait();
+        if let Some(reader) = session.reader.take() {
+            let _ = reader.join();
+        }
+    }
 }
 
 /// Discovers all DirectShow audio capture devices available on Windows.
