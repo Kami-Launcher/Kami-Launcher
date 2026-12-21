@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, Search, ShieldCheck, Square, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
@@ -31,6 +31,11 @@ function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalCli
   return merged;
 }
 
+function matchesClipSearch(clip: MedalClip, query: string): boolean {
+  if (!query) return true;
+  return `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query);
+}
+
 function formatClipDate(created: number, locale: string): string {
   if (!created) return "";
   const date = new Date(created);
@@ -43,8 +48,11 @@ export function MedalPanel() {
   const [clips, setClips] = useState<MedalClip[]>([]);
   const [pageStart, setPageStart] = useState(0);
   const [nextOffset, setNextOffset] = useState<number | null>(0);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingAll, setLoadingAll] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
   const [usingCache, setUsingCache] = useState(false);
   const [openingLogin, setOpeningLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +60,13 @@ export function MedalPanel() {
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [loadingClip, setLoadingClip] = useState(false);
   const playRequestRef = useRef(0);
+  const loadingAllRef = useRef(false);
+  const stopLoadingAllRef = useRef(false);
+
+  const filteredClips = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return query ? clips.filter((clip) => matchesClipSearch(clip, query)) : clips;
+  }, [clips, searchQuery]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -120,6 +135,47 @@ export function MedalPanel() {
       setError(String(reason));
     } finally {
       setLoadingMore(false);
+    }
+  };
+
+  const loadAllClips = async () => {
+    if (loadingAllRef.current) {
+      // Finish the current 100-item request, then stop before requesting another one.
+      stopLoadingAllRef.current = true;
+      setStopRequested(true);
+      return;
+    }
+    if (loading || loadingMore || nextOffset === null) return;
+
+    loadingAllRef.current = true;
+    stopLoadingAllRef.current = false;
+    setLoadingAll(true);
+    setStopRequested(false);
+    setError(null);
+
+    let cursor = nextOffset;
+    let merged = clips;
+    try {
+      while (cursor !== null && !stopLoadingAllRef.current) {
+        const requestedOffset = cursor;
+        const page = await api.medalListClips(requestedOffset);
+        merged = mergeMedalClips(merged, page.clips);
+        setClips(merged);
+        cursor = page.nextOffset;
+        setNextOffset(cursor);
+        setUsingCache(false);
+
+        if (cursor !== null && cursor <= requestedOffset) {
+          throw new Error("Medal n'a pas avancé dans la pagination. Le chargement a été arrêté pour éviter une boucle.");
+        }
+      }
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      loadingAllRef.current = false;
+      stopLoadingAllRef.current = false;
+      setLoadingAll(false);
+      setStopRequested(false);
     }
   };
 
@@ -202,13 +258,55 @@ export function MedalPanel() {
             {openingLogin ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
             {pick("Se connecter à Medal", "Sign in to Medal", "Conectar Medal", "Bei Medal anmelden")}
           </button>
-          <button type="button" onClick={() => void refresh()} disabled={loading}
+          <button type="button" onClick={() => void refresh()} disabled={loading || loadingAll || loadingMore}
             className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {pick("Synchroniser", "Sync clips", "Sincronizar", "Synchronisieren")}
           </button>
+          <button
+            type="button"
+            onClick={() => void loadAllClips()}
+            disabled={!loadingAll && (loading || loadingMore || nextOffset === null)}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white/85 transition hover:bg-white/10 disabled:opacity-40"
+          >
+            {loadingAll ? <Square className="h-3 w-3 fill-current" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {loadingAll
+              ? stopRequested
+                ? pick("Arrêt après le lot…", "Stopping after this batch…", "Deteniendo tras este lote…", "Stoppe nach diesem Stapel…")
+                : pick("Arrêter", "Stop", "Detener", "Stoppen")
+              : nextOffset === null
+                ? pick("Tout est chargé", "All clips loaded", "Todo cargado", "Alles geladen")
+                : pick("Tout charger", "Load all", "Cargar todo", "Alle laden")}
+          </button>
         </div>
       </div>
+
+      {clips.length > 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-white/40" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setPageStart(0);
+            }}
+            placeholder={pick("Rechercher un clip, un jeu ou un ID…", "Search clips, games or IDs…", "Buscar clips, juegos o IDs…", "Clips, Spiele oder IDs suchen…")}
+            aria-label={pick("Rechercher dans les clips Medal", "Search Medal clips", "Buscar clips de Medal", "Medal-Clips durchsuchen")}
+            className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
+          />
+          {searchQuery && (
+            <button type="button" onClick={() => { setSearchQuery(""); setPageStart(0); }}
+              aria-label={pick("Effacer la recherche", "Clear search", "Borrar búsqueda", "Suche löschen")}
+              className="rounded-full p-1 text-white/45 transition hover:bg-white/10 hover:text-white">
+              <X className="h-4 w-4" />
+            </button>
+          )}
+          <span className="shrink-0 text-[10px] tabular-nums text-white/35">
+            {filteredClips.length.toLocaleString(locale)} / {clips.length.toLocaleString(locale)}
+          </span>
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3 text-xs text-rose-200">
@@ -230,9 +328,15 @@ export function MedalPanel() {
             {pick("Ouvre la connexion Medal, connecte-toi à ton compte, puis synchronise. Kami récupère les clips de ce compte, y compris les clips non publics auxquels Medal autorise l'accès.", "Open the Medal sign-in window, sign in, then sync. Kami fetches clips from that account, including non-public clips Medal allows the account to access.", "Abre la ventana de Medal, inicia sesión y sincroniza. Kami obtiene los clips de esa cuenta, incluidos los no públicos a los que Medal permite acceder.", "Öffne das Medal-Anmeldefenster, melde dich an und synchronisiere. Kami ruft Clips dieses Kontos ab, einschließlich nicht öffentlicher Clips, auf die Medal Zugriff gewährt.")}
           </p>
         </div>
+      ) : filteredClips.length === 0 ? (
+        <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/10 px-6 text-center">
+          <Search className="h-7 w-7 text-white/25" />
+          <p className="text-sm font-medium text-white/70">{pick("Aucun résultat", "No results", "Sin resultados", "Keine Ergebnisse")}</p>
+          <p className="text-xs text-white/40">{pick("Essaie un autre titre, jeu ou identifiant.", "Try another title, game or ID.", "Prueba otro título, juego o ID.", "Versuche einen anderen Titel, ein Spiel oder eine ID.")}</p>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {clips.slice(pageStart, pageStart + CLIPS_PER_PAGE).map((clip) => (
+          {filteredClips.slice(pageStart, pageStart + CLIPS_PER_PAGE).map((clip) => (
             <button type="button" key={clip.id} onClick={() => void playClip(clip)} className="group min-w-0 text-left">
               <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
                 {clip.thumbnail ? (
@@ -275,7 +379,7 @@ export function MedalPanel() {
           <button
             type="button"
             onClick={() => setPageStart(Math.max(0, pageStart - CLIPS_PER_PAGE))}
-            disabled={pageStart === 0 || loading || loadingMore}
+            disabled={pageStart === 0 || loading || loadingMore || loadingAll}
             className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -283,16 +387,16 @@ export function MedalPanel() {
           </button>
           <div className="min-w-0 text-center text-[10px] text-white/40 tabular-nums">
             {pick(
-              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} sur ${clips.length} chargés`,
-              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} of ${clips.length} loaded`,
-              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} de ${clips.length} cargados`,
-              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, clips.length)} von ${clips.length} geladen`
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, filteredClips.length)} sur ${filteredClips.length} résultats`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, filteredClips.length)} of ${filteredClips.length} results`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, filteredClips.length)} de ${filteredClips.length} resultados`,
+              `${pageStart + 1}–${Math.min(pageStart + CLIPS_PER_PAGE, filteredClips.length)} von ${filteredClips.length} Ergebnissen`
             )}
           </div>
           <button
             type="button"
             onClick={() => void goToNextPage()}
-            disabled={loading || loadingMore || (pageStart + CLIPS_PER_PAGE >= clips.length && nextOffset === null)}
+            disabled={loading || loadingMore || loadingAll || (pageStart + CLIPS_PER_PAGE >= filteredClips.length && nextOffset === null)}
             className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
           >
             {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
