@@ -267,9 +267,10 @@ pub async fn medal_list_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> 
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
+    // Cache the successful sync without making cache failures block clip display.
+    let _ = persist_medal_cache(&app, &mut clips).await;
     Ok(clips)
 }
-
 
 fn medal_cache_directory(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -431,8 +432,6 @@ pub async fn medal_cached_clips(app: AppHandle) -> Result<Vec<MedalClip>, String
             clip.thumbnail.clear();
         }
     }
-    // Cache the successful sync without making cache failures block clip display.
-    let _ = persist_medal_cache(&app, &mut clips).await;
     Ok(clips)
 }
 
