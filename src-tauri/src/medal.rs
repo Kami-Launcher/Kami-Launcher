@@ -313,8 +313,10 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
     };
 
     // Cache the accumulated metadata and thumbnails, but never block clip display on cache errors.
-    let _ = persist_medal_cache(&app, &mut all_clips).await;
-    let _ = write_medal_next_offset(&directory, saved_offset);
+    // Advance the persisted cursor only after the cache is safely written.
+    if persist_medal_cache(&app, &mut all_clips).await.is_ok() {
+        let _ = write_medal_next_offset(&directory, saved_offset);
+    }
 
     Ok(MedalClipPage {
         clips: page_clips,
