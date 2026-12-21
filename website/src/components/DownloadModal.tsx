@@ -1,8 +1,25 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Cpu, Download, ShieldCheck, X } from "lucide-react";
 import { GAME_LAUNCHER_LINKS, type PaletteConfig } from "../data/gameLauncherData";
 import { AppleIcon, BrandLogo, DiscordIcon, GitHubIcon, WindowsIcon } from "./BrandIcons";
+
+const RELEASE_BASE = "https://github.com/LeNomade75/Kami-Launcher/releases/latest/download";
+
+function getRecommendedDownload() {
+  if (typeof navigator === "undefined") {
+    return { platform: "Windows", title: "Kami Launcher pour Windows (.exe)", description: "Windows 10/11 · x64 · Installateur recommandé", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Windows-x64-setup.exe` };
+  }
+
+  const userAgent = navigator.userAgent.toLowerCase();
+  const platform = (navigator.platform || "").toLowerCase();
+  const isMac = /mac|iphone|ipad/.test(platform) || /macintosh|mac os/.test(userAgent);
+  const isLinux = /linux/.test(platform) || /linux/.test(userAgent);
+
+  if (isMac) return { platform: "macOS", title: "Kami Launcher pour macOS (.dmg)", description: "macOS Universal · Apple Silicon & Intel", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-macOS-universal.dmg` };
+  if (isLinux) return { platform: "Linux", title: "Kami Launcher pour Linux (.AppImage)", description: "Linux · amd64 · AppImage portable", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Linux-amd64.AppImage` };
+  return { platform: "Windows", title: "Kami Launcher pour Windows (.exe)", description: "Windows 10/11 · x64 · Installateur recommandé", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Windows-x64-setup.exe` };
+}
 
 interface DownloadModalProps {
   open: boolean;
@@ -11,6 +28,7 @@ interface DownloadModalProps {
 }
 
 export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
+  const recommendedDownload = useMemo(() => getRecommendedDownload(), []);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -73,52 +91,25 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
               </button>
             </div>
 
-            {/* Installers linking directly to GitHub v0.1.0 Release */}
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <a
-                href={GAME_LAUNCHER_LINKS.release}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="game-launcher-press block text-left rounded-[20px] p-4"
-                style={{
-                  backgroundColor: palette.primaryHex,
-                  color: palette.primaryTextHex,
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase">
-                    <WindowsIcon className="w-3.5 h-3.5" />
-                    .EXE Installer
-                  </span>
-                  <Download className="w-4 h-4" />
-                </div>
-                <p className="mt-2 font-semibold text-base">
-                  Kami Launcher for Windows (.exe)
-                </p>
-                <p className="mt-0.5 text-xs opacity-85 font-mono whitespace-nowrap">
-                  GitHub Release · Windows 10/11 x64
-                </p>
-              </a>
-
-              <a
-                href={GAME_LAUNCHER_LINKS.release}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="game-launcher-press block text-left rounded-[20px] p-4 bg-[#363636] hover:bg-[#424242] text-white"
-              >
-                <div className="flex items-center justify-between text-zinc-300">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase">
-                    <AppleIcon className="w-3.5 h-3.5" />
-                    .DMG Universal
-                  </span>
-                  <Download className="w-4 h-4" />
-                </div>
-                <p className="mt-2 font-semibold text-base">
-                  Kami Launcher for macOS (.dmg)
-                </p>
-                <p className="mt-0.5 text-xs text-[#b4b4b4] font-mono whitespace-nowrap">
-                  GitHub Release · Apple Silicon &amp; Intel
-                </p>
+            {/* Recommended installer detected from the visitor's operating system */}
+            <a
+              href={recommendedDownload.url}
+              className="game-launcher-press mt-6 block rounded-[20px] p-5 text-left"
+              style={{ backgroundColor: palette.primaryHex, color: palette.primaryTextHex }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase">
+                  {recommendedDownload.platform === "macOS" ? <AppleIcon className="w-4 h-4" /> : recommendedDownload.platform === "Linux" ? <Cpu className="w-4 h-4" /> : <WindowsIcon className="w-4 h-4" />}
+                  Recommended for {recommendedDownload.platform}
+                </span>
+                <Download className="w-4 h-4" />
+              </div>
+              <p className="mt-2 font-semibold text-lg">{recommendedDownload.title}</p>
+              <p className="mt-0.5 text-xs opacity-85 font-mono">{recommendedDownload.description}</p>
+            </a>
+            <div className="mt-3 text-center">
+              <a href={GAME_LAUNCHER_LINKS.release} target="_blank" rel="noopener noreferrer" className="text-xs text-[#b4b4b4] hover:text-white underline underline-offset-4 transition-colors">
+                Autres téléchargements (Windows, macOS, Linux) sur GitHub
               </a>
             </div>
 
