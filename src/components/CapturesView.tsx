@@ -100,7 +100,7 @@ function Thumb({ src, kind, id }: { src: string; kind: "clip" | "screenshot"; id
   ) : (
     <video
       // #t=0.1 makes the engine decode and paint a real frame instead of a black box
-      src={`${src}#t=0.1`}
+      src={src.includes("#") ? src : `${src}#t=0.1`}
       preload="metadata"
       muted
       onLoadedData={done}
