@@ -293,6 +293,12 @@ export const api = {
   listAudioDevices: () => invoke<string[]>("list_audio_devices"),
   getMicrophoneInputLevel: (deviceName: string) =>
     invoke<number>("get_microphone_input_level", { deviceName }),
+  startMicrophoneTest: (deviceName: string) =>
+    invoke<void>("start_microphone_test", { deviceName }),
+  getMicrophoneTestLevel: () =>
+    invoke<number | null>("get_microphone_test_level"),
+  stopMicrophoneTest: () =>
+    invoke<void>("stop_microphone_test"),
   getReplayStatus: () => invoke<ReplayStatus>("get_replay_status"),
   startReplayBuffer: () => invoke<ReplayStatus>("start_replay_buffer"),
   stopReplayBuffer: () => invoke<ReplayStatus>("stop_replay_buffer"),
