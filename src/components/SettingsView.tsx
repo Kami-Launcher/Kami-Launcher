@@ -2603,19 +2603,32 @@ export function SettingsView({
 
                   {(platform?.os === "macos" || platform?.os === "windows") && (settings.capture.mic_device ?? "none") !== "none" && (
                     <div className="border-t border-white/10 pt-4 space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="text-sm font-semibold text-white">
-                          {pick("Test du microphone", "Microphone test", "Prueba del micrófono", "Mikrofontest")}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="text-sm font-semibold text-white">
+                            {pick("Test du microphone", "Microphone test", "Prueba del micrófono", "Mikrofontest")}
+                          </div>
+                          <div className={`text-xs font-medium ${microphoneMeterError ? "text-red-300" : microphoneLevel !== null && microphoneLevel > 0.008 ? "text-emerald-300" : "text-white/50"}`}>
+                            {microphoneMeterError
+                              ? pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
+                              : microphoneLevel !== null
+                                ? microphoneLevel > 0.008
+                                  ? pick("Signal reçu", "Input detected", "Señal recibida", "Signal erkannt")
+                                  : pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
+                                : pick("Test non effectué", "Not tested yet", "Sin probar", "Noch nicht getestet")}
+                          </div>
                         </div>
-                        <div className={`text-xs font-medium ${microphoneMeterError ? "text-red-300" : microphoneLevel !== null && microphoneLevel > 0.008 ? "text-emerald-300" : "text-white/50"}`}>
-                          {microphoneMeterError
-                          ? microphoneMeterError
-                          : pick(
-                              "Cliquez sur Tester le micro pour vérifier l'entrée audio. Le microphone n'est ouvert qu'à votre demande.",
-                              "Click Test microphone to check audio input. The microphone is opened only when you request a test.",
-                              "Pulsa Probar micro para comprobar la entrada de audio. El micrófono solo se abre cuando lo solicitas.",
-                              "Klicke auf Mikrofon testen, um den Eingang zu prüfen. Das Mikrofon wird nur auf Anfrage geöffnet."
-                            )}
+                        <button
+                          type="button"
+                          disabled={microphoneTestBusy}
+                          onClick={() => void runMicrophoneTest()}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.14] disabled:cursor-wait disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${microphoneTestBusy ? "animate-spin" : ""}`} />
+                          {microphoneTestBusy
+                            ? pick("Test en cours…", "Testing…", "Probando…", "Test läuft…")
+                            : pick("Tester le micro", "Test microphone", "Probar micro", "Mikrofon testen")}
+                        </button>
                       </div>
                       <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div
@@ -2626,7 +2639,12 @@ export function SettingsView({
                       <div className="text-xs text-white/45">
                         {microphoneMeterError
                           ? microphoneMeterError
-                          : pick("Parlez ou tapotez le micro : le niveau doit réagir. Ce test vérifie l'entrée audio, indépendamment de l'enregistrement des clips.", "Speak or tap the mic: the meter should react. This checks microphone input independently from clip recording.", "Habla o toca el micrófono: el medidor debe reaccionar. Comprueba CoreAudio independientemente de la grabación.", "Sprich oder tippe ans Mikrofon: der Pegel sollte reagieren. Prüft CoreAudio unabhängig von der Aufnahme.")}
+                          : pick(
+                              "Cliquez sur Tester le micro pour vérifier l'entrée audio. Le microphone n'est ouvert qu'à votre demande.",
+                              "Click Test microphone to check audio input. The microphone is opened only when you request a test.",
+                              "Pulsa Probar micro para comprobar la entrada de audio. El micrófono solo se abre cuando lo solicitas.",
+                              "Klicke auf Mikrofon testen, um den Eingang zu prüfen. Das Mikrofon wird nur auf Anfrage geöffnet."
+                            )}
                       </div>
                     </div>
                   )}
