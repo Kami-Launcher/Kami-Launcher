@@ -419,6 +419,9 @@ function persistSettings(next: AppSettings): AppSettings {
   } catch {
     // The preview remains usable in memory if browser storage is disabled.
   }
+  if (next.language) {
+    window.dispatchEvent(new CustomEvent("kami-web-demo-language-changed", { detail: next.language }));
+  }
   return next;
 }
 
