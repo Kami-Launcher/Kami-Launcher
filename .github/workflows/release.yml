@@ -169,10 +169,55 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Require stable Apple signing credentials
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::macOS releases require a stable Developer ID signature. Missing GitHub Actions secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Import Apple Developer ID certificate
+        if: matrix.platform == 'macos-latest'
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          keychain: build
+
+      - name: Verify Developer ID identity
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          security find-identity -v -p codesigning
+          identity=$(security find-identity -v -p codesigning | grep 'Developer ID Application' | head -n 1 | sed -E 's/^.*"([^"]+)".*$/\1/')
+          if [[ -z "$identity" ]]; then
+            echo "::error::No valid Developer ID Application identity was found in the CI keychain."
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "Using Developer ID Application identity: $identity"
       - name: Build and publish Tauri release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: "Kami Launcher ${{ env.RELEASE_TAG }}"
@@ -181,6 +226,31 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
           assetNamePattern: 'KamiLauncher-[version]-${{ matrix.release_os }}-[arch][setup][ext]'
+
+      - name: Verify macOS bundle signature and microphone metadata
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          app=$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)
+          if [[ -z "$app" ]]; then
+            echo "::error::The macOS .app bundle was not found after the Tauri build."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          signature=$(codesign -dv --verbose=4 -r- "$app" 2>&1)
+          echo "$signature"
+          grep -q "Authority=Developer ID Application:" <<< "$signature" || {
+            echo "::error::The packaged app is not signed with Developer ID Application."
+            exit 1
+          }
+          entitlements=$(codesign -d --entitlements :- "$app" 2>&1)
+          echo "$entitlements"
+          grep -q "com.apple.security.device.audio-input" <<< "$entitlements" || {
+            echo "::error::The microphone audio-input entitlement is missing from the signed app."
+            exit 1
+          }
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSScreenCaptureUsageDescription" "$app/Contents/Info.plist"
 
       - name: Install MSBuild for Playnite exporter
         if: matrix.platform == 'windows-latest'
