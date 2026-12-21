@@ -9,6 +9,7 @@ on:
       - fix-statistiques-synchronisation
       - integration/upstream-kuro-1.8
       - feature/local-games-metadata-igdb
+      - feat/medal-public-clips-integration
       - KamiWebsite
   pull_request:
     branches:
