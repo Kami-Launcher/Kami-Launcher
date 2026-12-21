@@ -7,7 +7,7 @@ import {
   Maximize2,
   Sparkles,
 } from "lucide-react";
-import { GAME_LAUNCHER_LINKS, type PaletteConfig } from "../data/gameLauncherData";
+import type { PaletteConfig } from "../data/gameLauncherData";
 import { AppleIcon, WindowsIcon } from "./BrandIcons";
 import type { LightboxImage } from "./ImageLightbox";
 import { detectDownloadPlatform, downloadLatestBuild, type DownloadPlatform } from "../data/downloads";
