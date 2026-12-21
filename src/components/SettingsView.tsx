@@ -444,6 +444,7 @@ export function SettingsView({
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
   const [microphoneMeterError, setMicrophoneMeterError] = useState<string | null>(null);
   const [microphoneTestBusy, setMicrophoneTestBusy] = useState(false);
+  const [microphoneTestActive, setMicrophoneTestActive] = useState(false);
   const microphoneTestInFlight = useRef(false);
   const [webhookUrl, setWebhookUrl] = useState<string>(
     settings.discord_webhook_url ?? ""
@@ -717,33 +718,90 @@ export function SettingsView({
   // Opening CoreAudio from a short polling interval can repeatedly trigger the
   // macOS TCC microphone prompt while the first permission request is pending.
   useEffect(() => {
+    setMicrophoneTestActive(false);
     setMicrophoneLevel(null);
     setMicrophoneMeterError(null);
   }, [tab, settings.capture.mic_device]);
+
+  // A test is tied to the selected device and Capture tab. Always close the
+  // native stream when either changes or the settings view unmounts.
+  useEffect(() => {
+    return () => {
+      microphoneTestInFlight.current = false;
+      void api.stopMicrophoneTest().catch(() => {});
+    };
+  }, [tab, settings.capture.mic_device]);
+
+  // Read the latest RMS value from the already-open native stream. This polls
+  // only an atomic meter value; it never reopens the microphone.
+  useEffect(() => {
+    if (!microphoneTestActive || tab !== "captures") return;
+    let active = true;
+    let requestPending = false;
+    const updateLevel = async () => {
+      if (!active || requestPending) return;
+      requestPending = true;
+      try {
+        const level = await api.getMicrophoneTestLevel();
+        if (active && level !== null) {
+          setMicrophoneLevel(Math.max(0, Math.min(1, level)));
+        }
+      } catch (error) {
+        if (active) {
+          setMicrophoneMeterError(String(error));
+          setMicrophoneTestActive(false);
+        }
+      } finally {
+        requestPending = false;
+      }
+    };
+    void updateLevel();
+    const intervalId = window.setInterval(() => void updateLevel(), 100);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [microphoneTestActive, tab, settings.capture.mic_device]);
 
   const runMicrophoneTest = async () => {
     const device = settings.capture.mic_device ?? "none";
     if (
       device === "none" ||
       (platform?.os !== "macos" && platform?.os !== "windows") ||
-      microphoneTestInFlight.current
+      microphoneTestInFlight.current ||
+      microphoneTestActive
     ) {
       return;
     }
 
     microphoneTestInFlight.current = true;
     setMicrophoneTestBusy(true);
-    setMicrophoneLevel(null);
+    setMicrophoneLevel(0);
     setMicrophoneMeterError(null);
     try {
-      const level = await api.getMicrophoneInputLevel(device);
-      setMicrophoneLevel(Math.max(0, Math.min(1, level)));
+      await api.startMicrophoneTest(device);
+      // The user may have changed tab/device while CoreAudio or FFmpeg was
+      // starting. In that case, immediately release the just-opened stream.
+      if (!microphoneTestInFlight.current) {
+        await api.stopMicrophoneTest().catch(() => {});
+        return;
+      }
+      setMicrophoneTestActive(true);
     } catch (error) {
       setMicrophoneMeterError(String(error));
     } finally {
       microphoneTestInFlight.current = false;
       setMicrophoneTestBusy(false);
     }
+  };
+
+  const stopMicrophoneTest = () => {
+    microphoneTestInFlight.current = false;
+    setMicrophoneTestActive(false);
+    setMicrophoneLevel(null);
+    void api.stopMicrophoneTest().catch((error) => {
+      setMicrophoneMeterError(String(error));
+    });
   };
 
   useEffect(() => {
@@ -2662,13 +2720,17 @@ export function SettingsView({
                         <button
                           type="button"
                           disabled={microphoneTestBusy}
-                          onClick={() => void runMicrophoneTest()}
+                          onClick={() => microphoneTestActive ? stopMicrophoneTest() : void runMicrophoneTest()}
                           className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.14] disabled:cursor-wait disabled:opacity-50"
                         >
-                          <RefreshCw className={`h-3 w-3 ${microphoneTestBusy ? "animate-spin" : ""}`} />
+                          {microphoneTestActive
+                            ? <X className="h-3 w-3" />
+                            : <RefreshCw className={`h-3 w-3 ${microphoneTestBusy ? "animate-spin" : ""}`} />}
                           {microphoneTestBusy
-                            ? pick("Test en cours…", "Testing…", "Probando…", "Test läuft…")
-                            : pick("Tester le micro", "Test microphone", "Probar micro", "Mikrofon testen")}
+                            ? pick("Ouverture…", "Starting…", "Iniciando…", "Wird gestartet…")
+                            : microphoneTestActive
+                              ? pick("Arrêter le test", "Stop test", "Detener prueba", "Test stoppen")
+                              : pick("Tester le micro", "Test microphone", "Probar micro", "Mikrofon testen")}
                         </button>
                       </div>
                       <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
@@ -2680,12 +2742,19 @@ export function SettingsView({
                       <div className="text-xs text-white/45">
                         {microphoneMeterError
                           ? microphoneMeterError
-                          : pick(
-                              "Cliquez sur Tester le micro pour vérifier l'entrée audio. Le microphone n'est ouvert qu'à votre demande.",
-                              "Click Test microphone to check audio input. The microphone is opened only when you request a test.",
-                              "Pulsa Probar micro para comprobar la entrada de audio. El micrófono solo se abre cuando lo solicitas.",
-                              "Klicke auf Mikrofon testen, um den Eingang zu prüfen. Das Mikrofon wird nur auf Anfrage geöffnet."
-                            )}
+                          : microphoneTestActive
+                            ? pick(
+                                "Parlez dans le micro : le niveau s'actualise en direct. Cliquez sur Arrêter le test pour fermer le microphone.",
+                                "Speak into the mic: the level updates live. Click Stop test to close the microphone.",
+                                "Habla por el micrófono: el nivel se actualiza en directo. Pulsa Detener prueba para cerrarlo.",
+                                "Sprich ins Mikrofon: der Pegel wird live aktualisiert. Klicke auf Test stoppen, um das Mikrofon zu schließen."
+                              )
+                            : pick(
+                                "Cliquez sur Tester le micro pour lancer le contrôle en direct. Le microphone reste ouvert jusqu'à l'arrêt du test.",
+                                "Click Test microphone to start the live check. The microphone stays open until you stop the test.",
+                                "Pulsa Probar micro para iniciar la prueba en directo. El micrófono permanece abierto hasta detenerla.",
+                                "Klicke auf Mikrofon testen, um den Live-Test zu starten. Das Mikrofon bleibt bis zum Beenden geöffnet."
+                              )}
                       </div>
                     </div>
                   )}
