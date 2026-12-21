@@ -39,6 +39,13 @@ body { overscroll-behavior: none; }
   box-shadow:0 5px 20px rgba(0,0,0,.22);
   box-sizing:border-box;
 }
+.kami-demo-actions {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+}
 .kami-demo-home {
   display:inline-flex;
   flex:none;
@@ -61,6 +68,29 @@ body { overscroll-behavior: none; }
   border-color:rgba(142,212,176,.5);
 }
 .kami-demo-home svg { color:#8ed4b0; }
+.kami-demo-reset {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:30px;
+  padding:0 11px;
+  border:1px solid rgba(255,255,255,.13);
+  border-radius:8px;
+  background:rgba(255,255,255,.045);
+  color:rgba(255,255,255,.68);
+  font:650 10px/1 Inter,sans-serif;
+  letter-spacing:.01em;
+  cursor:pointer;
+  transition:background .18s ease,border-color .18s ease,color .18s ease;
+}
+.kami-demo-reset:hover {
+  color:#fff;
+  background:rgba(255,255,255,.11);
+  border-color:rgba(255,255,255,.25);
+}
+.kami-demo-reset svg { color:rgba(255,255,255,.6); }
 .kami-demo-banner-title {
   position:absolute;
   left:50%;
@@ -106,7 +136,13 @@ body { overscroll-behavior: none; }
 }
 @media(max-width:700px) {
   .kami-demo-banner { flex-basis:42px; height:42px; padding:0 10px; gap:8px; }
-  .kami-demo-home { min-height:29px; padding:0 9px; font-size:9px; }
+  .kami-demo-actions { gap:5px; }
+  .kami-demo-home, .kami-demo-reset { min-height:29px; padding:0 8px; font-size:9px; gap:5px; }
   .kami-demo-banner-title { display:none; }
   .kami-demo-banner-status { font-size:7px; }
+}
+@media(max-width:420px) {
+  .kami-demo-home span, .kami-demo-reset span { display:none; }
+  .kami-demo-home, .kami-demo-reset { width:30px; padding:0; }
+  .kami-demo-banner { gap:6px; }
 }
