@@ -108,6 +108,7 @@ const EN_TEXT: Record<string, string> = {
   "Accédez aux actions de synchronisation cloud configurées.": "Access your configured cloud sync actions.",
   "Capture réelle du Save Manager Ludusavi de Kami Launcher": "Screenshot of Kami Launcher Ludusavi Save Manager",
   "Navigation principale": "Main navigation",
+  "Choisir la langue": "Choose language",
   "L’interface": "The interface",
   "Fonctionnalités": "Features",
   "Téléchargements": "Downloads",
@@ -583,7 +584,7 @@ export default function LandingPage() {
             </div>
 
             <div className="feature-details-list">
-              {FEATURES.map((feature, index) => (
+              {features.map((feature, index) => (
                 <article
                   className={`feature-detail ${index % 2 === 1 ? "feature-detail-reverse" : ""}`}
                   id={`feature-${feature.page}`}
