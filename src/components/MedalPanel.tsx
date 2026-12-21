@@ -175,7 +175,7 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
     setStopRequested(false);
     setError(null);
 
-    let cursor = nextOffset;
+    let cursor: number | null = nextOffset;
     let merged = clips;
     try {
       while (cursor !== null && !stopLoadingAllRef.current) {
