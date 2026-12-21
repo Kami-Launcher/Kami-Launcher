@@ -48,7 +48,7 @@ async function bootstrap() {
         "/",
         basePath || "/",
         window.location.pathname || "/",
-        window.location.pathname.slice(0, window.location.pathname.lastIndexOf("/") + 1) || "/", "/") || "/",
+        window.location.pathname.slice(0, window.location.pathname.lastIndexOf("/") + 1) || "/",
       ]);
       for (const name of cookieNames) {
         for (const path of paths) {
