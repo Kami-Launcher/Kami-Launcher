@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
+#[cfg(target_os = "windows")]
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
@@ -259,6 +261,7 @@ pub fn is_ffmpeg_available() -> bool {
 struct WindowsMicrophoneTestSession {
     child: Child,
     reader: Option<std::thread::JoinHandle<()>>,
+    stderr_reader: Option<std::thread::JoinHandle<()>>,
     level: Arc<AtomicU32>,
 }
 
@@ -266,7 +269,7 @@ struct WindowsMicrophoneTestSession {
 static WINDOWS_MICROPHONE_TEST: OnceLock<Mutex<Option<WindowsMicrophoneTestSession>>> =
     OnceLock::new();
 
-/// Starts a continuous DirectShow microphone stream for the live settings meter.
+/// Starts a continuous DirectShow microphone stream and waits for its first PCM samples.
 #[cfg(target_os = "windows")]
 pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
     stop_microphone_test();
@@ -281,7 +284,7 @@ pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .no_window()
         .spawn()
         .map_err(|error| format!("Impossible de démarrer le test micro FFmpeg : {error}"))?;
@@ -290,13 +293,33 @@ pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
         .stdout
         .take()
         .ok_or_else(|| "Le flux audio du microphone n'a pas pu être ouvert.".to_string())?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Le diagnostic FFmpeg du microphone n'a pas pu être lu.".to_string())?;
+
+    let diagnostic = Arc::new(Mutex::new(String::new()));
+    let stderr_diagnostic = Arc::clone(&diagnostic);
+    let stderr_reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = BufReader::new(stderr).read_to_string(&mut text);
+        *stderr_diagnostic.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = text;
+    });
+
     let level = Arc::new(AtomicU32::new(0.0f32.to_bits()));
     let reader_level = Arc::clone(&level);
+    let (ready_sender, ready_receiver) = mpsc::sync_channel::<Result<(), String>>(1);
     let reader = std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         let mut bytes = vec![0u8; 1024 * 4];
+        let mut first_sample = true;
         loop {
-            if reader.read_exact(&mut bytes).is_err() {
+            if let Err(error) = reader.read_exact(&mut bytes) {
+                if first_sample {
+                    let _ = ready_sender.send(Err(format!(
+                        "Le microphone n'a fourni aucun échantillon audio : {error}"
+                    )));
+                }
                 break;
             }
             let mut sum = 0.0f64;
@@ -312,13 +335,51 @@ pub fn start_microphone_test(device_name: &str) -> Result<(), String> {
                 let rms = (sum / count as f64).sqrt().clamp(0.0, 1.0) as f32;
                 reader_level.store(rms.to_bits(), Ordering::Release);
             }
+            if first_sample {
+                first_sample = false;
+                let _ = ready_sender.send(Ok(()));
+            }
         }
     });
 
-    let state = WINDOWS_MICROPHONE_TEST.get_or_init(|| Mutex::new(None));
-    *state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some(WindowsMicrophoneTestSession { child, reader: Some(reader), level });
-    Ok(())
+    let startup_result = ready_receiver.recv_timeout(Duration::from_secs(8));
+    match startup_result {
+        Ok(Ok(())) => {
+            let state = WINDOWS_MICROPHONE_TEST.get_or_init(|| Mutex::new(None));
+            *state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                Some(WindowsMicrophoneTestSession {
+                    child,
+                    reader: Some(reader),
+                    stderr_reader: Some(stderr_reader),
+                    level,
+                });
+            Ok(())
+        }
+        result => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            let _ = stderr_reader.join();
+            let detail = diagnostic
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .trim()
+                .to_string();
+            match result {
+                Ok(Err(error)) => Err(if detail.is_empty() {
+                    error
+                } else {
+                    format!("{error}. Détail FFmpeg : {detail}")
+                }),
+                Err(_) => Err(if detail.is_empty() {
+                    "Le microphone n'a fourni aucun signal après 8 secondes. Vérifiez le périphérique sélectionné et les autorisations Windows.".to_string()
+                } else {
+                    format!("Impossible d'ouvrir le microphone. Détail FFmpeg : {detail}")
+                }),
+                _ => Err("Le démarrage du test microphone a échoué.".to_string()),
+            }
+        }
+    }
 }
 
 /// Reads the latest level from the existing FFmpeg process; does not reopen the mic.
@@ -345,6 +406,9 @@ pub fn stop_microphone_test() {
         let _ = session.child.kill();
         let _ = session.child.wait();
         if let Some(reader) = session.reader.take() {
+            let _ = reader.join();
+        }
+        if let Some(reader) = session.stderr_reader.take() {
             let _ = reader.join();
         }
     }
