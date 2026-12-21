@@ -223,16 +223,25 @@ export function CapturesView({
     let active = true;
     setAllPageStart(0);
     setMedalCacheLoading(true);
-    void api.medalCachedClips()
-      .then((page) => {
-        if (active) setMedalClips(page.clips);
-      })
-      .catch(() => {
+    void (async () => {
+      try {
+        const cachedPage = await api.medalCachedClips();
+        if (active) setMedalClips(cachedPage.clips);
+
+        // Keep the former Medal panel's lightweight refresh when opening "All".
+        try {
+          await api.medalSyncRecentClips(1);
+          const refreshedPage = await api.medalCachedClips();
+          if (active) setMedalClips(refreshedPage.clips);
+        } catch {
+          // Offline or signed-out sessions still retain their local Medal cache.
+        }
+      } catch {
         // A missing Medal cache should not hide local captures.
-      })
-      .finally(() => {
+      } finally {
         if (active) setMedalCacheLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
@@ -311,6 +320,10 @@ export function CapturesView({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [medalPreview]);
+
+  useEffect(() => {
+    setAllPageStart(0);
+  }, [gameFilter]);
 
   const gameNames = useMemo(() => {
     const set = new Set<string>();
@@ -930,7 +943,7 @@ export function CapturesView({
                 </div>
               )}
 
-              {allMedia.length === 0 ? (
+              {allMedia.length === 0 && !medalCacheLoading ? (
                 <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
                   <ClipIcon className="w-10 h-10 text-white/25" />
                   <p className="text-sm text-white/60">
@@ -942,7 +955,7 @@ export function CapturesView({
                     )}
                   </p>
                 </div>
-              ) : (
+              ) : allMedia.length > 0 ? (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pb-4">
                     {allMedia
@@ -1027,7 +1040,7 @@ export function CapturesView({
                     </div>
                   )}
                 </>
-              )}
+              ) : null}
             </>
           ) : filtered.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
