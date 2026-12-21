@@ -720,6 +720,19 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn stored_clip(id: &str, title: &str) -> MedalClip {
+        MedalClip {
+            id: id.to_string(),
+            title: title.to_string(),
+            game: "Test".to_string(),
+            created: 1,
+            seconds: 10.0,
+            views: 0,
+            thumbnail: String::new(),
+            privacy: 0,
+        }
+    }
+
     fn sample_clip(owner_id: &str, privacy: i64, has_access: bool) -> Value {
         json!({
             "contentId": "clip_123",
@@ -755,5 +768,28 @@ mod tests {
     fn still_includes_public_clips() {
         let clip = clip_from_list_item(&sample_clip("42", 0, true), "42").unwrap();
         assert_eq!(clip.privacy, 0);
+    }
+
+    #[test]
+    fn recent_sync_moves_existing_clips_to_medal_order_and_prepends_new_ones() {
+        let mut cached = vec![
+            stored_clip("older", "Older"),
+            stored_clip("already-cached", "Stale title"),
+        ];
+
+        merge_recent_medal_clips(
+            &mut cached,
+            vec![
+                stored_clip("newest", "Newest"),
+                stored_clip("already-cached", "Updated title"),
+            ],
+        );
+
+        assert_eq!(cached.iter().map(|clip| clip.id.as_str()).collect::<Vec<_>>(), vec![
+            "newest",
+            "already-cached",
+            "older",
+        ]);
+        assert_eq!(cached[1].title, "Updated title");
     }
 }
