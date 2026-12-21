@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ExternalLink, Loader2, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
+import { CustomVideoPlayer } from "./CustomVideoPlayer";
 
 function formatClipDate(created: number, locale: string): string {
   if (!created) return "";
@@ -19,6 +22,7 @@ export function MedalPanel() {
   const [selectedClip, setSelectedClip] = useState<MedalClip | null>(null);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [loadingClip, setLoadingClip] = useState(false);
+  const playRequestRef = useRef(0);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -46,25 +50,48 @@ export function MedalPanel() {
     }
   };
 
+  const closePlayer = useCallback(() => {
+    // Invalidate a pending stream lookup so a late response cannot reopen the player.
+    playRequestRef.current += 1;
+    setSelectedClip(null);
+    setStreamUrl(null);
+    setLoadingClip(false);
+  }, []);
+
   const playClip = async (clip: MedalClip) => {
-    setLoadingClip(true);
+    const requestId = playRequestRef.current + 1;
+    playRequestRef.current = requestId;
     setError(null);
     setSelectedClip(clip);
     setStreamUrl(null);
+    setLoadingClip(true);
+
     try {
-      setStreamUrl(await api.medalClipStream(clip.id));
+      const url = await api.medalClipStream(clip.id);
+      if (playRequestRef.current === requestId) setStreamUrl(url);
     } catch (reason) {
-      setSelectedClip(null);
-      setError(String(reason));
+      if (playRequestRef.current === requestId) {
+        setSelectedClip(null);
+        setError(String(reason));
+      }
     } finally {
-      setLoadingClip(false);
+      if (playRequestRef.current === requestId) setLoadingClip(false);
     }
   };
 
-  const closePlayer = () => {
-    setSelectedClip(null);
-    setStreamUrl(null);
-  };
+  // Match the local-capture lightbox: Escape closes the full-screen player.
+  useEffect(() => {
+    if (!selectedClip) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closePlayer();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [selectedClip, closePlayer]);
 
   return (
     <section className="w-full space-y-4 pb-6 text-white">
@@ -99,27 +126,6 @@ export function MedalPanel() {
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3 text-xs text-rose-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
-        </div>
-      )}
-
-      {selectedClip && (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/50">
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{selectedClip.title}</p>
-              <p className="mt-0.5 text-[11px] text-white/45">{selectedClip.game}</p>
-            </div>
-            <button type="button" onClick={closePlayer} className="rounded-full p-2 text-white/65 transition hover:bg-white/10 hover:text-white" aria-label={pick("Fermer le lecteur", "Close player", "Cerrar reproductor", "Player schließen")}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex aspect-video max-h-[62vh] items-center justify-center bg-black">
-            {loadingClip || !streamUrl ? (
-              <Loader2 className="h-7 w-7 animate-spin text-white/60" />
-            ) : (
-              <video key={streamUrl} src={streamUrl} controls autoPlay playsInline preload="metadata" className="h-full w-full object-contain" />
-            )}
-          </div>
         </div>
       )}
 
@@ -168,6 +174,64 @@ export function MedalPanel() {
             </button>
           ))}
         </div>
+      )}
+
+      {/* Use the exact same full-screen lightbox and custom player as local captures. */}
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {selectedClip && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={closePlayer}
+              className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-3xl flex items-center justify-center p-6 text-white select-none"
+            >
+              <div className="fixed top-4 right-5 z-20 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closePlayer();
+                  }}
+                  title={pick("Fermer (Échap)", "Close (Esc)", "Cerrar (Esc)", "Schließen (Esc)")}
+                  aria-label={pick("Fermer le lecteur", "Close player", "Cerrar reproductor", "Player schließen")}
+                  className="w-10 h-10 rounded-full bg-black/75 hover:bg-black border border-white/15 flex items-center justify-center text-white transition shadow-xl"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.85} />
+                </button>
+              </div>
+
+              <div
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-6xl h-full max-h-[88vh] flex flex-col"
+              >
+                <div className="mb-3 flex min-w-0 items-center justify-between gap-3 px-1 pr-14">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white/90">{selectedClip.title}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-white/45">{selectedClip.game}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] tabular-nums text-white/40">
+                    {selectedClip.views.toLocaleString(locale)} {pick("vues", "views", "vistas", "Aufrufe")}
+                  </span>
+                </div>
+
+                {loadingClip || !streamUrl ? (
+                  <div className="flex flex-1 min-h-0 items-center justify-center rounded-2xl bg-black/50 backdrop-blur-xl ring-1 ring-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+                    <div className="flex items-center gap-3 text-xs text-white/55">
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      {pick("Préparation du clip…", "Preparing clip…", "Preparando clip…", "Clip wird vorbereitet…")}
+                    </div>
+                  </div>
+                ) : (
+                  <CustomVideoPlayer key={streamUrl} src={streamUrl} loop />
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
       )}
     </section>
   );
