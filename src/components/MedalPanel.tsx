@@ -1,10 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
+
+const CLIPS_PER_BATCH = 100;
+
+function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalClip[] {
+  const merged = [...existing];
+  const positions = new Map(merged.map((clip, index) => [clip.id, index]));
+  for (const clip of incoming) {
+    const position = positions.get(clip.id);
+    if (position === undefined) {
+      positions.set(clip.id, merged.length);
+      merged.push(clip);
+    } else {
+      const current = merged[position];
+      merged[position] = {
+        ...current,
+        ...clip,
+        // Keep a downloaded thumbnail when Medal sends its remote URL again.
+        thumbnail: current.thumbnail && !/^https?:\\/\\//i.test(current.thumbnail)
+          ? current.thumbnail
+          : (clip.thumbnail || current.thumbnail),
+      };
+    }
+  }
+  return merged;
+}
 
 function formatClipDate(created: number, locale: string): string {
   if (!created) return "";
@@ -16,7 +41,10 @@ function formatClipDate(created: number, locale: string): string {
 export function MedalPanel() {
   const { pick, locale } = useI18n();
   const [clips, setClips] = useState<MedalClip[]>([]);
+  const [visibleCount, setVisibleCount] = useState(CLIPS_PER_BATCH);
+  const [nextOffset, setNextOffset] = useState<number | null>(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [usingCache, setUsingCache] = useState(false);
   const [openingLogin, setOpeningLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +57,14 @@ export function MedalPanel() {
     setLoading(true);
     setError(null);
     try {
-      setClips(await api.medalListClips());
+      const page = await api.medalListClips(0);
+      setClips((current) => mergeMedalClips(current, page.clips));
+      // Keep the saved cursor when cached pages already extend past the first page.
+      setNextOffset((current) => {
+        if (current === null) return null;
+        if (current > (page.nextOffset ?? 0)) return current;
+        return page.nextOffset;
+      });
       setUsingCache(false);
     } catch (reason) {
       setError(String(reason));
@@ -42,10 +77,12 @@ export function MedalPanel() {
     let active = true;
     const loadCacheThenRefresh = async () => {
       try {
-        const cachedClips = await api.medalCachedClips();
-        if (active && cachedClips.length > 0) {
-          setClips(cachedClips);
-          setUsingCache(true);
+        const cachedPage = await api.medalCachedClips();
+        if (active) {
+          setClips(cachedPage.clips);
+          setVisibleCount(Math.min(CLIPS_PER_BATCH, cachedPage.clips.length));
+          setNextOffset(cachedPage.nextOffset);
+          setUsingCache(cachedPage.clips.length > 0);
         }
       } catch {
         // A missing or unreadable cache should not prevent a normal Medal sync.
@@ -55,6 +92,32 @@ export function MedalPanel() {
     void loadCacheThenRefresh();
     return () => { active = false; };
   }, [refresh]);
+
+  const loadMore = async () => {
+    if (loadingMore || loading) return;
+
+    // Reveal already-cached clips before making another request to Medal.
+    if (visibleCount < clips.length) {
+      setVisibleCount(Math.min(visibleCount + CLIPS_PER_BATCH, clips.length));
+      return;
+    }
+    if (nextOffset === null) return;
+
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await api.medalListClips(nextOffset);
+      const merged = mergeMedalClips(clips, page.clips);
+      setClips(merged);
+      setVisibleCount(merged.length);
+      setNextOffset(page.nextOffset);
+      setUsingCache(false);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const openLogin = async () => {
     setOpeningLogin(true);
@@ -165,7 +228,7 @@ export function MedalPanel() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {clips.map((clip) => (
+          {clips.slice(0, visibleCount).map((clip) => (
             <button type="button" key={clip.id} onClick={() => void playClip(clip)} className="group min-w-0 text-left">
               <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
                 {clip.thumbnail ? (
@@ -200,6 +263,32 @@ export function MedalPanel() {
               <p className="mt-1 text-[10px] text-white/35">{formatClipDate(clip.created, locale)}</p>
             </button>
           ))}
+        </div>
+      )}
+
+      {(visibleCount < clips.length || nextOffset !== null) && clips.length > 0 && (
+        <div className="flex flex-col items-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => void loadMore()}
+            disabled={loading || loadingMore}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
+            {loadingMore
+              ? pick("Chargement…", "Loading…", "Cargando…", "Laden…")
+              : visibleCount < clips.length
+                ? pick("Afficher les 100 suivants", "Show the next 100", "Mostrar los siguientes 100", "Die nächsten 100 anzeigen")
+                : pick("Charger 100 clips supplémentaires", "Load 100 more clips", "Cargar 100 clips más", "100 weitere Clips laden")}
+          </button>
+          <p className="text-[10px] text-white/35">
+            {pick(
+              `${Math.min(visibleCount, clips.length)} affichés sur ${clips.length} chargés`,
+              `${Math.min(visibleCount, clips.length)} shown of ${clips.length} loaded`,
+              `${Math.min(visibleCount, clips.length)} mostrados de ${clips.length} cargados`,
+              `${Math.min(visibleCount, clips.length)} von ${clips.length} geladen angezeigt`
+            )}
+          </p>
         </div>
       )}
 
