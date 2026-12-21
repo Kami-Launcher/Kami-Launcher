@@ -10,7 +10,7 @@ const CLIPS_PER_BATCH = 100;
 
 function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalClip[] {
   const merged = [...existing];
-  const positions = new Map(merged.map((clip, index) => [clip.id, index]));
+  const positions = new Map<string, number>(merged.map((clip, index) => [clip.id, index]));
   for (const clip of incoming) {
     const position = positions.get(clip.id);
     if (position === undefined) {
@@ -22,7 +22,7 @@ function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalCli
         ...current,
         ...clip,
         // Keep a downloaded thumbnail when Medal sends its remote URL again.
-        thumbnail: current.thumbnail && !/^https?:\\/\\//i.test(current.thumbnail)
+        thumbnail: current.thumbnail && !current.thumbnail.startsWith("http://") && !current.thumbnail.startsWith("https://")
           ? current.thumbnail
           : (clip.thumbnail || current.thumbnail),
       };
@@ -96,10 +96,11 @@ export function MedalPanel() {
   const loadMore = async () => {
     if (loadingMore || loading) return;
 
-    // Reveal already-cached clips before making another request to Medal.
-    if (visibleCount < clips.length) {
+    // Reveal cached clips immediately, while also fetching the next Medal page.
+    // This lets a legacy 5,000-clip cache resume beyond its old stopping point.
+    const revealingCached = visibleCount < clips.length;
+    if (revealingCached) {
       setVisibleCount(Math.min(visibleCount + CLIPS_PER_BATCH, clips.length));
-      return;
     }
     if (nextOffset === null) return;
 
@@ -109,7 +110,7 @@ export function MedalPanel() {
       const page = await api.medalListClips(nextOffset);
       const merged = mergeMedalClips(clips, page.clips);
       setClips(merged);
-      setVisibleCount(merged.length);
+      if (!revealingCached) setVisibleCount(merged.length);
       setNextOffset(page.nextOffset);
       setUsingCache(false);
     } catch (reason) {
