@@ -10,6 +10,7 @@ import {
   Copy,
   FolderOpen,
   Loader2,
+  Lock,
   Mic,
   Pin,
   Play,
@@ -24,7 +25,7 @@ import type { CaptureItem, ReplayStatus } from "../types";
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { usePlatformInfo } from "../lib/platformInfo";
-import { api, formatSize, resolveImageSrc } from "../lib/tauri";
+import { api, formatSize, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { ClipIcon } from "./BrandLogo";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
@@ -136,6 +137,13 @@ export function CapturesView({
   const [filter, setFilter] = useState<CaptureFilter>("all");
   const [gameFilter, setGameFilter] = useState<string>("ALL");
   const [previewItem, setPreviewItem] = useState<CaptureItem | null>(null);
+  const [medalClips, setMedalClips] = useState<MedalClip[]>([]);
+  const [medalCacheLoading, setMedalCacheLoading] = useState(false);
+  const [allPageStart, setAllPageStart] = useState(0);
+  const [medalPreview, setMedalPreview] = useState<MedalClip | null>(null);
+  const [medalStreamUrl, setMedalStreamUrl] = useState<string | null>(null);
+  const [loadingMedalClip, setLoadingMedalClip] = useState(false);
+  const medalPlayRequestRef = useRef(0);
   const [audioVolumes, setAudioVolumes] = useState({ system: 100, microphone: 100 });
   const [applyingAudioVolumes, setApplyingAudioVolumes] = useState(false);
   const [audioVolumeError, setAudioVolumeError] = useState<string | null>(null);
@@ -208,6 +216,26 @@ export function CapturesView({
   }, [previewItem?.path]);
 
   useEffect(() => {
+    if (filter !== "all") return;
+    let active = true;
+    setAllPageStart(0);
+    setMedalCacheLoading(true);
+    void api.medalCachedClips()
+      .then((page) => {
+        if (active) setMedalClips(page.clips);
+      })
+      .catch(() => {
+        // A missing Medal cache should not hide local captures.
+      })
+      .finally(() => {
+        if (active) setMedalCacheLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [filter]);
+
+  useEffect(() => {
     setAudioPreview(null);
     if (!previewItem || previewItem.audio_tracks.length === 0) return;
     const clipPath = previewItem.path;
@@ -241,6 +269,45 @@ export function CapturesView({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [previewItem]);
 
+  const closeMedalPlayer = () => {
+    medalPlayRequestRef.current += 1;
+    setMedalPreview(null);
+    setMedalStreamUrl(null);
+    setLoadingMedalClip(false);
+  };
+
+  const playMedalClip = async (clip: MedalClip) => {
+    const requestId = medalPlayRequestRef.current + 1;
+    medalPlayRequestRef.current = requestId;
+    setMedalPreview(clip);
+    setMedalStreamUrl(null);
+    setLoadingMedalClip(true);
+    try {
+      const url = await api.medalClipStream(clip.id);
+      if (medalPlayRequestRef.current === requestId) setMedalStreamUrl(url);
+    } catch (reason) {
+      if (medalPlayRequestRef.current === requestId) {
+        setMedalPreview(null);
+        setError(String(reason));
+      }
+    } finally {
+      if (medalPlayRequestRef.current === requestId) setLoadingMedalClip(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!medalPreview) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMedalPlayer();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [medalPreview]);
+
   const gameNames = useMemo(() => {
     const set = new Set<string>();
     for (const c of captures) {
@@ -258,6 +325,151 @@ export function CapturesView({
       return true;
     });
   }, [captures, filter, gameFilter]);
+
+  const allMedia = useMemo(() => {
+    const localEntries = filtered.map((item) => ({
+      type: "local" as const,
+      key: `local:${item.id}`,
+      createdAt: (Number(item.created_at) || 0) * 1000,
+      item,
+    }));
+    const medalEntries = medalClips.map((clip) => ({
+      type: "medal" as const,
+      key: `medal:${clip.id}`,
+      createdAt: Number(clip.created) || 0,
+      clip,
+    }));
+    return [...localEntries, ...medalEntries].sort((a, b) => {
+      const byDate = b.createdAt - a.createdAt;
+      if (byDate !== 0) return byDate;
+      // Keep local captures ahead of Medal clips when timestamps are identical.
+      return a.type === b.type ? 0 : a.type === "local" ? -1 : 1;
+    });
+  }, [filtered, medalClips]);
+
+  const renderCaptureCard = (item: CaptureItem) => {
+    const src = resolveImageSrc(item.path);
+    const primaryLabel =
+      item.custom_title ||
+      item.game_name ||
+      (item.kind === "clip" ? "Clip" : "Screenshot");
+
+    return (
+      <div
+        key={item.id}
+        onClick={() => setPreviewItem(item)}
+        className="group cursor-pointer flex flex-col"
+      >
+        <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-200 group-hover:scale-[1.02]">
+          <Thumb src={src} kind={item.kind === "screenshot" ? "screenshot" : "clip"} id={item.filename} />
+          {item.kind !== "screenshot" && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/35 transition">
+              <span className="w-10 h-10 rounded-full bg-white/90 text-zinc-950 flex items-center justify-center shadow-lg">
+                <Play className="w-4 h-4 fill-current ml-0.5" />
+              </span>
+            </div>
+          )}
+
+          {item.markers && item.markers.length > 0 && (
+            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-[10px] font-medium text-white/85 flex items-center gap-1">
+              <Bookmark className="w-2.5 h-2.5" />
+              <span>{item.markers.length}</span>
+            </span>
+          )}
+
+          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                void onTogglePin(item.filename);
+              }}
+              title={
+                item.pinned
+                  ? pick("Retirer l'épingle", "Unpin", "Desfijar", "Lösen")
+                  : pick(
+                      "Épingler (protège du nettoyage auto)",
+                      "Pin (protects from auto-cleanup)",
+                      "Fijar (protege de la limpieza auto)",
+                      "Anheften (schützt vor Auto-Bereinigung)"
+                    )
+              }
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-opacity ${
+                item.pinned
+                  ? "bg-white text-zinc-950 opacity-100 shadow"
+                  : "bg-black/65 text-white/75 hover:text-white opacity-0 group-hover:opacity-100"
+              }`}
+            >
+              <Pin className="w-3.5 h-3.5" strokeWidth={1.9} />
+            </button>
+
+            <button
+              disabled={sendingPath === item.path}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleSendDiscordClick(item.path);
+              }}
+              title={
+                hasDiscordWebhook
+                  ? pick("Envoyer sur Discord", "Send to Discord", "Enviar a Discord", "An Discord senden")
+                  : pick(
+                      "Configurer le Webhook Discord",
+                      "Configure Discord Webhook",
+                      "Configurar Webhook de Discord",
+                      "Discord-Webhook konfigurieren"
+                    )
+              }
+              className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-70"
+            >
+              {sendingPath === item.path ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+            </button>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                void onCopyCapture(item.path);
+              }}
+              title={pick(
+                "Copier le fichier (Ctrl+V sur Discord)",
+                "Copy file (Ctrl+V on Discord)",
+                "Copiar archivo (Ctrl+V en Discord)",
+                "Datei kopieren (Strg+V in Discord)"
+              )}
+              className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                void onDeleteCapture(item.path);
+              }}
+              title={pick("Supprimer", "Delete", "Eliminar", "Löschen")}
+              className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-white/85 truncate">
+            {primaryLabel}
+            {item.trigger_label
+              ? ` · ${item.trigger_label}`
+              : ` · ${formatCaptureDate(item.created_at, locale)}`}
+          </span>
+          <span className="text-white/45 tabular-nums shrink-0">
+            {formatSize(item.size_bytes)}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   const filters: { id: CaptureFilter; label: string }[] = [
     {
@@ -288,12 +500,12 @@ export function CapturesView({
     <motion.section
       variants={OVERLAY_FADE}
       initial="hidden"
-      animate={previewItem ? "preview" : "shown"}
+      animate={previewItem || medalPreview ? "preview" : "shown"}
       exit="leave"
       style={leavingGuard.style}
       aria-hidden={leavingGuard["aria-hidden"]}
       className={`fixed inset-0 z-20 flex flex-col bg-black/82 pl-28 pt-[74px] pb-8 overflow-hidden ${
-        previewItem ? "pointer-events-none" : ""
+        previewItem || medalPreview ? "pointer-events-none" : ""
       } ${hasFriendsDock ? "pr-28" : "pr-10"}`}
     >
       <div className="max-w-7xl mx-auto w-full flex flex-col flex-1 min-h-0">
@@ -696,11 +908,117 @@ export function CapturesView({
 
         {/* Media Grid */}
         <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
-          {(filter === "all" || filter === "medal") && (
+          {filter === "medal" ? (
             <MedalPanel syncPages={medalSyncPages} />
-          )}
+          ) : filter === "all" ? (
+            <>
+              {medalCacheLoading && medalClips.length === 0 && (
+                <div className="flex items-center justify-center gap-2 py-5 text-xs text-white/45">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {pick("Chargement des clips Medal…", "Loading Medal clips…", "Cargando clips de Medal…", "Medal-Clips werden geladen…")}
+                </div>
+              )}
 
-          {filter !== "medal" && (filtered.length === 0 && filter !== "all" ? (
+              {allMedia.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
+                  <ClipIcon className="w-10 h-10 text-white/25" />
+                  <p className="text-sm text-white/60">
+                    {pick(
+                      "Aucune capture ou clip Medal",
+                      "No captures or Medal clips",
+                      "No hay capturas ni clips de Medal",
+                      "Keine Aufnahmen oder Medal-Clips"
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pb-4">
+                    {allMedia
+                      .slice(allPageStart, allPageStart + 100)
+                      .map((entry) => entry.type === "local" ? (
+                        renderCaptureCard(entry.item)
+                      ) : (
+                        <button
+                          type="button"
+                          key={entry.key}
+                          onClick={() => void playMedalClip(entry.clip)}
+                          className="group min-w-0 text-left"
+                        >
+                          <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+                            {entry.clip.thumbnail ? (
+                              <img
+                                src={resolveImageSrc(entry.clip.thumbnail)}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
+                            )}
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/35">
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-zinc-950 shadow-lg">
+                                <Play className="ml-0.5 h-4 w-4 fill-current" />
+                              </span>
+                            </span>
+                            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                              Medal
+                            </span>
+                            {entry.clip.privacy !== 0 && (
+                              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                                <Lock className="h-3 w-3" />
+                                {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
+                              </span>
+                            )}
+                            {entry.clip.seconds > 0 && (
+                              <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
+                                {Math.floor(entry.clip.seconds / 60)}:{String(Math.floor(entry.clip.seconds % 60)).padStart(2, "0")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2 min-w-0">
+                            <p className="truncate text-xs font-semibold text-white/90">{entry.clip.title}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-white/45">{entry.clip.game}</p>
+                            <p className="mt-1 text-[10px] text-white/35">
+                              {entry.clip.created
+                                ? new Date(entry.clip.created).toLocaleString(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+                                : ""}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+
+                  {allMedia.length > 100 && (
+                    <div className="flex items-center justify-center gap-4 py-2">
+                      <button
+                        type="button"
+                        onClick={() => setAllPageStart((current) => Math.max(0, current - 100))}
+                        disabled={allPageStart === 0}
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        {pick("Précédent", "Previous", "Anterior", "Zurück")}
+                      </button>
+                      <div className="min-w-0 text-center text-[10px] text-white/40 tabular-nums">
+                        {allPageStart + 1}–{Math.min(allPageStart + 100, allMedia.length)} / {allMedia.length}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAllPageStart((current) => Math.min(allMedia.length - 1, current + 100))}
+                        disabled={allPageStart + 100 >= allMedia.length}
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
+                      >
+                        {pick("Suivant", "Next", "Siguiente", "Weiter")}
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : filtered.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
               <ClipIcon className="w-10 h-10 text-white/25" />
               <p className="text-sm text-white/60">
@@ -716,12 +1034,7 @@ export function CapturesView({
                 <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-white/80">
                   {replayStatus.screenshot_hotkey || "F8"}
                 </kbd>{" "}
-                {pick(
-                  "pour un screenshot,",
-                  "for a screenshot,",
-                  "para una captura,",
-                  "für einen Screenshot,"
-                )}{" "}
+                {pick("pour un screenshot,", "for a screenshot,", "para una captura,", "für einen Screenshot,")}{" "}
                 <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-white/80">
                   {replayStatus.clip_hotkey || "F9"}
                 </kbd>{" "}
@@ -744,143 +1057,68 @@ export function CapturesView({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pb-4">
-              {filtered.map((item) => {
-                const src = resolveImageSrc(item.path);
-                const primaryLabel =
-                  item.custom_title ||
-                  item.game_name ||
-                  (item.kind === "clip" ? "Clip" : "Screenshot");
-
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => setPreviewItem(item)}
-                    className="group cursor-pointer flex flex-col"
-                  >
-                    <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-200 group-hover:scale-[1.02]">
-                      <Thumb src={src} kind={item.kind === "screenshot" ? "screenshot" : "clip"} id={item.filename} />
-                      {item.kind !== "screenshot" && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/35 transition">
-                          <span className="w-10 h-10 rounded-full bg-white/90 text-zinc-950 flex items-center justify-center shadow-lg">
-                            <Play className="w-4 h-4 fill-current ml-0.5" />
-                          </span>
-                        </div>
-                      )}
-
-                      {item.markers && item.markers.length > 0 && (
-                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-[10px] font-medium text-white/85 flex items-center gap-1">
-                          <Bookmark className="w-2.5 h-2.5" />
-                          <span>{item.markers.length}</span>
-                        </span>
-                      )}
-
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onTogglePin(item.filename);
-                          }}
-                          title={
-                            item.pinned
-                              ? pick(
-                                  "Retirer l'épingle",
-                                  "Unpin",
-                                  "Desfijar",
-                                  "Lösen"
-                                )
-                              : pick(
-                                  "Épingler (protège du nettoyage auto)",
-                                  "Pin (protects from auto-cleanup)",
-                                  "Fijar (protege de la limpieza auto)",
-                                  "Anheften (schützt vor Auto-Bereinigung)"
-                                )
-                          }
-                          className={`w-7 h-7 rounded-full flex items-center justify-center transition-opacity ${
-                            item.pinned
-                              ? "bg-white text-zinc-950 opacity-100 shadow"
-                              : "bg-black/65 text-white/75 hover:text-white opacity-0 group-hover:opacity-100"
-                          }`}
-                        >
-                          <Pin className="w-3.5 h-3.5" strokeWidth={1.9} />
-                        </button>
-
-                        <button
-                          disabled={sendingPath === item.path}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleSendDiscordClick(item.path);
-                          }}
-                          title={
-                            hasDiscordWebhook
-                              ? pick(
-                                  "Envoyer sur Discord",
-                                  "Send to Discord",
-                                  "Enviar a Discord",
-                                  "An Discord senden"
-                                )
-                              : pick(
-                                  "Configurer le Webhook Discord",
-                                  "Configure Discord Webhook",
-                                  "Configurar Webhook de Discord",
-                                  "Discord-Webhook konfigurieren"
-                                )
-                          }
-                          className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-70"
-                        >
-                          {sendingPath === item.path ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          )}
-                        </button>
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onCopyCapture(item.path);
-                          }}
-                          title={pick(
-                            "Copier le fichier (Ctrl+V sur Discord)",
-                            "Copy file (Ctrl+V on Discord)",
-                            "Copiar archivo (Ctrl+V en Discord)",
-                            "Datei kopieren (Strg+V in Discord)"
-                          )}
-                          className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        </button>
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onDeleteCapture(item.path);
-                          }}
-                          title={pick("Supprimer", "Delete", "Eliminar", "Löschen")}
-                          className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-white/85 truncate">
-                        {primaryLabel}
-                        {item.trigger_label
-                          ? ` · ${item.trigger_label}`
-                          : ` · ${formatCaptureDate(item.created_at, locale)}`}
-                      </span>
-                      <span className="text-white/45 tabular-nums shrink-0">
-                        {formatSize(item.size_bytes)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+              {filtered.map(renderCaptureCard)}
             </div>
-          ))}
+          )}
         </div>
       </div>
+
+      {/* Medal player for clips shown inside the combined chronological feed. */}
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {medalPreview && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={closeMedalPlayer}
+              className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-3xl flex items-center justify-center p-6 text-white select-none"
+            >
+              <div className="fixed top-4 right-5 z-20 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeMedalPlayer();
+                  }}
+                  title={pick("Fermer (Échap)", "Close (Esc)", "Cerrar (Esc)", "Schließen (Esc)")}
+                  aria-label={pick("Fermer le lecteur", "Close player", "Cerrar reproductor", "Player schließen")}
+                  className="w-10 h-10 rounded-full bg-black/75 hover:bg-black border border-white/15 flex items-center justify-center text-white transition shadow-xl"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.85} />
+                </button>
+              </div>
+
+              <div
+                onClick={(event) => event.stopPropagation()}
+                className="w-full max-w-6xl h-full max-h-[88vh] flex flex-col"
+              >
+                <div className="mb-3 flex min-w-0 items-center justify-between gap-3 px-1 pr-14">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white/90">{medalPreview.title}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-white/45">{medalPreview.game}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] tabular-nums text-white/40">
+                    {medalPreview.views.toLocaleString(locale)} {pick("vues", "views", "vistas", "Aufrufe")}
+                  </span>
+                </div>
+                {loadingMedalClip || !medalStreamUrl ? (
+                  <div className="flex flex-1 min-h-0 items-center justify-center rounded-2xl bg-black/50 backdrop-blur-xl ring-1 ring-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+                    <div className="flex items-center gap-3 text-xs text-white/55">
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      {pick("Préparation du clip…", "Preparing clip…", "Preparando clip…", "Clip wird vorbereitet…")}
+                    </div>
+                  </div>
+                ) : (
+                  <CustomVideoPlayer key={medalStreamUrl} src={medalStreamUrl} loop />
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Minimalist Full-View Capture Lightbox Portal (no header bar, delete & close only) */}
       {typeof document !== "undefined" &&
