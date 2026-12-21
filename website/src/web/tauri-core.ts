@@ -144,6 +144,7 @@ let settingsCache: AppSettings | null = null;
 let runningGameIds = new Set<string>();
 let replayActive = false;
 let replaySeconds = 18;
+let demoMicrophoneTestActive = false;
 const DEMO_LOCAL_CLIP_VIDEO_URLS = [
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
@@ -1041,11 +1042,25 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_latest_overlay_toast":
       result = null;
       break;
+    case "list_output_devices":
+      result = ["Haut-parleurs (démo)", "Casque (démo)", "Sortie audio virtuelle (démo)"];
+      break;
     case "list_audio_devices":
-      result = ["Audio système (démo)", "Microphone (démo)"];
+      result = ["Microphone (démo)", "Microphone USB (démo)", "Microphone virtuel (démo)"];
       break;
     case "get_microphone_input_level":
       result = 0.08;
+      break;
+    case "start_microphone_test":
+      demoMicrophoneTestActive = true;
+      result = undefined;
+      break;
+    case "stop_microphone_test":
+      demoMicrophoneTestActive = false;
+      result = undefined;
+      break;
+    case "get_microphone_test_level":
+      result = demoMicrophoneTestActive ? 0.12 + Math.abs(Math.sin(Date.now() / 360)) * 0.42 : null;
       break;
     case "get_launcher_diagnostics":
       result = {
