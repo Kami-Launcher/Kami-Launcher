@@ -25,7 +25,7 @@ async function bootstrap() {
 
     const resetDemo = () => {
       const confirmed = window.confirm(
-        "Réinitialiser la démo Kami Launcher ?\\n\\nTous les réglages, captures, clips épinglés et préférences enregistrés dans ce navigateur seront effacés."
+        "Réinitialiser la démo Kami Launcher ?\n\nTous les réglages, captures, clips épinglés et préférences enregistrés dans ce navigateur seront effacés."
       );
       if (!confirmed) return;
 
@@ -48,7 +48,7 @@ async function bootstrap() {
         "/",
         basePath || "/",
         window.location.pathname || "/",
-        window.location.pathname.replace(/\\/[^/]*$/, "/") || "/",
+        window.location.pathname.slice(0, window.location.pathname.lastIndexOf("/") + 1) || "/", "/") || "/",
       ]);
       for (const name of cookieNames) {
         for (const path of paths) {
