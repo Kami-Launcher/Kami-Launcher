@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Play, RefreshCw, Search, ShieldCheck, Square, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, Pin, Play, RefreshCw, Search, ShieldCheck, Square, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
@@ -21,6 +21,7 @@ function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalCli
       merged[position] = {
         ...current,
         ...clip,
+        pinned: current.pinned,
         // Keep a downloaded thumbnail when Medal sends its remote URL again.
         thumbnail: current.thumbnail && !current.thumbnail.startsWith("http://") && !current.thumbnail.startsWith("https://")
           ? current.thumbnail
@@ -43,6 +44,7 @@ function mergeRecentMedalClips(existing: MedalClip[], incoming: MedalClip[]): Me
     recent.push(current ? {
       ...current,
       ...clip,
+      pinned: current.pinned,
       thumbnail: current.thumbnail && !current.thumbnail.startsWith("http://") && !current.thumbnail.startsWith("https://")
         ? current.thumbnail
         : (clip.thumbnail || current.thumbnail),
@@ -64,7 +66,13 @@ function formatClipDate(created: number, locale: string): string {
   return date.toLocaleDateString(locale, { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
+export function MedalPanel({
+  syncPages = 3,
+  onClipsChange,
+}: {
+  syncPages?: number;
+  onClipsChange?: (clips: MedalClip[]) => void;
+}) {
   const { pick, locale } = useI18n();
   const [clips, setClips] = useState<MedalClip[]>([]);
   const [pageStart, setPageStart] = useState(0);
@@ -80,9 +88,14 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
   const [selectedClip, setSelectedClip] = useState<MedalClip | null>(null);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [loadingClip, setLoadingClip] = useState(false);
+  const [pinningClipId, setPinningClipId] = useState<string | null>(null);
   const playRequestRef = useRef(0);
   const loadingAllRef = useRef(false);
   const stopLoadingAllRef = useRef(false);
+
+  useEffect(() => {
+    onClipsChange?.(clips);
+  }, [clips, onClipsChange]);
 
   const filteredClips = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -202,6 +215,22 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
       stopLoadingAllRef.current = false;
       setLoadingAll(false);
       setStopRequested(false);
+    }
+  };
+
+  const toggleClipPin = async (clip: MedalClip) => {
+    if (pinningClipId) return;
+    setPinningClipId(clip.id);
+    setError(null);
+    try {
+      const pinned = await api.medalTogglePin(clip.id);
+      setClips((current) =>
+        current.map((item) => item.id === clip.id ? { ...item, pinned } : item)
+      );
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setPinningClipId(null);
     }
   };
 
@@ -369,39 +398,66 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredClips.slice(pageStart, pageStart + CLIPS_PER_PAGE).map((clip) => (
-            <button type="button" key={clip.id} onClick={() => void playClip(clip)} className="group min-w-0 text-left">
-              <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
-                {clip.thumbnail ? (
-                  <img src={resolveImageSrc(clip.thumbnail)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
-                )}
-                <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/35">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-zinc-950 shadow-lg">
-                    <Play className="ml-0.5 h-4 w-4 fill-current" />
+            <div key={clip.id} className="group relative min-w-0">
+              <button
+                type="button"
+                onClick={() => void playClip(clip)}
+                className="block w-full min-w-0 text-left"
+              >
+                <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+                  {clip.thumbnail ? (
+                    <img src={resolveImageSrc(clip.thumbnail)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-xs text-white/30">Medal</div>
+                  )}
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/35">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-zinc-950 shadow-lg">
+                      <Play className="ml-0.5 h-4 w-4 fill-current" />
+                    </span>
                   </span>
-                </span>
-                {clip.privacy !== 0 && (
-                  <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
-                    <Lock className="h-3 w-3" />
-                    {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
-                  </span>
-                )}
-                {clip.seconds > 0 && (
-                  <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
-                    {Math.floor(clip.seconds / 60)}:{String(Math.floor(clip.seconds % 60)).padStart(2, "0")}
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-white/90">{clip.title}</p>
-                  <p className="mt-0.5 truncate text-[11px] text-white/45">{clip.game}</p>
+                  {clip.privacy !== 0 && (
+                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                      <Lock className="h-3 w-3" />
+                      {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
+                    </span>
+                  )}
+                  {clip.seconds > 0 && (
+                    <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
+                      {Math.floor(clip.seconds / 60)}:{String(Math.floor(clip.seconds % 60)).padStart(2, "0")}
+                    </span>
+                  )}
                 </div>
-                <span className="shrink-0 text-[10px] tabular-nums text-white/40">{clip.views.toLocaleString(locale)}</span>
-              </div>
-              <p className="mt-1 text-[10px] text-white/35">{formatClipDate(clip.created, locale)}</p>
-            </button>
+                <div className="mt-2 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-white/90">{clip.title}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-white/45">{clip.game}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] tabular-nums text-white/40">{clip.views.toLocaleString(locale)}</span>
+                </div>
+                <p className="mt-1 text-[10px] text-white/35">{formatClipDate(clip.created, locale)}</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleClipPin(clip)}
+                disabled={pinningClipId !== null}
+                title={clip.pinned
+                  ? pick("Retirer des épinglés", "Unpin clip", "Quitar de fijados", "Clip lösen")
+                  : pick("Épingler ce clip", "Pin this clip", "Fijar este clip", "Clip anheften")}
+                aria-label={clip.pinned
+                  ? pick("Retirer des épinglés", "Unpin clip", "Quitar de fijados", "Clip lösen")
+                  : pick("Épingler ce clip", "Pin this clip", "Fijar este clip", "Clip anheften")}
+                aria-pressed={clip.pinned}
+                className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 shadow-lg transition disabled:opacity-50 ${
+                  clip.pinned
+                    ? "bg-white text-zinc-950"
+                    : "bg-black/70 text-white/80 opacity-70 hover:opacity-100"
+                }`}
+              >
+                {pinningClipId === clip.id
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <Pin className={`h-3.5 w-3.5 ${clip.pinned ? "fill-current" : ""}`} />}
+              </button>
+            </div>
           ))}
         </div>
       )}
