@@ -3053,6 +3053,55 @@ pub async fn get_microphone_input_level(device_name: String) -> Result<f32, Stri
 }
 
 #[tauri::command]
+pub async fn start_microphone_test(device_name: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::macos_capture::start_microphone_test(&device_name)
+        })
+        .await
+        .map_err(|error| format!("Démarrage du test microphone interrompu : {error}"))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::capture::start_microphone_test(&device_name)
+        })
+        .await
+        .map_err(|error| format!("Démarrage du test microphone interrompu : {error}"))?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = device_name;
+        Err("Le test microphone continu est disponible uniquement sur macOS et Windows.".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_microphone_test_level() -> Option<f32> {
+    #[cfg(target_os = "macos")]
+    {
+        return crate::macos_capture::microphone_test_level();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return crate::capture::microphone_test_level();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+#[tauri::command]
+pub fn stop_microphone_test() {
+    #[cfg(target_os = "macos")]
+    crate::macos_capture::stop_microphone_test();
+    #[cfg(target_os = "windows")]
+    crate::capture::stop_microphone_test();
+}
+
+#[tauri::command]
 pub fn list_audio_devices() -> Vec<String> {
     capture::list_audio_devices()
 }
