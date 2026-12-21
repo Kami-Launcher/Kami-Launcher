@@ -22,6 +22,7 @@ mod epic_log;
 #[cfg(target_os = "linux")]
 mod heroic_local;
 mod launchers_local;
+mod medal;
 mod models;
 mod ocr;
 mod optimizer;
@@ -725,6 +726,9 @@ pub fn run() {
             list_captures,
             delete_capture,
             open_captures_folder,
+            medal::medal_open_login,
+            medal::medal_list_clips,
+            medal::medal_clip_stream,
             get_app_version,
             get_app_build_info,
             check_for_update,

@@ -96,6 +96,17 @@ export interface PlayniteImportResult {
   already_completed: boolean;
 }
 
+export interface MedalClip {
+  id: string;
+  title: string;
+  game: string;
+  /** Unix timestamp in milliseconds. */
+  created: number;
+  seconds: number;
+  views: number;
+  thumbnail: string;
+}
+
 export const api = {
   getPlatformInfo: () => invoke<PlatformInfo>("get_platform_info"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
@@ -339,6 +350,9 @@ export const api = {
   listCaptures: () => invoke<CaptureItem[]>("list_captures"),
   deleteCapture: (path: string) => invoke<void>("delete_capture", { path }),
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
+  medalOpenLogin: () => invoke<void>("medal_open_login"),
+  medalListClips: () => invoke<MedalClip[]>("medal_list_clips"),
+  medalClipStream: (clipId: string) => invoke<string>("medal_clip_stream", { clipId }),
   uninstallApp: () => invoke<void>("uninstall_app"),
   getAppVersion: () => invoke<string>("get_app_version"),
   getAppBuildInfo: () => invoke<AppBuildInfo>("get_app_build_info"),

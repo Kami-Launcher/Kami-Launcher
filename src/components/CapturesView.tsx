@@ -28,8 +28,9 @@ import { api, formatSize, resolveImageSrc } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { ClipIcon } from "./BrandLogo";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
+import { MedalPanel } from "./MedalPanel";
 
-type CaptureFilter = "all" | "clip" | "auto" | "pinned" | "screenshot";
+type CaptureFilter = "all" | "clip" | "auto" | "pinned" | "screenshot" | "medal";
 
 interface CapturesViewProps {
   captures: CaptureItem[];
@@ -277,6 +278,7 @@ export function CapturesView({
       id: "screenshot",
       label: `${pick("Screens", "Shots", "Capturas", "Shots")} (${captures.filter((c) => c.kind === "screenshot").length})`,
     },
+    { id: "medal", label: "Medal" },
   ];
   const filterIdx = filters.findIndex((f) => f.id === filter);
 
@@ -660,7 +662,7 @@ export function CapturesView({
         </div>
 
         {/* Per-game Segra filter pills */}
-        {gameNames.length > 1 && (
+        {filter !== "medal" && gameNames.length > 1 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -692,7 +694,9 @@ export function CapturesView({
 
         {/* Media Grid */}
         <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-4 pr-1">
-          {filtered.length === 0 ? (
+          {filter === "medal" ? (
+            <MedalPanel />
+          ) : filtered.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center gap-2.5">
               <ClipIcon className="w-10 h-10 text-white/25" />
               <p className="text-sm text-white/60">

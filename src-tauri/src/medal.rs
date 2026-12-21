@@ -1,0 +1,291 @@
+use reqwest::Client;
+use serde::Serialize;
+use serde_json::Value;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use url::Url;
+
+const MEDAL_BASE: &str = "https://medal.tv";
+const PAGE_SIZE: usize = 100;
+const MAX_PAGES: usize = 50;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MedalClip {
+    pub id: String,
+    pub title: String,
+    pub game: String,
+    pub created: i64,
+    pub seconds: f64,
+    pub views: u64,
+    pub thumbnail: String,
+}
+
+#[tauri::command]
+pub fn medal_open_login(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("medal-login") {
+        window.show().map_err(|e| format!("Impossible d'afficher Medal : {e}"))?;
+        window.set_focus().map_err(|e| format!("Impossible de focaliser Medal : {e}"))?;
+        return Ok(());
+    }
+
+    let url = Url::parse("https://medal.tv/login").map_err(|e| e.to_string())?;
+    WebviewWindowBuilder::new(&app, "medal-login", WebviewUrl::External(url))
+        .title("Connexion à Medal")
+        .inner_size(980.0, 720.0)
+        .min_inner_size(720.0, 560.0)
+        .center()
+        .resizable(true)
+        .build()
+        .map(|_| ())
+        .map_err(|e| format!("Impossible d'ouvrir Medal : {e}"))
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    let mut output = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    for byte in input.bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            b' ' | b'\n' | b'\r' | b'\t' => continue,
+            _ => return None,
+        };
+        buffer = (buffer << 6) | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(output)
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let Ok(value) = u8::from_str_radix(&input[index + 1..index + 3], 16) {
+                output.push(value);
+                index += 3;
+                continue;
+            }
+        }
+        output.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
+fn user_id_from_auth_cookie(value: &str) -> Option<String> {
+    let decoded = percent_decode(value.trim().trim_matches('"'));
+    let bytes = decode_base64(&decoded)?;
+    let payload: Value = serde_json::from_slice(&bytes).ok()?;
+    if payload.get("registeredUser").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let user_id = match payload.get("userId")? {
+        Value::String(value) => value.trim().to_owned(),
+        Value::Number(value) => value.to_string(),
+        _ => return None,
+    };
+    if user_id.is_empty() || !user_id.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(user_id)
+}
+
+async fn session_from_window(window: WebviewWindow) -> Result<Option<(String, String)>, String> {
+    let url = Url::parse(MEDAL_BASE).map_err(|e| e.to_string())?;
+    let cookies = tauri::async_runtime::spawn_blocking(move || window.cookies_for_url(url))
+        .await
+        .map_err(|e| format!("Lecture de la session Medal impossible : {e}"))?
+        .map_err(|e| format!("Lecture des cookies Medal impossible : {e}"))?;
+
+    let cookie_header = cookies
+        .iter()
+        .map(|cookie| format!("{}={}", cookie.name(), cookie.value()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let Some(auth_cookie) = cookies.iter().find(|cookie| cookie.name() == "medal-auth") else {
+        return Ok(None);
+    };
+    let Some(user_id) = user_id_from_auth_cookie(auth_cookie.value()) else {
+        return Ok(None);
+    };
+    if cookie_header.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((cookie_header, user_id)))
+}
+
+async fn medal_session(app: &AppHandle) -> Result<(String, String), String> {
+    if let Some(window) = app.get_webview_window("medal-login") {
+        if let Some(session) = session_from_window(window).await? {
+            return Ok(session);
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        if let Some(session) = session_from_window(window).await? {
+            return Ok(session);
+        }
+    }
+    Err("Session Medal introuvable. Clique sur « Se connecter à Medal », connecte-toi, puis synchronise.".into())
+}
+
+fn medal_client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(30))
+        .user_agent("Mozilla/5.0 (compatible; KamiLauncher/2.0)")
+        .build()
+        .map_err(|e| format!("Impossible d'initialiser le client Medal : {e}"))
+}
+
+fn value_id(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn is_medal_cdn_url(value: &str) -> bool {
+    let Ok(url) = Url::parse(value) else { return false; };
+    url.scheme() == "https"
+        && url.host_str().is_some_and(|host| host == "cdn.medal.tv" || host.ends_with(".cdn.medal.tv"))
+}
+
+fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
+    let poster_id = value_id(value.get("poster").and_then(|poster| poster.get("userId")))?;
+    if poster_id != own_user_id || value.get("privacy").and_then(Value::as_i64) != Some(0) {
+        return None;
+    }
+    let id = value.get("contentId")?.as_str()?.trim().to_owned();
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return None;
+    }
+    if value.get("requireLogin").and_then(Value::as_bool) == Some(true)
+        || value.get("hasAccess").and_then(Value::as_bool) == Some(false)
+        || value.get("processed").and_then(Value::as_bool) == Some(false)
+        || value.get("state").and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(false)
+    {
+        return None;
+    }
+
+    let title = value.get("contentTitle").and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty()).unwrap_or("Clip Medal").to_owned();
+    let game = value.get("category").and_then(|v| v.get("categoryName"))
+        .and_then(Value::as_str).filter(|s| !s.trim().is_empty()).unwrap_or("Autre").to_owned();
+    let created = value.get("created").and_then(Value::as_i64)
+        .or_else(|| value.get("contentUploadedAt").and_then(Value::as_i64)).unwrap_or(0);
+    let seconds = value.get("videoLengthSeconds").and_then(Value::as_f64).unwrap_or(0.0);
+    let views = value.get("views").and_then(Value::as_u64).unwrap_or(0);
+    let thumbnail = ["thumbnail480p", "thumbnailUrl", "thumbnail360p"]
+        .iter()
+        .filter_map(|key| value.get(*key).and_then(Value::as_str))
+        .find(|url| is_medal_cdn_url(url)).unwrap_or("").to_owned();
+
+    Some(MedalClip { id, title, game, created, seconds, views, thumbnail })
+}
+
+#[tauri::command]
+pub async fn medal_list_clips(app: AppHandle) -> Result<Vec<MedalClip>, String> {
+    let (cookie_header, user_id) = medal_session(&app).await?;
+    let client = medal_client()?;
+    let mut clips: Vec<MedalClip> = Vec::new();
+
+    for page in 0..MAX_PAGES {
+        let offset = (page * PAGE_SIZE).to_string();
+        let response = client.get(format!("{MEDAL_BASE}/api/content"))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .header(reqwest::header::COOKIE, &cookie_header)
+            .query(&[
+                ("userId", user_id.as_str()),
+                ("limit", "100"),
+                ("offset", offset.as_str()),
+                ("sortDirection", "DESC"),
+            ])
+            .send().await
+            .map_err(|e| format!("Impossible de récupérer les clips Medal : {e}"))?;
+
+        let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            return Err("Medal a refusé la session. Rouvre la connexion Medal et réessaie.".into());
+        }
+        if !status.is_success() {
+            return Err(format!("Medal a répondu HTTP {status} pendant la synchronisation."));
+        }
+        let value = response.json::<Value>().await
+            .map_err(|e| format!("Liste Medal illisible : {e}"))?;
+        let Some(items) = value.as_array() else {
+            return Err("Medal a renvoyé un format de liste inattendu.".into());
+        };
+        let received = items.len();
+        for item in items {
+            if let Some(clip) = clip_from_list_item(item, &user_id) {
+                if !clips.iter().any(|existing| existing.id == clip.id) {
+                    clips.push(clip);
+                }
+            }
+        }
+        if received < PAGE_SIZE {
+            break;
+        }
+        if page + 1 < MAX_PAGES {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+    Ok(clips)
+}
+
+fn is_public_playable(value: &Value) -> bool {
+    let state = value.get("state");
+    value.get("privacy").and_then(Value::as_i64) == Some(0)
+        && value.get("hasAccess").and_then(Value::as_bool) == Some(true)
+        && value.get("requireLogin").and_then(Value::as_bool) == Some(false)
+        && value.get("processed").and_then(Value::as_bool) == Some(true)
+        && state.and_then(|s| s.get("type")).and_then(Value::as_str) == Some("published")
+        && state.and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(true)
+}
+
+fn playable_video_url(value: &Value) -> Option<String> {
+    ["contentUrl1080p", "contentUrl720p", "contentUrl480p", "contentUrl"]
+        .iter()
+        .filter_map(|key| value.get(*key).and_then(Value::as_str))
+        .find(|candidate| {
+            let Ok(url) = Url::parse(candidate) else { return false; };
+            url.scheme() == "https"
+                && url.host_str().is_some_and(|host| host == "cdn.medal.tv" || host.ends_with(".cdn.medal.tv"))
+                && !url.path().contains("privacy-protected-guest")
+        })
+        .map(str::to_owned)
+}
+
+#[tauri::command]
+pub async fn medal_clip_stream(clip_id: String) -> Result<String, String> {
+    if clip_id.is_empty() || !clip_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Identifiant de clip Medal invalide.".into());
+    }
+    let client = medal_client()?;
+    let url = format!("{MEDAL_BASE}/api/content/{clip_id}");
+    let response = client.get(&url).header(reqwest::header::ACCEPT, "application/json")
+        .send().await.map_err(|e| format!("Connexion à Medal impossible : {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("Medal a répondu HTTP {} pour ce clip.", response.status()));
+    }
+    let details = response.json::<Value>().await
+        .map_err(|e| format!("Détails du clip Medal illisibles : {e}"))?;
+    if !is_public_playable(&details) {
+        return Err("Ce clip n'est pas public ou n'est pas accessible en lecture.".into());
+    }
+    playable_video_url(&details)
+        .ok_or_else(|| "Medal n'a pas fourni de flux MP4 public pour ce clip.".into())
+}
