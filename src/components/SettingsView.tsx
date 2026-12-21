@@ -441,6 +441,8 @@ export function SettingsView({
   const [audioDevices, setAudioDevices] = useState<string[]>([]);
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
   const [microphoneMeterError, setMicrophoneMeterError] = useState<string | null>(null);
+  const [microphoneTestBusy, setMicrophoneTestBusy] = useState(false);
+  const microphoneTestInFlight = useRef(false);
   const [webhookUrl, setWebhookUrl] = useState<string>(
     settings.discord_webhook_url ?? ""
   );
@@ -684,40 +686,38 @@ export function SettingsView({
       .catch(() => setAudioDevices([]));
   }, [tab]);
 
+  // Keep the microphone meter passive until the user explicitly starts a test.
+  // Opening CoreAudio from a short polling interval can repeatedly trigger the
+  // macOS TCC microphone prompt while the first permission request is pending.
   useEffect(() => {
+    setMicrophoneLevel(null);
+    setMicrophoneMeterError(null);
+  }, [tab, settings.capture.mic_device]);
+
+  const runMicrophoneTest = async () => {
     const device = settings.capture.mic_device ?? "none";
-    if (tab !== "captures" || (platform?.os !== "macos" && platform?.os !== "windows") || device === "none") {
-      setMicrophoneLevel(null);
-      setMicrophoneMeterError(null);
+    if (
+      device === "none" ||
+      (platform?.os !== "macos" && platform?.os !== "windows") ||
+      microphoneTestInFlight.current
+    ) {
       return;
     }
-    let active = true;
-    let busy = false;
-    const poll = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const level = await api.getMicrophoneInputLevel(device);
-        if (active) {
-          setMicrophoneLevel(Math.max(0, Math.min(1, level)));
-          setMicrophoneMeterError(null);
-        }
-      } catch (error) {
-        if (active) {
-          setMicrophoneLevel(null);
-          setMicrophoneMeterError(String(error));
-        }
-      } finally {
-        busy = false;
-      }
-    };
-    void poll();
-    const timer = window.setInterval(() => void poll(), 700);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [tab, platform?.os, settings.capture.mic_device]);
+
+    microphoneTestInFlight.current = true;
+    setMicrophoneTestBusy(true);
+    setMicrophoneLevel(null);
+    setMicrophoneMeterError(null);
+    try {
+      const level = await api.getMicrophoneInputLevel(device);
+      setMicrophoneLevel(Math.max(0, Math.min(1, level)));
+    } catch (error) {
+      setMicrophoneMeterError(String(error));
+    } finally {
+      microphoneTestInFlight.current = false;
+      setMicrophoneTestBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (tab !== "boost") return;
@@ -2609,11 +2609,13 @@ export function SettingsView({
                         </div>
                         <div className={`text-xs font-medium ${microphoneMeterError ? "text-red-300" : microphoneLevel !== null && microphoneLevel > 0.008 ? "text-emerald-300" : "text-white/50"}`}>
                           {microphoneMeterError
-                            ? pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
-                            : microphoneLevel !== null && microphoneLevel > 0.008
-                              ? pick("Signal reçu", "Input detected", "Señal recibida", "Signal erkannt")
-                              : pick("En attente de signal…", "Waiting for input…", "Esperando señal…", "Warte auf Signal…")}
-                        </div>
+                          ? microphoneMeterError
+                          : pick(
+                              "Cliquez sur Tester le micro pour vérifier l'entrée audio. Le microphone n'est ouvert qu'à votre demande.",
+                              "Click Test microphone to check audio input. The microphone is opened only when you request a test.",
+                              "Pulsa Probar micro para comprobar la entrada de audio. El micrófono solo se abre cuando lo solicitas.",
+                              "Klicke auf Mikrofon testen, um den Eingang zu prüfen. Das Mikrofon wird nur auf Anfrage geöffnet."
+                            )}
                       </div>
                       <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div
