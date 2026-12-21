@@ -1793,6 +1793,7 @@ mod tests {
             min_priority: 2,
             first_at: t0,
             due_at: t0 + Duration::from_secs(4),
+            clip_end: SystemTime::UNIX_EPOCH,
         };
         // A lone kill is not worth a clip yet.
         assert!(p.priority < p.min_priority);
