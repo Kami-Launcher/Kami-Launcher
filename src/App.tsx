@@ -1514,6 +1514,30 @@ export default function App() {
     }
   };
 
+  const handleRenameCapture = async (filename: string, title: string) => {
+    try {
+      const customTitle = await api.renameCapture(filename, title);
+      setCaptures((prev) =>
+        prev.map((capture) =>
+          capture.filename === filename ? { ...capture, custom_title: customTitle } : capture
+        )
+      );
+      showToast(
+        pick(
+          customTitle ? "Clip renommé" : "Nom personnalisé supprimé",
+          customTitle ? "Clip renamed" : "Custom name cleared",
+          customTitle ? "Clip renombrado" : "Nombre personalizado eliminado",
+          customTitle ? "Clip umbenannt" : "Eigener Name entfernt"
+        )
+      );
+    } catch (err) {
+      showToast(
+        `${pick("Erreur de renommage", "Rename error", "Error al renombrar", "Fehler beim Umbenennen")}: ${String(err)}`
+      );
+      throw err;
+    }
+  };
+
   const handleTogglePinCapture = async (filename: string) => {
     try {
       const pinned = await api.togglePinCapture(filename);
@@ -2122,6 +2146,7 @@ export default function App() {
               onSaveClip={handleSaveClip}
               onAddBookmark={handleAddBookmark}
               onTogglePin={handleTogglePinCapture}
+              onRenameCapture={handleRenameCapture}
               onCopyCapture={handleCopyCapture}
               onSendToDiscord={handleSendToDiscord}
               onTakeScreenshot={handleTakeScreenshot}
