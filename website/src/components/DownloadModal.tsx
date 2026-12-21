@@ -1,25 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Cpu, Download, ShieldCheck, X } from "lucide-react";
 import { GAME_LAUNCHER_LINKS, type PaletteConfig } from "../data/gameLauncherData";
 import { AppleIcon, BrandLogo, DiscordIcon, GitHubIcon, WindowsIcon } from "./BrandIcons";
-
-const RELEASE_BASE = "https://github.com/LeNomade75/Kami-Launcher/releases/latest/download";
-
-function getRecommendedDownload() {
-  if (typeof navigator === "undefined") {
-    return { platform: "Windows", title: "Kami Launcher pour Windows (.exe)", description: "Windows 10/11 · x64 · Installateur recommandé", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Windows-x64-setup.exe` };
-  }
-
-  const userAgent = navigator.userAgent.toLowerCase();
-  const platform = (navigator.platform || "").toLowerCase();
-  const isMac = /mac|iphone|ipad/.test(platform) || /macintosh|mac os/.test(userAgent);
-  const isLinux = /linux/.test(platform) || /linux/.test(userAgent);
-
-  if (isMac) return { platform: "macOS", title: "Kami Launcher pour macOS (.dmg)", description: "macOS Universal · Apple Silicon & Intel", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-macOS-universal.dmg` };
-  if (isLinux) return { platform: "Linux", title: "Kami Launcher pour Linux (.AppImage)", description: "Linux · amd64 · AppImage portable", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Linux-amd64.AppImage` };
-  return { platform: "Windows", title: "Kami Launcher pour Windows (.exe)", description: "Windows 10/11 · x64 · Installateur recommandé", url: `${RELEASE_BASE}/KamiLauncher-1.0.1-Windows-x64-setup.exe` };
-}
+import { detectDownloadPlatform, downloadLatestBuild, type DownloadPlatform } from "../data/downloads";
 
 interface DownloadModalProps {
   open: boolean;
@@ -28,7 +12,11 @@ interface DownloadModalProps {
 }
 
 export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
-  const recommendedDownload = useMemo(() => getRecommendedDownload(), []);
+  const [downloadPlatform, setDownloadPlatform] = useState<DownloadPlatform>("other");
+  useEffect(() => {
+    setDownloadPlatform(detectDownloadPlatform());
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -76,7 +64,7 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
                     Download Kami Launcher
                   </h3>
                   <p className="text-xs text-[#b4b4b4]">
-                    Windows x64 &amp; macOS Universal · Tauri v2 (Rust)
+                    Windows · macOS · Linux · Tauri v2 (Rust)
                   </p>
                 </div>
               </div>
@@ -92,21 +80,26 @@ export function DownloadModal({ open, onClose, palette }: DownloadModalProps) {
             </div>
 
             {/* Recommended installer detected from the visitor's operating system */}
-            <a
-              href={recommendedDownload.url}
-              className="game-launcher-press mt-6 block rounded-[20px] p-5 text-left"
+            <button
+              type="button"
+              onClick={() => void downloadLatestBuild(downloadPlatform)}
+              className="game-launcher-press mt-6 block w-full rounded-[20px] p-5 text-left"
               style={{ backgroundColor: palette.primaryHex, color: palette.primaryTextHex }}
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase">
-                  {recommendedDownload.platform === "macOS" ? <AppleIcon className="w-4 h-4" /> : recommendedDownload.platform === "Linux" ? <Cpu className="w-4 h-4" /> : <WindowsIcon className="w-4 h-4" />}
-                  Recommended for {recommendedDownload.platform}
+                  {downloadPlatform === "macos" ? <AppleIcon className="w-4 h-4" /> : downloadPlatform === "linux" ? <Cpu className="w-4 h-4" /> : <WindowsIcon className="w-4 h-4" />}
+                  {downloadPlatform === "other" ? "Choose your download" : `Recommended for ${downloadPlatform === "macos" ? "macOS" : downloadPlatform === "linux" ? "Linux" : "Windows"}`}
                 </span>
                 <Download className="w-4 h-4" />
               </div>
-              <p className="mt-2 font-semibold text-lg">{recommendedDownload.title}</p>
-              <p className="mt-0.5 text-xs opacity-85 font-mono">{recommendedDownload.description}</p>
-            </a>
+              <p className="mt-2 font-semibold text-lg">
+                {downloadPlatform === "macos" ? "Kami Launcher pour macOS (.dmg)" : downloadPlatform === "linux" ? "Kami Launcher pour Linux (.AppImage)" : downloadPlatform === "windows" ? "Kami Launcher pour Windows (.exe)" : "Télécharger Kami Launcher"}
+              </p>
+              <p className="mt-0.5 text-xs opacity-85 font-mono">
+                {downloadPlatform === "macos" ? "macOS Universal · Apple Silicon & Intel" : downloadPlatform === "linux" ? "Linux x64 · AppImage portable" : downloadPlatform === "windows" ? "Windows 10/11 · x64" : "Voir toutes les versions disponibles sur GitHub"}
+              </p>
+            </button>
             <div className="mt-3 text-center">
               <a href={GAME_LAUNCHER_LINKS.release} target="_blank" rel="noopener noreferrer" className="text-xs text-[#b4b4b4] hover:text-white underline underline-offset-4 transition-colors">
                 Autres téléchargements (Windows, macOS, Linux) sur GitHub
