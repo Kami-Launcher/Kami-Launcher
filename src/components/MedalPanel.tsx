@@ -31,6 +31,27 @@ function mergeMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalCli
   return merged;
 }
 
+function mergeRecentMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalClip[] {
+  const existingById = new Map(existing.map((clip) => [clip.id, clip]));
+  const recentIds = new Set<string>();
+  const recent: MedalClip[] = [];
+
+  for (const clip of incoming) {
+    if (recentIds.has(clip.id)) continue;
+    recentIds.add(clip.id);
+    const current = existingById.get(clip.id);
+    recent.push(current ? {
+      ...current,
+      ...clip,
+      thumbnail: current.thumbnail && !current.thumbnail.startsWith("http://") && !current.thumbnail.startsWith("https://")
+        ? current.thumbnail
+        : (clip.thumbnail || current.thumbnail),
+    } : clip);
+  }
+
+  return [...recent, ...existing.filter((clip) => !recentIds.has(clip.id))];
+}
+
 function matchesClipSearch(clip: MedalClip, query: string): boolean {
   if (!query) return true;
   return `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query);
@@ -43,7 +64,7 @@ function formatClipDate(created: number, locale: string): string {
   return date.toLocaleDateString(locale, { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function MedalPanel() {
+export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
   const { pick, locale } = useI18n();
   const [clips, setClips] = useState<MedalClip[]>([]);
   const [pageStart, setPageStart] = useState(0);
@@ -72,22 +93,18 @@ export function MedalPanel() {
     setLoading(true);
     setError(null);
     try {
-      const page = await api.medalListClips(0);
-      setClips((current) => mergeMedalClips(current, page.clips));
+      // Rescan the configured number of newest pages, preserving the history cursor.
+      const page = await api.medalSyncRecentClips(syncPages);
+      setClips((current) => mergeRecentMedalClips(current, page.clips));
       setPageStart(0);
-      // Keep the saved cursor when cached pages already extend past the first page.
-      setNextOffset((current) => {
-        if (current === null) return null;
-        if (current > (page.nextOffset ?? 0)) return current;
-        return page.nextOffset;
-      });
+      setNextOffset(page.nextOffset);
       setUsingCache(false);
     } catch (reason) {
       setError(String(reason));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncPages]);
 
   useEffect(() => {
     let active = true;
