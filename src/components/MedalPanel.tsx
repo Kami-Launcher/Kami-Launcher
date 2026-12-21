@@ -173,6 +173,10 @@ export function MedalPanel() {
         if (cursor !== null && cursor <= requestedOffset) {
           throw new Error("Medal n'a pas avancé dans la pagination. Le chargement a été arrêté pour éviter une boucle.");
         }
+        // Keep a small gap between successive requests to avoid hammering Medal.
+        if (cursor !== null && !stopLoadingAllRef.current) {
+          await new Promise((resolve) => window.setTimeout(resolve, 150));
+        }
       }
     } catch (reason) {
       setError(String(reason));
