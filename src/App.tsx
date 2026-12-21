@@ -2117,6 +2117,7 @@ export default function App() {
               takingScreen={takingScreen}
               hasFriendsDock={hasFriendsDock}
               hasDiscordWebhook={Boolean(settings.discord_webhook_url?.trim())}
+              medalSyncPages={settings.capture.medal_sync_pages ?? 3}
               onToggleReplay={handleToggleReplay}
               onSaveClip={handleSaveClip}
               onAddBookmark={handleAddBookmark}
