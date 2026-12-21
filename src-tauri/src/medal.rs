@@ -295,8 +295,10 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
     }
 
     let directory = medal_cache_directory(&app)?;
-    let mut all_clips = read_medal_cached_clip_list(&directory)?;
-    let cached_offset = read_medal_next_offset(&directory, all_clips.len())?;
+    // A damaged local cache must not prevent a successful Medal page from loading.
+    let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
+    let cached_offset = read_medal_next_offset(&directory, all_clips.len())
+        .unwrap_or(Some(all_clips.len()));
     let mut known_ids: HashSet<String> = all_clips.iter().map(|clip| clip.id.clone()).collect();
     for clip in &page_clips {
         if known_ids.insert(clip.id.clone()) {
@@ -338,9 +340,7 @@ fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Optio
     let cursor_file = directory.join("next-offset.txt");
     match std::fs::read_to_string(cursor_file) {
         Ok(value) if value.trim() == "done" => Ok(None),
-        Ok(value) => value.trim().parse::<usize>()
-            .map(Some)
-            .map_err(|error| format!("Curseur du cache Medal invalide : {error}")),
+        Ok(value) => Ok(value.trim().parse::<usize>().ok().or(Some(cached_count))),
         // Migrate old caches by resuming at the number of saved clips.
         // This may re-read a few entries filtered out by the old sync, but never skips clips.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Some(cached_count)),
