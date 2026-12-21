@@ -310,7 +310,7 @@ pub fn stop_microphone_test() {
 
 /// FFmpeg input for the mixed pipe fed by [`AudioSession`].
 pub fn audio_input_args() -> Vec<String> {
-    ["-thread_queue_size", "1024", "-probesize", "32", "-analyzeduration", "0",
+    ["-probesize", "32", "-analyzeduration", "0",
      "-f", "f32le", "-ar", "48000", "-ac", "4", "-i", "pipe:0"]
         .map(String::from)
         .to_vec()
@@ -400,7 +400,7 @@ pub fn video_candidates(
     }
     for (label, family, args) in encoders {
         let pix = if *family == "qsv" { "nv12" } else { "yuv420p" };
-        let input = ["-f", "gdigrab", "-thread_queue_size", "256", "-framerate", &fps.to_string(),
+        let input = ["-f", "gdigrab", "-framerate", &fps.to_string(),
                      "-draw_mouse", &cursor.to_string(), "-i", "desktop"]
             .map(String::from)
             .to_vec();
