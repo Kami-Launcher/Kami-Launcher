@@ -370,6 +370,7 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
     let client = medal_client()?;
     let mut recent_clips = Vec::with_capacity(page_count * PAGE_SIZE);
     let mut seen_ids = HashSet::with_capacity(page_count * PAGE_SIZE);
+    let mut scanned_next_offset = Some(0usize);
 
     for page_index in 0..page_count {
         let offset = page_index * PAGE_SIZE;
@@ -400,6 +401,11 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
         };
 
         let received = items.len();
+        scanned_next_offset = if received == PAGE_SIZE {
+            Some(offset.saturating_add(received))
+        } else {
+            None
+        };
         for item in items {
             if let Some(clip) = clip_from_list_item(item, &user_id) {
                 if seen_ids.insert(clip.id.clone()) {
@@ -418,16 +424,23 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
 
     let directory = medal_cache_directory(&app)?;
     let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
-    // Preserve the full-library cursor: Sync refreshes the newest pages only.
+    // Move the history cursor past the pages now cached, but never move it backwards
+    // when the user has already loaded a deeper part (or the entire library).
     let saved_offset = read_medal_next_offset(&directory, all_clips.len())
         .unwrap_or(Some(all_clips.len()));
+    let next_offset = match (saved_offset, scanned_next_offset) {
+        (None, _) => None,
+        (Some(previous), Some(scanned)) => Some(previous.max(scanned)),
+        (Some(previous), None) => Some(previous),
+    };
 
     merge_recent_medal_clips(&mut all_clips, recent_clips.clone());
     persist_medal_cache(&app, &mut all_clips).await?;
+    write_medal_next_offset(&directory, next_offset)?;
 
     Ok(MedalClipPage {
         clips: recent_clips,
-        next_offset: saved_offset,
+        next_offset,
     })
 }
 
