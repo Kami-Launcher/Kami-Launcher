@@ -23,6 +23,9 @@ pub struct MedalClip {
     pub seconds: f64,
     pub views: u64,
     pub thumbnail: String,
+    // Older cache files do not contain this field; missing means public.
+    #[serde(default)]
+    pub privacy: i64,
 }
 
 #[tauri::command]
@@ -188,18 +191,30 @@ fn value_as_bool(value: Option<&Value>) -> Option<bool> {
 }
 
 fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
+    // Only list clips owned by the account whose Medal session is connected.
     let poster_id = value_id(value.get("poster").and_then(|poster| poster.get("userId")))?;
-    if poster_id != own_user_id || value.get("privacy").and_then(Value::as_i64) != Some(0) {
+    if poster_id != own_user_id {
         return None;
     }
+
+    // Medal uses privacy=0 for public posts; other values are non-public
+    // visibility modes (for example unlisted/private links and Medal Cloud).
+    let privacy = value.get("privacy").and_then(Value::as_i64)?;
     let id = value.get("contentId")?.as_str()?.trim().to_owned();
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return None;
     }
-    if value_as_bool(value.get("requireLogin")) == Some(true)
-        || value_as_bool(value.get("hasAccess")) == Some(false)
+
+    // The request is authenticated. Do not discard an owner's private clip
+    // merely because it requires login or is not publicly shareable.
+    if value_as_bool(value.get("hasAccess")) == Some(false)
         || value_as_bool(value.get("processed")) == Some(false)
-        || value.get("state").and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(false)
+    {
+        return None;
+    }
+    if privacy == 0
+        && (value_as_bool(value.get("requireLogin")) == Some(true)
+            || value.get("state").and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(false))
     {
         return None;
     }
@@ -217,7 +232,7 @@ fn clip_from_list_item(value: &Value, own_user_id: &str) -> Option<MedalClip> {
         .filter_map(|key| value.get(*key).and_then(Value::as_str))
         .find(|url| is_medal_cdn_url(url)).unwrap_or("").to_owned();
 
-    Some(MedalClip { id, title, game, created, seconds, views, thumbnail })
+    Some(MedalClip { id, title, game, created, seconds, views, thumbnail, privacy })
 }
 
 #[tauri::command]
@@ -435,16 +450,6 @@ pub async fn medal_cached_clips(app: AppHandle) -> Result<Vec<MedalClip>, String
     Ok(clips)
 }
 
-fn is_public_playable(value: &Value) -> bool {
-    let state = value.get("state");
-    value.get("privacy").and_then(Value::as_i64) == Some(0)
-        && value_as_bool(value.get("hasAccess")) == Some(true)
-        && value_as_bool(value.get("requireLogin")) == Some(false)
-        && value_as_bool(value.get("processed")) == Some(true)
-        && state.and_then(|s| s.get("type")).and_then(Value::as_str) == Some("published")
-        && state.and_then(|s| s.get("isShareable")).and_then(Value::as_bool) == Some(true)
-}
-
 fn playable_video_url(value: &Value) -> Option<String> {
     ["contentUrl1080p", "contentUrl720p", "contentUrl480p", "contentUrl"]
         .iter()
@@ -459,22 +464,80 @@ fn playable_video_url(value: &Value) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn medal_clip_stream(clip_id: String) -> Result<String, String> {
+pub async fn medal_clip_stream(app: AppHandle, clip_id: String) -> Result<String, String> {
     if clip_id.is_empty() || !clip_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err("Identifiant de clip Medal invalide.".into());
     }
+
+    // Use the signed-in Medal session for private/unlisted clips. The owner
+    // check below prevents a caller from using this command on another account's clip.
+    let (cookie_header, own_user_id) = medal_session(&app).await?;
     let client = medal_client()?;
     let url = format!("{MEDAL_BASE}/api/content/{clip_id}");
-    let response = client.get(&url).header(reqwest::header::ACCEPT, "application/json")
+    let response = client.get(&url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::COOKIE, &cookie_header)
         .send().await.map_err(|e| format!("Connexion à Medal impossible : {e}"))?;
     if !response.status().is_success() {
         return Err(format!("Medal a répondu HTTP {} pour ce clip.", response.status()));
     }
     let details = response.json::<Value>().await
         .map_err(|e| format!("Détails du clip Medal illisibles : {e}"))?;
-    if !is_public_playable(&details) {
-        return Err("Ce clip n'est pas public ou n'est pas accessible en lecture.".into());
+
+    let poster_id = value_id(details.get("poster").and_then(|poster| poster.get("userId")));
+    if poster_id.as_deref() != Some(own_user_id.as_str()) {
+        return Err("Ce clip n'appartient pas au compte Medal actuellement connecté.".into());
     }
+    if value_as_bool(details.get("hasAccess")) == Some(false)
+        || value_as_bool(details.get("processed")) == Some(false)
+    {
+        return Err("Medal n'autorise pas la lecture de ce clip avec cette session.".into());
+    }
+
     playable_video_url(&details)
-        .ok_or_else(|| "Medal n'a pas fourni de flux MP4 public pour ce clip.".into())
+        .ok_or_else(|| "Medal n'a pas fourni de flux vidéo accessible pour ce clip.".into())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_clip(owner_id: &str, privacy: i64, has_access: bool) -> Value {
+        json!({
+            "contentId": "clip_123",
+            "poster": { "userId": owner_id },
+            "privacy": privacy,
+            "hasAccess": has_access,
+            "requireLogin": privacy != 0,
+            "processed": true,
+            "state": { "isShareable": privacy == 0 },
+            "contentTitle": "Test clip",
+            "videoLengthSeconds": 12.5
+        })
+    }
+
+    #[test]
+    fn includes_private_clips_owned_by_the_connected_account() {
+        let clip = clip_from_list_item(&sample_clip("42", 1, true), "42").unwrap();
+        assert_eq!(clip.id, "clip_123");
+        assert_eq!(clip.privacy, 1);
+    }
+
+    #[test]
+    fn excludes_private_clips_owned_by_another_account() {
+        assert!(clip_from_list_item(&sample_clip("99", 1, true), "42").is_none());
+    }
+
+    #[test]
+    fn excludes_private_clips_without_access() {
+        assert!(clip_from_list_item(&sample_clip("42", 1, false), "42").is_none());
+    }
+
+    #[test]
+    fn still_includes_public_clips() {
+        let clip = clip_from_list_item(&sample_clip("42", 0, true), "42").unwrap();
+        assert_eq!(clip.privacy, 0);
+    }
 }
