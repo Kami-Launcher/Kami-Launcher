@@ -463,6 +463,29 @@ fn playable_video_url(value: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+async fn medal_social_video_url(client: &Client, clip_id: &str, cookie_header: &str) -> Option<String> {
+    // Medal may provide a redirect endpoint instead of a direct MP4 field.
+    let response = client
+        .get(format!("{MEDAL_BASE}/api/content/{clip_id}/socialVideoUrl"))
+        .header(reqwest::header::COOKIE, cookie_header)
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+
+    let final_url = response.url();
+    if final_url.scheme() == "https"
+        && is_medal_cdn_url(final_url.as_str())
+        && !final_url.path().contains("privacy-protected-guest")
+    {
+        Some(final_url.to_string())
+    } else {
+        None
+    }
+}
+
 #[tauri::command]
 pub async fn medal_clip_stream(app: AppHandle, clip_id: String) -> Result<String, String> {
     if clip_id.is_empty() || !clip_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -494,7 +517,12 @@ pub async fn medal_clip_stream(app: AppHandle, clip_id: String) -> Result<String
         return Err("Medal n'autorise pas la lecture de ce clip avec cette session.".into());
     }
 
-    playable_video_url(&details)
+    if let Some(video_url) = playable_video_url(&details) {
+        return Ok(video_url);
+    }
+
+    medal_social_video_url(&client, &clip_id, &cookie_header)
+        .await
         .ok_or_else(|| "Medal n'a pas fourni de flux vidéo accessible pour ce clip.".into())
 }
 
