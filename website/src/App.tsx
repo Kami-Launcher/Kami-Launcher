@@ -108,6 +108,7 @@ const EN_TEXT: Record<string, string> = {
   "Accédez aux actions de synchronisation cloud configurées.": "Access your configured cloud sync actions.",
   "Capture réelle du Save Manager Ludusavi de Kami Launcher": "Screenshot of Kami Launcher Ludusavi Save Manager",
   "Navigation principale": "Main navigation",
+  "Kami Launcher, accueil": "Kami Launcher, home",
   "Choisir la langue": "Choose language",
   "L’interface": "The interface",
   "Fonctionnalités": "Features",
@@ -379,6 +380,14 @@ export default function LandingPage() {
       ? "Kami Launcher réunit votre bibliothèque de jeux, vos statistiques, vos captures et vos réglages dans une interface unique."
       : "Kami Launcher brings your game library, stats, captures and settings together in one interface.";
     document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:title"]')?.setAttribute(
+      "content",
+      language === "fr" ? "Kami Launcher — Tous vos jeux. Toute votre expérience." : "Kami Launcher — All your games. Your entire experience."
+    );
+    document.querySelector('meta[property="og:description"]')?.setAttribute(
+      "content",
+      description
+    );
   }, [language]);
 
   const chooseLanguage = (next: SiteLanguage) => {
@@ -403,7 +412,7 @@ export default function LandingPage() {
     <div className="kami-site">
       <header className="site-header">
         <nav className="site-nav site-shell" aria-label={tx("Navigation principale")}>
-          <a className="brand-lockup" href={BASE} aria-label="Kami Launcher, accueil">
+          <a className="brand-lockup" href={BASE} aria-label={tx("Kami Launcher, accueil")}>
             <img src={BASE + "game-launcher-logo.png"} alt="" width="36" height="36" />
             <span>Kami<span className="brand-light"> Launcher</span></span>
           </a>
