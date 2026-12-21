@@ -211,6 +211,8 @@ export interface CaptureSettings {
   max_storage_gb: number;
   overlay_enabled: boolean;
   overlay_position: OverlayPosition;
+  /** Number of newest Medal pages (100 clips each) scanned by manual sync. */
+  medal_sync_pages: number;
 }
 
 export interface LauncherPreferences {
