@@ -46,6 +46,37 @@ a { color: inherit; text-decoration: none; }
 .nav-links a { color:rgba(243,246,244,.64); font-size:12px; font-weight:650; transition:color .2s ease; }
 .nav-links a:hover { color:white; }
 .nav-actions { display:flex; align-items:center; gap:9px; }
+.site-language-switch {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:2px;
+  padding:3px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:11px;
+  background:rgba(255,255,255,.035);
+}
+.site-language-switch button {
+  min-width:29px;
+  min-height:29px;
+  padding:0 6px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:rgba(243,246,244,.46);
+  font-size:9px;
+  font-weight:850;
+  letter-spacing:.04em;
+  cursor:pointer;
+  transition:background .18s ease,color .18s ease;
+}
+.site-language-switch button:hover { color:white; }
+.site-language-switch button.active {
+  background:rgba(142,212,176,.16);
+  color:var(--kami-accent);
+  box-shadow:inset 0 0 0 1px rgba(142,212,176,.16);
+}
+.site-language-switch button:focus-visible { outline:2px solid var(--kami-accent); outline-offset:2px; }
 .nav-download { min-height:44px; padding:0 17px; display:inline-flex; align-items:center; justify-content:center; gap:9px; border-radius:14px; background:var(--kami-accent); color:#07110b; font-size:11px; font-weight:850; transition:transform .2s var(--ease-kami),background .2s ease; }
 .nav-download:hover,.site-button-primary:hover { transform:translateY(-2px); background:var(--kami-accent-bright); }
 .site-button {
