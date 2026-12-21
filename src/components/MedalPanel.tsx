@@ -89,12 +89,12 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
     return query ? clips.filter((clip) => matchesClipSearch(clip, query)) : clips;
   }, [clips, searchQuery]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (pages = syncPages) => {
     setLoading(true);
     setError(null);
     try {
-      // Rescan the configured number of newest pages, preserving the history cursor.
-      const page = await api.medalSyncRecentClips(syncPages);
+      // Rescan the requested number of newest pages, preserving the history cursor.
+      const page = await api.medalSyncRecentClips(pages);
       setClips((current) => mergeRecentMedalClips(current, page.clips));
       setPageStart(0);
       setNextOffset(page.nextOffset);
@@ -120,7 +120,7 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
       } catch {
         // A missing or unreadable cache should not prevent a normal Medal sync.
       }
-      if (active) void refresh();
+      if (active) void refresh(1);
     };
     void loadCacheThenRefresh();
     return () => { active = false; };
@@ -285,6 +285,12 @@ export function MedalPanel({ syncPages = 3 }: { syncPages?: number }) {
             {pick("Se connecter à Medal", "Sign in to Medal", "Conectar Medal", "Bei Medal anmelden")}
           </button>
           <button type="button" onClick={() => void refresh()} disabled={loading || loadingAll || loadingMore}
+            title={pick(
+              `Rescanner les ${syncPages} dernières pages (jusqu'à ${syncPages * 100} clips)`,
+              `Rescan the latest ${syncPages} pages (up to ${syncPages * 100} clips)`,
+              `Volver a buscar las últimas ${syncPages} páginas (hasta ${syncPages * 100} clips)`,
+              `Die neuesten ${syncPages} Seiten erneut prüfen (bis zu ${syncPages * 100} Clips)`
+            )}
             className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {pick("Synchroniser", "Sync clips", "Sincronizar", "Synchronisieren")}
