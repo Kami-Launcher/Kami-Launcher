@@ -95,8 +95,11 @@ async function bootstrap() {
     const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
 
     const resetDemo = () => {
+      const english = document.documentElement.lang === "en";
       const confirmed = window.confirm(
-        "Réinitialiser la démo Kami Launcher ?\n\nTous les réglages, captures, clips épinglés et préférences enregistrés dans ce navigateur seront effacés."
+        english
+          ? "Reset the Kami Launcher demo?\\n\\nAll settings, captures, pinned clips and preferences saved in this browser will be erased."
+          : "Réinitialiser la démo Kami Launcher ?\\n\\nTous les réglages, captures, clips épinglés et préférences enregistrés dans ce navigateur seront effacés."
       );
       if (!confirmed) return;
 
