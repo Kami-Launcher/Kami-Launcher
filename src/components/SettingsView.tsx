@@ -439,8 +439,28 @@ export function SettingsView({
   const [ffmpegInstalled, setFfmpegInstalled] = useState(false);
   const [ffmpegInstallNotice, setFfmpegInstallNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [audioDevices, setAudioDevices] = useState<string[]>([]);
+  const [audioDevicesLoading, setAudioDevicesLoading] = useState(false);
+  const [outputDevices, setOutputDevices] = useState<string[]>([]);
+  useEffect(() => {
+    if (tab !== "captures") return;
+    let active = true;
+    void api.listOutputDevices()
+      .then((devices) => {
+        if (active) setOutputDevices(Array.isArray(devices) ? devices : []);
+      })
+      .catch(() => {
+        if (active) setOutputDevices([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab]);
+  const audioDevicesRequestInFlight = useRef(false);
   const [microphoneLevel, setMicrophoneLevel] = useState<number | null>(null);
   const [microphoneMeterError, setMicrophoneMeterError] = useState<string | null>(null);
+  const [microphoneTestBusy, setMicrophoneTestBusy] = useState(false);
+  const [microphoneTestActive, setMicrophoneTestActive] = useState(false);
+  const microphoneTestInFlight = useRef(false);
   const [webhookUrl, setWebhookUrl] = useState<string>(
     settings.discord_webhook_url ?? ""
   );
@@ -676,48 +696,129 @@ export function SettingsView({
     onTabChange?.(initialTab);
   }, [initialTab, onTabChange]);
 
+  // Do not touch CoreAudio just because the user opened Capture settings.
+  // On macOS, device enumeration is explicitly user-triggered so it cannot
+  // accidentally start the TCC microphone permission flow during navigation.
   useEffect(() => {
-    if (tab !== "captures") return;
+    if (tab !== "captures" || (platform?.os !== "windows" && platform?.os !== "linux")) return;
+    let active = true;
     void api
       .listAudioDevices()
-      .then((devs) => setAudioDevices(devs))
-      .catch(() => setAudioDevices([]));
-  }, [tab]);
+      .then((devs) => {
+        if (active) setAudioDevices(devs);
+      })
+      .catch(() => {
+        if (active) setAudioDevices([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, platform?.os]);
 
-  useEffect(() => {
-    const device = settings.capture.mic_device ?? "none";
-    if (tab !== "captures" || (platform?.os !== "macos" && platform?.os !== "windows") || device === "none") {
-      setMicrophoneLevel(null);
-      setMicrophoneMeterError(null);
-      return;
+  const refreshAudioDevices = async () => {
+    if (audioDevicesRequestInFlight.current) return;
+    audioDevicesRequestInFlight.current = true;
+    setAudioDevicesLoading(true);
+    try {
+      setAudioDevices(await api.listAudioDevices());
+    } catch {
+      setAudioDevices([]);
+    } finally {
+      audioDevicesRequestInFlight.current = false;
+      setAudioDevicesLoading(false);
     }
+  };
+
+  // Keep the microphone meter passive until the user explicitly starts a test.
+  // Opening CoreAudio from a short polling interval can repeatedly trigger the
+  // macOS TCC microphone prompt while the first permission request is pending.
+  useEffect(() => {
+    setMicrophoneTestActive(false);
+    setMicrophoneLevel(null);
+    setMicrophoneMeterError(null);
+  }, [tab, settings.capture.mic_device]);
+
+  // A test is tied to the selected device and Capture tab. Always close the
+  // native stream when either changes or the settings view unmounts.
+  useEffect(() => {
+    return () => {
+      microphoneTestInFlight.current = false;
+      void api.stopMicrophoneTest().catch(() => {});
+    };
+  }, [tab, settings.capture.mic_device]);
+
+  // Read the latest RMS value from the already-open native stream. This polls
+  // only an atomic meter value; it never reopens the microphone.
+  useEffect(() => {
+    if (!microphoneTestActive || tab !== "captures") return;
     let active = true;
-    let busy = false;
-    const poll = async () => {
-      if (busy) return;
-      busy = true;
+    let requestPending = false;
+    const updateLevel = async () => {
+      if (!active || requestPending) return;
+      requestPending = true;
       try {
-        const level = await api.getMicrophoneInputLevel(device);
-        if (active) {
+        const level = await api.getMicrophoneTestLevel();
+        if (active && level !== null) {
           setMicrophoneLevel(Math.max(0, Math.min(1, level)));
-          setMicrophoneMeterError(null);
         }
       } catch (error) {
         if (active) {
-          setMicrophoneLevel(null);
           setMicrophoneMeterError(String(error));
+          setMicrophoneTestActive(false);
+          void api.stopMicrophoneTest().catch(() => {});
         }
       } finally {
-        busy = false;
+        requestPending = false;
       }
     };
-    void poll();
-    const timer = window.setInterval(() => void poll(), 700);
+    void updateLevel();
+    const intervalId = window.setInterval(() => void updateLevel(), 100);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearInterval(intervalId);
     };
-  }, [tab, platform?.os, settings.capture.mic_device]);
+  }, [microphoneTestActive, tab, settings.capture.mic_device]);
+
+  const runMicrophoneTest = async () => {
+    const device = settings.capture.mic_device ?? "none";
+    if (
+      device === "none" ||
+      (platform?.os !== "macos" && platform?.os !== "windows") ||
+      microphoneTestInFlight.current ||
+      microphoneTestActive
+    ) {
+      return;
+    }
+
+    microphoneTestInFlight.current = true;
+    setMicrophoneTestBusy(true);
+    setMicrophoneLevel(0);
+    setMicrophoneMeterError(null);
+    try {
+      await api.startMicrophoneTest(device);
+      // The user may have changed tab/device while CoreAudio or FFmpeg was
+      // starting. In that case, immediately release the just-opened stream.
+      if (!microphoneTestInFlight.current) {
+        await api.stopMicrophoneTest().catch(() => {});
+        return;
+      }
+      setMicrophoneTestActive(true);
+    } catch (error) {
+      setMicrophoneMeterError(String(error));
+    } finally {
+      microphoneTestInFlight.current = false;
+      setMicrophoneTestBusy(false);
+    }
+  };
+
+  const stopMicrophoneTest = () => {
+    microphoneTestInFlight.current = false;
+    setMicrophoneTestActive(false);
+    setMicrophoneLevel(null);
+    void api.stopMicrophoneTest().catch((error) => {
+      setMicrophoneMeterError(String(error));
+    });
+  };
 
   useEffect(() => {
     if (tab !== "boost") return;
@@ -2466,10 +2567,10 @@ export function SettingsView({
                       </div>
                       <div className="text-xs text-white/50 mt-0.5">
                         {pick(
-                          "Enregistre le son du Mac ; il sera mixé avec le micro si celui-ci est activé.",
-                          "Records Mac system audio and mixes it with the microphone when enabled.",
-                          "Graba el audio del Mac y lo mezcla con el micrófono si está activado.",
-                          "Nimmt Mac-Systemaudio auf und mischt es bei Bedarf mit dem Mikrofon."
+                          "Enregistre le son de l'ordinateur, sur une piste séparée de celle du micro.",
+                          "Records computer audio on its own track, separate from the microphone.",
+                          "Graba el audio del ordenador en una pista separada del micrófono.",
+                          "Nimmt den Computerton auf einer eigenen Spur, getrennt vom Mikrofon, auf."
                         )}
                       </div>
                     </div>
@@ -2499,7 +2600,7 @@ export function SettingsView({
                               )
                             : pick("Auto (Son PC)", "Auto (PC Audio)", "Auto (Audio PC)", "Auto (PC-Audio)")}
                       </button>
-                      {platform?.os !== "macos" && audioDevices.slice(0, 4).map((dev) => {
+                      {platform?.os !== "macos" && (platform?.os === "windows" ? outputDevices : audioDevices).filter((dev): dev is string => typeof dev === "string").slice(0, 6).map((dev) => {
                         const on = settings.capture.audio_device === dev;
                         const shortLabel = dev.length > 26 ? `${dev.slice(0, 24)}…` : dev;
                         return (
@@ -2598,22 +2699,55 @@ export function SettingsView({
                             </button>
                           );
                         })}
+                      {platform?.os === "macos" && (
+                        <button
+                          type="button"
+                          disabled={audioDevicesLoading}
+                          onClick={() => void refreshAudioDevices()}
+                          className="inline-flex items-center gap-1.5 px-3 h-7 rounded-full text-xs font-semibold text-white/65 bg-white/[0.06] hover:bg-white/[0.12] hover:text-white transition disabled:opacity-50"
+                        >
+                          <RefreshCw className={audioDevicesLoading ? "h-3 w-3 animate-spin" : "h-3 w-3"} />
+                          {audioDevicesLoading
+                            ? pick("Chargement…", "Loading…", "Cargando…", "Laden…")
+                            : pick("Charger les micros", "Load microphones", "Cargar micrófonos", "Mikrofone laden")}
+                        </button>
+                      )}
+
                     </div>
                   </div>
 
                   {(platform?.os === "macos" || platform?.os === "windows") && (settings.capture.mic_device ?? "none") !== "none" && (
                     <div className="border-t border-white/10 pt-4 space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="text-sm font-semibold text-white">
-                          {pick("Test du microphone", "Microphone test", "Prueba del micrófono", "Mikrofontest")}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="text-sm font-semibold text-white">
+                            {pick("Test du microphone", "Microphone test", "Prueba del micrófono", "Mikrofontest")}
+                          </div>
+                          <div className={`text-xs font-medium ${microphoneMeterError ? "text-red-300" : microphoneLevel !== null && microphoneLevel > 0.008 ? "text-emerald-300" : "text-white/50"}`}>
+                            {microphoneMeterError
+                              ? pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
+                              : microphoneLevel !== null
+                                ? microphoneLevel > 0.008
+                                  ? pick("Signal reçu", "Input detected", "Señal recibida", "Signal erkannt")
+                                  : pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
+                                : pick("Test non effectué", "Not tested yet", "Sin probar", "Noch nicht getestet")}
+                          </div>
                         </div>
-                        <div className={`text-xs font-medium ${microphoneMeterError ? "text-red-300" : microphoneLevel !== null && microphoneLevel > 0.008 ? "text-emerald-300" : "text-white/50"}`}>
-                          {microphoneMeterError
-                            ? pick("Aucun signal détecté", "No input detected", "No se detecta entrada", "Kein Eingang erkannt")
-                            : microphoneLevel !== null && microphoneLevel > 0.008
-                              ? pick("Signal reçu", "Input detected", "Señal recibida", "Signal erkannt")
-                              : pick("En attente de signal…", "Waiting for input…", "Esperando señal…", "Warte auf Signal…")}
-                        </div>
+                        <button
+                          type="button"
+                          disabled={microphoneTestBusy}
+                          onClick={() => microphoneTestActive ? stopMicrophoneTest() : void runMicrophoneTest()}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.14] disabled:cursor-wait disabled:opacity-50"
+                        >
+                          {microphoneTestActive
+                            ? <X className="h-3 w-3" />
+                            : <RefreshCw className={`h-3 w-3 ${microphoneTestBusy ? "animate-spin" : ""}`} />}
+                          {microphoneTestBusy
+                            ? pick("Ouverture…", "Starting…", "Iniciando…", "Wird gestartet…")
+                            : microphoneTestActive
+                              ? pick("Arrêter le test", "Stop test", "Detener prueba", "Test stoppen")
+                              : pick("Tester le micro", "Test microphone", "Probar micro", "Mikrofon testen")}
+                        </button>
                       </div>
                       <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div
@@ -2624,7 +2758,19 @@ export function SettingsView({
                       <div className="text-xs text-white/45">
                         {microphoneMeterError
                           ? microphoneMeterError
-                          : pick("Parlez ou tapotez le micro : le niveau doit réagir. Ce test vérifie l'entrée audio, indépendamment de l'enregistrement des clips.", "Speak or tap the mic: the meter should react. This checks microphone input independently from clip recording.", "Habla o toca el micrófono: el medidor debe reaccionar. Comprueba CoreAudio independientemente de la grabación.", "Sprich oder tippe ans Mikrofon: der Pegel sollte reagieren. Prüft CoreAudio unabhängig von der Aufnahme.")}
+                          : microphoneTestActive
+                            ? pick(
+                                "Parlez dans le micro : le niveau s'actualise en direct. Cliquez sur Arrêter le test pour fermer le microphone.",
+                                "Speak into the mic: the level updates live. Click Stop test to close the microphone.",
+                                "Habla por el micrófono: el nivel se actualiza en directo. Pulsa Detener prueba para cerrarlo.",
+                                "Sprich ins Mikrofon: der Pegel wird live aktualisiert. Klicke auf Test stoppen, um das Mikrofon zu schließen."
+                              )
+                            : pick(
+                                "Cliquez sur Tester le micro pour lancer le contrôle en direct. Le microphone reste ouvert jusqu'à l'arrêt du test.",
+                                "Click Test microphone to start the live check. The microphone stays open until you stop the test.",
+                                "Pulsa Probar micro para iniciar la prueba en directo. El micrófono permanece abierto hasta detenerla.",
+                                "Klicke auf Mikrofon testen, um den Live-Test zu starten. Das Mikrofon bleibt bis zum Beenden geöffnet."
+                              )}
                       </div>
                     </div>
                   )}
@@ -3052,6 +3198,39 @@ export function SettingsView({
                             }`}
                           >
                             {sec}s
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white">
+                        {pick("Synchronisation des clips Medal", "Medal clip sync", "Sincronización de clips Medal", "Medal-Clip-Synchronisierung")}
+                      </div>
+                      <div className="mt-0.5 max-w-xl text-xs text-white/50">
+                        {pick(
+                          "Nombre de pages récentes à rescanner à chaque synchronisation. Une page contient jusqu'à 100 clips.",
+                          "Number of recent pages to rescan on each sync. Each page contains up to 100 clips.",
+                          "Número de páginas recientes que se vuelven a buscar en cada sincronización. Cada página contiene hasta 100 clips.",
+                          "Anzahl der neuesten Seiten, die bei jeder Synchronisierung erneut geprüft werden. Jede Seite enthält bis zu 100 Clips."
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-flex flex-wrap rounded-full bg-white/[0.06] gl-track p-1 gap-1">
+                      {[1, 3, 5, 10, 20].map((pages) => {
+                        const on = (settings.capture.medal_sync_pages ?? 3) === pages;
+                        return (
+                          <button
+                            key={pages}
+                            type="button"
+                            onClick={() => void applyCapturePatch({ medal_sync_pages: pages })}
+                            className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${
+                              on ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"
+                            }`}
+                          >
+                            {pages}
                           </button>
                         );
                       })}

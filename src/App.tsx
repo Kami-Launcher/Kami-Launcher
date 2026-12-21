@@ -175,6 +175,7 @@ export default function App() {
       max_storage_gb: 0,
       overlay_enabled: true,
       overlay_position: "top-right",
+      medal_sync_pages: 3,
     },
   });
   const games = useMemo(
@@ -1095,7 +1096,8 @@ export default function App() {
       minimize_on_launch:
         patch.minimize_on_launch ?? settings.minimize_on_launch ?? false,
       process_poll_secs: patch.process_poll_secs ?? settings.process_poll_secs ?? 3,
-      language: patch.language ?? settings.language ?? detectSystemLanguage(),
+      // Keep the first-run language prompt pending until the visitor explicitly chooses.
+      language: patch.language ?? settings.language,
     };
     const updated = await api.updatePreferences(nextPrefs);
     setSettings(updated);
@@ -1510,6 +1512,30 @@ export default function App() {
       showToast(
         `${pick("Erreur", "Error", "Error", "Fehler")}: ${String(err)}`
       );
+    }
+  };
+
+  const handleRenameCapture = async (filename: string, title: string) => {
+    try {
+      const customTitle = await api.renameCapture(filename, title);
+      setCaptures((prev) =>
+        prev.map((capture) =>
+          capture.filename === filename ? { ...capture, custom_title: customTitle } : capture
+        )
+      );
+      showToast(
+        pick(
+          customTitle ? "Clip renommé" : "Nom personnalisé supprimé",
+          customTitle ? "Clip renamed" : "Custom name cleared",
+          customTitle ? "Clip renombrado" : "Nombre personalizado eliminado",
+          customTitle ? "Clip umbenannt" : "Eigener Name entfernt"
+        )
+      );
+    } catch (err) {
+      showToast(
+        `${pick("Erreur de renommage", "Rename error", "Error al renombrar", "Fehler beim Umbenennen")}: ${String(err)}`
+      );
+      throw err;
     }
   };
 
@@ -2116,10 +2142,12 @@ export default function App() {
               takingScreen={takingScreen}
               hasFriendsDock={hasFriendsDock}
               hasDiscordWebhook={Boolean(settings.discord_webhook_url?.trim())}
+              medalSyncPages={settings.capture.medal_sync_pages ?? 3}
               onToggleReplay={handleToggleReplay}
               onSaveClip={handleSaveClip}
               onAddBookmark={handleAddBookmark}
               onTogglePin={handleTogglePinCapture}
+              onRenameCapture={handleRenameCapture}
               onCopyCapture={handleCopyCapture}
               onSendToDiscord={handleSendToDiscord}
               onTakeScreenshot={handleTakeScreenshot}

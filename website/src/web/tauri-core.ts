@@ -45,6 +45,7 @@ const defaultCapture = {
   max_storage_gb: 0,
   overlay_enabled: true,
   overlay_position: "top-right" as const,
+  medal_sync_pages: 3,
 };
 
 const defaultBoost: BoostSettings = {
@@ -78,6 +79,8 @@ function buildDailyMinutes(): Record<string, number> {
 }
 
 const activityLog = buildDailyMinutes();
+
+const DEMO_LANGUAGE_CHOICE_KEY = "kami-web-demo-language-choice";
 
 const defaultSettings: AppSettings = {
   steam_api_key: "",
@@ -119,7 +122,6 @@ const defaultSettings: AppSettings = {
   hide_unplayed_quick: false,
   minimize_on_launch: false,
   process_poll_secs: 3,
-  language: "fr",
   custom_heroes: {},
   custom_covers: {},
   custom_logos: {},
@@ -143,7 +145,149 @@ let settingsCache: AppSettings | null = null;
 let runningGameIds = new Set<string>();
 let replayActive = false;
 let replaySeconds = 18;
+let demoMicrophoneTestActive = false;
+const DEMO_LOCAL_CLIP_VIDEO_URLS = [
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+];
+let demoLocalClipSequence = 0;
+
+type DemoMedalClip = {
+  id: string;
+  title: string;
+  game: string;
+  /** Unix timestamp in milliseconds, matching the desktop MedalClip contract. */
+  created: number;
+  seconds: number;
+  views: number;
+  thumbnail: string;
+  privacy: number;
+  pinned: boolean;
+};
+
+type DemoMedalClipPage = {
+  clips: DemoMedalClip[];
+  nextOffset: number | null;
+};
+
+const DEMO_MEDAL_PINS_KEY = "kami-web-demo-medal-pins";
+const DEMO_MEDAL_PREVIEW_VIDEO =
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4";
+
+function demoMedalThumbnail(gameId: string): string {
+  const game = DEMO_GAMES.find((item) => item.id === gameId);
+  return game?.hero_url || game?.cover_url || BASE + "screenshots/game-launcher-replay.webp";
+}
+
+const demoMedalSeeds = [
+  { id: "demo-medal-cs2-ace", title: "ACE clutch sur Mirage", gameId: "demo-cs2", game: "Counter-Strike 2", age: 18 * 60, seconds: 34, views: 1842, privacy: 0 },
+  { id: "demo-medal-fortnite-win", title: "Dernier cercle — victoire royale", gameId: "demo-fortnite", game: "Fortnite", age: 2 * 3600, seconds: 48, views: 936, privacy: 0 },
+  { id: "demo-medal-valorant-1v3", title: "Un 1v3 qui termine le round", gameId: "demo-valorant", game: "VALORANT", age: 9 * 3600, seconds: 29, views: 2741, privacy: 1 },
+  { id: "demo-medal-elden-boss", title: "Le boss tombe enfin", gameId: "demo-elden-ring", game: "ELDEN RING", age: 26 * 3600, seconds: 62, views: 510, privacy: 0 },
+  { id: "demo-medal-hades-run", title: "Une sortie parfaite des Enfers", gameId: "demo-hades", game: "Hades", age: 2 * 86400, seconds: 41, views: 1280, privacy: 0 },
+  { id: "demo-medal-cyberpunk", title: "Night City sous les néons", gameId: "demo-cyberpunk", game: "Cyberpunk 2077", age: 4 * 86400, seconds: 55, views: 702, privacy: 1 },
+  { id: "demo-medal-bg3", title: "Le plan qui retourne le combat", gameId: "demo-bg3", game: "Baldur’s Gate 3", age: 6 * 86400, seconds: 73, views: 398, privacy: 0 },
+  { id: "demo-medal-witcher", title: "Un contrat de sorceleur mouvementé", gameId: "demo-witcher3-gog", game: "The Witcher 3: Wild Hunt", age: 9 * 86400, seconds: 46, views: 861, privacy: 0 },
+] as const;
+
+function readDemoMedalPins(): Set<string> {
+  try {
+    const stored = localStorage.getItem(DEMO_MEDAL_PINS_KEY);
+    if (stored !== null) {
+      const parsed = JSON.parse(stored) as unknown;
+      return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+    }
+  } catch {
+    // The preview remains usable when browser storage is unavailable or invalid.
+  }
+  return new Set(["demo-medal-fortnite-win"]);
+}
+
+let demoMedalClips: DemoMedalClip[] = (() => {
+  const pinnedIds = readDemoMedalPins();
+  const currentTime = Date.now();
+  return demoMedalSeeds.map((seed) => ({
+    id: seed.id,
+    title: seed.title,
+    game: seed.game,
+    created: currentTime - seed.age * 1000,
+    seconds: seed.seconds,
+    views: seed.views,
+    thumbnail: demoMedalThumbnail(seed.gameId),
+    privacy: seed.privacy,
+    pinned: pinnedIds.has(seed.id),
+  }));
+})();
+
+function persistDemoMedalPins(): void {
+  try {
+    localStorage.setItem(
+      DEMO_MEDAL_PINS_KEY,
+      JSON.stringify(demoMedalClips.filter((clip) => clip.pinned).map((clip) => clip.id)),
+    );
+  } catch {
+    // Pins remain active for the current page session when browser storage is unavailable.
+  }
+}
+
+function demoMedalPage(offset = 0, limit = 100): DemoMedalClipPage {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const clips = demoMedalClips.slice(safeOffset, safeOffset + safeLimit).map((clip) => ({ ...clip }));
+  const nextOffset = safeOffset + clips.length < demoMedalClips.length
+    ? safeOffset + clips.length
+    : null;
+  return { clips, nextOffset };
+}
+
+
 let captureItems: CaptureItem[] = [
+  {
+    id: "web-local-clip-cs2",
+    filename: "kami-cs2-ace.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[0] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 12 * 60,
+    size_bytes: 18_420_000,
+    game_name: "Counter-Strike 2",
+    auto_captured: false,
+    trigger_label: "Clip manuel",
+    pinned: true,
+    custom_title: "ACE sur Mirage",
+    markers: [],
+    audio_tracks: [],
+  },
+  {
+    id: "web-local-clip-valorant",
+    filename: "kami-valorant-clutch.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[1] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 3 * 3600,
+    size_bytes: 24_800_000,
+    game_name: "VALORANT",
+    auto_captured: true,
+    trigger_label: "Élimination automatique",
+    pinned: false,
+    custom_title: "Clutch 1v3",
+    markers: [],
+    audio_tracks: [],
+  },
+  {
+    id: "web-local-clip-cyberpunk",
+    filename: "kami-cyberpunk-drive.mp4",
+    path: DEMO_LOCAL_CLIP_VIDEO_URLS[2] + "#t=0.1",
+    kind: "clip",
+    created_at: now() - 2 * 86400,
+    size_bytes: 31_600_000,
+    game_name: "Cyberpunk 2077",
+    auto_captured: false,
+    trigger_label: "Clip manuel",
+    pinned: false,
+    custom_title: "Virée nocturne à Night City",
+    markers: [],
+    audio_tracks: [],
+  },
   {
     id: "web-capture-library",
     filename: "kami-library-overview.png",
@@ -175,6 +319,32 @@ let captureItems: CaptureItem[] = [
     audio_tracks: [],
   },
 ];
+
+const WEB_DEMO_CAPTURES_KEY = "kami-web-demo-captures";
+try {
+  const savedCaptures = JSON.parse(localStorage.getItem(WEB_DEMO_CAPTURES_KEY) || "null") as unknown;
+  if (Array.isArray(savedCaptures)) {
+    captureItems = savedCaptures.filter((item): item is CaptureItem =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as CaptureItem).id === "string" &&
+      typeof (item as CaptureItem).filename === "string" &&
+      typeof (item as CaptureItem).path === "string" &&
+      ((item as CaptureItem).kind === "clip" || (item as CaptureItem).kind === "screenshot")
+    );
+  }
+} catch {
+  // Use the example captures when browser storage is unavailable or invalid.
+}
+demoLocalClipSequence = captureItems.filter((capture) => capture.kind === "clip").length;
+
+function persistDemoCaptures(): void {
+  try {
+    localStorage.setItem(WEB_DEMO_CAPTURES_KEY, JSON.stringify(captureItems));
+  } catch {
+    // Capture interactions remain available in memory if browser storage is unavailable.
+  }
+}
 
 const plugins: PluginInfo[] = [
   { id: "steam", name: "Steam", category: "launcher", platforms: ["windows", "macos", "linux"], supported: true, enabled: true, detected: true, data_path: "/demo/Steam", instance_count: 1, direct_launch: true },
@@ -209,9 +379,21 @@ function readSettings(): AppSettings {
   } catch {
     stored = {};
   }
+  let chosenLanguage: AppSettings["language"] = undefined;
+  try {
+    const savedLanguage = localStorage.getItem(DEMO_LANGUAGE_CHOICE_KEY);
+    if (savedLanguage === "fr" || savedLanguage === "en" || savedLanguage === "es" || savedLanguage === "de" || savedLanguage === "pl") {
+      chosenLanguage = savedLanguage;
+    }
+  } catch {
+    // The LanguagePrompt still works in memory when browser storage is disabled.
+  }
   settingsCache = {
     ...defaultSettings,
     ...stored,
+    // Ignore legacy demo defaults: the language is considered chosen only after
+    // the visitor explicitly selects it in the first-run language prompt.
+    language: chosenLanguage,
     capture: { ...defaultCapture, ...(stored.capture ?? {}) },
     boost: { ...defaultBoost, ...(stored.boost ?? {}) },
     custom_heroes: stored.custom_heroes ?? defaultSettings.custom_heroes,
@@ -233,8 +415,12 @@ function persistSettings(next: AppSettings): AppSettings {
   settingsCache = next;
   try {
     localStorage.setItem("kami-web-demo-settings", JSON.stringify(next));
+    if (next.language) localStorage.setItem(DEMO_LANGUAGE_CHOICE_KEY, next.language);
   } catch {
     // The preview remains usable in memory if browser storage is disabled.
+  }
+  if (next.language) {
+    window.dispatchEvent(new CustomEvent("kami-web-demo-language-changed", { detail: next.language }));
   }
   return next;
 }
@@ -404,18 +590,22 @@ function makeScreenshot(): CaptureItem {
 }
 
 function makeClip(): CaptureItem {
+  const id = "web-clip-" + crypto.randomUUID();
+  const sequence = demoLocalClipSequence++;
+  const videoUrl = DEMO_LOCAL_CLIP_VIDEO_URLS[sequence % DEMO_LOCAL_CLIP_VIDEO_URLS.length];
+  const previewTime = (sequence % 12) * 0.5 + 0.1;
   return {
-    id: "web-clip-" + crypto.randomUUID(),
-    filename: "kami-web-preview-clip.mp4",
-    path: "",
+    id,
+    filename: `${id}.mp4`,
+    path: `${videoUrl}#t=${previewTime.toFixed(1)}`,
     kind: "clip",
     created_at: now(),
-    size_bytes: 0,
-    game_name: getGames()[0]?.name ?? null,
+    size_bytes: 18_420_000,
+    game_name: getGames()[0]?.name ?? "Jeu de démonstration",
     auto_captured: false,
     trigger_label: "Replay web simulé",
     pinned: false,
-    custom_title: "Clip de démonstration",
+    custom_title: "Nouveau clip de démonstration",
     markers: [],
     audio_tracks: [],
   };
@@ -749,6 +939,39 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_replay_status":
       result = getReplayStatus();
       break;
+    // Medal commands are simulated locally for the public website demo.
+    // These records never connect to or read a visitor's Medal account.
+    case "medal_cached_clips":
+      result = demoMedalPage();
+      break;
+    case "medal_list_clips": {
+      result = demoMedalPage(Number(args.offset ?? 0));
+      break;
+    }
+    case "medal_sync_recent_clips": {
+      const pages = Math.max(1, Math.min(20, Number(args.pages ?? 3)));
+      result = demoMedalPage(0, pages * 100);
+      break;
+    }
+    case "medal_toggle_pin": {
+      const clipId = String(args.clipId ?? "");
+      const clip = demoMedalClips.find((item) => item.id === clipId);
+      if (!clip) throw new Error("Clip Medal de démonstration introuvable.");
+      clip.pinned = !clip.pinned;
+      persistDemoMedalPins();
+      result = clip.pinned;
+      break;
+    }
+    case "medal_clip_stream": {
+      const clipId = String(args.clipId ?? "");
+      if (!demoMedalClips.some((item) => item.id === clipId)) {
+        throw new Error("Clip Medal de démonstration introuvable.");
+      }
+      result = DEMO_MEDAL_PREVIEW_VIDEO;
+      break;
+    }
+    case "medal_open_login":
+      throw new Error("La connexion à un compte Medal n'est pas disponible dans la démo web. Les clips affichés sont des exemples fictifs.");
     case "list_captures":
       result = captureItems;
       break;
@@ -836,11 +1059,25 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_latest_overlay_toast":
       result = null;
       break;
+    case "list_output_devices":
+      result = ["Haut-parleurs (démo)", "Casque (démo)", "Sortie audio virtuelle (démo)"];
+      break;
     case "list_audio_devices":
-      result = ["Audio système (démo)", "Microphone (démo)"];
+      result = ["Microphone (démo)", "Microphone USB (démo)", "Microphone virtuel (démo)"];
       break;
     case "get_microphone_input_level":
       result = 0.08;
+      break;
+    case "start_microphone_test":
+      demoMicrophoneTestActive = true;
+      result = undefined;
+      break;
+    case "stop_microphone_test":
+      demoMicrophoneTestActive = false;
+      result = undefined;
+      break;
+    case "get_microphone_test_level":
+      result = demoMicrophoneTestActive ? 0.12 + Math.abs(Math.sin(Date.now() / 360)) * 0.42 : null;
       break;
     case "get_launcher_diagnostics":
       result = {
@@ -1048,17 +1285,20 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "save_replay_clip": {
       const clip = makeClip();
       captureItems = [clip, ...captureItems];
+      persistDemoCaptures();
       result = clip;
       break;
     }
     case "take_screenshot": {
       const capture = makeScreenshot();
       captureItems = [capture, ...captureItems];
+      persistDemoCaptures();
       result = capture;
       break;
     }
     case "delete_capture":
       captureItems = captureItems.filter((capture) => capture.path !== String(args.path ?? ""));
+      persistDemoCaptures();
       result = undefined;
       break;
     case "toggle_pin_capture": {
@@ -1069,14 +1309,16 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
         pinned = !capture.pinned;
         return { ...capture, pinned };
       });
+      persistDemoCaptures();
       result = pinned;
       break;
     }
     case "rename_capture": {
       const filename = String(args.filename ?? "");
       const title = String(args.title ?? "");
-      captureItems = captureItems.map((capture) => capture.filename === filename ? { ...capture, custom_title: title } : capture);
-      result = title;
+      captureItems = captureItems.map((capture) => capture.filename === filename ? { ...capture, custom_title: title || null } : capture);
+      persistDemoCaptures();
+      result = title || null;
       break;
     }
     case "saveManagerStatus":
