@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ExternalLink, Loader2, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ExternalLink, Loader2, Lock, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, resolveImageSrc, type MedalClip } from "../lib/tauri";
 import { useI18n } from "../lib/i18n";
 import { CustomVideoPlayer } from "./CustomVideoPlayer";
@@ -117,13 +117,13 @@ export function MedalPanel() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
-            {pick("Tes clips publics Medal", "Your public Medal clips", "Tus clips públicos de Medal", "Deine öffentlichen Medal-Clips")}
+            {pick("Tes clips Medal", "Your Medal clips", "Tus clips de Medal", "Deine Medal-Clips")}
           </div>
           <p className="mt-1 text-xs text-white/50">
             {clips.length > 0
               ? clips.length + (usingCache
-                ? pick(" clips publics en cache local", " public clips in local cache", " clips públicos en caché local", " öffentliche Clips im lokalen Cache")
-                : pick(" clips publics synchronisés", " public clips synced", " clips públicos sincronizados", " öffentliche Clips synchronisiert"))
+                ? pick(" clips Medal en cache local", " Medal clips in local cache", " clips de Medal en caché local", " Medal-Clips im lokalen Cache")
+                : pick(" clips Medal synchronisés", " Medal clips synced", " clips de Medal sincronizados", " Medal-Clips synchronisiert"))
               : pick("Connecte-toi à Medal pour synchroniser tes clips.", "Sign in to Medal to sync your clips.", "Inicia sesión en Medal para sincronizar tus clips.", "Melde dich bei Medal an, um deine Clips zu synchronisieren.")}
             {usingCache && loading && <span className="text-white/35"> · {pick("actualisation…", "refreshing…", "actualizando…", "wird aktualisiert…")}</span>}
           </p>
@@ -158,9 +158,9 @@ export function MedalPanel() {
       ) : clips.length === 0 ? (
         <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/10 px-6 text-center">
           <ShieldCheck className="h-7 w-7 text-white/25" />
-          <p className="text-sm font-medium text-white/70">{pick("Aucun clip public trouvé", "No public clips found", "No se encontraron clips públicos", "Keine öffentlichen Clips gefunden")}</p>
+          <p className="text-sm font-medium text-white/70">{pick("Aucun clip trouvé", "No clips found", "No se encontraron clips", "Keine Clips gefunden")}</p>
           <p className="max-w-lg text-xs leading-relaxed text-white/40">
-            {pick("Ouvre la connexion Medal, connecte-toi à ton compte, puis reviens ici et clique sur Synchroniser. Kami ne récupère et n'affiche que les clips publics.", "Open the Medal sign-in window, sign in, then return here and click Sync. Kami only fetches and displays public clips.", "Abre la ventana de Medal, inicia sesión y vuelve aquí para sincronizar. Kami solo obtiene y muestra clips públicos.", "Öffne das Medal-Anmeldefenster, melde dich an und synchronisiere dann hier. Kami ruft nur öffentliche Clips ab und zeigt sie an.")}
+            {pick("Ouvre la connexion Medal, connecte-toi à ton compte, puis synchronise. Kami récupère les clips de ce compte, y compris les clips non publics auxquels Medal autorise l'accès.", "Open the Medal sign-in window, sign in, then sync. Kami fetches clips from that account, including non-public clips Medal allows the account to access.", "Abre la ventana de Medal, inicia sesión y sincroniza. Kami obtiene los clips de esa cuenta, incluidos los no públicos a los que Medal permite acceder.", "Öffne das Medal-Anmeldefenster, melde dich an und synchronisiere. Kami ruft Clips dieses Kontos ab, einschließlich nicht öffentlicher Clips, auf die Medal Zugriff gewährt.")}
           </p>
         </div>
       ) : (
@@ -178,6 +178,12 @@ export function MedalPanel() {
                     <Play className="ml-0.5 h-4 w-4 fill-current" />
                   </span>
                 </span>
+                {clip.privacy !== 0 && (
+                  <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                    <Lock className="h-3 w-3" />
+                    {pick("Non public", "Non-public", "No público", "Nicht öffentlich")}
+                  </span>
+                )}
                 {clip.seconds > 0 && (
                   <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono text-white/90">
                     {Math.floor(clip.seconds / 60)}:{String(Math.floor(clip.seconds % 60)).padStart(2, "0")}
