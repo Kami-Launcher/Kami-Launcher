@@ -11,7 +11,6 @@ import {
   Github,
   HardDrive,
   Heart,
-  Languages,
   Monitor,
   Palette,
   Play,
@@ -38,9 +37,12 @@ function detectSiteLanguage(): SiteLanguage {
     ...(Array.isArray(navigator.languages) ? navigator.languages : []),
     navigator.language || "",
   ];
-  return languages.some((value) => value.trim().toLowerCase().split(/[-_]/)[0] === "fr")
-    ? "fr"
-    : "en";
+  for (const value of languages) {
+    const code = value.trim().toLowerCase().split(/[-_]/)[0];
+    if (code === "fr") return "fr";
+    if (code === "en") return "en";
+  }
+  return "en";
 }
 
 function getInitialSiteLanguage(): SiteLanguage {
