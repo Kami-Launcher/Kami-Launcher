@@ -22,23 +22,29 @@ pub struct MedalClip {
 }
 
 #[tauri::command]
-pub fn medal_open_login(app: AppHandle) -> Result<(), String> {
+pub async fn medal_open_login(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("medal-login") {
         window.show().map_err(|e| format!("Impossible d'afficher Medal : {e}"))?;
         window.set_focus().map_err(|e| format!("Impossible de focaliser Medal : {e}"))?;
         return Ok(());
     }
 
-    let url = Url::parse("https://medal.tv/login").map_err(|e| e.to_string())?;
-    WebviewWindowBuilder::new(&app, "medal-login", WebviewUrl::External(url))
-        .title("Connexion à Medal")
-        .inner_size(980.0, 720.0)
-        .min_inner_size(720.0, 560.0)
-        .center()
-        .resizable(true)
-        .build()
-        .map(|_| ())
-        .map_err(|e| format!("Impossible d'ouvrir Medal : {e}"))
+    // WebView2 window creation can deadlock when run on the command/UI thread.
+    // Build the external login window on Tauri's blocking pool instead.
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = Url::parse("https://medal.tv/login").map_err(|e| e.to_string())?;
+        WebviewWindowBuilder::new(&app, "medal-login", WebviewUrl::External(url))
+            .title("Connexion à Medal")
+            .inner_size(980.0, 720.0)
+            .min_inner_size(720.0, 560.0)
+            .center()
+            .resizable(true)
+            .build()
+            .map(|_| ())
+            .map_err(|e| format!("Impossible d'ouvrir Medal : {e}"))
+    })
+    .await
+    .map_err(|e| format!("Création de la fenêtre Medal interrompue : {e}"))?
 }
 
 fn decode_base64(input: &str) -> Option<Vec<u8>> {
