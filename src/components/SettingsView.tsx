@@ -750,6 +750,7 @@ export function SettingsView({
         if (active) {
           setMicrophoneMeterError(String(error));
           setMicrophoneTestActive(false);
+          void api.stopMicrophoneTest().catch(() => {});
         }
       } finally {
         requestPending = false;
