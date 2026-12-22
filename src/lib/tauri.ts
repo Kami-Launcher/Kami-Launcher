@@ -133,7 +133,7 @@ export interface FpsBenchmarkActive {
   comparison_id: string;
   game_id: string;
   game_name: string;
-  phase: "before" | "after";
+  phase: "before" | "after" | "session";
   process_id: number;
   process_name: string;
   started_at_ms: number;
@@ -145,9 +145,18 @@ export interface FpsBenchmarkEnvironment {
   supported: boolean;
   presentmon_installed: boolean;
   presentmon_version: string | null;
+  presentmon_path: string | null;
   installable: boolean;
   active: FpsBenchmarkActive | null;
   message: string | null;
+}
+
+export interface FpsRecordingConfig {
+  game_id: string;
+  mode: "full_session" | "hotkeys";
+  start_hotkey: string;
+  stop_hotkey: string;
+  armed: boolean;
 }
 
 export interface FpsBenchmarkRecord {
@@ -155,7 +164,7 @@ export interface FpsBenchmarkRecord {
   comparison_id: string;
   game_id: string;
   game_name: string;
-  phase: "before" | "after";
+  phase: "before" | "after" | "session";
   created_at_ms: number;
   duration_secs: number;
   warmup_secs: number;
@@ -203,6 +212,14 @@ export const api = {
     invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
   installFpsBenchmarkTool: () =>
     invoke<string>("install_fps_benchmark_tool"),
+  setFpsBenchmarkToolPath: (path: string) =>
+    invoke<FpsBenchmarkEnvironment>("set_fps_benchmark_tool_path", { path }),
+  getFpsRecordingConfig: () =>
+    invoke<FpsRecordingConfig>("get_fps_recording_config"),
+  saveFpsRecordingConfig: (config: FpsRecordingConfig) =>
+    invoke<FpsRecordingConfig>("save_fps_recording_config", { config }),
+  stopFpsSessionRecording: () =>
+    invoke<FpsBenchmarkRecord | null>("stop_fps_session_recording"),
   getFpsBenchmarkProcesses: (gameId: string) =>
     invoke<FpsBenchmarkProcess[]>("get_fps_benchmark_processes", { gameId }),
   startFpsBenchmark: (input: {
