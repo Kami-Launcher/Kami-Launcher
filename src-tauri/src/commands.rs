@@ -755,6 +755,20 @@ pub fn launch_game(
         return Ok(());
     }
 
+    if source == "prism" {
+        let game = scan_other_launcher_games()
+            .into_iter()
+            .find(|game| game.id == id && game.source == "prism")
+            .ok_or_else(|| "Cette instance Prism est introuvable.".to_string())?;
+        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
+        crate::plugins::launch_plugin_game(&game)?;
+        settings.game_last_played.insert(id, now_unix());
+        let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
+        *entry = entry.saturating_add(1);
+        let _ = save_settings_to_disk(&app, &settings);
+        return Ok(());
+    }
+
     if is_external_launcher_source(&source) {
         let found = scan_other_launcher_games()
             .into_iter()
