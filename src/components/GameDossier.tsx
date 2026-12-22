@@ -707,6 +707,28 @@ export function GameDossier({
                         </div>
                       ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun fichier .jar trouvé dans le dossier mods.", "No .jar files found in the mods folder.")}</div>
                     ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Impossible de lire les informations de cette instance.", "Unable to read this instance's details.")}</div>
+                  ) : (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") ? (
+                    instanceAssets.length ? (
+                      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
+                        <div className="mb-3 rounded-xl bg-white/[0.04] p-3 text-[10px] text-white/45">
+                          {instanceAssets.filter((asset) => asset.project_id).length} / {instanceAssets.length} {pick("éléments identifiés sur Modrinth", "items matched on Modrinth")}
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          {instanceAssets.map((asset) => (
+                            <div key={asset.file_name} className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5">
+                              {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Boxes className="h-4 w-4 text-white/45" /></div>}
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-xs font-semibold text-white">{asset.title}</div>
+                                <div className="truncate text-[10px] text-white/45">{asset.version ? `v${asset.version} · ` : ""}{asset.file_name}</div>
+                                {asset.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{asset.description}</div>}
+                              </div>
+                              <div className="shrink-0 text-[10px] text-white/40">{formatSize(asset.size_bytes)}</div>
+                              {asset.project_url && <a href={asset.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun pack trouvé dans ce dossier.", "No packs found in this folder.")}</div>
                   ) : instanceFileContents !== null ? (
                     <pre className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/30 p-3 text-xs text-white/75 whitespace-pre-wrap">{instanceFileContents}</pre>
                   ) : instanceFilesLoading ? (
