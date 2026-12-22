@@ -846,16 +846,48 @@ export function GameDossier({
                     </div>
                   </div>
                   {instanceFileError && <p className="mb-3 text-xs text-red-300">{instanceFileError}</p>}
+                  {(instanceManagerTab === "mods" || instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") && (
+                    <div className="mb-3 flex flex-col gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <input value={modrinthQuery} onChange={(event) => setModrinthQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void handlePrismModrinthSearch(); }} placeholder={pick("Rechercher sur Modrinth…", "Search Modrinth…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
+                        <button type="button" disabled={modrinthSearching || !modrinthQuery.trim()} onClick={() => void handlePrismModrinthSearch()} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40">{modrinthSearching ? pick("Recherche…", "Searching…") : pick("Rechercher", "Search")}</button>
+                        <button type="button" disabled={instanceFilesLoading} onClick={() => void handlePrismAssetImport()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">{pick("Importer un fichier", "Import file")}</button>
+                      </div>
+                      {modrinthResults.length > 0 && (
+                        <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-2">
+                          <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-white/40">{pick("Résultats Modrinth", "Modrinth results")}</div>
+                          <div className="flex flex-col gap-1.5">
+                            {modrinthResults.map((project) => (
+                              <div key={project.project_id} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/[0.05]">
+                                {project.icon_url ? <img src={project.icon_url} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <div className="h-8 w-8 shrink-0 rounded-md bg-white/10" />}
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-xs font-semibold text-white">{project.title}</div>
+                                  <div className="text-[10px] text-white/40">{project.downloads.toLocaleString()} downloads · {project.latest_version ?? "Modrinth"}</div>
+                                  {project.description && <div className="line-clamp-1 text-[10px] text-white/50">{project.description}</div>}
+                                </div>
+                                <button type="button" disabled={!!modrinthInstalling} onClick={async () => {
+                                  setModrinthInstalling(project.project_id); setInstanceFileError(null);
+                                  try { await api.installPrismModrinthProject(game.id, instanceManagerTab, project.project_id); await refreshPrismManagerSection(); setModrinthResults((items) => items.filter((item) => item.project_id !== project.project_id)); }
+                                  catch (error) { setInstanceFileError(String(error)); }
+                                  finally { setModrinthInstalling(null); }
+                                }} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[10px] font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{modrinthInstalling === project.project_id ? pick("Installation…", "Installing…") : pick("Installer", "Install")}</button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {instanceManagerTab === "mods" ? (
                     instanceFilesLoading ? (
-                      <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Analyse de l'instance et identification des mods…", "Scanning instance and identifying mods…")}</div>
+                      <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Analyse des mods…", "Scanning mods…")}</div>
                     ) : prismDetails ? (
-                      prismDetails.mods.length ? (
+                      (prismDetails.mods.length + instanceFiles.filter((file) => file.toLowerCase().endsWith(".jar.disabled")).length) > 0 ? (
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
                           <div className="mb-3 grid grid-cols-3 gap-2">
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">Minecraft</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.minecraft_version ?? "—"}</div></div>
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Chargeur", "Loader")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mod_loader ?? "—"}</div></div>
-                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mods installés", "Installed mods")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mods.length} · {prismDetails.modrinth_matched} Modrinth</div></div>
+                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mods actifs", "Enabled mods")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mods.length}</div></div>
                           </div>
                           <div className="flex flex-col gap-2">
                             {prismDetails.mods.map((mod) => (
@@ -863,39 +895,80 @@ export function GameDossier({
                                 {mod.icon_url ? <img src={mod.icon_url} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Package className="h-4 w-4 text-white/45" /></div>}
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-xs font-semibold text-white">{mod.title}</div>
-                                  <div className="truncate text-[10px] text-white/45">{mod.version ? `v${mod.version} · ` : ""}{mod.file_name}</div>
+                                  <div className="truncate text-[10px] text-white/45">{mod.version ? "v" + mod.version + " · " : ""}{mod.file_name}</div>
                                   {mod.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{mod.description}</div>}
                                 </div>
                                 <div className="shrink-0 text-[10px] text-white/40">{formatSize(mod.size_bytes)}</div>
                                 {mod.project_url && <a href={mod.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
+                                <button type="button" onClick={async () => { try { await api.setPrismInstanceModEnabled(game.id, mod.file_name, false); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10">{pick("Désactiver", "Disable")}</button>
+                                <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + mod.file_name + " ?", "Delete " + mod.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", mod.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
+                              </div>
+                            ))}
+                            {instanceFiles.filter((file) => file.toLowerCase().endsWith(".jar.disabled")).map((file) => (
+                              <div key={file} className="flex min-w-0 items-center gap-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] px-3 py-2.5">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Lock className="h-4 w-4 text-amber-200/60" /></div>
+                                <div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold text-white">{file.replace(/\.jar\.disabled$/i, "")}</div><div className="truncate text-[10px] text-amber-200/50">{file} · {pick("Désactivé", "Disabled")}</div></div>
+                                <button type="button" onClick={async () => { try { await api.setPrismInstanceModEnabled(game.id, file, true); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10">{pick("Activer", "Enable")}</button>
+                                <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + file + " ?", "Delete " + file + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", file); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                               </div>
                             ))}
                           </div>
                         </div>
-                      ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun fichier .jar trouvé dans le dossier mods.", "No .jar files found in the mods folder.")}</div>
+                      ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun mod installé. Recherche sur Modrinth ou importe un fichier .jar.", "No mods installed. Search Modrinth or import a .jar file.")}</div>
                     ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Impossible de lire les informations de cette instance.", "Unable to read this instance's details.")}</div>
                   ) : (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") ? (
-                    instanceAssets.length ? (
+                    instanceFilesLoading ? (
+                      <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Lecture des fichiers…", "Loading files…")}</div>
+                    ) : (
                       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
-                        <div className="mb-3 rounded-xl bg-white/[0.04] p-3 text-[10px] text-white/45">
-                          {instanceAssets.filter((asset) => asset.project_id).length} / {instanceAssets.length} {pick("éléments identifiés sur Modrinth", "items matched on Modrinth")}
-                        </div>
-                        <div className="flex flex-col gap-2">
+                        {instanceAssets.length > 0 && <div className="mb-3 rounded-xl bg-white/[0.04] p-3 text-[10px] text-white/45">{instanceAssets.filter((asset) => asset.project_id).length} / {instanceAssets.length} {pick("éléments identifiés sur Modrinth", "items matched on Modrinth")}</div>}
+                        {instanceAssets.length ? <div className="flex flex-col gap-2">
                           {instanceAssets.map((asset) => (
                             <div key={asset.file_name} className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5">
                               {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Boxes className="h-4 w-4 text-white/45" /></div>}
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-xs font-semibold text-white">{asset.title}</div>
-                                <div className="truncate text-[10px] text-white/45">{asset.version ? `v${asset.version} · ` : ""}{asset.file_name}</div>
-                                {asset.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{asset.description}</div>}
-                              </div>
+                              <div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold text-white">{asset.title}</div><div className="truncate text-[10px] text-white/45">{asset.version ? "v" + asset.version + " · " : ""}{asset.file_name}</div>{asset.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{asset.description}</div>}</div>
                               <div className="shrink-0 text-[10px] text-white/40">{formatSize(asset.size_bytes)}</div>
                               {asset.project_url && <a href={asset.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
+                              <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + asset.file_name + " ?", "Delete " + asset.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, instanceManagerTab, asset.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                             </div>
                           ))}
-                        </div>
+                        </div> : <div className="flex flex-1 items-center justify-center py-16 text-xs text-white/45">{pick("Aucun fichier dans ce dossier. Recherche sur Modrinth ou importe une archive.", "No files in this folder. Search Modrinth or import an archive.")}</div>}
                       </div>
-                    ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun pack trouvé dans ce dossier.", "No packs found in this folder.")}</div>
+                    )
+                  ) : instanceManagerTab === "worlds" ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/20 p-3">
+                      <div className="mb-3 flex items-center justify-between gap-3"><span className="text-xs text-white/50">{instanceFiles.length} {pick("monde(s)", "world(s)")}</span><button type="button" onClick={() => void handlePrismWorldImport()} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">{pick("Importer un monde", "Import world")}</button></div>
+                      {instanceFiles.length ? <div className="flex flex-col gap-2">{instanceFiles.map((name) => <div key={name} className="flex items-center gap-3 rounded-lg bg-white/[0.04] px-3 py-2.5"><BookOpen className="h-4 w-4 text-white/40" /><span className="min-w-0 flex-1 truncate text-xs text-white">{name}</span><button type="button" onClick={async () => { try { const file = await api.backupPrismInstanceWorld(game.id, name); setConsoleFeedback(pick("Sauvegarde créée : " + file, "Backup created: " + file)); } catch (error) { setInstanceFileError(String(error)); } }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">{pick("Sauvegarder", "Back up")}</button><button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer le monde « " + name + " » ? Cette action est irréversible.", "Delete world \"" + name + "\"? This cannot be undone."))) return; try { await api.deletePrismInstanceFile(game.id, "worlds", name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="rounded-md border border-red-400/20 px-2.5 py-1.5 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button></div>)}</div> : <div className="py-16 text-center text-xs text-white/45">{pick("Aucun monde trouvé dans cette instance.", "No worlds found in this instance.")}</div>}
+                    </div>
+                  ) : instanceManagerTab === "servers" ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/20 p-3">
+                      <div className="mb-3 text-xs text-white/50">{pick("Liste enregistrée dans servers.dat", "Server list stored in servers.dat")}</div>
+                      <div className="flex flex-col gap-2">
+                        {instanceServers.map((server, index) => <div key={server.address + "-" + index} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 rounded-lg bg-white/[0.04] p-2"><input value={server.name} onChange={(event) => setInstanceServers((items) => items.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} aria-label={pick("Nom du serveur", "Server name")} className="min-w-0 rounded-md border border-white/10 bg-black/30 px-2 py-2 text-xs text-white outline-none" /><input value={server.address} onChange={(event) => setInstanceServers((items) => items.map((item, i) => i === index ? { ...item, address: event.target.value } : item))} aria-label={pick("Adresse du serveur", "Server address")} className="min-w-0 rounded-md border border-white/10 bg-black/30 px-2 py-2 text-xs text-white outline-none" /><button type="button" onClick={() => setInstanceServers((items) => items.filter((_, i) => i !== index))} className="rounded-md px-2 py-2 text-xs text-red-300 hover:bg-red-500/10">{pick("Retirer", "Remove")}</button></div>)}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2"><input value={newServerName} onChange={(event) => setNewServerName(event.target.value)} placeholder={pick("Nom du serveur", "Server name")} className="min-w-[120px] flex-1 rounded-md border border-white/10 bg-black/30 px-3 py-2 text-xs text-white outline-none" /><input value={newServerAddress} onChange={(event) => setNewServerAddress(event.target.value)} placeholder="play.example.net" className="min-w-[160px] flex-1 rounded-md border border-white/10 bg-black/30 px-3 py-2 text-xs text-white outline-none" /><button type="button" disabled={!newServerName.trim() || !newServerAddress.trim()} onClick={() => { setInstanceServers((items) => [...items, { name: newServerName.trim(), address: newServerAddress.trim() }]); setNewServerName(""); setNewServerAddress(""); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{pick("Ajouter", "Add")}</button></div>
+                      <div className="mt-4 flex justify-end"><button type="button" disabled={savingServers} onClick={() => void handlePrismServerSave(instanceServers)} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingServers ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les serveurs", "Save servers")}</button></div>
+                    </div>
+                  ) : instanceManagerTab === "settings" ? (
+                    <div className="flex min-h-0 flex-1 flex-col gap-3">
+                      <div className="text-xs text-white/50">{pick("Paramètres de jeu Minecraft (options.txt). Modifie ce fichier avec précaution.", "Minecraft game settings (options.txt). Edit this file carefully.")}</div>
+                      <textarea value={instanceOptions} onChange={(event) => setInstanceOptions(event.target.value)} spellCheck={false} className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                      <div className="flex justify-end"><button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les paramètres", "Save settings")}</button></div>
+                    </div>
+                  ) : instanceManagerTab === "logs" ? (
+                    <div className="flex min-h-0 flex-1 flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => void navigator.clipboard.writeText(consoleLog)} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Copy</button>
+                        <button type="button" onClick={() => setConsoleLog("")} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Clear</button>
+                        <input value={consoleFind} onChange={(event) => setConsoleFind(event.target.value)} placeholder="Find…" className="min-w-[100px] flex-1 rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-[10px] text-white outline-none" />
+                        <button type="button" onClick={() => { if (consolePaneRef.current) consolePaneRef.current.scrollTop = consolePaneRef.current.scrollHeight; }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Bottom</button>
+                        <button type="button" onClick={async () => { if (!window.confirm(pick("Le journal sera envoyé à mclo.gs et accessible via un lien public. Continuer ?", "This log will be uploaded to mclo.gs and accessible through a public link. Continue?"))) return; try { const url = await api.uploadPrismInstanceConsoleLog(game.id); await navigator.clipboard.writeText(url); setConsoleFeedback(pick("Lien copié : " + url, "Link copied: " + url)); } catch (error) { setConsoleFeedback(String(error)); } }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Upload</button>
+                        <button type="button" onClick={() => void api.launchGame(game.id, game.source, game.exe_path)} className="rounded-md border border-emerald-400/20 px-2.5 py-1.5 text-[10px] text-emerald-200 hover:bg-emerald-500/10">Launch</button>
+                        <button type="button" onClick={() => void api.stopGame(game.id, game.source, game.exe_path)} className="rounded-md border border-red-400/20 px-2.5 py-1.5 text-[10px] text-red-200 hover:bg-red-500/10">Kill</button>
+                      </div>
+                      {consoleFeedback && <div className="text-[10px] text-white/50">{consoleFeedback}</div>}
+                      <pre ref={consolePaneRef} className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/40 p-3 font-mono text-[10px] leading-5 text-white/75 whitespace-pre-wrap">{consoleFind.trim() ? consoleLog.split(/\r?\n/).filter((line) => line.toLowerCase().includes(consoleFind.toLowerCase())).join("\n") : consoleLog || pick("En attente des lignes de logs… Lance l'instance pour afficher la console.", "Waiting for log output… Launch the instance to show the console.")}</pre>
+                    </div>
                   ) : instanceFileContents !== null ? (
                     <pre className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/30 p-3 text-xs text-white/75 whitespace-pre-wrap">{instanceFileContents}</pre>
                   ) : instanceFilesLoading ? (
@@ -911,7 +984,7 @@ export function GameDossier({
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
                       <Package className="h-8 w-8 text-white/20" />
                       <p className="text-xs text-white/50">{pick("Aucun élément trouvé dans cette section.", "No items found in this section.")}</p>
-                      <p className="max-w-md text-[10px] text-white/30">{pick("Les dossiers sont lus directement depuis l'instance. Les actions d'installation, suppression et console temps réel seront ajoutées dans une étape dédiée.", "Folders are read directly from the instance. Install/remove actions and live console will be added in a dedicated step.")}</p>
+                      {instanceManagerTab === "screenshots" && <p className="max-w-md text-[10px] text-white/30">{pick("Les captures de l'instance sont visibles dans le dossier dédié.", "Instance screenshots are available in the dedicated folder.")}</p>}
                     </div>
                   )}
                 </div>
