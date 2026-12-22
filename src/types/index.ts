@@ -192,6 +192,20 @@ export interface PrismInstanceDetails {
   modrinth_matched: number;
 }
 
+export interface PrismModrinthProject {
+  project_id: string;
+  title: string;
+  description: string | null;
+  icon_url: string | null;
+  downloads: number;
+  latest_version: string | null;
+}
+
+export interface PrismServerEntry {
+  name: string;
+  address: string;
+}
+
 export type VideoCodec = "h264" | "hevc" | "av1";
 export type OverlayPosition = "top-right" | "top-left" | "bottom-right" | "bottom-left";
 
