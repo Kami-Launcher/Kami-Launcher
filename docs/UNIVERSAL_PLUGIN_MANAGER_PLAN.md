@@ -10,7 +10,24 @@ Périmètre: étendre le gestionnaire d'intégrations de Kami à partir des int�
 2. **Compatibilité des paramètres existants.** `minecraft_prism` reste activé par défaut pour les nouvelles installations et les migrations existantes. Toutes les nouvelles intégrations sont opt-in ; aucune préférence existante ne doit être écrasée.
 3. **Détection sans activation.** L'état « détecté » indique qu'un programme ou ses données sont présents. L'état « activé » décide seulement si ses jeux sont ajoutés à la bibliothèque.
 4. **Pas de promesse de lancement direct abusive.** Le champ `direct_launch` reste vrai uniquement si Kami démarre réellement l'instance/le jeu. S'il ouvre simplement le launcher parent, l'interface doit le dire.
-5. **Ne pas copier aveuglément le code tiers.** Le dépôt Kuro annonce la licence PolyForm Noncommercial 1.0.0, alors que Kami est sous MIT. Une reprise verbatim ou un travail dérivé doit être validé avec l'auteur de Kuro et conserver les notices/conditions applicables ; à défaut, réimplémenter indépendamment à partir du comportement attendu et des formats publics, sans reprendre les expressions protégées. Ne pas présenter du code Kuro comme MIT.
+5. **Respect des licences mixtes.** Le dépôt Kami contient déjà une copie identique de la licence PolyForm Noncommercial 1.0.0 et de la notice de Kuro dans `LICENSE.md`. Les portions reprises/adaptées peuvent donc être utilisées et distribuées dans le cadre non commercial prévu par cette licence, à condition de conserver le texte et les notices requis. Elles ne sont pas relicenciées MIT ; le code original de Kami reste sous `LICENSE` (MIT).
+
+
+## Avancement de la branche
+
+- [x] Branche dédiée créée depuis `master`.
+- [x] Vérification : le `LICENSE.md` de Kami est identique au texte PolyForm Noncommercial 1.0.0 de Kuro, avec la notice de copyright requise.
+- [x] Ajout de `src-tauri/src/plugins_extra.rs` à partir du module Kuro, avec adaptation des champs `Game` propres à Kami et notice de provenance.
+- [x] Portage des scanners et lanceurs OneClient / NoRisk depuis Kuro ; le scanner et le lanceur Prism de Kami restent en place.
+- [x] Extension du catalogue backend aux catégories Minecraft, Modding et Émulateurs.
+- [x] Routage générique des lancements, du suivi d'exécution et de l'arrêt des jeux intégrés.
+- [x] Panneau Plugins regroupé par catégorie, avec actualisation de la détection.
+- [x] Extension du type TypeScript `GameSource`.
+- [ ] Exécuter `cargo fmt --check`, `cargo check --all-targets`, `cargo test --all-targets` et `npm run build`.
+- [ ] Vérifier manuellement la détection et le lancement sur Windows, Linux et macOS.
+- [ ] Vérifier les cas de lancement indirect et l'arrêt des seuls processus du jeu.
+
+La branche n'a pas encore passé de compilation ni de tests automatisés : le contrôle CI n'a pas été déclenché sur cette branche. Les cases restantes sont donc volontairement marquées comme non validées.
 
 ## État actuel de Kami
 
