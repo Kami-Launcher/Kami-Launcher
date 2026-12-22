@@ -116,6 +116,7 @@ struct ActiveCapture {
     child: Child,
     csv_path: PathBuf,
     diagnostics_path: PathBuf,
+    executable_path: PathBuf,
     session_name: String,
     game_missing_since: Option<Instant>,
 }
@@ -617,6 +618,7 @@ fn spawn_capture(
         child,
         csv_path,
         diagnostics_path,
+        executable_path: executable.clone(),
         session_name,
         game_missing_since: None,
     });
@@ -757,11 +759,20 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     };
     let Some(mut capture) = capture else { return; };
 
-    // PresentMon should close itself after its target process exits. Wait for
-    // the elevated worker (the original child process waits for it) to flush
-    // and close its CSV before attempting a targeted fallback.
+    // Stop the named ETW session explicitly. --terminate_existing_session
+    // is PresentMon's supported control path and also makes its elevated
+    // worker leave the "Started recording" state; killing the unelevated
+    // --restart_as_admin wrapper alone does not stop that worker.
+    let stop_result = quiet_command(&capture.executable_path)
+        .args([
+            "--session_name",
+            capture.session_name.as_str(),
+            "--terminate_existing_session",
+        ])
+        .output();
+
     let mut exited = false;
-    for _ in 0..50 {
+    for _ in 0..100 {
         match capture.child.try_wait() {
             Ok(Some(_)) => { exited = true; break; }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
@@ -770,16 +781,15 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     }
 
     if !exited {
-        // The --restart_as_admin wrapper waits for the elevated PresentMon
-        // process. Match its unique session name so unrelated instances are
-        // never terminated.
+        // Fallback: locate only the elevated worker belonging to this unique
+        // session, regardless of the executable's original file name.
         let session_key = capture.session_name.to_ascii_lowercase();
         let wrapper_pid = capture.child.id();
         let elevated_pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
             .entries
             .into_iter()
             .filter(|entry| entry.pid != wrapper_pid)
-            .filter(|entry| matches!(entry.name.as_str(), "presentmon.exe" | "presentmon"))
+            .filter(|entry| entry.name.contains("presentmon"))
             .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
             .map(|entry| entry.pid)
             .collect();
@@ -791,7 +801,7 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
                 .output();
         }
 
-        for _ in 0..50 {
+        for _ in 0..100 {
             match capture.child.try_wait() {
                 Ok(Some(_)) => { exited = true; break; }
                 Ok(None) => std::thread::sleep(Duration::from_millis(100)),
@@ -804,6 +814,22 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
         let _ = capture.child.kill();
     }
     let _ = capture.child.wait();
+
+    if let Ok(output) = stop_result {
+        if !output.status.success() {
+            let details = format!(
+                "{}{}",
+                decode_presentmon_output(&output.stdout),
+                decode_presentmon_output(&output.stderr)
+            );
+            if !details.trim().is_empty() {
+                if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
+                    use std::io::Write;
+                    let _ = writeln!(log, "Stop session {}: {}", capture.session_name, details.trim());
+                }
+            }
+        }
+    }
 
     if capture.active.phase == "session" {
         if let Err(error) = disarm_recording(app) {
@@ -831,6 +857,19 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
 #[cfg(not(target_os = "windows"))]
 fn stop_capture_after_game_exit(_app: &AppHandle, _capture_id: &str) {}
 
+fn launcher_reports_capture_target_running(
+    game_id: &str,
+    process_id: u32,
+    running_ids: &[String],
+    running_pids: &[u32],
+) -> bool {
+    // A non-zero Steam RunningAppID can remain stale in the registry. Require
+    // both the launcher's game ID and its process scanner to still see the
+    // exact process that PresentMon was attached to.
+    running_ids.iter().any(|id| id == game_id)
+        && running_pids.contains(&process_id)
+}
+
 fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, now: Instant) -> bool {
     if is_running {
         *missing_since = None;
@@ -840,7 +879,7 @@ fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, n
     now.duration_since(*missing_at) >= Duration::from_secs(5)
 }
 
-pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
+pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids: &[u32]) {
     if let Err(error) = finalize_if_finished(app) {
         let _ = app.emit("fps-recording-error", error);
     }
@@ -854,7 +893,12 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
             let Ok(mut slot) = active_slot().lock() else { return; };
             match slot.as_mut() {
                 Some(capture) if capture.active.phase == "session" => {
-                    let is_running = running_ids.iter().any(|id| id == &capture.active.game_id);
+                    let is_running = launcher_reports_capture_target_running(
+                        &capture.active.game_id,
+                        capture.active.process_id,
+                        running_ids,
+                        running_pids,
+                    );
                     if update_game_presence(is_running, &mut capture.game_missing_since, Instant::now()) {
                         Some(capture.active.id.clone())
                     } else {
@@ -1200,6 +1244,17 @@ mod tests {
     fn presentmon_help_output_decodes_utf16le_bom() {
         let bytes = [0xFF, 0xFE, b'P', 0, b'M', 0, b' ', 0, b'2', 0];
         assert_eq!(decode_presentmon_output(&bytes), "PM 2");
+    }
+
+    #[test]
+    fn launcher_running_detection_rejects_stale_game_id_without_target_pid() {
+        let game_id = "steam-123";
+        let running_ids = vec![game_id.to_string()];
+        let running_pids = vec![42, 43];
+
+        assert!(launcher_reports_capture_target_running(game_id, 42, &running_ids, &running_pids));
+        assert!(!launcher_reports_capture_target_running(game_id, 99, &running_ids, &running_pids));
+        assert!(!launcher_reports_capture_target_running("steam-456", 42, &running_ids, &running_pids));
     }
 
     #[test]
