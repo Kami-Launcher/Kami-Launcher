@@ -400,6 +400,7 @@ export function GameDossier({
     if (!instanceManagerOpen || managedPack?.pack_type.toLowerCase() !== "modrinth" || !managedPack.project_id) {
       setModpackVersions([]);
       setSelectedModpackVersionId("");
+      setModpackVersionsLoading(false);
       return;
     }
     let active = true;
@@ -526,16 +527,14 @@ export function GameDossier({
     try {
       const result = await api.updatePrismInstanceModpack(game.id, selected.id);
       setConsoleFeedback(result);
-      const [fresh, files, versions] = await Promise.all([
+      const [fresh, files] = await Promise.all([
         api.getPrismInstanceDetails(game.id),
         api.getPrismInstanceFiles(game.id, "mods"),
-        api.getPrismInstanceModpackVersions(game.id),
       ]);
       if (!fresh) throw new Error(pick("Modpack mis à jour, mais impossible de relire les informations de l'instance.", "Modpack updated, but instance details could not be reloaded."));
       rememberPrismMods(game.id, fresh);
       setPrismDetails(fresh);
       setInstanceFiles(files);
-      setModpackVersions(versions);
       setSelectedModpackVersionId(fresh.modpack?.version_id ?? selected.id);
       setPrismModUpdates(new Set());
       setCheckingPrismModUpdates(false);
@@ -1116,11 +1115,11 @@ export function GameDossier({
                     ) : prismDetails ? (
                       (prismDetails.mods.length + instanceFiles.filter((file) => file.toLowerCase().endsWith(".jar.disabled")).length) > 0 ? (
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
-                          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <div className={`mb-3 grid grid-cols-2 gap-2 ${prismDetails.modpack ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">Minecraft</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.minecraft_version ?? "—"}</div></div>
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Chargeur", "Loader")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mod_loader ?? "—"}</div></div>
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mods actifs", "Enabled mods")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mods.length}</div></div>
-                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mises à jour", "Updates")}</div><div className="mt-1 text-xs font-semibold text-white">{checkingPrismModUpdates ? "…" : prismModUpdates.size}</div></div>
+                            {!prismDetails.modpack && <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mises à jour", "Updates")}</div><div className="mt-1 text-xs font-semibold text-white">{checkingPrismModUpdates ? "…" : prismModUpdates.size}</div></div>}
                           </div>
                           <div className="flex flex-col gap-2">
                             {filteredPrismMods.map((mod) => (
