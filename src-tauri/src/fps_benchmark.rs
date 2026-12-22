@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 const PRESENTMON_VERSION: &str = "2.6.1";
 const PRESENTMON_LICENSE: &str = include_str!("../../licenses/PresentMon-LICENSE.txt");
