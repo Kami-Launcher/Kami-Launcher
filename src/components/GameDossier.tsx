@@ -597,8 +597,8 @@ export function GameDossier({
         )}
 
         {instanceManagerOpen && game.source === "prism" && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-            <div className="flex h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15171b] shadow-2xl">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
+            <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#171717] shadow-2xl">
               <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
                 <div>
                   <div className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</div>
@@ -621,8 +621,16 @@ export function GameDossier({
                   ] as const).map(([id,label,Icon]) => (
                     <button key={id} type="button" onClick={async () => {
                       setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
-                      try { setInstanceFiles(await api.getPrismInstanceFiles(game.id, id)); }
-                      catch(error) { setInstanceFileError(String(error)); }
+                      try {
+                        if (id === "mods") {
+                          const fresh = await api.getPrismInstanceDetails(game.id);
+                          if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
+                          else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                          setInstanceFiles([]);
+                        } else {
+                          setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
+                        }
+                      } catch(error) { setInstanceFileError(String(error)); }
                       finally { setInstanceFilesLoading(false); }
                     }} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${instanceManagerTab===id ? "bg-blue-600 text-white" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
                       <Icon className="h-4 w-4 shrink-0" />{label}
@@ -637,8 +645,16 @@ export function GameDossier({
                     <div className="flex gap-2">
                       <button type="button" disabled={instanceFilesLoading} onClick={async () => {
                         setInstanceFilesLoading(true); setInstanceFileError(null); setInstanceFileContents(null);
-                        try { const result=await api.getPrismInstanceFiles(game.id,instanceManagerTab); setInstanceFiles(result); }
-                        catch(error) { setInstanceFileError(String(error)); }
+                        try {
+                          if (instanceManagerTab === "mods") {
+                            const fresh = await api.getPrismInstanceDetails(game.id);
+                            if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
+                            else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                            setInstanceFiles([]);
+                          } else {
+                            setInstanceFiles(await api.getPrismInstanceFiles(game.id, instanceManagerTab));
+                          }
+                        } catch(error) { setInstanceFileError(String(error)); }
                         finally { setInstanceFilesLoading(false); }
                       }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">
                         <RefreshCw className={`mr-1 inline h-3 w-3 ${instanceFilesLoading?"animate-spin":""}`} />{pick("Actualiser", "Refresh")}
@@ -649,7 +665,35 @@ export function GameDossier({
                     </div>
                   </div>
                   {instanceFileError && <p className="mb-3 text-xs text-red-300">{instanceFileError}</p>}
-                  {instanceFileContents !== null ? (
+                  {instanceManagerTab === "mods" ? (
+                    instanceFilesLoading ? (
+                      <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Analyse de l'instance et identification des mods…", "Scanning instance and identifying mods…")}</div>
+                    ) : prismDetails ? (
+                      prismDetails.mods.length ? (
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
+                          <div className="mb-3 grid grid-cols-3 gap-2">
+                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">Minecraft</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.minecraft_version ?? "—"}</div></div>
+                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Chargeur", "Loader")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mod_loader ?? "—"}</div></div>
+                            <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mods installés", "Installed mods")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mods.length} · {prismDetails.modrinth_matched} Modrinth</div></div>
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            {prismDetails.mods.map((mod) => (
+                              <div key={mod.file_name} className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5">
+                                {mod.icon_url ? <img src={mod.icon_url} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Package className="h-4 w-4 text-white/45" /></div>}
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-xs font-semibold text-white">{mod.title}</div>
+                                  <div className="truncate text-[10px] text-white/45">{mod.version ? `v${mod.version} · ` : ""}{mod.file_name}</div>
+                                  {mod.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{mod.description}</div>}
+                                </div>
+                                <div className="shrink-0 text-[10px] text-white/40">{formatSize(mod.size_bytes)}</div>
+                                {mod.project_url && <a href={mod.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun fichier .jar trouvé dans le dossier mods.", "No .jar files found in the mods folder.")}</div>
+                    ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Impossible de lire les informations de cette instance.", "Unable to read this instance's details.")}</div>
+                  ) : instanceFileContents !== null ? (
                     <pre className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/30 p-3 text-xs text-white/75 whitespace-pre-wrap">{instanceFileContents}</pre>
                   ) : instanceFilesLoading ? (
                     <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Lecture du contenu…", "Loading contents…")}</div>
@@ -669,7 +713,7 @@ export function GameDossier({
                   )}
                 </div>
               </div>
-            </div>
+            </section>
           </div>
         )}
 
