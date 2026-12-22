@@ -1948,6 +1948,7 @@ pub fn save_replay_clip_with_meta(
                 &filename,
                 CaptureMetaEntry {
                     game_name: resolved_game.clone(),
+                    game_source: None,
                     auto_captured,
                     trigger_label: trigger_label.clone(),
                     pinned: false,
@@ -2085,6 +2086,7 @@ pub fn trim_clip(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Découpé".to_string()),
             pinned: false,
@@ -2279,6 +2281,7 @@ pub fn apply_clip_audio_volumes(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured,
             trigger_label: Some("Volumes audio ajustés".to_string()),
             pinned: false,
@@ -2573,6 +2576,7 @@ pub fn capture_clip_frame(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Image du clip".to_string()),
             pinned: false,
@@ -2711,6 +2715,7 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Discord <10Mo".to_string()),
             pinned: false,
@@ -3363,6 +3368,7 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
             &filename,
             CaptureMetaEntry {
                 game_name: game_name.clone(),
+                    game_source: None,
                 auto_captured: false,
                 trigger_label: None,
                 pinned: false,
