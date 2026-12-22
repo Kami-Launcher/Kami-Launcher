@@ -182,6 +182,15 @@ export interface PrismManagedPack {
   url: string | null;
 }
 
+export interface PrismModpackVersion {
+  id: string;
+  version_number: string;
+  name: string;
+  date_published: string;
+  game_versions: string[];
+  loaders: string[];
+}
+
 export interface PrismInstanceAsset {
   file_name: string;
   size_bytes: number;
