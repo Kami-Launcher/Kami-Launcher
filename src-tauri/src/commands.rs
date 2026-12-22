@@ -2675,6 +2675,26 @@ pub fn sync_all_prism_instance_screenshots(app: AppHandle) -> Result<Vec<crate::
 }
 
 #[tauri::command]
+pub fn get_prism_instance_screenshot_paths(game_id: String) -> Result<Vec<String>, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let dir = prism_instance_section_dir(&instance_dir, "screenshots")?;
+    if !dir.is_dir() { return Ok(Vec::new()); }
+    let canonical_dir = fs::canonicalize(&dir).map_err(|error| error.to_string())?;
+    let mut paths = fs::read_dir(&canonical_dir)
+        .map_err(|error| error.to_string())?
+        .flatten()
+        .filter_map(|entry| {
+            let path = fs::canonicalize(entry.path()).ok()?;
+            if !path.starts_with(&canonical_dir) || !path.is_file() { return None; }
+            let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+            matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp").then(|| path.to_string_lossy().to_string())
+        })
+        .collect::<Vec<_>>();
+    paths.sort_by_key(|path| path.to_lowercase());
+    Ok(paths)
+}
+
+#[tauri::command]
 pub fn get_prism_instance_files(game_id: String, section: String) -> Result<Vec<String>, String> {
     let instance_dir = resolve_prism_instance(&game_id)?;
     let dir = prism_instance_section_dir(&instance_dir, &section)?;
