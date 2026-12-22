@@ -1177,9 +1177,12 @@ export function GameDossier({
                 ) : (
                 <div className="flex min-w-0 flex-1 flex-col p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <h4 className="text-base font-semibold text-white">{({
-                      mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Console"
-                    } as Record<string,string>)[instanceManagerTab]}</h4>
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={() => { setInstanceManagerHome(true); setInstanceFileContents(null); setInstanceFileError(null); }} aria-label={pick("Retour à l'accueil", "Back to home")} className="rounded-lg border border-white/10 px-2.5 py-2 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">←</button>
+                      <h4 className="text-base font-semibold text-white">{({
+                        mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Console"
+                      } as Record<string,string>)[instanceManagerTab]}</h4>
+                    </div>
                     <div className="flex gap-2">
                       <button type="button" disabled={instanceFilesLoading} onClick={async () => {
                         setInstanceFilesLoading(true); setInstanceFileError(null); setInstanceFileContents(null);
