@@ -663,6 +663,7 @@ pub fn run() {
             get_hd_backdrop,
             get_game_details,
             get_prism_instance_details,
+            get_prism_instance_asset_metadata,
             get_prism_instance_files,
             read_prism_instance_text_file,
             open_prism_instance_location,
