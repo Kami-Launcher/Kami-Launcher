@@ -248,6 +248,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         <div className="max-w-2xl">
           <div className="flex items-center gap-2 text-sm font-semibold text-white"><Gauge className="h-4 w-4 text-white/75" />FPS Benchmark</div>
           <p className="mt-1.5 text-xs leading-relaxed text-white/50">{pick("Mesure les temps de présentation réels du jeu puis compare les performances avant et après un réglage. Les résultats restent sur cet appareil.", "Measure the game's real presentation times, then compare performance before and after a tweak. Results stay on this device.")}</p>
+          <p className="mt-1 text-[10px] text-white/30">Collecteur PresentMon · © Intel Corporation 2017–2024 · Licence MIT</p>
         </div>
         <span className="rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 text-[10px] font-semibold text-white/50">{environment?.presentmon_version ?? "PresentMon"}</span>
       </div>
