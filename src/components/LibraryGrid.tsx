@@ -231,7 +231,7 @@ export function LibraryGrid({
   const { pick } = useI18n();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>(initialFilter);
-  const [sort, setSort] = useState<LibrarySortMode | "custom">(defaultSort);
+  const [sort, setSort] = useState<LibrarySortMode | "custom">(initialFilter === "favorites" ? "custom" : defaultSort);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(() => {
     if (embedded) return "grid";
     try {
@@ -257,7 +257,7 @@ export function LibraryGrid({
   }, [initialFilter]);
 
   useEffect(() => {
-    setSort(defaultSort);
+    setSort((current) => current === "custom" ? current : defaultSort);
   }, [defaultSort]);
 
   const selectedCollection = customCollections.find((collection) => collection.id === selectedCollectionId) ?? null;
