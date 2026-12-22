@@ -941,7 +941,9 @@ export default function App() {
   );
 
   const quickDockGames = useMemo(() => {
-    const favs = visibleGames.filter((g) => g.is_favorite);
+    const favoriteMap = new Map(visibleGames.filter((g) => g.is_favorite).map((g) => [g.id, g]));
+    const favs = (settings.favorites ?? []).map((id) => favoriteMap.get(id)).filter((g): g is Game => Boolean(g));
+    for (const g of favoriteMap.values()) if (!favs.some((fav) => fav.id === g.id)) favs.push(g);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -954,7 +956,7 @@ export default function App() {
     const limit = Math.min(16, Math.max(favs.length, configured));
     // Squeezed when the window is too small (never saved).
     return merged.slice(0, Math.min(limit, capQuick ?? 99));
-  }, [visibleGames, quickListGames, settings.right_list_count, capQuick]);
+  }, [visibleGames, quickListGames, settings.favorites, settings.right_list_count, capQuick]);
 
   // The dock of the other pages has its own number of icons.
   const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
@@ -1083,6 +1085,18 @@ export default function App() {
       showToast(
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
       );
+    }
+  };
+
+  const handleReorderFavorites = async (favoriteIds: string[]) => {
+    const previous = settings.favorites;
+    setSettings((prev) => ({ ...prev, favorites: favoriteIds }));
+    try {
+      const saved = await api.setFavoriteOrder(favoriteIds);
+      setSettings((prev) => ({ ...prev, favorites: saved }));
+    } catch (error) {
+      setSettings((prev) => ({ ...prev, favorites: previous }));
+      showToast(`Erreur de réorganisation des favoris : ${String(error)}`);
     }
   };
 
@@ -2154,6 +2168,8 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              favoriteOrder={settings.favorites ?? []}
+              onReorderFavorites={(ids) => void handleReorderFavorites(ids)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
               showHiddenSection={showHiddenSection}
               onOpenSettings={() => openSettings("local")}
