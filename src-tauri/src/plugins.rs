@@ -1154,6 +1154,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn norisk_finds_profiles_at_any_supported_depth() {
+        let root = std::env::temp_dir().join(format!("kami-norisk-{}", std::process::id()));
+        for (relative, marker) in [
+            ("Survival", "options.txt"),
+            ("noriskclient/new/1.21.4 NRC", "mods"),
+            ("groups/PvP/Bedwars", "saves"),
+            ("empty-folder", ""),
+        ] {
+            let dir = root.join(relative);
+            fs::create_dir_all(&dir).unwrap();
+            if !marker.is_empty() {
+                fs::create_dir_all(dir.join(marker)).unwrap();
+            }
+        }
+
+        let mut found = Vec::new();
+        let mut stack = vec![(root.clone(), 0u8)];
+        while let Some((dir, depth)) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if looks_like_game_dir(&path) {
+                    found.push(entry.file_name().to_string_lossy().to_string());
+                } else if depth < 2 && path.is_dir() {
+                    stack.push((path, depth + 1));
+                }
+            }
+        }
+        found.sort();
+        assert_eq!(found, vec!["1.21.4 NRC", "Bedwars", "Survival"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn parses_prism_instance_cfg() {
         let raw = "[General]\nInstanceType=OneSix\nname=\"All the Mods 9\"\niconKey=atm9\nlastLaunchTime=1700000000123\ntotalTimePlayed=7260\n";
         let map = parse_ini_values(raw);
