@@ -3415,10 +3415,18 @@ pub fn import_instance_screenshot(app: &AppHandle, source: &Path, game_name: &st
     let slug = game_name.chars().map(|value| if value.is_ascii_alphanumeric() { value.to_ascii_lowercase() } else if value.is_whitespace() || value == '-' || value == '_' { '-' } else { '-' }).collect::<String>();
     let filename = format!("minecraft-{}-{}", slug.trim_matches('-'), raw_name);
     let destination = dir.join(&filename);
-    if !destination.exists() {
+    let mut metadata = load_meta_map(&dir);
+    if destination.exists() {
+        if metadata.get(&filename).is_some_and(|entry| {
+            entry.game_source.as_deref() == Some("minecraft")
+                && entry.game_name.as_deref() == Some(game_name)
+        }) {
+            return Ok(());
+        }
+    } else {
         fs::copy(&source, &destination).map_err(|error| format!("Impossible de synchroniser la capture : {error}"))?;
     }
-    let mut entry = load_meta_map(&dir).remove(&filename).unwrap_or_default();
+    let mut entry = metadata.remove(&filename).unwrap_or_default();
     entry.game_name = Some(game_name.to_string());
     entry.game_source = Some("minecraft".to_string());
     save_meta_entry(&dir, &filename, entry);
