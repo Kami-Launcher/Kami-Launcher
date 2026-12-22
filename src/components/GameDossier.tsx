@@ -338,11 +338,12 @@ export function GameDossier({
   }, [game?.id, playtimeOffsetMinutes]);
 
   useEffect(() => {
-    if (!instanceManagerOpen || instanceManagerTab !== "logs" || game?.source !== "prism" || !game.id) return;
+    if (!instanceManagerOpen || instanceManagerTab !== "logs" || !game || game.source !== "prism") return;
+    const gameId = game.id;
     let active = true;
     const pollConsole = async () => {
       try {
-        const next = await api.getPrismInstanceConsoleLog(game.id);
+        const next = await api.getPrismInstanceConsoleLog(gameId);
         if (!active) return;
         const previousLength = consoleOffsetRef.current;
         if (next.length >= previousLength) {
