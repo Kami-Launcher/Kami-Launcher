@@ -1740,6 +1740,53 @@ pub fn set_favorite_order(app: AppHandle, favorite_ids: Vec<String>) -> Result<V
     Ok(settings.favorites)
 }
 
+#[cfg(test)]
+mod custom_collection_tests {
+    use super::{normalize_custom_collections, GameCollection};
+
+    #[test]
+    fn trims_names_and_deduplicates_collection_and_game_ids() {
+        let collections = normalize_custom_collections(vec![
+            GameCollection {
+                id: "  favourites  ".to_string(),
+                name: "  Mes favoris  ".to_string(),
+                game_ids: vec![
+                    "game-a".to_string(),
+                    " game-a ".to_string(),
+                    "game-b".to_string(),
+                    "".to_string(),
+                ],
+            },
+            GameCollection {
+                id: "favourites".to_string(),
+                name: "Duplicate".to_string(),
+                game_ids: vec![],
+            },
+            GameCollection {
+                id: "empty-name".to_string(),
+                name: "   ".to_string(),
+                game_ids: vec![],
+            },
+        ]);
+
+        assert_eq!(collections.len(), 1);
+        assert_eq!(collections[0].id, "favourites");
+        assert_eq!(collections[0].name, "Mes favoris");
+        assert_eq!(collections[0].game_ids, vec!["game-a", "game-b"]);
+    }
+
+    #[test]
+    fn limits_collection_names_to_sixty_four_characters() {
+        let collections = normalize_custom_collections(vec![GameCollection {
+            id: "long-name".to_string(),
+            name: "x".repeat(80),
+            game_ids: vec![],
+        }]);
+
+        assert_eq!(collections[0].name.chars().count(), 64);
+    }
+}
+
 fn normalize_custom_collections(collections: Vec<GameCollection>) -> Vec<GameCollection> {
     let mut seen_collection_ids = HashSet::new();
     collections
