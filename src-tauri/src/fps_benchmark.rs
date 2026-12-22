@@ -165,14 +165,6 @@ fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
                 return Some(bundled);
             }
         }
-        if let Some(path) = std::env::var_os("PATH") {
-            for directory in std::env::split_paths(&path) {
-                let candidate = directory.join("PresentMon.exe");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
     }
     let _ = app;
     None
