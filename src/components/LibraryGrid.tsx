@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Check, Download, Folder, FolderMinus, FolderPlus, Gamepad2, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, X } from "lucide-react";
@@ -560,7 +560,7 @@ export function LibraryGrid({
     };
   }, [trackingLibraryPointer, evaluateLibraryDrop]);
 
-  const swallowLibraryClick = (event: React.MouseEvent<HTMLDivElement>) => {
+  const swallowLibraryClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!suppressNextClickRef.current) return;
     event.preventDefault();
     event.stopPropagation();
