@@ -424,8 +424,17 @@ export function CapturesView({
 
   const renderCaptureCard = (item: CaptureItem) => {
     const src = resolveImageSrc(item.path);
+    const instanceSlug = (item.game_name || "Minecraft")
+      .split("")
+      .map((character) => /[a-z0-9]/i.test(character) ? character.toLowerCase() : "-")
+      .join("")
+      .replace(/^-+|-+$/g, "");
+    const instancePrefix = `minecraft-${instanceSlug}-`;
+    const sourceFilename = item.filename.startsWith(instancePrefix)
+      ? item.filename.slice(instancePrefix.length)
+      : item.filename;
     const primaryLabel = item.game_source === "minecraft"
-      ? `(${item.game_name || "Minecraft"})(${item.custom_title || item.filename})`
+      ? `(${item.game_name || "Minecraft"})(${item.custom_title || sourceFilename})`
       : item.custom_title || item.game_name || (item.kind === "clip" ? item.filename : "Screenshot");
 
     return (
