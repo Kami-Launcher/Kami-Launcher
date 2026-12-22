@@ -80,6 +80,8 @@ struct HotkeyRegistry {
     clip_shortcut: Option<Shortcut>,
     screenshot_shortcut: Option<Shortcut>,
     bookmark_shortcut: Option<Shortcut>,
+    fps_start_shortcut: Option<Shortcut>,
+    fps_stop_shortcut: Option<Shortcut>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3522,17 +3524,10 @@ pub fn open_captures_folder(app: &AppHandle) -> Result<(), String> {
 pub fn sync_global_shortcuts(app: &AppHandle, settings: &CaptureSettings) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    if !settings.enabled {
-        let mut reg = hotkey_mutex().lock().unwrap_or_else(|e| e.into_inner());
-        reg.clip_shortcut = None;
-        reg.screenshot_shortcut = None;
-        reg.bookmark_shortcut = None;
-        return Ok(());
-    }
 
-    let clip_str = settings.clip_hotkey.trim();
-    let screen_str = settings.screenshot_hotkey.trim();
-    let bm_str = settings.bookmark_hotkey.trim();
+    let clip_str = if settings.enabled { settings.clip_hotkey.trim() } else { "" };
+    let screen_str = if settings.enabled { settings.screenshot_hotkey.trim() } else { "" };
+    let bm_str = if settings.enabled { settings.bookmark_hotkey.trim() } else { "" };
 
     if !clip_str.is_empty() && clip_str.eq_ignore_ascii_case(screen_str) {
         return Err("Les raccourcis Clip et Screenshot doivent être différents".to_string());
@@ -3557,40 +3552,64 @@ pub fn sync_global_shortcuts(app: &AppHandle, settings: &CaptureSettings) -> Res
     let clip_shortcut = register_opt(clip_str, "Clip")?;
     let screenshot_shortcut = match register_opt(screen_str, "Screenshot") {
         Ok(v) => v,
-        Err(e) => {
-            let _ = gs.unregister_all();
-            return Err(e);
-        }
+        Err(e) => { let _ = gs.unregister_all(); return Err(e); }
     };
     let bookmark_shortcut = match register_opt(bm_str, "Marqueur") {
         Ok(v) => v,
-        Err(e) => {
-            let _ = gs.unregister_all();
-            return Err(e);
-        }
+        Err(e) => { let _ = gs.unregister_all(); return Err(e); }
     };
+
+    let fps_config = crate::fps_benchmark::load_recording_config(app);
+    let mut fps_start_shortcut = None;
+    let mut fps_stop_shortcut = None;
+    if fps_config.armed && fps_config.mode == "hotkeys" {
+        let start = fps_config.start_hotkey.trim();
+        let stop = fps_config.stop_hotkey.trim();
+        if start.eq_ignore_ascii_case(stop)
+            || [clip_str, screen_str, bm_str].iter().any(|capture| {
+                !capture.is_empty()
+                    && (capture.eq_ignore_ascii_case(start) || capture.eq_ignore_ascii_case(stop))
+            })
+        {
+            let _ = gs.unregister_all();
+            return Err("Les raccourcis FPS doivent être distincts des raccourcis de capture.".to_string());
+        }
+        fps_start_shortcut = register_opt(start, "Début FPS")?;
+        fps_stop_shortcut = match register_opt(stop, "Fin FPS") {
+            Ok(value) => value,
+            Err(error) => { let _ = gs.unregister_all(); return Err(error); }
+        };
+    }
 
     let mut reg = hotkey_mutex().lock().unwrap_or_else(|e| e.into_inner());
     reg.clip_shortcut = clip_shortcut;
     reg.screenshot_shortcut = screenshot_shortcut;
     reg.bookmark_shortcut = bookmark_shortcut;
+    reg.fps_start_shortcut = fps_start_shortcut;
+    reg.fps_stop_shortcut = fps_stop_shortcut;
     Ok(())
 }
 
 pub fn handle_global_shortcut(app: &AppHandle, shortcut: &Shortcut) {
-    if !load_settings(app).capture.enabled {
-        return;
-    }
-    let (is_clip, is_screen, is_bookmark) = {
+    let (is_clip, is_screen, is_bookmark, is_fps_start, is_fps_stop) = {
         let reg = hotkey_mutex().lock().unwrap_or_else(|e| e.into_inner());
         (
             reg.clip_shortcut.as_ref() == Some(shortcut),
             reg.screenshot_shortcut.as_ref() == Some(shortcut),
             reg.bookmark_shortcut.as_ref() == Some(shortcut),
+            reg.fps_start_shortcut.as_ref() == Some(shortcut),
+            reg.fps_stop_shortcut.as_ref() == Some(shortcut),
         )
     };
 
-    if !is_clip && !is_screen && !is_bookmark {
+    if is_fps_start {
+        crate::fps_benchmark::handle_recording_hotkey(app, true);
+    }
+    if is_fps_stop {
+        crate::fps_benchmark::handle_recording_hotkey(app, false);
+    }
+
+    if !load_settings(app).capture.enabled || (!is_clip && !is_screen && !is_bookmark) {
         return;
     }
 
