@@ -76,11 +76,11 @@ export function PluginsPanel({ onPluginsChanged }: { onPluginsChanged: () => voi
     }
     if (!p.detected) {
       return pick(
-        p.enabled ? "Non détecté sur ce PC · activé" : "Launcher non détecté sur ce PC",
-        p.enabled ? "Not detected on this PC · enabled" : "Launcher not detected on this PC",
-        p.enabled ? "No detectado en este PC · activado" : "Launcher no detectado en este PC",
-        p.enabled ? "Auf diesem PC nicht erkannt · aktiviert" : "Launcher auf diesem PC nicht gefunden",
-        p.enabled ? "Nie wykryto na tym komputerze · włączone" : "Nie wykryto launchera na tym komputerze"
+        p.enabled ? "Non détecté sur ce PC · activé" : "Intégration non détectée sur ce PC",
+        p.enabled ? "Not detected on this PC · enabled" : "Integration not detected on this PC",
+        p.enabled ? "No detectado en este PC · activado" : "Integración no detectada en este PC",
+        p.enabled ? "Auf diesem PC nicht erkannt · aktiviert" : "Integration auf diesem PC nicht gefunden",
+        p.enabled ? "Nie wykryto na tym komputerze · włączone" : "Nie wykryto integracji na tym komputerze"
       );
     }
     if (!p.enabled) {
