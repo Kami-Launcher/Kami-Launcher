@@ -3562,7 +3562,7 @@ pub fn sync_global_shortcuts(app: &AppHandle, settings: &CaptureSettings) -> Res
     let fps_config = crate::fps_benchmark::load_recording_config(app);
     let mut fps_start_shortcut = None;
     let mut fps_stop_shortcut = None;
-    if fps_config.armed && fps_config.mode == "hotkeys" {
+    if fps_config.armed && !fps_config.wait_for_exit && fps_config.mode == "hotkeys" {
         let start = fps_config.start_hotkey.trim();
         let stop = fps_config.stop_hotkey.trim();
         if start.eq_ignore_ascii_case(stop)
