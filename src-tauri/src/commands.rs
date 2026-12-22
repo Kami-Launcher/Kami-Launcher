@@ -3075,6 +3075,9 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
 
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive_bytes))
         .map_err(|error| format!("Archive .mrpack invalide : {error}"))?;
+    if archive.len() > 20_000 {
+        return Err("L'archive modpack contient trop d'entrées (limite 20 000).".to_string());
+    }
     let manifest_bytes = {
         let mut entry = archive.by_name("modrinth.index.json")
             .map_err(|_| "Le manifeste modrinth.index.json est absent de l'archive.".to_string())?;
