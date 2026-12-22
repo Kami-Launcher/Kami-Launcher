@@ -956,7 +956,7 @@ export function GameDossier({
                             <div className="rounded-xl bg-white/[0.04] p-3"><div className="text-[10px] text-white/45">{pick("Mods actifs", "Enabled mods")}</div><div className="mt-1 text-xs font-semibold text-white">{prismDetails.mods.length}</div></div>
                           </div>
                           <div className="flex flex-col gap-2">
-                            {prismDetails.mods.map((mod) => (
+                            {filteredPrismMods.map((mod) => (
                               <div key={mod.file_name} className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5">
                                 {mod.icon_url ? <img src={mod.icon_url} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Package className="h-4 w-4 text-white/45" /></div>}
                                 <div className="min-w-0 flex-1">
@@ -971,7 +971,7 @@ export function GameDossier({
                                 <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + mod.file_name + " ?", "Delete " + mod.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", mod.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                               </div>
                             ))}
-                            {instanceFiles.filter((file) => file.toLowerCase().endsWith(".jar.disabled")).map((file) => (
+                            {filteredDisabledPrismMods.map((file) => (
                               <div key={file} className="flex min-w-0 items-center gap-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] px-3 py-2.5">
                                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Lock className="h-4 w-4 text-amber-200/60" /></div>
                                 <div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold text-white">{file.replace(/\.jar\.disabled$/i, "")}</div><div className="truncate text-[10px] text-amber-200/50">{file} · {pick("Désactivé", "Disabled")}</div></div>
@@ -979,6 +979,9 @@ export function GameDossier({
                                 <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + file + " ?", "Delete " + file + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", file); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                               </div>
                             ))}
+                            {filteredPrismMods.length === 0 && filteredDisabledPrismMods.length === 0 && (
+                              <p className="py-8 text-center text-xs text-white/45">{pick("Aucun mod ne correspond à cette recherche.", "No mods match this search.")}</p>
+                            )}
                           </div>
                         </div>
                       ) : <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Aucun mod installé. Recherche sur Modrinth ou importe un fichier .jar.", "No mods installed. Search Modrinth or import a .jar file.")}</div>
@@ -989,8 +992,8 @@ export function GameDossier({
                     ) : (
                       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
                         {instanceAssets.length > 0 && <div className="mb-3 rounded-xl bg-white/[0.04] p-3 text-[10px] text-white/45">{instanceAssets.filter((asset) => asset.project_id).length} / {instanceAssets.length} {pick("éléments identifiés sur Modrinth", "items matched on Modrinth")}</div>}
-                        {instanceAssets.length ? <div className="flex flex-col gap-2">
-                          {instanceAssets.map((asset) => (
+                        {filteredPrismAssets.length ? <div className="flex flex-col gap-2">
+                          {filteredPrismAssets.map((asset) => (
                             <div key={asset.file_name} className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5">
                               {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white/5 object-cover" /> : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07]"><Boxes className="h-4 w-4 text-white/45" /></div>}
                               <div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold text-white">{asset.title}</div><div className="truncate text-[10px] text-white/45">{asset.version ? "v" + asset.version + " · " : ""}{asset.file_name}</div>{asset.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-white/55">{asset.description}</div>}</div>
@@ -999,7 +1002,7 @@ export function GameDossier({
                               <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + asset.file_name + " ?", "Delete " + asset.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, instanceManagerTab, asset.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                             </div>
                           ))}
-                        </div> : <div className="flex flex-1 items-center justify-center py-16 text-xs text-white/45">{pick("Aucun fichier dans ce dossier. Recherche sur Modrinth ou importe une archive.", "No files in this folder. Search Modrinth or import an archive.")}</div>}
+                        </div> : <div className="flex flex-1 items-center justify-center py-16 text-xs text-white/45">{instanceAssets.length > 0 ? pick("Aucun élément ne correspond à cette recherche.", "No items match this search.") : pick("Aucun fichier dans ce dossier. Utilise le bouton Ajouter pour installer un élément.", "No files in this folder. Use Add to install an item.")}</div>}
                       </div>
                     )
                   ) : instanceManagerTab === "worlds" ? (
