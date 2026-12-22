@@ -1,6 +1,8 @@
 use sha1::Digest;
+use sha2::Sha512;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use sysinfo::Disks;
 use std::process::Command;
@@ -2430,6 +2432,96 @@ pub struct PrismManagedPack {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+pub struct PrismModpackVersion {
+    pub id: String,
+    pub version_number: String,
+    pub name: String,
+    pub date_published: String,
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+}
+
+fn read_prism_instance_cfg_values(instance_dir: &Path) -> HashMap<String, String> {
+    fs::read_to_string(instance_dir.join("instance.cfg")).unwrap_or_default().lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            Some((key.trim().to_string(), value.trim().to_string()))
+        })
+        .collect()
+}
+
+fn prism_safe_modpack_relative_path(value: &str) -> Result<PathBuf, String> {
+    let normalized = value.replace('\\', "/");
+    if normalized.trim().is_empty() || normalized.starts_with('/')
+        || normalized.contains('\0') || normalized.contains(':') {
+        return Err(format!("Chemin de modpack invalide : {value}"));
+    }
+    let mut relative = PathBuf::new();
+    for component in normalized.split('/') {
+        if component.is_empty() { continue; }
+        if component == "." || component == ".." {
+            return Err(format!("Le chemin sort du dossier Minecraft : {value}"));
+        }
+        relative.push(component);
+    }
+    if relative.as_os_str().is_empty() {
+        return Err(format!("Chemin de modpack vide : {value}"));
+    }
+    Ok(relative)
+}
+
+fn prism_safe_modpack_target(game_dir: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(game_dir).map_err(|error| error.to_string())?;
+    let target = game_dir.join(relative);
+    let parent = target.parent().ok_or_else(|| "Chemin de destination invalide.".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let canonical_parent = fs::canonicalize(parent).map_err(|error| error.to_string())?;
+    if !canonical_parent.starts_with(&root) {
+        return Err("Un chemin de modpack tente de sortir du dossier Minecraft.".to_string());
+    }
+    if let Ok(metadata) = fs::symlink_metadata(&target) {
+        if metadata.file_type().is_symlink() {
+            return Err("Les liens symboliques ne sont pas autorisés dans une mise à jour de modpack.".to_string());
+        }
+    }
+    Ok(target)
+}
+
+fn prism_sha512_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha512::digest(bytes))
+}
+
+fn prism_modrinth_download_url_is_allowed(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw) else { return false; };
+    if url.scheme() != "https" { return false; }
+    matches!(url.host_str().unwrap_or("").to_ascii_lowercase().as_str(),
+        "cdn.modrinth.com" | "github.com" | "raw.githubusercontent.com" | "gitlab.com")
+}
+
+fn prism_update_ini_value(contents: &str, values: &[(&str, &str)]) -> String {
+    let replacements: HashMap<&str, &str> = values.iter().copied().collect();
+    let mut seen = HashSet::<String>::new();
+    let mut lines = Vec::new();
+    for line in contents.lines() {
+        if let Some((key, _)) = line.split_once('=') {
+            let trimmed = key.trim();
+            if let Some(value) = replacements.get(trimmed) {
+                lines.push(format!("{trimmed}={value}"));
+                seen.insert(trimmed.to_string());
+                continue;
+            }
+        }
+        lines.push(line.to_string());
+    }
+    for (key, value) in values {
+        if !seen.contains(*key) {
+            lines.push(format!("{key}={value}"));
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PrismInstanceDetails {
     pub size_on_disk: u64,
     pub minecraft_version: Option<String>,
@@ -2440,11 +2532,7 @@ pub struct PrismInstanceDetails {
 }
 
 fn prism_managed_pack_metadata(instance_dir: &Path) -> Option<PrismManagedPack> {
-    let raw = fs::read_to_string(instance_dir.join("instance.cfg")).ok()?;
-    let values: HashMap<String, String> = raw.lines().filter_map(|line| {
-        let (key, value) = line.split_once('=')?;
-        Some((key.trim().to_string(), value.trim().to_string()))
-    }).collect();
+    let values = read_prism_instance_cfg_values(instance_dir);
     let value = |key: &str| values.get(key).map(|item| item.trim().to_string())
         .filter(|item| !item.is_empty());
     let is_managed = value("ManagedPack").map(|item| item.eq_ignore_ascii_case("true") || item == "1").unwrap_or(false)
@@ -2846,6 +2934,416 @@ pub async fn get_prism_instance_mod_updates(game_id: String, mods: Vec<PrismInst
     let mut result: Vec<String> = updates.into_iter().collect();
     result.sort_by_key(|name| name.to_ascii_lowercase());
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn get_prism_instance_modpack_versions(game_id: String) -> Result<Vec<PrismModpackVersion>, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let pack = prism_managed_pack_metadata(&instance_dir)
+        .ok_or_else(|| "Cette instance n'est pas un modpack géré par Prism.".to_string())?;
+    if !pack.pack_type.eq_ignore_ascii_case("modrinth") {
+        return Err("La gestion complète des versions CurseForge n'est pas encore disponible.".to_string());
+    }
+    let project_id = pack.project_id.ok_or_else(|| "Identifiant du modpack Modrinth manquant.".to_string())?;
+    if project_id.is_empty() || !project_id.chars().all(|character| character.is_ascii_alphanumeric()) {
+        return Err("Identifiant Modrinth invalide.".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
+        .query(&[("limit", "100"), ("offset", "0")])
+        .send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Modrinth n'a pas pu lister les versions ({})", response.status()));
+    }
+    let raw_versions: Vec<serde_json::Value> = response.json().await.map_err(|error| error.to_string())?;
+    let mut versions = Vec::new();
+    for version in raw_versions {
+        let Some(id) = version.get("id").and_then(|value| value.as_str()) else { continue; };
+        let version_number = version.get("version_number").and_then(|value| value.as_str()).unwrap_or("").to_string();
+        let name = version.get("name").and_then(|value| value.as_str()).unwrap_or(&version_number).to_string();
+        if version_number.is_empty() { continue; }
+        let date_published = version.get("date_published").and_then(|value| value.as_str()).unwrap_or("").to_string();
+        let game_versions = version.get("game_versions").and_then(|value| value.as_array())
+            .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        let loaders = version.get("loaders").and_then(|value| value.as_array())
+            .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        versions.push(PrismModpackVersion {
+            id: id.to_string(), version_number, name, date_published, game_versions, loaders,
+        });
+    }
+    versions.sort_by(|left, right| right.date_published.cmp(&left.date_published));
+    Ok(versions)
+}
+
+#[tauri::command]
+pub async fn update_prism_instance_modpack(game_id: String, version_id: String) -> Result<String, String> {
+    if version_id.trim().is_empty() || version_id.len() > 128
+        || !version_id.chars().all(|character| character.is_ascii_alphanumeric()) {
+        return Err("Identifiant de version du modpack invalide.".to_string());
+    }
+
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let pack = prism_managed_pack_metadata(&instance_dir)
+        .ok_or_else(|| "Cette instance n'est pas un modpack géré par Prism.".to_string())?;
+    if !pack.pack_type.eq_ignore_ascii_case("modrinth") {
+        return Err("La mise à jour complète est actuellement prise en charge pour les modpacks Modrinth.".to_string());
+    }
+    let project_id = pack.project_id.clone().ok_or_else(|| "Identifiant du modpack Modrinth manquant.".to_string())?;
+    if project_id.is_empty() || !project_id.chars().all(|character| character.is_ascii_alphanumeric()) {
+        return Err("Identifiant Modrinth invalide.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+
+    let version_response = client.get(format!("https://api.modrinth.com/v2/version/{version_id}"))
+        .send().await.map_err(|error| error.to_string())?;
+    if !version_response.status().is_success() {
+        return Err(format!("Impossible de récupérer cette version Modrinth ({})", version_response.status()));
+    }
+    let version: serde_json::Value = version_response.json().await.map_err(|error| error.to_string())?;
+    if version.get("project_id").and_then(|value| value.as_str()) != Some(project_id.as_str()) {
+        return Err("Cette version n'appartient pas au modpack installé.".to_string());
+    }
+    let version_number = version.get("version_number").and_then(|value| value.as_str())
+        .ok_or_else(|| "Numéro de version absent de la réponse Modrinth.".to_string())?.to_string();
+    let version_name = version.get("name").and_then(|value| value.as_str()).unwrap_or(&version_number).to_string();
+    if version_name.contains('\n') || version_name.contains('\r') || version_name.len() > 255 {
+        return Err("Nom de version de modpack invalide.".to_string());
+    }
+    let files = version.get("files").and_then(|value| value.as_array())
+        .ok_or_else(|| "Aucun fichier de modpack disponible dans cette version.".to_string())?;
+    let pack_file = files.iter()
+        .find(|file| file.get("primary").and_then(|value| value.as_bool()) == Some(true)
+            && file.get("filename").and_then(|value| value.as_str()).map(|name| name.to_ascii_lowercase().ends_with(".mrpack")).unwrap_or(false))
+        .or_else(|| files.iter().find(|file|
+            file.get("filename").and_then(|value| value.as_str()).map(|name| name.to_ascii_lowercase().ends_with(".mrpack")).unwrap_or(false)))
+        .ok_or_else(|| "L'archive .mrpack de cette version n'est pas disponible.".to_string())?;
+    let archive_url = pack_file.get("url").and_then(|value| value.as_str())
+        .ok_or_else(|| "URL de l'archive modpack absente.".to_string())?;
+    if !prism_modrinth_download_url_is_allowed(archive_url) {
+        return Err("L'URL de téléchargement du modpack n'est pas autorisée.".to_string());
+    }
+    let archive_response = client.get(archive_url).send().await.map_err(|error| error.to_string())?;
+    if !archive_response.status().is_success() {
+        return Err(format!("Échec du téléchargement du modpack ({})", archive_response.status()));
+    }
+    let archive_bytes = archive_response.bytes().await.map_err(|error| error.to_string())?;
+    if archive_bytes.is_empty() || archive_bytes.len() > 1024 * 1024 * 1024 {
+        return Err("Taille de l'archive modpack invalide (limite 1 Go).".to_string());
+    }
+
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive_bytes))
+        .map_err(|error| format!("Archive .mrpack invalide : {error}"))?;
+    let manifest_bytes = {
+        let mut entry = archive.by_name("modrinth.index.json")
+            .map_err(|_| "Le manifeste modrinth.index.json est absent de l'archive.".to_string())?;
+        if entry.size() > 4 * 1024 * 1024 {
+            return Err("Le manifeste du modpack est trop volumineux.".to_string());
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        bytes
+    };
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| format!("Manifeste Modrinth invalide : {error}"))?;
+    if manifest.get("formatVersion").and_then(|value| value.as_u64()) != Some(1)
+        || manifest.get("game").and_then(|value| value.as_str()) != Some("minecraft") {
+        return Err("Format de modpack Modrinth non pris en charge.".to_string());
+    }
+    let manifest_version_id = manifest.get("versionId").and_then(|value| value.as_str()).unwrap_or("");
+    if !manifest_version_id.is_empty() && manifest_version_id != version_id {
+        return Err("L'identifiant de version du manifeste ne correspond pas à la version sélectionnée.".to_string());
+    }
+    let manifest_name = manifest.get("name").and_then(|value| value.as_str()).unwrap_or(&pack.name).to_string();
+    if manifest_name.contains('\n') || manifest_name.contains('\r') || manifest_name.len() > 255 {
+        return Err("Nom de modpack invalide dans le manifeste.".to_string());
+    }
+    let dependencies = manifest.get("dependencies").and_then(|value| value.as_object())
+        .ok_or_else(|| "Le manifeste ne contient pas les dépendances Minecraft.".to_string())?;
+    let minecraft_version = dependencies.get("minecraft").and_then(|value| value.as_str())
+        .ok_or_else(|| "Le manifeste du modpack ne précise pas la version de Minecraft.".to_string())?.to_string();
+    if minecraft_version.is_empty() || minecraft_version.len() > 64 {
+        return Err("Version Minecraft invalide dans le manifeste.".to_string());
+    }
+
+    let loader_uids = [
+        ("fabric-loader", "net.fabricmc.fabric-loader"),
+        ("quilt-loader", "org.quiltmc.quilt-loader"),
+        ("forge", "net.minecraftforge"),
+        ("neoforge", "net.neoforged"),
+    ];
+    let mut desired_loaders = HashMap::<String, String>::new();
+    for (dependency, uid) in loader_uids {
+        if let Some(loader_version) = dependencies.get(dependency).and_then(|value| value.as_str()) {
+            if loader_version.is_empty() || loader_version.len() > 128
+                || loader_version.chars().any(|character| character.is_control()) {
+                return Err(format!("Version du chargeur {dependency} invalide."));
+            }
+            desired_loaders.insert(uid.to_string(), loader_version.to_string());
+        }
+    }
+    if desired_loaders.len() > 1 {
+        return Err("Le manifeste déclare plusieurs chargeurs Minecraft incompatibles.".to_string());
+    }
+
+    // Validate the component manifest before writing any game files.
+    let mmc_pack_path = instance_dir.join("mmc-pack.json");
+    let mut mmc_pack: serde_json::Value = serde_json::from_slice(
+        &fs::read(&mmc_pack_path).map_err(|error| format!("Impossible de lire mmc-pack.json : {error}"))?
+    ).map_err(|error| format!("mmc-pack.json invalide : {error}"))?;
+    let components = mmc_pack.get_mut("components").and_then(|value| value.as_array_mut())
+        .ok_or_else(|| "mmc-pack.json ne contient pas de liste de composants.".to_string())?;
+    let known_loader_uids: HashSet<&str> = loader_uids.iter().map(|(_, uid)| *uid).collect();
+    let old_loader_versions: HashMap<String, String> = components.iter().filter_map(|component| {
+        let uid = component.get("uid")?.as_str()?;
+        if !known_loader_uids.contains(uid) { return None; }
+        Some((uid.to_string(), component.get("version").and_then(|value| value.as_str()).unwrap_or("").to_string()))
+    }).collect();
+
+    components.retain(|component| {
+        let uid = component.get("uid").and_then(|value| value.as_str()).unwrap_or("");
+        uid == "net.minecraft" || !known_loader_uids.contains(uid) || desired_loaders.contains_key(uid)
+    });
+    let mut has_minecraft = false;
+    for component in components.iter_mut() {
+        let uid = component.get("uid").and_then(|value| value.as_str()).unwrap_or("");
+        if uid == "net.minecraft" {
+            component["version"] = serde_json::Value::String(minecraft_version.clone());
+            component.as_object_mut().map(|fields| {
+                fields.remove("cachedVersion");
+                fields.remove("cachedName");
+                fields.remove("cachedRequires");
+                fields.remove("cachedConflicts");
+            });
+            has_minecraft = true;
+        } else if let Some(loader_version) = desired_loaders.get(uid) {
+            component["version"] = serde_json::Value::String(loader_version.clone());
+            component["important"] = serde_json::Value::Bool(true);
+            component.as_object_mut().map(|fields| {
+                fields.remove("cachedVersion");
+                fields.remove("cachedName");
+                fields.remove("cachedRequires");
+                fields.remove("cachedConflicts");
+            });
+        }
+    }
+    if !has_minecraft {
+        components.push(serde_json::json!({"uid":"net.minecraft","version":minecraft_version,"important":true}));
+    }
+    for (uid, loader_version) in &desired_loaders {
+        if !components.iter().any(|component| component.get("uid").and_then(|value| value.as_str()) == Some(uid.as_str())) {
+            components.push(serde_json::json!({"uid":uid,"version":loader_version,"important":true}));
+        }
+    }
+    let updated_mmc_pack = serde_json::to_vec_pretty(&mmc_pack).map_err(|error| error.to_string())?;
+
+    let game_dir = prism_game_directory(&instance_dir);
+    if !game_dir.is_dir() {
+        fs::create_dir_all(&game_dir).map_err(|error| error.to_string())?;
+    }
+    let canonical_game_dir = fs::canonicalize(&game_dir).map_err(|error| error.to_string())?;
+    let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let backup_dir = instance_dir.join("backups").join(format!("modpack-update-{timestamp}"));
+    let stage_root = instance_dir.join(".kami-modpack-update-tmp");
+    if let Ok(metadata) = fs::symlink_metadata(&stage_root) {
+        if metadata.file_type().is_symlink() { return Err("Le dossier temporaire de mise à jour est un lien symbolique.".to_string()); }
+        fs::remove_dir_all(&stage_root).map_err(|error| error.to_string())?;
+    }
+    fs::create_dir_all(&stage_root).map_err(|error| error.to_string())?;
+
+    let mut staged_files = HashMap::<String, String>::new();
+    let mut total_staged_bytes = 0u64;
+    let manifest_files = manifest.get("files").and_then(|value| value.as_array())
+        .ok_or_else(|| "Le manifeste ne contient pas de liste de fichiers.".to_string())?;
+    if manifest_files.len() > 5_000 {
+        let _ = fs::remove_dir_all(&stage_root);
+        return Err("Le modpack contient trop de fichiers (limite 5 000).".to_string());
+    }
+
+    for file in manifest_files {
+        let Some(relative_raw) = file.get("path").and_then(|value| value.as_str()) else {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err("Un chemin de fichier est absent du manifeste.".to_string());
+        };
+        let relative = match prism_safe_modpack_relative_path(relative_raw) {
+            Ok(path) => path,
+            Err(error) => { let _ = fs::remove_dir_all(&stage_root); return Err(error); }
+        };
+        let env_client = file.get("env").and_then(|value| value.get("client")).and_then(|value| value.as_str());
+        if env_client == Some("unsupported") { continue; }
+        let optional = env_client == Some("optional");
+        let target_relative = if optional {
+            PathBuf::from(format!("{}.disabled", relative.to_string_lossy()))
+        } else {
+            relative
+        };
+        let hashes = file.get("hashes").and_then(|value| value.as_object())
+            .ok_or_else(|| "Un fichier du manifeste ne contient pas ses empreintes.".to_string())?;
+        let expected_sha512 = hashes.get("sha512").and_then(|value| value.as_str())
+            .ok_or_else(|| "Une empreinte SHA-512 est absente du manifeste.".to_string())?.to_ascii_lowercase();
+        if expected_sha512.len() != 128 || !expected_sha512.chars().all(|character| character.is_ascii_hexdigit()) {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err("Une empreinte SHA-512 du modpack est invalide.".to_string());
+        }
+        let downloads = file.get("downloads").and_then(|value| value.as_array())
+            .ok_or_else(|| "Un fichier du modpack ne possède aucune URL de téléchargement.".to_string())?;
+        let mut downloaded: Option<Vec<u8>> = None;
+        for candidate in downloads {
+            let Some(url) = candidate.as_str() else { continue; };
+            if !prism_modrinth_download_url_is_allowed(url) { continue; }
+            let response = match client.get(url).send().await { Ok(response) => response, Err(_) => continue };
+            if !response.status().is_success() { continue; }
+            let bytes = match response.bytes().await { Ok(bytes) => bytes, Err(_) => continue };
+            if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 { continue; }
+            if prism_sha512_hex(&bytes) == expected_sha512 {
+                downloaded = Some(bytes.to_vec());
+                break;
+            }
+        }
+        let Some(bytes) = downloaded else {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err(format!("Impossible de télécharger ou vérifier le fichier du modpack : {}", target_relative.display()));
+        };
+        total_staged_bytes = total_staged_bytes.saturating_add(bytes.len() as u64);
+        if total_staged_bytes > 3 * 1024 * 1024 * 1024 {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err("Le contenu du modpack dépasse la limite de 3 Go.".to_string());
+        }
+        let stage_target = stage_root.join(&target_relative);
+        if let Some(parent) = stage_target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+        fs::write(&stage_target, &bytes).map_err(|error| error.to_string())?;
+        staged_files.insert(target_relative.to_string_lossy().to_string(), expected_sha512);
+    }
+
+    // Apply client overrides. Server-only overrides are intentionally ignored by a desktop client.
+    for index in 0..archive.len() {
+        let (name, is_dir) = {
+            let entry = archive.by_index(index).map_err(|error| error.to_string())?;
+            (entry.name().to_string(), entry.is_dir())
+        };
+        if is_dir { continue; }
+        let prefix = if name.starts_with("overrides/") { "overrides/" }
+            else if name.starts_with("client-overrides/") { "client-overrides/" }
+            else { continue; };
+        let relative_raw = &name[prefix.len()..];
+        let relative = match prism_safe_modpack_relative_path(relative_raw) {
+            Ok(path) => path,
+            Err(error) => { let _ = fs::remove_dir_all(&stage_root); return Err(error); }
+        };
+        let mut entry = archive.by_index(index).map_err(|error| error.to_string())?;
+        if entry.size() > 128 * 1024 * 1024 {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err(format!("Un fichier d'override est trop volumineux : {relative_raw}"));
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        total_staged_bytes = total_staged_bytes.saturating_add(bytes.len() as u64);
+        if total_staged_bytes > 3 * 1024 * 1024 * 1024 {
+            let _ = fs::remove_dir_all(&stage_root);
+            return Err("Le contenu du modpack dépasse la limite de 3 Go.".to_string());
+        }
+        let stage_target = stage_root.join(&relative);
+        if let Some(parent) = stage_target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+        fs::write(&stage_target, &bytes).map_err(|error| error.to_string())?;
+        staged_files.insert(relative.to_string_lossy().to_string(), prism_sha512_hex(&bytes));
+    }
+
+    let managed_files_path = instance_dir.join(".kami-modpack-managed.json");
+    let previous_managed: HashMap<String, String> = fs::read_to_string(&managed_files_path)
+        .ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
+
+    // Remove old pack-owned files only when their contents still match the old pack.
+    // User-edited or manually added files are kept.
+    for (relative_raw, old_hash) in &previous_managed {
+        if staged_files.get(relative_raw) == Some(old_hash) { continue; }
+        let relative = match prism_safe_modpack_relative_path(relative_raw) {
+            Ok(path) => path,
+            Err(_) => continue,
+        };
+        let target = match prism_safe_modpack_target(&game_dir, &relative) {
+            Ok(path) => path,
+            Err(_) => continue,
+        };
+        if !target.is_file() { continue; }
+        let current = match fs::read(&target) { Ok(bytes) => prism_sha512_hex(&bytes), Err(_) => continue };
+        if &current == old_hash {
+            fs::remove_file(&target).map_err(|error| format!("Impossible de retirer l'ancien fichier {} : {error}", relative.display()))?;
+        }
+    }
+
+    // Install staged pack files, backing up any local file that would be replaced.
+    for (relative_raw, new_hash) in &staged_files {
+        let relative = prism_safe_modpack_relative_path(relative_raw)?;
+        let target = prism_safe_modpack_target(&game_dir, &relative)?;
+        if target.is_file() {
+            let current = fs::read(&target).map(|bytes| prism_sha512_hex(&bytes)).unwrap_or_default();
+            if &current == new_hash { continue; }
+            let backup_target = backup_dir.join(&relative);
+            if let Some(parent) = backup_target.parent() {
+                fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            fs::copy(&target, &backup_target).map_err(|error| format!("Impossible de sauvegarder {} : {error}", relative.display()))?;
+            fs::remove_file(&target).map_err(|error| error.to_string())?;
+        } else if target.exists() {
+            return Err(format!("La destination n'est pas un fichier ordinaire : {}", relative.display()));
+        }
+        let staged = stage_root.join(&relative);
+        if let Some(parent) = target.parent() {
+            let canonical_parent = fs::canonicalize(parent).map_err(|error| error.to_string())?;
+            if !canonical_parent.starts_with(&canonical_game_dir) {
+                return Err("Un dossier de destination sort du dossier Minecraft.".to_string());
+            }
+        }
+        fs::copy(&staged, &target).map_err(|error| format!("Impossible d'installer {} : {error}", relative.display()))?;
+    }
+
+    // Update the launcher component profile from the modpack manifest.
+    if let Some(parent) = mmc_pack_path.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    fs::write(&mmc_pack_path, &updated_mmc_pack).map_err(|error| format!("Impossible de mettre à jour mmc-pack.json : {error}"))?;
+
+    // Prism fetches fresh component metadata when a managed loader patch file is absent.
+    let patches_dir = instance_dir.join("patches");
+    for (uid, old_version) in old_loader_versions {
+        let new_version = desired_loaders.get(&uid);
+        if new_version.map(String::as_str) != Some(old_version.as_str()) {
+            let patch_file = patches_dir.join(format!("{uid}.json"));
+            if patch_file.is_file() {
+                let backup_target = backup_dir.join("patches").join(format!("{uid}.json"));
+                if let Some(parent) = backup_target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+                fs::copy(&patch_file, &backup_target).map_err(|error| error.to_string())?;
+                fs::remove_file(&patch_file).map_err(|error| error.to_string())?;
+            }
+        }
+    }
+
+    let mrpack_dir = instance_dir.join("mrpack");
+    fs::create_dir_all(&mrpack_dir).map_err(|error| error.to_string())?;
+    fs::write(mrpack_dir.join("modrinth.index.json"), &manifest_bytes).map_err(|error| error.to_string())?;
+    let managed_json = serde_json::to_vec_pretty(&staged_files).map_err(|error| error.to_string())?;
+    fs::write(&managed_files_path, managed_json).map_err(|error| error.to_string())?;
+
+    let cfg_path = instance_dir.join("instance.cfg");
+    let cfg_contents = fs::read_to_string(&cfg_path).map_err(|error| error.to_string())?;
+    let updated_cfg = prism_update_ini_value(&cfg_contents, &[
+        ("ManagedPack", "true"),
+        ("ManagedPackType", "modrinth"),
+        ("ManagedPackID", &project_id),
+        ("ManagedPackName", &manifest_name),
+        ("ManagedPackVersionID", &version_id),
+        ("ManagedPackVersionName", &version_name),
+    ]);
+    fs::write(&cfg_path, updated_cfg).map_err(|error| error.to_string())?;
+
+    let _ = fs::remove_dir_all(&stage_root);
+    Ok(format!("Modpack mis à jour vers {version_name}. Minecraft est maintenant configuré en {minecraft_version}."))
 }
 
 #[tauri::command]
