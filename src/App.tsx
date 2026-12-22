@@ -664,8 +664,9 @@ export default function App() {
 
       // A stalled native scan must never leave the startup splash on screen
       // forever. Slow commands remain active and still update the UI when done.
+      let deadlineTimer = 0;
       const startupDeadline = new Promise<void>((resolve) => {
-        window.setTimeout(() => {
+        deadlineTimer = window.setTimeout(() => {
           if (pending.size > 0) {
             dlog("startup", "Loading deadline reached; continuing with pending tasks", [...pending]);
           }
@@ -674,6 +675,7 @@ export default function App() {
         }, 12_000);
       });
       await Promise.race([Promise.all(tasks).then(() => undefined), startupDeadline]);
+      window.clearTimeout(deadlineTimer);
       setSettingsReady(true);
     } finally {
       // Keep the visual scan indicator on screen long enough to be perceived,
