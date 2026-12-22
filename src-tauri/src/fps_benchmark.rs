@@ -380,7 +380,14 @@ pub async fn start_fps_benchmark(
             "--exclude_dropped".to_string(),
         ]);
         command.stdout(Stdio::null()).stderr(Stdio::from(stderr_file));
-        let child = command.spawn().map_err(|error| format!("Démarrage de PresentMon impossible : {error}"))?;
+        let child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                let _ = fs::remove_file(&csv_path);
+                let _ = fs::remove_file(&stderr_path);
+                return Err(format!("Démarrage de PresentMon impossible : {error}"));
+            }
+        };
         let active = FpsBenchmarkActive {
             id: capture_id,
             comparison_id,
@@ -557,7 +564,7 @@ fn downsample(values: &[f64], max: usize) -> Vec<f64> {
     (0..max).map(|index| {
         let start = (index as f64 * step).floor() as usize;
         let end = (((index + 1) as f64 * step).floor() as usize).max(start + 1).min(values.len());
-        values[start..end].iter().sum::<f64>() / (end - start) as f64
+        values[start..end].iter().copied().fold(0.0_f64, f64::max)
     }).collect()
 }
 
