@@ -157,6 +157,7 @@ export interface FpsRecordingConfig {
   start_hotkey: string;
   stop_hotkey: string;
   armed: boolean;
+  wait_for_exit: boolean;
 }
 
 export interface FpsBenchmarkRecord {
