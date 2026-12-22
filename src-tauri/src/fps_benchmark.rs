@@ -265,22 +265,30 @@ fn is_presentmon_executable(path: &Path) -> bool {
 fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
+        let bundled = app.path().app_local_data_dir().ok()
+            .map(|local| local.join("tools").join("presentmon").join("PresentMon.exe"));
         let config = read_config(app);
         if let Some(path) = config.presentmon_path {
             let selected = PathBuf::from(path);
-            if is_presentmon_executable(&selected) {
+            // The managed copy remains pinned to the official release digest,
+            // even when its path is also explicitly selected by the user.
+            if bundled.as_ref().is_some_and(|managed| managed == &selected) {
+                let verified = fs::read(&selected)
+                    .map(|bytes| Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>() == PRESENTMON_SHA256)
+                    .unwrap_or(false);
+                if verified && is_presentmon_executable(&selected) {
+                    return Some(selected);
+                }
+            } else if is_presentmon_executable(&selected) {
                 return Some(selected);
             }
         }
-        if let Ok(local) = app.path().app_local_data_dir() {
-            let bundled = local.join("tools").join("presentmon").join("PresentMon.exe");
-            if bundled.is_file() {
-                let verified = fs::read(&bundled)
-                    .map(|bytes| Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>() == PRESENTMON_SHA256)
-                    .unwrap_or(false);
-                if verified && is_presentmon_executable(&bundled) {
-                    return Some(bundled);
-                }
+        if let Some(bundled) = bundled {
+            let verified = fs::read(&bundled)
+                .map(|bytes| Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>() == PRESENTMON_SHA256)
+                .unwrap_or(false);
+            if verified && is_presentmon_executable(&bundled) {
+                return Some(bundled);
             }
         }
     }
