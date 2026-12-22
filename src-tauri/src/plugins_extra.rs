@@ -194,7 +194,7 @@ fn spawn_detached(exe: &Path, args: &[String]) -> Result<(), String> {
     crate::platform::no_window(&mut cmd);
     cmd.spawn()
         .map(|_| ())
-        .map_err(|e| crate::tr!("Impossible de lancer {}: {e}", "Couldn't start {}: {e}", exe.display()))
+        .map_err(|e| format!("Couldn't start {}: {e}", exe.display()))
 }
 
 /// Games launched as "emulator/app + arguments": both are kept in the Game.
@@ -205,7 +205,7 @@ fn launch_exe_game(game: &Game) -> Result<(), String> {
         .as_deref()
         .map(PathBuf::from)
         .filter(|p| p.is_file())
-        .ok_or_else(|| crate::tr!("Programme introuvable", "Program not found"))?;
+        .ok_or_else(|| "Program not found".to_string())?;
     let rom = game.tag.split_once('\u{1f}').map(|(_, r)| r.to_string());
     let args: Vec<String> = match (game.source.as_str(), rom) {
         (SOURCE_DOLPHIN, Some(rom)) => vec!["-b".into(), "-e".into(), rom],
@@ -444,12 +444,12 @@ fn launch_atlauncher(game: &Game) -> Result<(), String> {
         .as_deref()
         .and_then(|d| Path::new(d).file_name())
         .map(|f| f.to_string_lossy().to_string())
-        .ok_or_else(|| crate::tr!("Instance introuvable", "Instance not found"))?;
+        .ok_or_else(|| "Instance not found".to_string())?;
     let exe = atlauncher_dirs()
         .into_iter()
         .find_map(|d| first_file([d.join("ATLauncher.exe"), d.join("atlauncher")]))
         .or_else(|| on_path("atlauncher"))
-        .ok_or_else(|| crate::tr!("ATLauncher introuvable", "ATLauncher not found"))?;
+        .ok_or_else(|| "ATLauncher not found".to_string())?;
     spawn_detached(&exe, &["--launch".to_string(), folder])
 }
 
@@ -505,7 +505,7 @@ fn launch_gdlauncher() -> Result<(), String> {
         .and_then(|d| first_file([d.join("Programs/GDLauncher/GDLauncher.exe"), d.join("Programs/gdlauncher-carbon/GDLauncher.exe")]))
         .or_else(|| program_dir("gdlauncher").into_iter().find_map(|d| first_file([d.join("GDLauncher.exe")])))
         .or_else(|| on_path("gdlauncher"))
-        .ok_or_else(|| crate::tr!("GDLauncher introuvable", "GDLauncher not found"))?;
+        .ok_or_else(|| "GDLauncher not found".to_string())?;
     spawn_detached(&exe, &[])
 }
 
@@ -598,13 +598,13 @@ fn launch_thunderstore(game: &Game) -> Result<(), String> {
     let game_dir = PathBuf::from(game.exe_path.as_deref().unwrap_or_default());
     let appid = game.appid.clone().unwrap_or_default();
     if !profile.is_dir() || !game_dir.is_dir() || appid.is_empty() {
-        return Err(crate::tr!("Profil ou jeu introuvable", "Profile or game not found"));
+        return Err("Profile or game not found".to_string());
     }
     let proxy = profile.join("winhttp.dll");
     let target = game_dir.join("winhttp.dll");
     if proxy.is_file() && !target.is_file() {
         fs::copy(&proxy, &target)
-            .map_err(|e| crate::tr!("Copie de winhttp.dll impossible : {e}", "Couldn't copy winhttp.dll: {e}"))?;
+            .map_err(|e| format!("Couldn't copy winhttp.dll: {e}"))?;
     }
     let preloader = profile.join("BepInEx").join("core").join("BepInEx.Preloader.dll");
     let preloader = preloader.to_string_lossy().to_string();
@@ -621,7 +621,7 @@ fn launch_thunderstore(game: &Game) -> Result<(), String> {
     let steam = crate::steam_local::detect_steam_path()
         .and_then(|p| first_file([p.join("steam.exe"), p.join("steam.sh")]))
         .or_else(|| on_path("steam"))
-        .ok_or_else(|| crate::tr!("Steam introuvable", "Steam not found"))?;
+        .ok_or_else(|| "Steam not found".to_string())?;
     spawn_detached(&steam, &args)
 }
 
