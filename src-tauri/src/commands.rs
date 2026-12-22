@@ -2677,6 +2677,19 @@ pub async fn install_prism_modrinth_project(
     fs::create_dir_all(&target_dir).map_err(|error| error.to_string())?;
     let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
     let kind = match section.as_str() { "mods" => "mod", "resourcepacks" => "resourcepack", _ => "shader" };
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+    let project_response = client.get(format!("https://api.modrinth.com/v2/project/{project_id}"))
+        .send().await.map_err(|error| error.to_string())?;
+    if !project_response.status().is_success() {
+        return Err(format!("Impossible de vérifier le projet Modrinth ({})", project_response.status()));
+    }
+    let project: serde_json::Value = project_response.json().await.map_err(|error| error.to_string())?;
+    if project.get("project_type").and_then(|v| v.as_str()) != Some(kind) {
+        return Err("Le projet Modrinth ne correspond pas à cette catégorie.".to_string());
+    }
     let loaders: Vec<&str> = mod_loader.as_deref().map(|loader| {
         let lower = loader.to_ascii_lowercase();
         if lower.contains("fabric") { vec!["fabric"] }
@@ -2685,16 +2698,12 @@ pub async fn install_prism_modrinth_project(
         else if lower.contains("quilt") { vec!["quilt"] }
         else { Vec::new() }
     }).unwrap_or_default();
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
-        .build().map_err(|error| error.to_string())?;
     let mut request = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"));
     if let Some(version) = minecraft_version.as_deref() {
         let versions = serde_json::to_string(&vec![version]).map_err(|error| error.to_string())?;
         request = request.query(&[("game_versions", versions)]);
     }
-    if !loaders.is_empty() {
+    if section == "mods" && !loaders.is_empty() {
         let loader_json = serde_json::to_string(&loaders).map_err(|error| error.to_string())?;
         request = request.query(&[("loaders", loader_json)]);
     }
@@ -2705,9 +2714,6 @@ pub async fn install_prism_modrinth_project(
     let versions: Vec<serde_json::Value> = response.json().await.map_err(|error| error.to_string())?;
     let version = versions.iter().find(|item| item.get("project_id").and_then(|v| v.as_str()) == Some(project_id.as_str()))
         .or_else(|| versions.first()).ok_or_else(|| "Aucune version compatible trouvée sur Modrinth. Vérifie la version de Minecraft et le chargeur.".to_string())?;
-    if version.get("project_type").and_then(|v| v.as_str()).is_some_and(|value| value != kind) {
-        return Err("Le projet Modrinth ne correspond pas à cette catégorie.".to_string());
-    }
     let files = version.get("files").and_then(|v| v.as_array()).ok_or_else(|| "Aucun fichier téléchargeable dans cette version.".to_string())?;
     let file = files.iter().find(|item| item.get("primary").and_then(|v| v.as_bool()) == Some(true)).or_else(|| files.first())
         .ok_or_else(|| "Aucun fichier téléchargeable dans cette version.".to_string())?;
