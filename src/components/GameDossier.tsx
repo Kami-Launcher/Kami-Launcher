@@ -190,6 +190,7 @@ export function GameDossier({
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
+  const [refreshingMods, setRefreshingMods] = useState(false);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
   );
@@ -570,9 +571,33 @@ export function GameDossier({
                   {pick("Instance Minecraft", "Minecraft instance", "Instancia Minecraft", "Minecraft-Instanz")}
                 </h3>
               </div>
-              <span className="text-xs text-white/55">
-                {prismDetails ? formatSize(prismDetails.size_on_disk) : "—"}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-white/55">
+                  {prismDetails ? formatSize(prismDetails.size_on_disk) : "—"}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (refreshingMods) return;
+                    setRefreshingMods(true);
+                    try {
+                      const fresh = await api.getPrismInstanceDetails(game.id);
+                      if (fresh) {
+                        rememberPrismMods(game.id, fresh);
+                        setPrismDetails(fresh);
+                      }
+                    } finally {
+                      setRefreshingMods(false);
+                    }
+                  }}
+                  disabled={refreshingMods}
+                  title={pick("Actualiser la liste des mods", "Refresh mod list", "Actualizar lista de mods", "Modliste aktualisieren")}
+                  aria-label={pick("Actualiser la liste des mods", "Refresh mod list", "Actualizar lista de mods", "Modliste aktualisieren")}
+                  className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] p-2 text-white/65 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingMods ? "animate-spin" : ""}`} />
+                </button>
+              </div>
             </div>
             {prismDetails ? (
               <>
