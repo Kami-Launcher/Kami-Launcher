@@ -60,6 +60,7 @@ import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
 import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
+import { FpsBenchmarkPanel } from "./FpsBenchmarkPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
@@ -88,6 +89,7 @@ export type SettingsTab =
   | "account"
   | "captures"
   | "boost"
+  | "benchmark"
   | "local"
   | "saves"
   | "appearance"
@@ -98,6 +100,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "account", label: "Compte" },
   { id: "captures", label: "Captures" },
   { id: "boost", label: "Performance" },
+  { id: "benchmark", label: "FPS Benchmark" },
   { id: "local", label: "Jeux locaux" },
   { id: "saves", label: "Sauvegardes" },
   { id: "appearance", label: "Apparence" },
@@ -422,6 +425,8 @@ export function SettingsView({
         return pick("Captures", "Captures", "Capturas", "Aufnahmen");
       case "boost":
         return pick("Performance", "Performance", "Rendimiento", "Leistung");
+      case "benchmark":
+        return "FPS Benchmark";
       case "local":
         return pick("Jeux locaux", "Local games", "Juegos locales", "Lokale Spiele");
       case "saves":
@@ -1444,6 +1449,7 @@ export function SettingsView({
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >
+            {tab === "benchmark" && <FpsBenchmarkPanel games={games} />}
             {tab === "saves" && <SaveManagerPanel />}
 
             {tab === "activity" && (
