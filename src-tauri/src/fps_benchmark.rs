@@ -26,9 +26,38 @@ pub struct FpsBenchmarkEnvironment {
     pub supported: bool,
     pub presentmon_installed: bool,
     pub presentmon_version: Option<String>,
+    pub presentmon_path: Option<String>,
     pub installable: bool,
     pub active: Option<FpsBenchmarkActive>,
     pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FpsRecordingConfig {
+    pub game_id: String,
+    pub mode: String,
+    pub start_hotkey: String,
+    pub stop_hotkey: String,
+    pub armed: bool,
+}
+
+impl Default for FpsRecordingConfig {
+    fn default() -> Self {
+        Self {
+            game_id: String::new(),
+            mode: "full_session".to_string(),
+            start_hotkey: "CTRL+SHIFT+F9".to_string(),
+            stop_hotkey: "CTRL+SHIFT+F10".to_string(),
+            armed: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct FpsBenchmarkConfig {
+    presentmon_path: Option<String>,
+    #[serde(default)]
+    recording: FpsRecordingConfig,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,7 +112,7 @@ struct ActiveCapture {
     active: FpsBenchmarkActive,
     child: Child,
     csv_path: PathBuf,
-    stderr_path: PathBuf,
+    diagnostics_path: PathBuf,
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
@@ -109,6 +138,68 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn history_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("history.json"))
+}
+
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|path| path.join("fps-benchmark.json"))
+        .map_err(|error| format!("Dossier de configuration FPS inaccessible : {error}"))
+}
+
+fn read_config(app: &AppHandle) -> FpsBenchmarkConfig {
+    config_path(app)
+        .ok()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn write_config(app: &AppHandle, config: &FpsBenchmarkConfig) -> Result<(), String> {
+    let path = config_path(app)?;
+    let parent = path.parent().ok_or("Dossier de configuration FPS invalide")?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let bytes = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
+    fs::rename(&temporary, &path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub fn load_recording_config(app: &AppHandle) -> FpsRecordingConfig {
+    read_config(app).recording
+}
+
+#[tauri::command]
+pub fn get_fps_recording_config(app: AppHandle) -> FpsRecordingConfig {
+    read_config(&app).recording
+}
+
+#[tauri::command]
+pub fn save_fps_recording_config(
+    app: AppHandle,
+    config: FpsRecordingConfig,
+) -> Result<FpsRecordingConfig, String> {
+    if !matches!(config.mode.as_str(), "full_session" | "hotkeys") {
+        return Err("Mode d'enregistrement FPS invalide.".to_string());
+    }
+    if config.game_id.trim().is_empty() {
+        return Err("Sélectionne un jeu avant d'armer son enregistrement FPS.".to_string());
+    }
+    if config.mode == "hotkeys" {
+        if config.start_hotkey.trim().is_empty() || config.stop_hotkey.trim().is_empty() {
+            return Err("Définis un raccourci de début et un raccourci de fin.".to_string());
+        }
+        if config.start_hotkey.eq_ignore_ascii_case(&config.stop_hotkey) {
+            return Err("Les raccourcis de début et de fin doivent être différents.".to_string());
+        }
+    }
+    let mut stored = read_config(&app);
+    stored.recording = config.clone();
+    write_config(&app, &stored)?;
+    let capture_settings = crate::storage::load_settings(&app).capture;
+    crate::capture::sync_global_shortcuts(&app, &capture_settings)?;
+    Ok(config)
 }
 
 fn read_history(app: &AppHandle) -> Result<FpsBenchmarkHistory, String> {
@@ -157,16 +248,37 @@ fn quiet_command(path: &Path) -> Command {
     Command::new(path)
 }
 
+fn is_presentmon_executable(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let output = quiet_command(path).arg("--help").output();
+    let Ok(output) = output else { return false; };
+    let help = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.status.success() && help.to_ascii_lowercase().contains("process_id")
+}
+
 fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
+        let config = read_config(app);
+        if let Some(path) = config.presentmon_path {
+            let selected = PathBuf::from(path);
+            if is_presentmon_executable(&selected) {
+                return Some(selected);
+            }
+        }
         if let Ok(local) = app.path().app_local_data_dir() {
             let bundled = local.join("tools").join("presentmon").join("PresentMon.exe");
             if bundled.is_file() {
                 let verified = fs::read(&bundled)
                     .map(|bytes| Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>() == PRESENTMON_SHA256)
                     .unwrap_or(false);
-                if verified {
+                if verified && is_presentmon_executable(&bundled) {
                     return Some(bundled);
                 }
             }
@@ -189,6 +301,7 @@ pub fn get_fps_benchmark_environment(app: AppHandle) -> Result<FpsBenchmarkEnvir
             supported: true,
             presentmon_installed: installed,
             presentmon_version: installed.then(|| format!("PresentMon {PRESENTMON_VERSION}")),
+            presentmon_path: executable.map(|path| path.to_string_lossy().to_string()),
             installable: true,
             active,
             message: None,
@@ -200,10 +313,31 @@ pub fn get_fps_benchmark_environment(app: AppHandle) -> Result<FpsBenchmarkEnvir
             supported: false,
             presentmon_installed: false,
             presentmon_version: None,
+            presentmon_path: None,
             installable: false,
             active: None,
             message: Some("La mesure native des frametimes est actuellement disponible sur Windows uniquement.".to_string()),
         })
+    }
+}
+
+#[tauri::command]
+pub fn set_fps_benchmark_tool_path(app: AppHandle, path: String) -> Result<FpsBenchmarkEnvironment, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let candidate = PathBuf::from(path.trim().trim_matches('"'));
+        if !is_presentmon_executable(&candidate) {
+            return Err("Le fichier sélectionné ne semble pas être l'exécutable console PresentMon. Choisis PresentMon-2.x-x64.exe.".to_string());
+        }
+        let mut config = read_config(&app);
+        config.presentmon_path = Some(candidate.to_string_lossy().to_string());
+        write_config(&app, &config)?;
+        return get_fps_benchmark_environment(app);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, path);
+        Err("PresentMon est actuellement pris en charge uniquement sur Windows.".to_string())
     }
 }
 
@@ -249,7 +383,10 @@ pub async fn install_fps_benchmark_tool(app: AppHandle) -> Result<String, String
         }
         fs::write(install_dir.join("LICENSE.txt"), PRESENTMON_LICENSE)
             .map_err(|error| format!("Écriture de la licence PresentMon impossible : {error}"))?;
-        return Ok(format!("PresentMon {PRESENTMON_VERSION} est installé et vérifié."));
+        let mut config = read_config(&app);
+        config.presentmon_path = Some(executable.to_string_lossy().to_string());
+        write_config(&app, &config)?;
+        return Ok(format!("PresentMon {PRESENTMON_VERSION} est installé et vérifié dans {}", install_dir.display()));
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -367,12 +504,17 @@ pub async fn start_fps_benchmark(
         let output_dir = data_dir(&app)?.join("raw");
         fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
         let csv_path = output_dir.join(format!("{capture_id}.csv"));
-        let stderr_path = output_dir.join(format!("{capture_id}.stderr.log"));
-        let stderr_file = fs::File::create(&stderr_path).map_err(|error| error.to_string())?;
+        let diagnostics_path = output_dir.join(format!("{capture_id}.presentmon.log"));
+        let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| error.to_string())?;
+        let stdout_file = diagnostics_file.try_clone().map_err(|error| error.to_string())?;
+        let session_name = format!("KamiFPS-{}-{}", now_ms(), process_id);
         let mut command = quiet_command(&executable);
         command.args([
             "--process_id".to_string(), process_id.to_string(),
             "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
+            "--session_name".to_string(), session_name,
+            "--stop_existing_session".to_string(),
+            "--restart_as_admin".to_string(),
             "--timed".to_string(), duration_secs.to_string(),
             "--delay".to_string(), warmup_secs.to_string(),
             "--terminate_after_timed".to_string(),
@@ -380,12 +522,12 @@ pub async fn start_fps_benchmark(
             "--no_console_stats".to_string(),
             "--exclude_dropped".to_string(),
         ]);
-        command.stdout(Stdio::null()).stderr(Stdio::from(stderr_file));
+        command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
         let child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
                 let _ = fs::remove_file(&csv_path);
-                let _ = fs::remove_file(&stderr_path);
+                let _ = fs::remove_file(&diagnostics_path);
                 return Err(format!("Démarrage de PresentMon impossible : {error}"));
             }
         };
@@ -401,7 +543,7 @@ pub async fn start_fps_benchmark(
             duration_secs,
             warmup_secs,
         };
-        *slot = Some(ActiveCapture { active: active.clone(), child, csv_path, stderr_path });
+        *slot = Some(ActiveCapture { active: active.clone(), child, csv_path, diagnostics_path });
         Ok(active)
     }
     #[cfg(not(target_os = "windows"))]
@@ -418,7 +560,7 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
         let _ = capture.child.kill();
         let _ = capture.child.wait();
         let _ = fs::remove_file(capture.csv_path);
-        let _ = fs::remove_file(capture.stderr_path);
+        let _ = fs::remove_file(capture.diagnostics_path);
         let _ = app;
     }
     Ok(())
@@ -436,26 +578,27 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         let capture = slot.take().expect("status checked above");
         drop(slot);
         if !status.success() {
-            let details = fs::read_to_string(&capture.stderr_path).unwrap_or_default();
+            let details = fs::read_to_string(&capture.diagnostics_path).unwrap_or_default();
             let _ = fs::remove_file(&capture.csv_path);
-            let _ = fs::remove_file(&capture.stderr_path);
+            let _ = fs::remove_file(&capture.diagnostics_path);
             let details = details.trim();
+            let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
             return Err(if details.is_empty() {
-                "PresentMon s'est arrêté avec une erreur. Vérifie les droits Windows et le journal ETW.".to_string()
+                format!("PresentMon s'est arrêté (code {exit_code}) sans diagnostic. L'élévation administrateur a peut-être été refusée, ou ETW a bloqué la création de session.")
             } else {
-                format!("PresentMon a échoué : {}", details.chars().take(500).collect::<String>())
+                format!("PresentMon s'est arrêté (code {exit_code}) : {}", details.chars().take(1800).collect::<String>())
             });
         }
         let metadata = fs::metadata(&capture.csv_path)
             .map_err(|error| format!("CSV PresentMon introuvable : {error}"))?;
         if metadata.len() > MAX_CAPTURE_BYTES {
             let _ = fs::remove_file(&capture.csv_path);
-            let _ = fs::remove_file(&capture.stderr_path);
+            let _ = fs::remove_file(&capture.diagnostics_path);
             return Err("Le CSV du benchmark dépasse la taille maximale autorisée.".to_string());
         }
         let result = build_record(&capture.active, &capture.csv_path);
         let _ = fs::remove_file(&capture.csv_path);
-        let _ = fs::remove_file(&capture.stderr_path);
+        let _ = fs::remove_file(&capture.diagnostics_path);
         let record = result?;
         append_record(app, record)?;
     }
@@ -472,7 +615,7 @@ pub fn stop_active_capture(_app: &AppHandle) {
             let _ = capture.child.kill();
             let _ = capture.child.wait();
             let _ = fs::remove_file(capture.csv_path);
-            let _ = fs::remove_file(capture.stderr_path);
+            let _ = fs::remove_file(capture.diagnostics_path);
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -539,7 +682,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
     }
     let measured_duration_secs = frame_times.iter().sum::<f64>() / 1000.0;
     let minimum_duration_secs = active.duration_secs as f64 * 0.85;
-    if measured_duration_secs < minimum_duration_secs {
+    if active.phase != "session" && measured_duration_secs < minimum_duration_secs {
         return Err(format!("Capture interrompue après {:.1} s sur {} s prévues. Le jeu a pu se fermer ou PresentMon a perdu la session.", measured_duration_secs, active.duration_secs));
     }
     let (average_fps, one_percent_low_fps, p99_frame_time_ms, average_frame_time_ms) =
