@@ -373,6 +373,8 @@ export function GameDossier({
       return;
     }
     const gameId = game.id;
+    setHomePrismResourcePacks([]);
+    setHomePrismShaderPacks([]);
     let active = true;
     const loadAssets = async (
       section: "resourcepacks" | "shaderpacks",
