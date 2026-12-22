@@ -425,7 +425,7 @@ export function CapturesView({
   const renderCaptureCard = (item: CaptureItem) => {
     const src = resolveImageSrc(item.path);
     const primaryLabel = item.game_source === "minecraft"
-      ? `(${item.game_name || "Minecraft"}) ${item.custom_title || item.filename}`
+      ? `(${item.game_name || "Minecraft"})(${item.custom_title || item.filename})`
       : item.custom_title || item.game_name || (item.kind === "clip" ? item.filename : "Screenshot");
 
     return (
