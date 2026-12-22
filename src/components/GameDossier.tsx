@@ -1481,7 +1481,7 @@ export function GameDossier({
                   <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2"><Package className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Mods", "Mods")}</h4></div>
-                      <span className="text-[10px] tabular-nums text-white/40">{prismDetails.mods.length}</span>
+                      <span className="text-sm font-semibold tabular-nums text-white/75">{prismDetails.mods.length}</span>
                     </div>
                     {prismDetails.mods.length > 0 ? (
                       <div className="flex flex-col gap-2">
@@ -1501,11 +1501,11 @@ export function GameDossier({
                   <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Shaders", "Shaders")}</h4></div>
-                      <span className="text-[10px] tabular-nums text-white/40">{homePrismShaderPacks.length}</span>
+                      <span className="text-sm font-semibold tabular-nums text-white/75">{homePrismShaderPacks.length}</span>
                     </div>
                     {homePrismShaderPacks.length > 0 ? (
                       <div className="flex flex-col gap-2">
-                        {homePrismShaderPacks.slice(0, 10).map((asset) => (
+                        {homePrismShaderPacks.slice(0, 5).map((asset) => (
                           <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
                             {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Sparkles className="h-3.5 w-3.5 text-white/45" /></div>}
                             <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
@@ -1514,18 +1514,18 @@ export function GameDossier({
                       </div>
                     ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun shader installé.", "No shaders installed.")}</p>}
                     <button type="button" onClick={() => void openPrismInstanceManager("shaderpacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
-                      <span>{homePrismShaderPacks.length > 10 ? `+ ${homePrismShaderPacks.length - 10} ${pick("shaders", "shaders")}` : pick("Voir la liste des shaders", "View all shaders")}</span><span aria-hidden="true">→</span>
+                      <span>{homePrismShaderPacks.length > 5 ? `+ ${homePrismShaderPacks.length - 5} ${pick("shaders", "shaders")}` : pick("Voir la liste des shaders", "View all shaders")}</span><span aria-hidden="true">→</span>
                     </button>
                   </section>
 
                   <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2"><Boxes className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Packs de ressources", "Resource packs")}</h4></div>
-                      <span className="text-[10px] tabular-nums text-white/40">{homePrismResourcePacks.length}</span>
+                      <span className="text-sm font-semibold tabular-nums text-white/75">{homePrismResourcePacks.length}</span>
                     </div>
                     {homePrismResourcePacks.length > 0 ? (
                       <div className="flex flex-col gap-2">
-                        {homePrismResourcePacks.slice(0, 10).map((asset) => (
+                        {homePrismResourcePacks.slice(0, 5).map((asset) => (
                           <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
                             {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Boxes className="h-3.5 w-3.5 text-white/45" /></div>}
                             <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
@@ -1534,7 +1534,7 @@ export function GameDossier({
                       </div>
                     ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun pack de ressources installé.", "No resource packs installed.")}</p>}
                     <button type="button" onClick={() => void openPrismInstanceManager("resourcepacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
-                      <span>{homePrismResourcePacks.length > 10 ? `+ ${homePrismResourcePacks.length - 10} ${pick("packs de ressources", "resource packs")}` : pick("Voir les packs de ressources", "View resource packs")}</span><span aria-hidden="true">→</span>
+                      <span>{homePrismResourcePacks.length > 5 ? `+ ${homePrismResourcePacks.length - 5} ${pick("packs de ressources", "resource packs")}` : pick("Voir les packs de ressources", "View resource packs")}</span><span aria-hidden="true">→</span>
                     </button>
                   </section>
                 </div>
