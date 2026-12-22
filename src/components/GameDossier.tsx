@@ -239,7 +239,9 @@ export function GameDossier({
   const [newServerAddress, setNewServerAddress] = useState("");
   const [savingServers, setSavingServers] = useState(false);
   const [instanceOptions, setInstanceOptions] = useState("");
+  const [instanceConfig, setInstanceConfig] = useState("");
   const [savingInstanceOptions, setSavingInstanceOptions] = useState(false);
+  const [savingInstanceConfig, setSavingInstanceConfig] = useState(false);
   const [consoleLog, setConsoleLog] = useState("");
   const [consoleFind, setConsoleFind] = useState("");
   const [consoleFeedback, setConsoleFeedback] = useState("");
@@ -388,8 +390,14 @@ export function GameDossier({
       setInstanceFiles([]);
       setInstanceAssets([]);
     } else if (instanceManagerTab === "settings") {
-      setInstanceOptions(await api.readPrismInstanceOptions(game.id));
-      setInstanceFiles(await api.getPrismInstanceFiles(game.id, "settings"));
+      const [options, config, files] = await Promise.all([
+        api.readPrismInstanceOptions(game.id),
+        api.readPrismInstanceConfig(game.id),
+        api.getPrismInstanceFiles(game.id, "settings"),
+      ]);
+      setInstanceOptions(options);
+      setInstanceConfig(config);
+      setInstanceFiles(files);
     } else {
       setInstanceFiles(await api.getPrismInstanceFiles(game.id, instanceManagerTab));
       setInstanceAssets([]);
@@ -752,7 +760,7 @@ export function GameDossier({
                     if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
                     else if (!cached) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
                   }
-                  setInstanceFiles([]);
+                  setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods"));
                 } catch(error) { setInstanceFileError(String(error)); }
                 finally { setInstanceFilesLoading(false); }
               }} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
@@ -812,8 +820,12 @@ export function GameDossier({
                           setInstanceServers(await api.getPrismInstanceServers(game.id));
                         } else if (id === "settings") {
                           setInstanceAssets([]);
-                          setInstanceOptions(await api.readPrismInstanceOptions(game.id));
-                          setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
+                          const [options, config, files] = await Promise.all([
+                            api.readPrismInstanceOptions(game.id),
+                            api.readPrismInstanceConfig(game.id),
+                            api.getPrismInstanceFiles(game.id, id),
+                          ]);
+                          setInstanceOptions(options); setInstanceConfig(config); setInstanceFiles(files);
                         } else {
                           setInstanceAssets([]);
                           setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
@@ -900,6 +912,7 @@ export function GameDossier({
                                 </div>
                                 <div className="shrink-0 text-[10px] text-white/40">{formatSize(mod.size_bytes)}</div>
                                 {mod.project_url && <a href={mod.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
+                                {mod.project_id && <button type="button" onClick={async () => { setInstanceFileError(null); try { const result = await api.updatePrismInstanceMod(game.id, mod.file_name); setConsoleFeedback(result); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-blue-400/20 px-2 py-1 text-[10px] text-blue-200 hover:bg-blue-500/10">{pick("Mettre à jour", "Update")}</button>}
                                 <button type="button" onClick={async () => { try { await api.setPrismInstanceModEnabled(game.id, mod.file_name, false); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10">{pick("Désactiver", "Disable")}</button>
                                 <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + mod.file_name + " ?", "Delete " + mod.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", mod.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                               </div>
@@ -950,10 +963,15 @@ export function GameDossier({
                       <div className="mt-4 flex justify-end"><button type="button" disabled={savingServers} onClick={() => void handlePrismServerSave(instanceServers)} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingServers ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les serveurs", "Save servers")}</button></div>
                     </div>
                   ) : instanceManagerTab === "settings" ? (
-                    <div className="flex min-h-0 flex-1 flex-col gap-3">
-                      <div className="text-xs text-white/50">{pick("Paramètres de jeu Minecraft (options.txt). Modifie ce fichier avec précaution.", "Minecraft game settings (options.txt). Edit this file carefully.")}</div>
-                      <textarea value={instanceOptions} onChange={(event) => setInstanceOptions(event.target.value)} spellCheck={false} className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
-                      <div className="flex justify-end"><button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les paramètres", "Save settings")}</button></div>
+                    <div className="min-h-0 flex-1 overflow-y-auto flex flex-col gap-4">
+                      <section className="flex min-h-[220px] flex-1 flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-semibold text-white">Prism · instance.cfg</div><div className="text-[10px] text-white/45">{pick("Configuration de l'instance et options de lancement Prism.", "Prism instance configuration and launch options.")}</div></div><button type="button" disabled={savingInstanceConfig} onClick={async () => { setSavingInstanceConfig(true); setInstanceFileError(null); try { await api.savePrismInstanceConfig(game.id, instanceConfig); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceConfig(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceConfig ? pick("Enregistrement…", "Saving…") : pick("Enregistrer", "Save")}</button></div>
+                        <textarea value={instanceConfig} onChange={(event) => setInstanceConfig(event.target.value)} spellCheck={false} className="min-h-[150px] flex-1 resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                      </section>
+                      <section className="flex min-h-[220px] flex-1 flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-semibold text-white">Minecraft · options.txt</div><div className="text-[10px] text-white/45">{pick("Préférences graphiques et commandes de jeu.", "Minecraft graphics and gameplay preferences.")}</div></div><button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer", "Save")}</button></div>
+                        <textarea value={instanceOptions} onChange={(event) => setInstanceOptions(event.target.value)} spellCheck={false} className="min-h-[150px] flex-1 resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                      </section>
                     </div>
                   ) : instanceManagerTab === "logs" ? (
                     <div className="flex min-h-0 flex-1 flex-col gap-2">
