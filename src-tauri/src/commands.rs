@@ -3326,10 +3326,12 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
     // Keep a metadata snapshot so the user can restore the previous pack profile
     // even when a new release changes Minecraft or its loader.
     fs::create_dir_all(&backup_dir).map_err(|error| format!("Impossible de créer la sauvegarde du modpack : {error}"))?;
+    let instance_cfg_path = instance_dir.join("instance.cfg");
+    let old_manifest_path = instance_dir.join("mrpack").join("modrinth.index.json");
     for (source, relative_backup) in [
         (mmc_pack_path.as_path(), Path::new("mmc-pack.json")),
-        (instance_dir.join("instance.cfg").as_path(), Path::new("instance.cfg")),
-        (instance_dir.join("mrpack").join("modrinth.index.json").as_path(), Path::new("mrpack/modrinth.index.json")),
+        (instance_cfg_path.as_path(), Path::new("instance.cfg")),
+        (old_manifest_path.as_path(), Path::new("mrpack/modrinth.index.json")),
         (managed_files_path.as_path(), Path::new(".kami-modpack-managed.json")),
     ] {
         if source.is_file() {
