@@ -709,7 +709,7 @@ pub fn launch_game(
             .into_iter()
             .find(|game| game.id == id && game.source == source)
             .ok_or_else(|| "This plugin integration is disabled or its instance is no longer available.".to_string())?;
-        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), game.exe_path.clone());
+        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
         crate::plugins::launch_plugin_game(&game)?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
