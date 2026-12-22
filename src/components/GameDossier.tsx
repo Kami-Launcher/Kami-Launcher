@@ -248,6 +248,7 @@ export function GameDossier({
   const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
   const [instanceFiles, setInstanceFiles] = useState<string[]>([]);
   const [instanceScreenshotPaths, setInstanceScreenshotPaths] = useState<string[]>([]);
+  const [previewInstanceScreenshot, setPreviewInstanceScreenshot] = useState<string | null>(null);
   const [instanceAssets, setInstanceAssets] = useState<PrismInstanceAsset[]>([]);
   const [instanceFilesLoading, setInstanceFilesLoading] = useState(false);
   const [instanceFileError, setInstanceFileError] = useState<string | null>(null);
@@ -1285,7 +1286,9 @@ export function GameDossier({
                           {instanceScreenshotPaths.map((path) => {
                             const filename = path.split(/[\\/]/).pop() || path;
                             return <div key={path} className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
-                              <img src={resolveImageSrc(path)} alt={filename} loading="lazy" className="aspect-video w-full bg-black/30 object-cover" />
+                              <button type="button" onClick={() => setPreviewInstanceScreenshot(path)} title={pick("Afficher en grand", "View full size")} className="block w-full cursor-zoom-in bg-black/30">
+                                <img src={resolveImageSrc(path)} alt={filename} loading="lazy" className="aspect-video w-full object-cover transition-opacity hover:opacity-85" />
+                              </button>
                               <div className="flex items-center gap-2 p-2">
                                 <span className="min-w-0 flex-1 truncate text-[10px] text-white/75" title={filename}>{filename}</span>
                                 <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer cette capture ?", "Delete this screenshot?"))) return; try { await api.deletePrismInstanceFile(game.id, "screenshots", filename); const [files, paths] = await Promise.all([api.getPrismInstanceFiles(game.id, "screenshots"), api.getPrismInstanceScreenshotPaths(game.id)]); setInstanceFiles(files); setInstanceScreenshotPaths(paths); await api.syncAllPrismInstanceScreenshots(); } catch (error) { setInstanceFileError(String(error)); } }} className="rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
@@ -1441,6 +1444,27 @@ export function GameDossier({
             </section>
           </div>
         ), document.body)}
+
+        {previewInstanceScreenshot && createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+            onClick={() => setPreviewInstanceScreenshot(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label={pick("Aperçu de la capture", "Screenshot preview")}
+          >
+            <button type="button" onClick={() => setPreviewInstanceScreenshot(null)} aria-label={pick("Fermer", "Close")} className="absolute right-5 top-5 z-10 rounded-full border border-white/15 bg-black/60 p-2 text-white/80 transition hover:bg-white/15 hover:text-white">
+              <X className="h-5 w-5" />
+            </button>
+            <img
+              src={resolveImageSrc(previewInstanceScreenshot)}
+              alt={previewInstanceScreenshot.split(/[\\/]/).pop() || ""}
+              onClick={(event) => event.stopPropagation()}
+              className="max-h-[92vh] max-w-[94vw] rounded-lg object-contain shadow-2xl"
+            />
+          </div>,
+          document.body
+        )}
 
         {/* Prism instance: loader and installed mods resolved through Modrinth hashes */}
         {game.source === "prism" && (
