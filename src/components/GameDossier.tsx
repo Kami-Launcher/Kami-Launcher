@@ -117,6 +117,15 @@ function rememberPrismAssets(instanceId: string, section: "resourcepacks" | "sha
   } catch { /* The manager remains usable if local storage is unavailable or full. */ }
 }
 
+function invalidatePrismAssetsCache(instanceId: string): void {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(PRISM_ASSETS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismAssets>;
+    delete cache[`${instanceId}:resourcepacks`];
+    delete cache[`${instanceId}:shaderpacks`];
+    window.localStorage.setItem(PRISM_ASSETS_CACHE_KEY, JSON.stringify(cache));
+  } catch { /* The next explicit refresh will repopulate the cache. */ }
+}
+
 const PRISM_MODS_CACHE_KEY = "game-launcher.prism-mods-cache";
 const PRISM_MODS_CACHE_TTL = 30 * 60 * 1000;
 
@@ -534,7 +543,9 @@ export function GameDossier({
       ]);
       if (!fresh) throw new Error(pick("Modpack mis à jour, mais impossible de relire les informations de l'instance.", "Modpack updated, but instance details could not be reloaded."));
       rememberPrismMods(game.id, fresh);
+      invalidatePrismAssetsCache(game.id);
       setPrismDetails(fresh);
+      setInstanceAssets([]);
       setInstanceFiles(files);
       setSelectedModpackVersionId(fresh.modpack?.version_id ?? selected.id);
       setPrismModUpdates(new Set());
