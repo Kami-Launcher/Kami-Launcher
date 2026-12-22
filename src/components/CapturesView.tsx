@@ -424,10 +424,18 @@ export function CapturesView({
 
   const renderCaptureCard = (item: CaptureItem) => {
     const src = resolveImageSrc(item.path);
-    const primaryLabel =
-      item.custom_title ||
-      item.game_name ||
-      (item.kind === "clip" ? "Clip" : "Screenshot");
+    const instanceSlug = (item.game_name || "Minecraft")
+      .split("")
+      .map((character) => /[a-z0-9]/i.test(character) ? character.toLowerCase() : "-")
+      .join("")
+      .replace(/^-+|-+$/g, "");
+    const instancePrefix = `minecraft-${instanceSlug}-`;
+    const sourceFilename = item.filename.startsWith(instancePrefix)
+      ? item.filename.slice(instancePrefix.length)
+      : item.filename;
+    const primaryLabel = item.game_source === "minecraft"
+      ? `${item.game_name || "Minecraft"} ${item.custom_title || sourceFilename}`
+      : item.custom_title || item.game_name || (item.kind === "clip" ? item.filename : "Screenshot");
 
     return (
       <div
@@ -453,7 +461,7 @@ export function CapturesView({
           )}
 
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-            {item.kind === "clip" && (
+            {(
               <button
                 type="button"
                 onClick={(e) => {
@@ -462,8 +470,8 @@ export function CapturesView({
                   setRenameTitle(item.custom_title ?? "");
                   setRenameError(null);
                 }}
-                title={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
-                aria-label={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                title={pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
+                aria-label={pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
                 className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -548,11 +556,9 @@ export function CapturesView({
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-white/85 truncate">
-            {primaryLabel}
-            {item.trigger_label
-              ? ` · ${item.trigger_label}`
-              : ` · ${formatCaptureDate(item.created_at, locale)}`}
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-white/85 truncate">
+            {item.game_source === "minecraft" && <span title={item.game_name || "Minecraft"} className="shrink-0 rounded-md border border-emerald-300/20 bg-emerald-300/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200">Minecraft</span>}
+            <span className="truncate">{primaryLabel}{item.trigger_label ? ` · ${item.trigger_label}` : ` · ${formatCaptureDate(item.created_at, locale)}`}</span>
           </span>
           <span className="text-white/45 tabular-nums shrink-0">
             {formatSize(item.size_bytes)}
@@ -1240,7 +1246,7 @@ export function CapturesView({
               >
                 <div className="mb-4">
                   <h3 className="text-sm font-semibold">
-                    {pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                    {pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
                   </h3>
                   <p className="mt-1 text-xs text-white/45">{renameDialog.filename}</p>
                 </div>

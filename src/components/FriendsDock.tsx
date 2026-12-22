@@ -443,7 +443,7 @@ export function FriendsDock({ friends, allFriends, onHide }: FriendsDockProps) {
                           const dot = inGame ? "bg-emerald-400" : online ? "bg-sky-400" : "bg-zinc-500";
                           const avatar = resolveImageSrc(friend.avatar_url);
                           return (
-                            <div key={friend.steam_id} className="flex items-center gap-1 rounded-xl pr-2 hover:bg-white/[0.07] transition-colors">
+                            <div key={friend.steam_id} className="mb-1.5 flex items-center gap-1 rounded-2xl border border-white/[0.07] bg-white/[0.035] pr-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)] backdrop-blur-md transition-colors hover:border-white/[0.12] hover:bg-white/[0.075]">
                             <button type="button" onClick={() => void openSteamProfile(friend)} className="min-w-0 flex-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-left">
                               <div className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden bg-zinc-800">
                                 {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs text-white/60">{friend.persona_name.slice(0, 2).toUpperCase()}</div>}

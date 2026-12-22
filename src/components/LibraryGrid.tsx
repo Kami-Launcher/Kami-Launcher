@@ -24,6 +24,8 @@ interface LibraryGridProps {
   onPlayGame: (game: Game) => void;
   onStopGame: (game: Game) => void;
   onToggleFavorite: (game: Game) => void;
+  favoriteOrder?: string[];
+  onReorderFavorites?: (favoriteIds: string[]) => void;
   hiddenGameIds?: string[];
   showHiddenSection?: boolean;
   onOpenSettings: () => void;
@@ -191,6 +193,8 @@ export function LibraryGrid({
   onPlayGame,
   onStopGame,
   onToggleFavorite,
+  favoriteOrder = [],
+  onReorderFavorites,
   hiddenGameIds = [],
   showHiddenSection = false,
   onOpenSettings,
@@ -201,6 +205,7 @@ export function LibraryGrid({
   onDebug,
 }: LibraryGridProps) {
   const leavingGuard = useLeavingGuard();
+  const [draggedFavoriteId, setDraggedFavoriteId] = useState<string | null>(null);
   useEffect(() => {
     onDebug?.("mount", "LibraryGrid mounted");
     return () => onDebug?.("mount", "LibraryGrid unmounted");
@@ -257,6 +262,11 @@ export function LibraryGrid({
     });
 
     list.sort((a, b) => {
+      if (filter === "favorites" && !q) {
+        const ai = favoriteOrder.indexOf(a.id);
+        const bi = favoriteOrder.indexOf(b.id);
+        return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+      }
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "playtime") {
         return b.playtime_minutes - a.playtime_minutes || a.name.localeCompare(b.name);
@@ -267,7 +277,7 @@ export function LibraryGrid({
       return b.last_played - a.last_played || a.name.localeCompare(b.name);
     });
     return list;
-  }, [combinedGames, search, filter, sort, hiddenGameIds]);
+  }, [combinedGames, search, filter, sort, hiddenGameIds, favoriteOrder]);
 
   const filters = useMemo<{ id: FilterKind; label: string }[]>(() => {
     const present = new Set<GameSource>(games.map((g) => g.source));
@@ -466,19 +476,50 @@ export function LibraryGrid({
           ) : displayMode === "grid" ? (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-5 pb-4">
               {filteredGames.map((game) => (
-                <LibraryCard
+                <div
                   key={game.id}
-                  game={game}
-                  isRunning={runningGameIds.has(game.id)}
-                  onSelect={() => {
-                    onSelectGame(game);
-                    onClose();
+                  draggable={filter === "favorites" && !search.trim()}
+                  onDragStart={(event) => {
+                    if (filter !== "favorites" || search.trim()) return;
+                    setDraggedFavoriteId(game.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", game.id);
                   }}
-                  onPlay={() => onPlayGame(game)}
-                  onStop={() => onStopGame(game)}
-                  onToggleFavorite={() => onToggleFavorite(game)}
-                  resolveImageSrc={resolveImageSrc}
-                />
+                  onDragOver={(event) => {
+                    if (draggedFavoriteId && draggedFavoriteId !== game.id) {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const sourceId = draggedFavoriteId || event.dataTransfer.getData("text/plain");
+                    if (!sourceId || sourceId === game.id || !onReorderFavorites) return;
+                    const ordered = [...favoriteOrder];
+                    const from = ordered.indexOf(sourceId);
+                    const to = ordered.indexOf(game.id);
+                    if (from < 0 || to < 0) return;
+                    ordered.splice(from, 1);
+                    ordered.splice(to, 0, sourceId);
+                    onReorderFavorites(ordered);
+                    setDraggedFavoriteId(null);
+                  }}
+                  onDragEnd={() => setDraggedFavoriteId(null)}
+                  className={filter === "favorites" && !search.trim() ? "cursor-grab active:cursor-grabbing" : ""}
+                >
+                  <LibraryCard
+                    game={game}
+                    isRunning={runningGameIds.has(game.id)}
+                    onSelect={() => {
+                      onSelectGame(game);
+                      onClose();
+                    }}
+                    onPlay={() => onPlayGame(game)}
+                    onStop={() => onStopGame(game)}
+                    onToggleFavorite={() => onToggleFavorite(game)}
+                    resolveImageSrc={resolveImageSrc}
+                  />
+                </div>
               ))}
             </div>
           ) : (

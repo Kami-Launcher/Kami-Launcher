@@ -28,6 +28,11 @@ import type {
   PlatformInfo,
   PluginInfo,
   PrismInstanceDetails,
+  PrismInstanceAsset,
+  PrismInstalledMod,
+  PrismModpackVersion,
+  PrismModrinthProject,
+  PrismServerEntry,
   PlaytimeAnalytics,
   ProfileCustomization,
   ReplayStatus,
@@ -227,6 +232,8 @@ export const api = {
     invoke<AppSettings>("update_capture_settings", { captureSettings }),
   toggleFavorite: (gameId: string) =>
     invoke<string[]>("toggle_favorite", { gameId }),
+  setFavoriteOrder: (favoriteIds: string[]) =>
+    invoke<string[]>("set_favorite_order", { favoriteIds }),
   setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
     invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),
@@ -300,6 +307,56 @@ export const api = {
     invoke<GameDetails | null>("get_game_details", { appid }),
   getPrismInstanceDetails: (gameId: string) =>
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
+  getPrismInstanceModUpdates: (gameId: string, mods: PrismInstalledMod[]) =>
+    invoke<string[]>("get_prism_instance_mod_updates", { gameId, mods }),
+  getPrismInstanceModpackVersions: (gameId: string) =>
+    invoke<PrismModpackVersion[]>("get_prism_instance_modpack_versions", { gameId }),
+  updatePrismInstanceModpack: (gameId: string, versionId: string) =>
+    invoke<string>("update_prism_instance_modpack", { gameId, versionId }),
+  getPrismInstanceAssetMetadata: (gameId: string, section: string) =>
+    invoke<PrismInstanceAsset[]>("get_prism_instance_asset_metadata", { gameId, section }),
+  getPrismInstanceFiles: (gameId: string, section: string) =>
+    invoke<string[]>("get_prism_instance_files", { gameId, section }),
+  getPrismInstanceScreenshotPaths: (gameId: string) =>
+    invoke<string[]>("get_prism_instance_screenshot_paths", { gameId }),
+  syncAllPrismInstanceScreenshots: () =>
+    invoke<CaptureItem[]>("sync_all_prism_instance_screenshots"),
+  readPrismInstanceTextFile: (gameId: string, section: string, name: string) =>
+    invoke<string>("read_prism_instance_text_file", { gameId, section, name }),
+  openPrismInstanceLocation: (gameId: string, section: string) =>
+    invoke<void>("open_prism_instance_location", { gameId, section }),
+  deletePrismInstanceFile: (gameId: string, section: string, name: string) =>
+    invoke<void>("delete_prism_instance_file", { gameId, section, name }),
+  setPrismInstanceModEnabled: (gameId: string, fileName: string, enabled: boolean) =>
+    invoke<string>("set_prism_instance_mod_enabled", { gameId, fileName, enabled }),
+  searchPrismModrinthProjects: (gameId: string, section: string, query: string) =>
+    invoke<PrismModrinthProject[]>("search_prism_modrinth_projects", { gameId, section, query }),
+  installPrismModrinthProject: (gameId: string, section: string, projectId: string) =>
+    invoke<string>("install_prism_modrinth_project", { gameId, section, projectId }),
+  importPrismInstanceFile: (gameId: string, section: string, sourcePath: string) =>
+    invoke<string>("import_prism_instance_file", { gameId, section, sourcePath }),
+  importPrismInstanceWorld: (gameId: string, sourcePath: string) =>
+    invoke<string>("import_prism_instance_world", { gameId, sourcePath }),
+  backupPrismInstanceWorld: (gameId: string, worldName: string) =>
+    invoke<string>("backup_prism_instance_world", { gameId, worldName }),
+  readPrismInstanceOptions: (gameId: string) =>
+    invoke<string>("read_prism_instance_options", { gameId }),
+  savePrismInstanceOptions: (gameId: string, contents: string) =>
+    invoke<void>("save_prism_instance_options", { gameId, contents }),
+  getPrismInstanceConsoleLog: (gameId: string) =>
+    invoke<string>("get_prism_instance_console_log", { gameId }),
+  uploadPrismInstanceConsoleLog: (gameId: string) =>
+    invoke<string>("upload_prism_instance_console_log", { gameId }),
+  getPrismInstanceServers: (gameId: string) =>
+    invoke<PrismServerEntry[]>("get_prism_instance_servers", { gameId }),
+  savePrismInstanceServers: (gameId: string, servers: PrismServerEntry[]) =>
+    invoke<void>("save_prism_instance_servers", { gameId, servers }),
+  updatePrismInstanceMod: (gameId: string, fileName: string) =>
+    invoke<string>("update_prism_instance_mod", { gameId, fileName }),
+  readPrismInstanceConfig: (gameId: string) =>
+    invoke<string>("read_prism_instance_config", { gameId }),
+  savePrismInstanceConfig: (gameId: string, contents: string) =>
+    invoke<void>("save_prism_instance_config", { gameId, contents }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
   setPlaytimeOffset: (gameId: string, minutes: number) =>

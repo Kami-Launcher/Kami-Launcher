@@ -173,12 +173,57 @@ export interface PrismInstalledMod {
   project_id: string | null;
 }
 
+export interface PrismManagedPack {
+  pack_type: string;
+  name: string;
+  project_id: string | null;
+  version_id: string | null;
+  version_name: string | null;
+  url: string | null;
+  icon_url: string | null;
+}
+
+export interface PrismModpackVersion {
+  id: string;
+  version_number: string;
+  name: string;
+  date_published: string;
+  game_versions: string[];
+  loaders: string[];
+}
+
+export interface PrismInstanceAsset {
+  file_name: string;
+  size_bytes: number;
+  title: string;
+  description: string | null;
+  icon_url: string | null;
+  project_url: string | null;
+  version: string | null;
+  project_id: string | null;
+}
+
 export interface PrismInstanceDetails {
   size_on_disk: number;
   minecraft_version: string | null;
   mod_loader: string | null;
   mods: PrismInstalledMod[];
   modrinth_matched: number;
+  modpack: PrismManagedPack | null;
+}
+
+export interface PrismModrinthProject {
+  project_id: string;
+  title: string;
+  description: string | null;
+  icon_url: string | null;
+  downloads: number;
+  latest_version: string | null;
+}
+
+export interface PrismServerEntry {
+  name: string;
+  address: string;
 }
 
 export type VideoCodec = "h264" | "hevc" | "av1";
@@ -369,6 +414,7 @@ export interface CaptureItem {
   created_at: number;
   size_bytes: number;
   game_name: string | null;
+  game_source?: string | null;
   auto_captured: boolean;
   trigger_label: string | null;
   pinned: boolean;

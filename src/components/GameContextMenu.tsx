@@ -116,7 +116,7 @@ export function GameContextMenu({ scope, hiddenIds, statsExcludedIds, onSetGameV
     setMenu(null);
   };
   const game = scope === "library" ? games.find((item) => item.id === menu.id) : undefined;
-  const itemClass = "w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/15";
+  const itemClass = "mb-1.5 w-full rounded-xl px-3 py-2.5 text-left text-xs text-white transition-colors hover:bg-white/15";
 
   return (
     <>

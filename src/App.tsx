@@ -632,32 +632,49 @@ export default function App() {
     activeLibraryScansRef.current += 1;
     setRefreshingLibrary(true);
     const scanStartedAt = Date.now();
+    const pending = new Set<string>();
+
+    // Apply each result as soon as it arrives instead of making the whole UI
+    // wait for the slowest library/statistics probe.
+    const load = <T,>(name: string, request: () => Promise<T>, apply: (value: T) => void) => {
+      pending.add(name);
+      return Promise.resolve()
+        .then(request)
+        .then(apply)
+        .catch((error) => {
+          dlog("startup", `${name} loading failed`, String(error));
+        })
+        .finally(() => pending.delete(name));
+    };
+
     try {
-      const [
-        fetchedGames,
-        fetchedSettings,
-        detectedPath,
-        detectedEpicPath,
-        fetchedAnalytics,
-      ] = await Promise.all([
-        api.getGames(),
-        api.getSettings(),
-        api.getSteamPath(),
-        api.getEpicPath(),
-        api.getPlaytimeAnalytics(),
-      ]);
-      setGames(fetchedGames);
-      setSettings(fetchedSettings);
-      setSettingsReady(true);
-      setSteamPath(detectedPath);
-      setEpicPath(detectedEpicPath);
-      setAnalytics(fetchedAnalytics);
-      setSelectedGameId((prev) => {
-        if (prev && fetchedGames.some((g) => g.id === prev)) return prev;
-        return fetchedGames[0]?.id ?? null;
+      const tasks = [
+        load("games", () => api.getGames(), (fetchedGames) => {
+          setGames(fetchedGames);
+          setSelectedGameId((prev) => {
+            if (prev && fetchedGames.some((game) => game.id === prev)) return prev;
+            return fetchedGames[0]?.id ?? null;
+          });
+        }),
+        load("settings", () => api.getSettings(), setSettings).finally(() => setSettingsReady(true)),
+        load("Steam path", () => api.getSteamPath(), setSteamPath),
+        load("Epic path", () => api.getEpicPath(), setEpicPath),
+        load("playtime analytics", () => api.getPlaytimeAnalytics(), setAnalytics),
+      ];
+
+      // A stalled native scan must never leave the startup splash on screen
+      // forever. Slow commands remain active and still update the UI when done.
+      const startupDeadline = new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          if (pending.size > 0) {
+            dlog("startup", "Loading deadline reached; continuing with pending tasks", [...pending]);
+          }
+          setSettingsReady(true);
+          resolve();
+        }, 12_000);
       });
-    } catch (err) {
-      showToast(`Erreur de scan: ${String(err)}`);
+      await Promise.race([Promise.all(tasks).then(() => undefined), startupDeadline]);
+      setSettingsReady(true);
     } finally {
       // Keep the visual scan indicator on screen long enough to be perceived,
       // even when the parallel library scan completes very quickly.
@@ -672,7 +689,7 @@ export default function App() {
         setRefreshingLibrary(false);
       }
     }
-  }, [showToast]);
+  }, []);
 
   const loadRunningGames = useCallback(async () => {
     try {
@@ -697,6 +714,10 @@ export default function App() {
 
   const loadCaptures = useCallback(async () => {
     try {
+      // Import newly-created screenshots from every detected Prism instance before listing captures.
+      await api.syncAllPrismInstanceScreenshots().catch((error) =>
+        dlog("captures", "Minecraft screenshot sync skipped", error)
+      );
       const [items, status] = await Promise.all([
         api.listCaptures(),
         api.getReplayStatus(),
@@ -856,6 +877,14 @@ export default function App() {
     return () => clearInterval(interval);
   }, [loadSocial]);
 
+  // Refresh the capture library while it is open so new Minecraft screenshots appear automatically.
+  useEffect(() => {
+    if (viewMode !== "captures") return;
+    void loadCaptures();
+    const timer = window.setInterval(() => void loadCaptures(), 30000);
+    return () => window.clearInterval(timer);
+  }, [viewMode, loadCaptures]);
+
   // Live telemetry polling while Captures overlay is open (buffered seconds, active game, audio state)
   useEffect(() => {
     if (viewMode !== "captures") return;
@@ -912,7 +941,9 @@ export default function App() {
   );
 
   const quickDockGames = useMemo(() => {
-    const favs = visibleGames.filter((g) => g.is_favorite);
+    const favoriteMap = new Map(visibleGames.filter((g) => g.is_favorite).map((g) => [g.id, g]));
+    const favs = (settings.favorites ?? []).map((id) => favoriteMap.get(id)).filter((g): g is Game => Boolean(g));
+    for (const g of favoriteMap.values()) if (!favs.some((fav) => fav.id === g.id)) favs.push(g);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -925,12 +956,14 @@ export default function App() {
     const limit = Math.min(16, Math.max(favs.length, configured));
     // Squeezed when the window is too small (never saved).
     return merged.slice(0, Math.min(limit, capQuick ?? 99));
-  }, [visibleGames, quickListGames, settings.right_list_count, capQuick]);
+  }, [visibleGames, quickListGames, settings.favorites, settings.right_list_count, capQuick]);
 
   // The dock of the other pages has its own number of icons.
   const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
   const otherDockGames = useMemo(() => {
-    const favs = visibleGames.filter((g) => g.is_favorite);
+    const favoriteMap = new Map(visibleGames.filter((g) => g.is_favorite).map((g) => [g.id, g]));
+    const favs = (settings.favorites ?? []).map((id) => favoriteMap.get(id)).filter((g): g is Game => Boolean(g));
+    for (const g of favoriteMap.values()) if (!favs.some((fav) => fav.id === g.id)) favs.push(g);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -941,7 +974,7 @@ export default function App() {
     }
     const configured = Math.min(16, Math.max(4, otherDockCount));
     return merged.slice(0, Math.min(16, Math.max(favs.length, configured), capQuick2 ?? 99));
-  }, [visibleGames, quickListGames, otherDockCount, capQuick2]);
+  }, [visibleGames, quickListGames, settings.favorites, otherDockCount, capQuick2]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
@@ -1054,6 +1087,18 @@ export default function App() {
       showToast(
         `${pick("Erreur favoris", "Favorites error", "Error de favoritos", "Favoriten-Fehler")}: ${String(err)}`
       );
+    }
+  };
+
+  const handleReorderFavorites = async (favoriteIds: string[]) => {
+    const previous = settings.favorites;
+    setSettings((prev) => ({ ...prev, favorites: favoriteIds }));
+    try {
+      const saved = await api.setFavoriteOrder(favoriteIds);
+      setSettings((prev) => ({ ...prev, favorites: saved }));
+    } catch (error) {
+      setSettings((prev) => ({ ...prev, favorites: previous }));
+      showToast(`Erreur de réorganisation des favoris : ${String(error)}`);
     }
   };
 
@@ -1525,10 +1570,10 @@ export default function App() {
       );
       showToast(
         pick(
-          customTitle ? "Clip renommé" : "Nom personnalisé supprimé",
-          customTitle ? "Clip renamed" : "Custom name cleared",
-          customTitle ? "Clip renombrado" : "Nombre personalizado eliminado",
-          customTitle ? "Clip umbenannt" : "Eigener Name entfernt"
+          customTitle ? "Capture renommée" : "Nom personnalisé supprimé",
+          customTitle ? "Capture renamed" : "Custom name cleared",
+          customTitle ? "Captura renombrada" : "Nombre personalizado eliminado",
+          customTitle ? "Aufnahme umbenannt" : "Eigener Name entfernt"
         )
       );
     } catch (err) {
@@ -2125,6 +2170,8 @@ export default function App() {
               onPlayGame={(g) => void handlePlay(g)}
               onStopGame={(g) => void handleStop(g)}
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
+              favoriteOrder={settings.favorites ?? []}
+              onReorderFavorites={(ids) => void handleReorderFavorites(ids)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
               showHiddenSection={showHiddenSection}
               onOpenSettings={() => openSettings("local")}

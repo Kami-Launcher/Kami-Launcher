@@ -279,8 +279,14 @@ fn instance_to_game(info: InstanceInfo) -> Game {
     let icon_url = info
         .icon_path
         .as_ref()
-        .filter(|p| p.is_file())
         .map(|p| p.to_string_lossy().to_string())
+        // Modrinth stores project icons as remote CDN URLs in profile metadata,
+        // while Prism and older Modrinth profiles use local icon files.
+        .filter(|value| {
+            value.starts_with("https://")
+                || value.starts_with("http://")
+                || info.icon_path.as_ref().is_some_and(|p| p.is_file())
+        })
         .unwrap_or_else(|| cover_url.clone());
     let last_played = info.last_played.max(last_log_time(&info.game_dir));
     let slug = slugify(&info.key);

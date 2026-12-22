@@ -85,6 +85,8 @@ struct HotkeyRegistry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct CaptureMetaEntry {
     game_name: Option<String>,
+    #[serde(default)]
+    game_source: Option<String>,
     auto_captured: bool,
     trigger_label: Option<String>,
     #[serde(default)]
@@ -1946,6 +1948,7 @@ pub fn save_replay_clip_with_meta(
                 &filename,
                 CaptureMetaEntry {
                     game_name: resolved_game.clone(),
+                    game_source: None,
                     auto_captured,
                     trigger_label: trigger_label.clone(),
                     pinned: false,
@@ -1976,6 +1979,7 @@ pub fn save_replay_clip_with_meta(
                 created_at: ts,
                 size_bytes: fs::metadata(&out_path).map(|meta| meta.len()).unwrap_or(0),
                 game_name: resolved_game,
+                game_source: None,
                 auto_captured,
                 trigger_label,
                 pinned: false,
@@ -2082,6 +2086,7 @@ pub fn trim_clip(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Découpé".to_string()),
             pinned: false,
@@ -2100,6 +2105,7 @@ pub fn trim_clip(
         created_at: ts,
         size_bytes,
         game_name,
+        game_source: None,
         auto_captured: false,
         trigger_label: Some("Découpé".to_string()),
         pinned: false,
@@ -2275,6 +2281,7 @@ pub fn apply_clip_audio_volumes(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured,
             trigger_label: Some("Volumes audio ajustés".to_string()),
             pinned: false,
@@ -2293,6 +2300,7 @@ pub fn apply_clip_audio_volumes(
         created_at: ts,
         size_bytes: fs::metadata(&out_path).map(|meta| meta.len()).unwrap_or(0),
         game_name,
+        game_source: None,
         auto_captured,
         trigger_label: Some("Volumes audio ajustés".to_string()),
         pinned: false,
@@ -2568,6 +2576,7 @@ pub fn capture_clip_frame(
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Image du clip".to_string()),
             pinned: false,
@@ -2593,6 +2602,7 @@ pub fn capture_clip_frame(
         created_at: ts,
         size_bytes,
         game_name,
+        game_source: None,
         auto_captured: false,
         trigger_label: Some("Image du clip".to_string()),
         pinned: false,
@@ -2706,6 +2716,7 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
         &filename,
         CaptureMetaEntry {
             game_name: game_name.clone(),
+                    game_source: None,
             auto_captured: false,
             trigger_label: Some("Discord <10Mo".to_string()),
             pinned: false,
@@ -2727,6 +2738,7 @@ pub fn compress_for_discord(app: &AppHandle, path: String) -> Result<CaptureItem
         created_at: ts,
         size_bytes,
         game_name,
+        game_source: None,
         auto_captured: false,
         trigger_label: Some("Discord <10Mo".to_string()),
         pinned: false,
@@ -3358,6 +3370,7 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
             &filename,
             CaptureMetaEntry {
                 game_name: game_name.clone(),
+                    game_source: None,
                 auto_captured: false,
                 trigger_label: None,
                 pinned: false,
@@ -3378,6 +3391,7 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
         created_at: ts,
         size_bytes,
         game_name,
+        game_source: None,
         auto_captured: false,
         trigger_label: None,
         pinned: false,
@@ -3385,6 +3399,38 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
         markers: Vec::new(),
         audio_tracks: Vec::new(),
     })
+}
+
+pub fn import_instance_screenshot(app: &AppHandle, source: &Path, game_name: &str) -> Result<(), String> {
+    let source = fs::canonicalize(source).map_err(|error| format!("Capture Minecraft inaccessible : {error}"))?;
+    if !source.is_file() {
+        return Err("La capture Minecraft n'est pas un fichier.".to_string());
+    }
+    let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        return Ok(());
+    }
+    let dir = captures_dir(app)?;
+    let raw_name = source.file_name().and_then(|value| value.to_str()).unwrap_or("screenshot.png");
+    let slug = game_name.chars().map(|value| if value.is_ascii_alphanumeric() { value.to_ascii_lowercase() } else if value.is_whitespace() || value == '-' || value == '_' { '-' } else { '-' }).collect::<String>();
+    let filename = format!("minecraft-{}-{}", slug.trim_matches('-'), raw_name);
+    let destination = dir.join(&filename);
+    let mut metadata = load_meta_map(&dir);
+    if destination.exists() {
+        if metadata.get(&filename).is_some_and(|entry| {
+            entry.game_source.as_deref() == Some("minecraft")
+                && entry.game_name.as_deref() == Some(game_name)
+        }) {
+            return Ok(());
+        }
+    } else {
+        fs::copy(&source, &destination).map_err(|error| format!("Impossible de synchroniser la capture : {error}"))?;
+    }
+    let mut entry = metadata.remove(&filename).unwrap_or_default();
+    entry.game_name = Some(game_name.to_string());
+    entry.game_source = Some("minecraft".to_string());
+    save_meta_entry(&dir, &filename, entry);
+    Ok(())
 }
 
 pub fn list_captures(app: &AppHandle) -> Vec<CaptureItem> {
@@ -3435,6 +3481,7 @@ pub fn list_captures(app: &AppHandle) -> Vec<CaptureItem> {
             created_at,
             size_bytes: meta.len(),
             game_name: cap_meta.and_then(|m| m.game_name.clone()),
+            game_source: cap_meta.and_then(|m| m.game_source.clone()),
             auto_captured: cap_meta.map(|m| m.auto_captured).unwrap_or(false),
             trigger_label: cap_meta.and_then(|m| m.trigger_label.clone()),
             pinned: cap_meta.map(|m| m.pinned).unwrap_or(false),

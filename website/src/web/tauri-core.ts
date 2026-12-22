@@ -659,6 +659,7 @@ const prismDemoDetails: Record<string, PrismInstanceDetails> = {
     minecraft_version: "1.20.1",
     mod_loader: "Forge 47.3.0",
     modrinth_matched: 8,
+    modpack: null,
     mods: [
       { file_name: "embeddium-0.3.31.jar", size_bytes: 7_800_000, title: "Embeddium", description: "Optimisation du rendu et des performances.", icon_url: null, project_url: "https://modrinth.com/mod/embeddium", version: "0.3.31", project_id: "embeddium" },
       { file_name: "oculus-mc1.20.1-1.7.0.jar", size_bytes: 3_900_000, title: "Oculus", description: "Compatibilité shaders pour Forge.", icon_url: null, project_url: "https://modrinth.com/mod/oculus", version: "1.7.0", project_id: "oculus" },
@@ -675,6 +676,7 @@ const prismDemoDetails: Record<string, PrismInstanceDetails> = {
     minecraft_version: "1.21.1",
     mod_loader: "Fabric 0.16.5",
     modrinth_matched: 7,
+    modpack: null,
     mods: [
       { file_name: "Cobblemon-fabric-1.6.1+1.21.1.jar", size_bytes: 18_400_000, title: "Cobblemon", description: "Ajoute un univers de créatures à collectionner dans Minecraft.", icon_url: null, project_url: "https://modrinth.com/mod/cobblemon", version: "1.6.1", project_id: "cobblemon" },
       { file_name: "fabric-api-0.110.0+1.21.1.jar", size_bytes: 2_200_000, title: "Fabric API", description: "Bibliothèque commune aux mods Fabric.", icon_url: null, project_url: "https://modrinth.com/mod/fabric-api", version: "0.110.0", project_id: "fabric-api" },
