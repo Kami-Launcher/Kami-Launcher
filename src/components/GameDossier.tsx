@@ -585,8 +585,12 @@ export function GameDossier({
               </div>
               <button type="button" onClick={async () => {
                 setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
-                try { setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods")); }
-                catch(error) { setInstanceFileError(String(error)); }
+                try {
+                  const fresh = await api.getPrismInstanceDetails(game.id);
+                  if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
+                  else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                  setInstanceFiles([]);
+                } catch(error) { setInstanceFileError(String(error)); }
                 finally { setInstanceFilesLoading(false); }
               }} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
                 <SettingsIcon className="h-3.5 w-3.5" /> {pick("Ouvrir la gestion", "Open manager", "Abrir gestión", "Verwaltung öffnen")}
