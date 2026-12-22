@@ -85,6 +85,8 @@ struct HotkeyRegistry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct CaptureMetaEntry {
     game_name: Option<String>,
+    #[serde(default)]
+    game_source: Option<String>,
     auto_captured: bool,
     trigger_label: Option<String>,
     #[serde(default)]
@@ -3387,6 +3389,30 @@ pub fn take_screenshot(app: &AppHandle) -> Result<CaptureItem, String> {
     })
 }
 
+pub fn import_instance_screenshot(app: &AppHandle, source: &Path, game_name: &str) -> Result<(), String> {
+    let source = fs::canonicalize(source).map_err(|error| format!("Capture Minecraft inaccessible : {error}"))?;
+    if !source.is_file() {
+        return Err("La capture Minecraft n'est pas un fichier.".to_string());
+    }
+    let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        return Ok(());
+    }
+    let dir = captures_dir(app)?;
+    let raw_name = source.file_name().and_then(|value| value.to_str()).unwrap_or("screenshot.png");
+    let slug = game_name.chars().map(|value| if value.is_ascii_alphanumeric() { value.to_ascii_lowercase() } else if value.is_whitespace() || value == '-' || value == '_' { '-' } else { '-' }).collect::<String>();
+    let filename = format!("minecraft-{}-{}", slug.trim_matches('-'), raw_name);
+    let destination = dir.join(&filename);
+    if !destination.exists() {
+        fs::copy(&source, &destination).map_err(|error| format!("Impossible de synchroniser la capture : {error}"))?;
+    }
+    let mut entry = load_meta_map(&dir).remove(&filename).unwrap_or_default();
+    entry.game_name = Some(game_name.to_string());
+    entry.game_source = Some("minecraft".to_string());
+    save_meta_entry(&dir, &filename, entry);
+    Ok(())
+}
+
 pub fn list_captures(app: &AppHandle) -> Vec<CaptureItem> {
     let Ok(dir) = captures_dir(app) else {
         return Vec::new();
@@ -3435,6 +3461,7 @@ pub fn list_captures(app: &AppHandle) -> Vec<CaptureItem> {
             created_at,
             size_bytes: meta.len(),
             game_name: cap_meta.and_then(|m| m.game_name.clone()),
+            game_source: cap_meta.and_then(|m| m.game_source.clone()),
             auto_captured: cap_meta.map(|m| m.auto_captured).unwrap_or(false),
             trigger_label: cap_meta.and_then(|m| m.trigger_label.clone()),
             pinned: cap_meta.map(|m| m.pinned).unwrap_or(false),
