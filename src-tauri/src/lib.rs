@@ -44,7 +44,7 @@ use commands::{
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
     copy_capture_to_clipboard, delete_capture, download_and_install_update, get_boost_status, get_clip_waveform,
     get_app_build_info, get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
-    get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, export_playtime_csv, get_replay_status, get_storage_overview,
+    get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, get_prism_instance_files, read_prism_instance_text_file, open_prism_instance_location, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
     debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, get_microphone_test_level, start_microphone_test, stop_microphone_test, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
     open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, set_game_discord_rpc_kami_option, sync_discord_rpc_cover_urls, remove_game_discord_rpc_appearance_override, reset_all_discord_rpc_appearance_overrides, rename_capture,
