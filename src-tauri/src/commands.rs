@@ -2429,6 +2429,7 @@ pub struct PrismManagedPack {
     pub version_id: Option<String>,
     pub version_name: Option<String>,
     pub url: Option<String>,
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -2575,6 +2576,7 @@ fn prism_managed_pack_metadata(instance_dir: &Path) -> Option<PrismManagedPack> 
         version_id: value("ManagedPackVersionID"),
         version_name: value("ManagedPackVersionName"),
         url: value("ManagedPackURL"),
+        icon_url: None,
     })
 }
 
@@ -3975,13 +3977,34 @@ pub async fn get_prism_instance_details(game_id: String) -> Option<PrismInstance
         });
     }
 
+    let mut modpack = prism_managed_pack_metadata(&instance_dir);
+    if let (Some(client), Some(pack)) = (client.as_ref(), modpack.as_mut()) {
+        if pack.pack_type.eq_ignore_ascii_case("modrinth") {
+            if let Some(project_id) = pack.project_id.as_deref()
+                .filter(|id| !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric())) {
+                if let Ok(response) = client.get(format!("https://api.modrinth.com/v2/project/{project_id}")).send().await {
+                    if response.status().is_success() {
+                        if let Ok(project) = response.json::<serde_json::Value>().await {
+                            pack.icon_url = project.get("icon_url").and_then(|value| value.as_str()).map(str::to_string);
+                            if let Some(title) = project.get("title").and_then(|value| value.as_str()) {
+                                if !title.trim().is_empty() {
+                                    pack.name = title.to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Some(PrismInstanceDetails {
         size_on_disk: game.size_on_disk,
         minecraft_version,
         mod_loader,
         mods,
         modrinth_matched,
-        modpack: prism_managed_pack_metadata(&instance_dir),
+        modpack,
     })
 }
 
