@@ -300,6 +300,12 @@ export const api = {
     invoke<GameDetails | null>("get_game_details", { appid }),
   getPrismInstanceDetails: (gameId: string) =>
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
+  getPrismInstanceFiles: (gameId: string, section: string) =>
+    invoke<string[]>("get_prism_instance_files", { gameId, section }),
+  readPrismInstanceTextFile: (gameId: string, section: string, name: string) =>
+    invoke<string>("read_prism_instance_text_file", { gameId, section, name }),
+  openPrismInstanceLocation: (gameId: string, section: string) =>
+    invoke<void>("open_prism_instance_location", { gameId, section }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
   setPlaytimeOffset: (gameId: string, minutes: number) =>
