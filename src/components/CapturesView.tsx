@@ -434,7 +434,7 @@ export function CapturesView({
       ? item.filename.slice(instancePrefix.length)
       : item.filename;
     const primaryLabel = item.game_source === "minecraft"
-      ? `(${item.game_name || "Minecraft"})(${item.custom_title || sourceFilename})`
+      ? `${item.game_name || "Minecraft"} ${item.custom_title || sourceFilename}`
       : item.custom_title || item.game_name || (item.kind === "clip" ? item.filename : "Screenshot");
 
     return (
