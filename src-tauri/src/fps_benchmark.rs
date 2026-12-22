@@ -878,13 +878,15 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     // PresentMon's CLI stop command closes ETW; the targeted process fallback
     // below then removes only the worker associated with this session name.
     let stop_result = if !exited {
-        quiet_command(&capture.executable_path)
-            .args([
-                "--session_name",
-                capture.session_name.as_str(),
-                "--terminate_existing_session",
-            ])
-            .output()
+        Some(
+            quiet_command(&capture.executable_path)
+                .args([
+                    "--session_name",
+                    capture.session_name.as_str(),
+                    "--terminate_existing_session",
+                ])
+                .output()
+        )
     } else {
         None
     };
