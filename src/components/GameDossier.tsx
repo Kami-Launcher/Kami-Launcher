@@ -85,6 +85,35 @@ const NO_ART: AddedArt = {};
 
 const DETAILS_CACHE_KEY = "game-launcher.details-cache";
 
+const PRISM_MODS_CACHE_KEY = "game-launcher.prism-mods-cache";
+const PRISM_MODS_CACHE_TTL = 30 * 60 * 1000;
+
+type CachedPrismDetails = { savedAt: number; details: PrismInstanceDetails };
+
+function readPrismModsCache(instanceId: string): CachedPrismDetails | null {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(PRISM_MODS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismDetails>;
+    const entry = cache[instanceId];
+    return entry?.details && Array.isArray(entry.details.mods) && typeof entry.savedAt === "number"
+      ? entry
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPrismMods(instanceId: string, details: PrismInstanceDetails): void {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(PRISM_MODS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismDetails>;
+    window.localStorage.setItem(PRISM_MODS_CACHE_KEY, JSON.stringify({
+      ...cache,
+      [instanceId]: { savedAt: Date.now(), details },
+    }));
+  } catch {
+    // The instance view still works when browser storage is unavailable or full.
+  }
+}
+
 /** Returns the fresh details and stores them; when none could be loaded (offline, launcher missing), returns the stored ones. */
 function rememberDetails(appid: string, fresh: GameDetails | null): GameDetails | null {
   try {
@@ -208,8 +237,16 @@ export function GameDossier({
 
     setLoading(true);
     const detailsPromise = loadGameDetails(game, game.appid);
+    const cachedPrism = game.source === "prism" ? readPrismModsCache(game.id) : null;
+    const cacheIsFresh = !!cachedPrism && Date.now() - cachedPrism.savedAt < PRISM_MODS_CACHE_TTL;
+    if (cachedPrism && !cancelled) setPrismDetails(cachedPrism.details);
     const prismPromise = game.source === "prism"
-      ? api.getPrismInstanceDetails(game.id)
+      ? cacheIsFresh
+        ? Promise.resolve(cachedPrism!.details)
+        : api.getPrismInstanceDetails(game.id).then((details) => {
+            if (details) rememberPrismMods(game.id, details);
+            return details;
+          }).catch(() => cachedPrism?.details ?? null)
       : Promise.resolve(null);
     const achPromise =
       game.source === "steam"
