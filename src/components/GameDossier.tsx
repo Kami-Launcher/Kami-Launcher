@@ -555,7 +555,7 @@ export function GameDossier({
                   </div>
                 </div>
                 {prismDetails.mods.length > 0 ? (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2 max-h-[640px] overflow-y-auto overscroll-contain pr-1 gl-scrollbar" style={{ scrollbarGutter: "stable" }}>
                     {prismDetails.mods.map((mod) => (
                       <div key={mod.file_name} className="flex items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5 min-w-0">
                         {mod.icon_url ? (
