@@ -40,7 +40,7 @@ import {
   Terminal,
   X as CloseIcon,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset, PrismInstalledMod, PrismModrinthProject, PrismServerEntry } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset, PrismInstalledMod, PrismModrinthProject, PrismModpackVersion, PrismServerEntry } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -217,6 +217,10 @@ export function GameDossier({
   useEffect(() => {
     setPrismModUpdates(new Set());
     setCheckingPrismModUpdates(false);
+    setModpackVersions([]);
+    setSelectedModpackVersionId("");
+    setModpackVersionsLoading(false);
+    setModpackUpdating(false);
   }, [game?.id]);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
@@ -232,6 +236,10 @@ export function GameDossier({
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [prismModUpdates, setPrismModUpdates] = useState<Set<string>>(new Set());
   const [checkingPrismModUpdates, setCheckingPrismModUpdates] = useState(false);
+  const [modpackVersions, setModpackVersions] = useState<PrismModpackVersion[]>([]);
+  const [selectedModpackVersionId, setSelectedModpackVersionId] = useState("");
+  const [modpackVersionsLoading, setModpackVersionsLoading] = useState(false);
+  const [modpackUpdating, setModpackUpdating] = useState(false);
   const [refreshingMods, setRefreshingMods] = useState(false);
   const [instanceManagerTab, setInstanceManagerTab] = useState<"mods" | "resourcepacks" | "shaderpacks" | "worlds" | "servers" | "screenshots" | "notes" | "settings" | "logs">("mods");
   const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
@@ -387,6 +395,36 @@ export function GameDossier({
     if (pane) pane.scrollTop = pane.scrollHeight;
   }, [consoleLog, consoleFind, consoleFollow, instanceManagerOpen, instanceManagerTab]);
 
+  useEffect(() => {
+    const managedPack = prismDetails?.modpack;
+    if (!instanceManagerOpen || managedPack?.pack_type.toLowerCase() !== "modrinth" || !managedPack.project_id) {
+      setModpackVersions([]);
+      setSelectedModpackVersionId("");
+      return;
+    }
+    let active = true;
+    setModpackVersionsLoading(true);
+    api.getPrismInstanceModpackVersions(game.id)
+      .then((versions) => {
+        if (!active) return;
+        setModpackVersions(versions);
+        setSelectedModpackVersionId((current) => {
+          if (current && versions.some((version) => version.id === current)) return current;
+          if (managedPack.version_id && versions.some((version) => version.id === managedPack.version_id)) {
+            return managedPack.version_id;
+          }
+          return versions[0]?.id ?? "";
+        });
+      })
+      .catch((error) => {
+        if (active) setInstanceFileError(String(error));
+      })
+      .finally(() => {
+        if (active) setModpackVersionsLoading(false);
+      });
+    return () => { active = false; };
+  }, [instanceManagerOpen, game?.id, prismDetails?.modpack?.pack_type, prismDetails?.modpack?.project_id, prismDetails?.modpack?.version_id]);
+
   if (!game) {
     return null;
   }
@@ -417,8 +455,8 @@ export function GameDossier({
     !assetSearch || [asset.title, asset.file_name, asset.description ?? "", asset.version ?? ""].join(" ").toLocaleLowerCase().includes(assetSearch)
   );
 
-  const detectPrismModUpdates = async (mods: PrismInstalledMod[]) => {
-    if (!mods.some((mod) => mod.project_id && mod.version)) {
+  const detectPrismModUpdates = async (mods: PrismInstalledMod[], isManagedPack = !!prismDetails?.modpack) => {
+    if (isManagedPack || !mods.some((mod) => mod.project_id && mod.version)) {
       setPrismModUpdates(new Set());
       setCheckingPrismModUpdates(false);
       return;
@@ -444,7 +482,7 @@ export function GameDossier({
       if (!fresh) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
       rememberPrismMods(game.id, fresh);
       setPrismDetails(fresh);
-      void detectPrismModUpdates(fresh.mods);
+      void detectPrismModUpdates(fresh.mods, !!fresh.modpack);
       setInstanceFiles(files);
       setInstanceAssets([]);
     } else if (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") {
