@@ -17,7 +17,7 @@ const PRESENTMON_LICENSE: &str = include_str!("../../licenses/PresentMon-LICENSE
 const PRESENTMON_URL: &str = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe";
 const PRESENTMON_SHA256: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
 const MAX_TOOL_BYTES: usize = 5 * 1024 * 1024;
-const MAX_CAPTURE_BYTES: u64 = 120 * 1024 * 1024;
+const MAX_CAPTURE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_HISTORY_RECORDS: usize = 250;
 const MAX_CHART_SAMPLES: usize = 900;
 
@@ -614,15 +614,18 @@ pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkR
             let result = build_record(&capture.active, &capture.csv_path);
             let _ = fs::remove_file(&capture.csv_path);
             let _ = fs::remove_file(&capture.diagnostics_path);
-            let record = result?;
-            append_record(&app, record.clone())?;
-            let mut config = read_config(&app);
-            config.recording.armed = false;
-            write_config(&app, &config)?;
-            let settings = crate::storage::load_settings(&app).capture;
-            let _ = crate::capture::sync_global_shortcuts(&app, &settings);
-            let _ = app.emit("fps-recording-finished", record.clone());
-            return Ok(Some(record));
+            disarm_recording(&app)?;
+            match result {
+                Ok(record) => {
+                    append_record(&app, record.clone())?;
+                    let _ = app.emit("fps-recording-finished", record.clone());
+                    return Ok(Some(record));
+                }
+                Err(error) => {
+                    let _ = app.emit("fps-recording-error", error.clone());
+                    return Err(error);
+                }
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -691,6 +694,15 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn disarm_recording(app: &AppHandle) -> Result<(), String> {
+    let mut config = read_config(app);
+    config.recording.armed = false;
+    write_config(app, &config)?;
+    let settings = crate::storage::load_settings(app).capture;
+    let _ = crate::capture::sync_global_shortcuts(app, &settings);
+    Ok(())
+}
+
 fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -704,12 +716,27 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         drop(slot);
         if !status.success() {
             let details = fs::read_to_string(&capture.diagnostics_path).unwrap_or_default();
-            let _ = fs::remove_file(&capture.csv_path);
-            let _ = fs::remove_file(&capture.diagnostics_path);
-            let details = details.trim();
             let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
+            let _ = fs::remove_file(&capture.diagnostics_path);
+            if capture.active.phase == "session" {
+                let partial = if capture.csv_path.exists() {
+                    build_record(&capture.active, &capture.csv_path).ok()
+                } else {
+                    None
+                };
+                let _ = fs::remove_file(&capture.csv_path);
+                disarm_recording(app)?;
+                if let Some(record) = partial {
+                    append_record(app, record.clone())?;
+                    let _ = app.emit("fps-recording-finished", record);
+                    return Ok(());
+                }
+            } else {
+                let _ = fs::remove_file(&capture.csv_path);
+            }
+            let details = details.trim();
             return Err(if details.is_empty() {
-                format!("PresentMon s'est arrêté (code {exit_code}) sans diagnostic. L'élévation administrateur a peut-être été refusée, ou ETW a bloqué la création de session.")
+                format!("PresentMon s'est arrêté (code {exit_code}) sans diagnostic. Vérifie l'autorisation UAC et les droits ETW.")
             } else {
                 format!("PresentMon s'est arrêté (code {exit_code}) : {}", details.chars().take(1800).collect::<String>())
             });
@@ -727,11 +754,7 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         let record = result?;
         append_record(app, record)?;
         if capture.active.phase == "session" {
-            let mut config = read_config(app);
-            config.recording.armed = false;
-            write_config(app, &config)?;
-            let settings = crate::storage::load_settings(app).capture;
-            let _ = crate::capture::sync_global_shortcuts(app, &settings);
+            disarm_recording(app)?;
             let _ = app.emit("fps-recording-finished", ());
         }
     }
