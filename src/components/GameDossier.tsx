@@ -1020,15 +1020,99 @@ export function GameDossier({
                       <div className="mt-4 flex justify-end"><button type="button" disabled={savingServers} onClick={() => void handlePrismServerSave(instanceServers)} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingServers ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les serveurs", "Save servers")}</button></div>
                     </div>
                   ) : instanceManagerTab === "settings" ? (
-                    <div className="min-h-0 flex-1 overflow-y-auto flex flex-col gap-4">
-                      <section className="flex min-h-[220px] flex-1 flex-col gap-2">
-                        <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-semibold text-white">Prism · instance.cfg</div><div className="text-[10px] text-white/45">{pick("Configuration de l'instance et options de lancement Prism.", "Prism instance configuration and launch options.")}</div></div><button type="button" disabled={savingInstanceConfig} onClick={async () => { setSavingInstanceConfig(true); setInstanceFileError(null); try { await api.savePrismInstanceConfig(game.id, instanceConfig); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceConfig(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceConfig ? pick("Enregistrement…", "Saving…") : pick("Enregistrer", "Save")}</button></div>
-                        <textarea value={instanceConfig} onChange={(event) => setInstanceConfig(event.target.value)} spellCheck={false} className="min-h-[150px] flex-1 resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                    <div className="min-h-0 flex-1 overflow-y-auto flex flex-col gap-4 pr-1">
+                      <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div className="text-sm font-semibold text-white">{pick("Paramètres graphiques", "Graphics settings")}</div>
+                            <div className="text-[10px] text-white/45">{pick("Réglages Minecraft modifiés directement dans options.txt.", "Minecraft settings are edited directly in options.txt.")}</div>
+                          </div>
+                          <button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); setConsoleFeedback(pick("Paramètres Minecraft enregistrés.", "Minecraft settings saved.")); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer les paramètres", "Save settings")}</button>
+                        </div>
+                        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl bg-black/20 p-3">
+                            <label className="mb-2 block text-[11px] font-medium text-white/65">{pick("Qualité graphique", "Graphics quality")}</label>
+                            <select value={readPrismOption("gfxMode", "1")} onChange={(event) => updatePrismOption("gfxMode", event.target.value)} className="w-full rounded-lg border border-white/10 bg-[#202020] px-3 py-2 text-xs text-white outline-none">
+                              <option value="0">Fast</option><option value="1">Fancy</option><option value="2">Fabulous</option>
+                            </select>
+                          </div>
+                          <div className="rounded-xl bg-black/20 p-3">
+                            <label className="mb-2 block text-[11px] font-medium text-white/65">{pick("Échelle de l'interface", "GUI scale")}</label>
+                            <select value={readPrismOption("guiScale", "0")} onChange={(event) => updatePrismOption("guiScale", event.target.value)} className="w-full rounded-lg border border-white/10 bg-[#202020] px-3 py-2 text-xs text-white outline-none">
+                              <option value="0">{pick("Automatique", "Auto")}</option><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {[
+                            { key: "renderDistance", label: pick("Distance d'affichage", "Render distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks" },
+                            { key: "simulationDistance", label: pick("Distance de simulation", "Simulation distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks" },
+                            { key: "maxFps", label: pick("Limite d'images par seconde", "Max frame rate"), min: 10, max: 260, step: 10, fallback: "120", suffix: " FPS" },
+                            { key: "mipmapLevels", label: "Mipmap", min: 0, max: 4, step: 1, fallback: "4", suffix: "" },
+                            { key: "gamma", label: pick("Luminosité", "Brightness"), min: 0, max: 1, step: 0.05, fallback: "0", suffix: "%" , percent: true },
+                          ].map((setting) => {
+                            const parsed = Number(readPrismOption(setting.key, setting.fallback));
+                            const value = Number.isFinite(parsed) ? Math.min(setting.max, Math.max(setting.min, parsed)) : Number(setting.fallback);
+                            return (
+                              <div key={setting.key} className="rounded-xl bg-black/20 p-3">
+                                <div className="mb-2 flex items-center justify-between gap-2"><label className="text-[11px] font-medium text-white/65">{setting.label}</label><span className="text-[10px] tabular-nums text-white/80">{setting.percent ? Math.round(value * 100) + "%" : value + setting.suffix}</span></div>
+                                <input type="range" min={setting.min} max={setting.max} step={setting.step} value={value} onChange={(event) => updatePrismOption(setting.key, setting.key === "gamma" ? Number(event.target.value).toFixed(2) : event.target.value)} className="w-full accent-blue-400" />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {[
+                            { key: "fullscreen", label: pick("Plein écran", "Fullscreen"), fallback: "false" },
+                            { key: "enableVsync", label: "V-Sync", fallback: "true" },
+                            { key: "entityShadows", label: pick("Ombres des entités", "Entity shadows"), fallback: "true" },
+                            { key: "bobView", label: pick("Balancement de la caméra", "View bobbing"), fallback: "true" },
+                            { key: "autoJump", label: pick("Saut automatique", "Auto jump"), fallback: "false" },
+                          ].map((setting) => (
+                            <label key={setting.key} className="flex items-center justify-between gap-3 rounded-xl bg-black/20 px-3 py-2.5 text-[11px] text-white/70">
+                              {setting.label}
+                              <input type="checkbox" checked={readPrismOption(setting.key, setting.fallback) === "true"} onChange={(event) => updatePrismOption(setting.key, event.target.checked ? "true" : "false")} className="h-4 w-4 accent-blue-400" />
+                            </label>
+                          ))}
+                        </div>
                       </section>
-                      <section className="flex min-h-[220px] flex-1 flex-col gap-2">
-                        <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-semibold text-white">Minecraft · options.txt</div><div className="text-[10px] text-white/45">{pick("Préférences graphiques et commandes de jeu.", "Minecraft graphics and gameplay preferences.")}</div></div><button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer", "Save")}</button></div>
-                        <textarea value={instanceOptions} onChange={(event) => setInstanceOptions(event.target.value)} spellCheck={false} className="min-h-[150px] flex-1 resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[11px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                      <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                        <div className="mb-3 text-sm font-semibold text-white">{pick("Volumes audio", "Audio volumes")}</div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {[
+                            { key: "soundCategory_master", label: pick("Volume général", "Master") },
+                            { key: "soundCategory_music", label: pick("Musique", "Music") },
+                            { key: "soundCategory_weather", label: pick("Météo", "Weather") },
+                            { key: "soundCategory_block", label: pick("Blocs", "Blocks") },
+                            { key: "soundCategory_hostile", label: pick("Créatures hostiles", "Hostile creatures") },
+                            { key: "soundCategory_neutral", label: pick("Créatures neutres", "Neutral creatures") },
+                            { key: "soundCategory_player", label: pick("Joueur", "Player") },
+                            { key: "soundCategory_ambient", label: pick("Ambiance", "Ambient") },
+                            { key: "soundCategory_voice", label: pick("Voix", "Voice") },
+                          ].map((setting) => {
+                            const parsed = Number(readPrismOption(setting.key, "1.0"));
+                            const value = Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1;
+                            return (
+                              <div key={setting.key} className="rounded-xl bg-black/20 p-3">
+                                <div className="mb-2 flex items-center justify-between gap-2"><label className="text-[11px] text-white/65">{setting.label}</label><span className="text-[10px] tabular-nums text-white/80">{Math.round(value * 100)}%</span></div>
+                                <input type="range" min="0" max="1" step="0.05" value={value} onChange={(event) => updatePrismOption(setting.key, Number(event.target.value).toFixed(2))} className="w-full accent-blue-400" />
+                              </div>
+                            );
+                          })}
+                        </div>
                       </section>
+                      <details className="rounded-xl border border-white/10 bg-black/20 p-3">
+                        <summary className="cursor-pointer text-xs font-semibold text-white/75">{pick("Configuration avancée · options.txt", "Advanced configuration · options.txt")}</summary>
+                        <p className="my-2 text-[10px] text-white/40">{pick("Les réglages graphiques ci-dessus sont synchronisés avec ce fichier. Modifie-le uniquement si tu connais les options Minecraft.", "The visual controls above are synced with this file. Edit it directly only if you know the Minecraft options.")}</p>
+                        <textarea value={instanceOptions} onChange={(event) => setInstanceOptions(event.target.value)} spellCheck={false} className="min-h-[160px] w-full resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[10px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                        <div className="mt-2 flex justify-end"><button type="button" disabled={savingInstanceOptions} onClick={async () => { setSavingInstanceOptions(true); setInstanceFileError(null); try { await api.savePrismInstanceOptions(game.id, instanceOptions); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceOptions(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceOptions ? pick("Enregistrement…", "Saving…") : pick("Enregistrer options.txt", "Save options.txt")}</button></div>
+                      </details>
+                      <details className="rounded-xl border border-white/10 bg-black/20 p-3">
+                        <summary className="cursor-pointer text-xs font-semibold text-white/75">Prism · instance.cfg</summary>
+                        <p className="my-2 text-[10px] text-white/40">{pick("Fichier avancé de configuration de l'instance Prism.", "Advanced Prism instance configuration file.")}</p>
+                        <textarea value={instanceConfig} onChange={(event) => setInstanceConfig(event.target.value)} spellCheck={false} className="min-h-[140px] w-full resize-y rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[10px] leading-5 text-white/80 outline-none focus:border-blue-400/50" />
+                        <div className="mt-2 flex justify-end"><button type="button" disabled={savingInstanceConfig} onClick={async () => { setSavingInstanceConfig(true); setInstanceFileError(null); try { await api.savePrismInstanceConfig(game.id, instanceConfig); } catch (error) { setInstanceFileError(String(error)); } finally { setSavingInstanceConfig(false); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 hover:bg-white/10 disabled:opacity-40">{savingInstanceConfig ? pick("Enregistrement…", "Saving…") : pick("Enregistrer instance.cfg", "Save instance.cfg")}</button></div>
+                      </details>
                     </div>
                   ) : instanceManagerTab === "logs" ? (
                     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -1036,7 +1120,7 @@ export function GameDossier({
                         <button type="button" onClick={() => void navigator.clipboard.writeText(consoleLog)} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Copy</button>
                         <button type="button" onClick={() => setConsoleLog("")} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Clear</button>
                         <input value={consoleFind} onChange={(event) => setConsoleFind(event.target.value)} placeholder="Find…" className="min-w-[100px] flex-1 rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-[10px] text-white outline-none" />
-                        <button type="button" onClick={() => { if (consolePaneRef.current) consolePaneRef.current.scrollTop = consolePaneRef.current.scrollHeight; }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Bottom</button>
+                        <button type="button" aria-pressed={consoleFollow} onClick={() => setConsoleFollow((value) => !value)} className={"rounded-md border px-2.5 py-1.5 text-[10px] transition " + (consoleFollow ? "border-blue-400/40 bg-blue-500/15 text-blue-200" : "border-white/10 text-white/65 hover:bg-white/10")}>{consoleFollow ? pick("Follow activé", "Follow on") : pick("Follow désactivé", "Follow off")}</button>
                         <button type="button" onClick={async () => { if (!window.confirm(pick("Le journal sera envoyé à mclo.gs et accessible via un lien public. Continuer ?", "This log will be uploaded to mclo.gs and accessible through a public link. Continue?"))) return; try { const url = await api.uploadPrismInstanceConsoleLog(game.id); await navigator.clipboard.writeText(url); setConsoleFeedback(pick("Lien copié : " + url, "Link copied: " + url)); } catch (error) { setConsoleFeedback(String(error)); } }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] text-white/75 hover:bg-white/10">Upload</button>
                         <button type="button" onClick={() => void api.launchGame(game.id, game.source, game.exe_path)} className="rounded-md border border-emerald-400/20 px-2.5 py-1.5 text-[10px] text-emerald-200 hover:bg-emerald-500/10">Launch</button>
                         <button type="button" onClick={() => void api.stopGame(game.id, game.source, game.exe_path)} className="rounded-md border border-red-400/20 px-2.5 py-1.5 text-[10px] text-red-200 hover:bg-red-500/10">Kill</button>
