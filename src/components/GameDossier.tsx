@@ -1456,11 +1456,26 @@ export function GameDossier({
                     <div className="text-[11px] text-white/45">{pick("Chargeur de mods", "Mod loader", "Cargador de mods", "Mod-Loader")}</div>
                     <div className="text-sm font-semibold text-white mt-1">{prismDetails.mod_loader ?? pick("Non détecté", "Not detected", "No detectado", "Nicht erkannt")}</div>
                   </div>
-                  <div className="rounded-xl bg-white/[0.04] p-3">
-                    <div className="text-[11px] text-white/45">{pick("Mods installés", "Installed mods", "Mods instalados", "Installierte Mods")}</div>
-                    <div className="text-sm font-semibold text-white mt-1">{prismDetails.mods.length}</div>
-                    <div className="text-[10px] text-white/40">{prismDetails.modrinth_matched} Modrinth</div>
-                  </div>
+                  {prismDetails.modpack ? (
+                    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.04] p-3">
+                      {prismDetails.modpack.icon_url ? (
+                        <img src={prismDetails.modpack.icon_url} alt="" className="h-14 w-14 shrink-0 rounded-xl bg-white/5 object-cover" />
+                      ) : (
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/[0.07]"><Package className="h-6 w-6 text-white/55" /></div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[11px] text-white/45">{pick("Modpack installé", "Installed modpack")}</div>
+                        <div className="mt-1 truncate text-sm font-semibold text-white" title={prismDetails.modpack.name}>{prismDetails.modpack.name}</div>
+                        <div className="mt-0.5 truncate text-[10px] text-white/40">{prismDetails.modpack.version_name ?? prismDetails.modpack.pack_type}</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-white/[0.04] p-3">
+                      <div className="text-[11px] text-white/45">{pick("Mods installés", "Installed mods", "Mods instalados", "Installierte Mods")}</div>
+                      <div className="mt-1 text-sm font-semibold text-white">{prismDetails.mods.length}</div>
+                      <div className="text-[10px] text-white/40">{prismDetails.modrinth_matched} Modrinth</div>
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
                   <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
@@ -1490,7 +1505,7 @@ export function GameDossier({
                     </div>
                     {homePrismShaderPacks.length > 0 ? (
                       <div className="flex flex-col gap-2">
-                        {homePrismShaderPacks.slice(0, 5).map((asset) => (
+                        {homePrismShaderPacks.slice(0, 10).map((asset) => (
                           <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
                             {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Sparkles className="h-3.5 w-3.5 text-white/45" /></div>}
                             <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
@@ -1499,7 +1514,7 @@ export function GameDossier({
                       </div>
                     ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun shader installé.", "No shaders installed.")}</p>}
                     <button type="button" onClick={() => void openPrismInstanceManager("shaderpacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
-                      <span>{homePrismShaderPacks.length > 5 ? `+ ${homePrismShaderPacks.length - 5} ${pick("shaders", "shaders")}` : pick("Voir la liste des shaders", "View all shaders")}</span><span aria-hidden="true">→</span>
+                      <span>{homePrismShaderPacks.length > 10 ? `+ ${homePrismShaderPacks.length - 10} ${pick("shaders", "shaders")}` : pick("Voir la liste des shaders", "View all shaders")}</span><span aria-hidden="true">→</span>
                     </button>
                   </section>
 
@@ -1510,7 +1525,7 @@ export function GameDossier({
                     </div>
                     {homePrismResourcePacks.length > 0 ? (
                       <div className="flex flex-col gap-2">
-                        {homePrismResourcePacks.slice(0, 5).map((asset) => (
+                        {homePrismResourcePacks.slice(0, 10).map((asset) => (
                           <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
                             {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Boxes className="h-3.5 w-3.5 text-white/45" /></div>}
                             <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
@@ -1519,7 +1534,7 @@ export function GameDossier({
                       </div>
                     ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun pack de ressources installé.", "No resource packs installed.")}</p>}
                     <button type="button" onClick={() => void openPrismInstanceManager("resourcepacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
-                      <span>{homePrismResourcePacks.length > 5 ? `+ ${homePrismResourcePacks.length - 5} ${pick("packs de ressources", "resource packs")}` : pick("Voir les packs de ressources", "View resource packs")}</span><span aria-hidden="true">→</span>
+                      <span>{homePrismResourcePacks.length > 10 ? `+ ${homePrismResourcePacks.length - 10} ${pick("packs de ressources", "resource packs")}` : pick("Voir les packs de ressources", "View resource packs")}</span><span aria-hidden="true">→</span>
                     </button>
                   </section>
                 </div>
