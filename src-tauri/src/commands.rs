@@ -31,7 +31,7 @@ use crate::models::{
     ProfileCustomization, ReplayStatus, ShareLinkResult, SteamSocialData,
 };
 use crate::optimizer;
-use crate::proc_scan::{is_java_process, ProcSnapshot};
+use crate::proc_scan::ProcSnapshot;
 use crate::overlay::{self, OverlayToastPayload};
 use crate::steam_api::{
     fetch_auto_steam_social, fetch_game_achievements, fetch_game_details, fetch_hd_backdrop,
