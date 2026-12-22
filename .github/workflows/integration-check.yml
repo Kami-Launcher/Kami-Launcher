@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/kuro-1.8-upstream-full
+      - feature/universal-plugin-manager
   pull_request:
     branches:
       - integration/kuro-1.8-upstream-full
