@@ -62,7 +62,7 @@ function formatKeyEvent(event: KeyboardEvent) {
   let key = event.key;
   if (key === " ") key = "SPACE";
   else if (key.length === 1) key = key.toUpperCase();
-  else if (/^f\\d+$/i.test(key)) key = key.toUpperCase();
+  else if (/^f\d+$/i.test(key)) key = key.toUpperCase();
   return [...modifiers, key].join("+");
 }
 
