@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DiscordRpcPreview } from "./DiscordRpcPreview";
 import { motion } from "framer-motion";
 import { ColorDot } from "./ColorDot";
@@ -39,7 +40,7 @@ import {
   Terminal,
   X as CloseIcon,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -202,6 +203,7 @@ export function GameDossier({
   const [instanceManagerTab, setInstanceManagerTab] = useState<"mods" | "resourcepacks" | "shaderpacks" | "worlds" | "servers" | "screenshots" | "notes" | "settings" | "logs">("mods");
   const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
   const [instanceFiles, setInstanceFiles] = useState<string[]>([]);
+  const [instanceAssets, setInstanceAssets] = useState<PrismInstanceAsset[]>([]);
   const [instanceFilesLoading, setInstanceFilesLoading] = useState(false);
   const [instanceFileError, setInstanceFileError] = useState<string | null>(null);
   const [instanceFileContents, setInstanceFileContents] = useState<string | null>(null);
@@ -584,7 +586,7 @@ export function GameDossier({
                 <h3 className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</h3>
               </div>
               <button type="button" onClick={async () => {
-                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
+                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true);
                 try {
                   const fresh = await api.getPrismInstanceDetails(game.id);
                   if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
@@ -600,7 +602,7 @@ export function GameDossier({
           </div>
         )}
 
-        {instanceManagerOpen && game.source === "prism" && (
+        {instanceManagerOpen && game.source === "prism" && createPortal((
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
             <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#171717] shadow-2xl">
               <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
@@ -719,7 +721,7 @@ export function GameDossier({
               </div>
             </section>
           </div>
-        )}
+        ), document.body)}
 
         {/* Prism instance: loader and installed mods resolved through Modrinth hashes */}
         {game.source === "prism" && (
