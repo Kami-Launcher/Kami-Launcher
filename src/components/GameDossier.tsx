@@ -235,6 +235,8 @@ export function GameDossier({
   const [confirmRemoveOffset, setConfirmRemoveOffset] = useState(false);
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
+  const [homePrismResourcePacks, setHomePrismResourcePacks] = useState<PrismInstanceAsset[]>([]);
+  const [homePrismShaderPacks, setHomePrismShaderPacks] = useState<PrismInstanceAsset[]>([]);
   const [prismModUpdates, setPrismModUpdates] = useState<Set<string>>(new Set());
   const [checkingPrismModUpdates, setCheckingPrismModUpdates] = useState(false);
   const [modpackVersions, setModpackVersions] = useState<PrismModpackVersion[]>([]);
@@ -364,6 +366,38 @@ export function GameDossier({
     };
   }, [game?.id, game?.appid, game?.source, epicMetadataVersion]);
 
+  useEffect(() => {
+    if (!game || game.source !== "prism") {
+      setHomePrismResourcePacks([]);
+      setHomePrismShaderPacks([]);
+      return;
+    }
+    const gameId = game.id;
+    let active = true;
+    const loadAssets = async (
+      section: "resourcepacks" | "shaderpacks",
+      setter: (assets: PrismInstanceAsset[]) => void
+    ) => {
+      const cached = readPrismAssetsCache(gameId, section);
+      if (cached && active) setter(cached.assets);
+      if (!cached || Date.now() - cached.savedAt >= PRISM_ASSETS_CACHE_TTL) {
+        try {
+          const assets = await api.getPrismInstanceAssetMetadata(gameId, section);
+          if (!active) return;
+          rememberPrismAssets(gameId, section, assets);
+          setter(assets);
+        } catch {
+          // Keep the last cached preview available when metadata lookup is offline.
+        }
+      }
+    };
+    void Promise.all([
+      loadAssets("resourcepacks", setHomePrismResourcePacks),
+      loadAssets("shaderpacks", setHomePrismShaderPacks),
+    ]);
+    return () => { active = false; };
+  }, [game?.id, game?.source]);
+
   // Starting playtime typed by hand (hours + minutes), reset whenever the game or the saved value changes.
   const [offsetHours, setOffsetHours] = useState("");
   const [offsetMins, setOffsetMins] = useState("");
@@ -484,6 +518,61 @@ export function GameDossier({
     }
   };
 
+  const openPrismInstanceManager = async (tab: "mods" | "resourcepacks" | "shaderpacks") => {
+    setInstanceManagerOpen(true);
+    setInstanceManagerTab(tab);
+    setInstanceFileContents(null);
+    setInstanceAssets([]);
+    setInstanceFileError(null);
+    setInstanceFilesLoading(true);
+    setModrinthResults([]);
+    setModrinthQuery("");
+    setShowModrinthAdd(false);
+    setModsSearch("");
+    setResourcePacksSearch("");
+    setShaderPacksSearch("");
+    setConsoleLog("");
+    setConsoleFind("");
+    setConsoleFeedback("");
+    consoleOffsetRef.current = 0;
+    try {
+      if (tab === "mods") {
+        const cached = readPrismModsCache(game.id);
+        if (cached) setPrismDetails(cached.details);
+        let modsForUpdateCheck = cached?.details.mods ?? [];
+        let isManagedPackForUpdateCheck = !!cached?.details.modpack;
+        if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
+          const fresh = await api.getPrismInstanceDetails(game.id);
+          if (fresh) {
+            rememberPrismMods(game.id, fresh);
+            setPrismDetails(fresh);
+            modsForUpdateCheck = fresh.mods;
+            isManagedPackForUpdateCheck = !!fresh.modpack;
+          } else if (!cached) {
+            throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+          }
+        }
+        void detectPrismModUpdates(modsForUpdateCheck, isManagedPackForUpdateCheck);
+        setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods"));
+      } else {
+        const cached = readPrismAssetsCache(game.id, tab);
+        if (cached) setInstanceAssets(cached.assets);
+        if (!cached || Date.now() - cached.savedAt >= PRISM_ASSETS_CACHE_TTL) {
+          const assets = await api.getPrismInstanceAssetMetadata(game.id, tab);
+          rememberPrismAssets(game.id, tab, assets);
+          setInstanceAssets(assets);
+          if (tab === "resourcepacks") setHomePrismResourcePacks(assets);
+          else setHomePrismShaderPacks(assets);
+        }
+        setInstanceFiles([]);
+      }
+    } catch (error) {
+      setInstanceFileError(String(error));
+    } finally {
+      setInstanceFilesLoading(false);
+    }
+  };
+
   const refreshPrismManagerSection = async () => {
     if (instanceManagerTab === "mods") {
       const [fresh, files] = await Promise.all([
@@ -500,6 +589,8 @@ export function GameDossier({
       const assets = await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab);
       rememberPrismAssets(game.id, instanceManagerTab, assets);
       setInstanceAssets(assets);
+      if (instanceManagerTab === "resourcepacks") setHomePrismResourcePacks(assets);
+      else setHomePrismShaderPacks(assets);
       setInstanceFiles([]);
     } else if (instanceManagerTab === "servers") {
       setInstanceServers(await api.getPrismInstanceServers(game.id));
@@ -903,29 +994,7 @@ export function GameDossier({
                 <Package className="w-4 h-4 text-white/65" />
                 <h3 className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</h3>
               </div>
-              <button type="button" onClick={async () => {
-                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery(""); setShowModrinthAdd(false); setModsSearch(""); setResourcePacksSearch(""); setShaderPacksSearch(""); setConsoleLog(""); setConsoleFind(""); setConsoleFeedback(""); consoleOffsetRef.current = 0;
-                try {
-                  const cached = readPrismModsCache(game.id);
-                  if (cached) setPrismDetails(cached.details);
-                  let modsForUpdateCheck = cached?.details.mods ?? [];
-                  let isManagedPackForUpdateCheck = !!cached?.details.modpack;
-                  if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
-                    const fresh = await api.getPrismInstanceDetails(game.id);
-                    if (fresh) {
-                      rememberPrismMods(game.id, fresh);
-                      setPrismDetails(fresh);
-                      modsForUpdateCheck = fresh.mods;
-                      isManagedPackForUpdateCheck = !!fresh.modpack;
-                    } else if (!cached) {
-                      throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
-                    }
-                  }
-                  void detectPrismModUpdates(modsForUpdateCheck, isManagedPackForUpdateCheck);
-                  setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods"));
-                } catch(error) { setInstanceFileError(String(error)); }
-                finally { setInstanceFilesLoading(false); }
-              }} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
+              <button type="button" onClick={() => void openPrismInstanceManager("mods")} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
                 <SettingsIcon className="h-3.5 w-3.5" /> {pick("Ouvrir la gestion", "Open manager", "Abrir gestión", "Verwaltung öffnen")}
               </button>
             </div>
