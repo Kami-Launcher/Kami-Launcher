@@ -116,6 +116,7 @@ struct ActiveCapture {
     child: Child,
     csv_path: PathBuf,
     diagnostics_path: PathBuf,
+    session_name: String,
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
@@ -615,9 +616,130 @@ fn spawn_capture(
         child,
         csv_path,
         diagnostics_path,
+        session_name,
     });
+    drop(slot);
+    start_process_exit_monitor(app.clone(), active.id.clone(), process.pid);
     Ok(active)
 }
+
+#[cfg(target_os = "windows")]
+fn start_process_exit_monitor(app: AppHandle, capture_id: String, process_id: u32) {
+    std::thread::spawn(move || {
+        let mut last_seen = std::time::Instant::now();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+
+            let still_active = active_slot()
+                .lock()
+                .ok()
+                .and_then(|slot| slot.as_ref().map(|capture| capture.active.id == capture_id))
+                .unwrap_or(false);
+            if !still_active {
+                break;
+            }
+
+            let process_alive = crate::proc_scan::ProcSnapshot::capture()
+                .entries
+                .iter()
+                .any(|process| process.pid == process_id);
+            if process_alive {
+                last_seen = std::time::Instant::now();
+                continue;
+            }
+
+            // Require a continuous 2-second absence to avoid reacting to a
+            // transient process enumeration gap during game startup/loading.
+            if last_seen.elapsed() >= std::time::Duration::from_secs(2) {
+                stop_capture_after_game_exit(&app, &capture_id);
+                break;
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn start_process_exit_monitor(_app: AppHandle, _capture_id: String, _process_id: u32) {}
+
+#[cfg(target_os = "windows")]
+fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
+    let capture = {
+        let Ok(mut slot) = active_slot().lock() else { return; };
+        if !slot.as_ref().is_some_and(|capture| capture.active.id == capture_id) {
+            return;
+        }
+        slot.take()
+    };
+    let Some(mut capture) = capture else { return; };
+
+    // PresentMon normally exits itself on --terminate_on_proc_exit. Give it
+    // three seconds to flush the CSV and close ETW before using a hard fallback.
+    let mut exited = false;
+    for _ in 0..30 {
+        match capture.child.try_wait() {
+            Ok(Some(_)) => { exited = true; break; }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(_) => break,
+        }
+    }
+
+    if !exited {
+        // --restart_as_admin makes PresentMon wait for its elevated copy.
+        // Locate that exact copy by the unique ETW session name, not by image
+        // name alone, so unrelated PresentMon instances are never terminated.
+        let session_key = capture.session_name.to_ascii_lowercase();
+        let wrapper_pid = capture.child.id();
+        let elevated_pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
+            .entries
+            .into_iter()
+            .filter(|entry| entry.pid != wrapper_pid)
+            .filter(|entry| matches!(entry.name.as_str(), "presentmon.exe" | "presentmon"))
+            .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
+            .map(|entry| entry.pid)
+            .collect();
+
+        for pid in elevated_pids {
+            let _ = quiet_command(Path::new("taskkill.exe"))
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .output();
+        }
+
+        for _ in 0..30 {
+            match capture.child.try_wait() {
+                Ok(Some(_)) => { exited = true; break; }
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+    }
+
+    if !exited {
+        // Final fallback for the original process handle. The elevated process
+        // was already targeted by its unique session command line above.
+        let _ = capture.child.kill();
+    }
+    let _ = capture.child.wait();
+
+    if capture.active.phase == "session" {
+        let _ = disarm_recording(app);
+    }
+
+    let result = build_record(&capture.active, &capture.csv_path);
+    let _ = fs::remove_file(&capture.diagnostics_path);
+    match result {
+        Ok(record) => {
+            let _ = append_record(app, record.clone());
+            let _ = app.emit("fps-recording-finished", record);
+        }
+        Err(error) => {
+            let _ = app.emit("fps-recording-error", error);
+        }
+    }
+    let _ = fs::remove_file(&capture.csv_path);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_capture_after_game_exit(_app: &AppHandle, _capture_id: &str) {}
 
 #[tauri::command]
 pub async fn start_fps_benchmark(
@@ -942,9 +1064,31 @@ fn calculate_metrics(frame_times: &[f64]) -> Result<(f64, f64, f64, f64), String
     Ok((average_fps, one_percent_low_fps, ascending[p99_index], average_frame_time_ms))
 }
 
+fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
+    let mut last_error = None;
+    for attempt in 0..50 {
+        match fs::read_to_string(path) {
+            Ok(csv) => return Ok(csv),
+            Err(error) if error.raw_os_error() == Some(32) || error.raw_os_error() == Some(33) => {
+                last_error = Some(error);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(error) => {
+                return Err(format!("Lecture de la capture PresentMon impossible : {error}"));
+            }
+        }
+        if attempt == 49 {
+            break;
+        }
+    }
+    Err(format!(
+        "Le CSV PresentMon est toujours verrouillé après l'arrêt de la capture : {}",
+        last_error.map(|error| error.to_string()).unwrap_or_else(|| "erreur de partage inconnue".to_string())
+    ))
+}
+
 fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBenchmarkRecord, String> {
-    let csv = fs::read_to_string(csv_path)
-        .map_err(|error| format!("Lecture de la capture PresentMon impossible : {error}"))?;
+    let csv = read_presentmon_csv_with_retry(csv_path)?;
     let (frame_times, source) = parse_presentmon_csv(&csv)?;
     if frame_times.len() < 30 {
         return Err(format!("Capture insuffisante : seulement {} frames valides. Vérifie que le jeu affichait bien une scène 3D pendant la mesure.", frame_times.len()));
