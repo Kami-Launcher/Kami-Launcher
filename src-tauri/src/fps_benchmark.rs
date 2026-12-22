@@ -588,7 +588,13 @@ pub async fn start_fps_benchmark(
 #[cfg(target_os = "windows")]
 async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Result<FpsBenchmarkActive, String> {
     let (game, processes) = matching_processes_for_game(app, &config.game_id).await?;
-    let process = processes.into_iter().next()
+    let expected_exe = game.exe_path.as_deref().map(normalize_path);
+    let process = expected_exe
+        .as_ref()
+        .and_then(|expected| processes.iter().find(|process| {
+            process.executable_path.as_deref().map(normalize_path).as_ref() == Some(expected)
+        }).cloned())
+        .or_else(|| processes.into_iter().next())
         .ok_or_else(|| "Le jeu est lancé, mais aucun processus de rendu correspondant n'a été détecté. Vérifie le chemin de son exécutable.".to_string())?;
     spawn_capture(
         app,
