@@ -937,7 +937,7 @@ export function GameDossier({
                         {prismDetails.modpack.version_name && <span className="text-white/45">· {prismDetails.modpack.version_name}</span>}
                         {prismDetails.modpack.url && <a href={prismDetails.modpack.url} target="_blank" rel="noreferrer" className="text-blue-300 hover:text-blue-200">Page du modpack ↗</a>}
                       </div>
-                      {prismDetails.modpack.pack_type.toLowerCase() === "modrinth" ? (
+                      {prismDetails.modpack.pack_type.toLowerCase() === "modrinth" && prismDetails.modpack.project_id ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <select
                             value={selectedModpackVersionId}
@@ -967,7 +967,9 @@ export function GameDossier({
                         </div>
                       ) : (
                         <p className="text-[10px] text-amber-200/65">
-                          {pick("Mises à jour globales des modpacks CurseForge non disponibles actuellement.", "Full CurseForge modpack updates are not available yet.")}
+                          {prismDetails.modpack.pack_type.toLowerCase() === "modrinth"
+                            ? pick("Ce modpack n'est pas lié à un projet Modrinth : le changement de version n'est pas disponible.", "This pack is not linked to a Modrinth project, so version switching is unavailable.")
+                            : pick("Mises à jour globales des modpacks CurseForge non disponibles actuellement.", "Full CurseForge modpack updates are not available yet.")}
                         </p>
                       )}
                     </div>
