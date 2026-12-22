@@ -877,6 +877,14 @@ export default function App() {
     return () => clearInterval(interval);
   }, [loadSocial]);
 
+  // Refresh the capture library while it is open so new Minecraft screenshots appear automatically.
+  useEffect(() => {
+    if (viewMode !== "captures") return;
+    void loadCaptures();
+    const timer = window.setInterval(() => void loadCaptures(), 30000);
+    return () => window.clearInterval(timer);
+  }, [viewMode, loadCaptures]);
+
   // Live telemetry polling while Captures overlay is open (buffered seconds, active game, audio state)
   useEffect(() => {
     if (viewMode !== "captures") return;
