@@ -411,10 +411,8 @@ export function GameDossier({
         setModpackVersions(versions);
         setSelectedModpackVersionId((current) => {
           if (current && versions.some((version) => version.id === current)) return current;
-          if (managedPack.version_id && versions.some((version) => version.id === managedPack.version_id)) {
-            return managedPack.version_id;
-          }
-          return versions[0]?.id ?? "";
+          // Default to the newest published release so an available update is visible immediately.
+          return versions[0]?.id ?? managedPack.version_id ?? "";
         });
       })
       .catch((error) => {
@@ -969,7 +967,9 @@ export function GameDossier({
                         <p className="text-[10px] text-amber-200/65">
                           {prismDetails.modpack.pack_type.toLowerCase() === "modrinth"
                             ? pick("Ce modpack n'est pas lié à un projet Modrinth : le changement de version n'est pas disponible.", "This pack is not linked to a Modrinth project, so version switching is unavailable.")
-                            : pick("Mises à jour globales des modpacks CurseForge non disponibles actuellement.", "Full CurseForge modpack updates are not available yet.")}
+                            : prismDetails.modpack.pack_type.toLowerCase() === "flame" || prismDetails.modpack.pack_type.toLowerCase() === "curseforge"
+                              ? pick("Mises à jour globales des modpacks CurseForge non disponibles actuellement.", "Full CurseForge modpack updates are not available yet.")
+                              : pick("La plateforme de ce modpack n'est pas prise en charge pour les mises à jour globales.", "This modpack platform is not supported for full updates.")}
                         </p>
                       )}
                     </div>
