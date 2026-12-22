@@ -162,7 +162,12 @@ fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
         if let Ok(local) = app.path().app_local_data_dir() {
             let bundled = local.join("tools").join("presentmon").join("PresentMon.exe");
             if bundled.is_file() {
-                return Some(bundled);
+                let verified = fs::read(&bundled)
+                    .map(|bytes| format!("{:x}", Sha256::digest(&bytes)) == PRESENTMON_SHA256)
+                    .unwrap_or(false);
+                if verified {
+                    return Some(bundled);
+                }
             }
         }
     }
@@ -230,6 +235,9 @@ pub async fn install_fps_benchmark_tool(app: AppHandle) -> Result<String, String
         let executable = install_dir.join("PresentMon.exe");
         let temporary = install_dir.join("PresentMon.exe.download");
         fs::write(&temporary, &bytes).map_err(|error| error.to_string())?;
+        if executable.exists() {
+            fs::remove_file(&executable).map_err(|error| format!("Remplacement de l'ancien PresentMon impossible : {error}"))?;
+        }
         fs::rename(&temporary, &executable).map_err(|error| error.to_string())?;
         let output = quiet_command(&executable).arg("--help").output()
             .map_err(|error| format!("PresentMon téléchargé mais son lancement a échoué : {error}"))?;
