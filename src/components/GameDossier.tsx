@@ -1458,36 +1458,67 @@ export function GameDossier({
                     <div className="text-[10px] text-white/40">{prismDetails.modrinth_matched} Modrinth</div>
                   </div>
                 </div>
-                {prismDetails.mods.length > 0 ? (
-                  <div className="flex flex-col gap-2 max-h-[640px] overflow-y-auto overscroll-contain pr-1 mod-list-scroll" style={{ scrollbarGutter: "stable" }}>
-                    {prismDetails.mods.map((mod) => (
-                      <div key={mod.file_name} className="flex items-center gap-3 rounded-xl bg-white/[0.035] px-3 py-2.5 min-w-0">
-                        {mod.icon_url ? (
-                          <img src={mod.icon_url} alt="" className="w-9 h-9 rounded-lg object-cover bg-white/5 shrink-0" />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-white/[0.07] flex items-center justify-center shrink-0">
-                            <Package className="w-4 h-4 text-white/45" />
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+                  <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2"><Package className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Mods", "Mods")}</h4></div>
+                      <span className="text-[10px] tabular-nums text-white/40">{prismDetails.mods.length}</span>
+                    </div>
+                    {prismDetails.mods.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        {prismDetails.mods.slice(0, 5).map((mod) => (
+                          <div key={mod.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
+                            {mod.icon_url ? <img src={mod.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Package className="h-3.5 w-3.5 text-white/45" /></div>}
+                            <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{mod.title}</div><div className="truncate text-[10px] text-white/40">{mod.version ? "v" + mod.version : mod.file_name}</div></div>
                           </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-white truncate">{mod.title}</div>
-                          <div className="text-[10px] text-white/45 truncate">
-                            {mod.version ? `v${mod.version} · ` : ""}{mod.file_name}
-                          </div>
-                          {mod.description && <div className="text-[10px] text-white/55 line-clamp-2 mt-0.5">{mod.description}</div>}
-                        </div>
-                        <div className="text-[10px] text-white/40 shrink-0">{formatSize(mod.size_bytes)}</div>
-                        {mod.project_url && (
-                          <a href={mod.project_url} target="_blank" rel="noreferrer" className="text-[10px] text-white/60 hover:text-white shrink-0">
-                            Modrinth ↗
-                          </a>
-                        )}
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-white/45">{pick("Aucun fichier .jar trouvé dans le dossier mods.", "No .jar files found in the mods folder.", "No se encontraron archivos .jar en mods.", "Keine .jar-Dateien im Mods-Ordner gefunden.")}</p>
-                )}
+                    ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun mod installé.", "No mods installed.")}</p>}
+                    <button type="button" onClick={() => void openPrismInstanceManager("mods")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
+                      <span>{prismDetails.mods.length > 5 ? `+ ${prismDetails.mods.length - 5} ${pick("mods", "mods")}` : pick("Voir la liste des mods", "View all mods")}</span><span aria-hidden="true">→</span>
+                    </button>
+                  </section>
+
+                  <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Shaders", "Shaders")}</h4></div>
+                      <span className="text-[10px] tabular-nums text-white/40">{homePrismShaderPacks.length}</span>
+                    </div>
+                    {homePrismShaderPacks.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        {homePrismShaderPacks.slice(0, 5).map((asset) => (
+                          <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
+                            {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Sparkles className="h-3.5 w-3.5 text-white/45" /></div>}
+                            <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun shader installé.", "No shaders installed.")}</p>}
+                    <button type="button" onClick={() => void openPrismInstanceManager("shaderpacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
+                      <span>{homePrismShaderPacks.length > 5 ? `+ ${homePrismShaderPacks.length - 5} ${pick("shaders", "shaders")}` : pick("Voir la liste des shaders", "View all shaders")}</span><span aria-hidden="true">→</span>
+                    </button>
+                  </section>
+
+                  <section className="min-w-0 rounded-xl border border-white/[0.06] bg-black/10 p-3">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2"><Boxes className="h-3.5 w-3.5 text-white/55" /><h4 className="text-xs font-semibold text-white">{pick("Packs de ressources", "Resource packs")}</h4></div>
+                      <span className="text-[10px] tabular-nums text-white/40">{homePrismResourcePacks.length}</span>
+                    </div>
+                    {homePrismResourcePacks.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        {homePrismResourcePacks.slice(0, 5).map((asset) => (
+                          <div key={asset.file_name} className="flex min-w-0 items-center gap-2 rounded-lg bg-white/[0.035] px-2 py-2">
+                            {asset.icon_url ? <img src={asset.icon_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white/5 object-cover" /> : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.07]"><Boxes className="h-3.5 w-3.5 text-white/45" /></div>}
+                            <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-medium text-white">{asset.title}</div><div className="truncate text-[10px] text-white/40">{asset.version ? "v" + asset.version : asset.file_name}</div></div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="py-4 text-center text-[10px] text-white/40">{pick("Aucun pack de ressources installé.", "No resource packs installed.")}</p>}
+                    <button type="button" onClick={() => void openPrismInstanceManager("resourcepacks")} className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-left text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white">
+                      <span>{homePrismResourcePacks.length > 5 ? `+ ${homePrismResourcePacks.length - 5} ${pick("packs de ressources", "resource packs")}` : pick("Voir les packs de ressources", "View resource packs")}</span><span aria-hidden="true">→</span>
+                    </button>
+                  </section>
+                </div>
               </>
             ) : loading ? (
               <div className="text-xs text-white/45 animate-pulse">
