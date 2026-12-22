@@ -371,15 +371,15 @@ export function GameDossier({
     };
   }, [instanceManagerOpen, instanceManagerTab, game?.id, game?.source]);
 
-  if (!game) {
-    return null;
-  }
-
   useEffect(() => {
     if (!consoleFollow || !instanceManagerOpen || instanceManagerTab !== "logs") return;
     const pane = consolePaneRef.current;
     if (pane) pane.scrollTop = pane.scrollHeight;
   }, [consoleLog, consoleFind, consoleFollow, instanceManagerOpen, instanceManagerTab]);
+
+  if (!game) {
+    return null;
+  }
 
   const readPrismOption = (key: string, fallback: string) => {
     const line = instanceOptions.split(/\r?\n/).find((item) => item.startsWith(key + ":"));
