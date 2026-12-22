@@ -94,6 +94,29 @@ const NO_ART: AddedArt = {};
 
 const DETAILS_CACHE_KEY = "game-launcher.details-cache";
 
+const PRISM_ASSETS_CACHE_KEY = "game-launcher.prism-assets-cache";
+const PRISM_ASSETS_CACHE_TTL = 30 * 60 * 1000;
+
+type CachedPrismAssets = { savedAt: number; assets: PrismInstanceAsset[] };
+
+function readPrismAssetsCache(instanceId: string, section: "resourcepacks" | "shaderpacks"): CachedPrismAssets | null {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(PRISM_ASSETS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismAssets>;
+    const entry = cache[`${instanceId}:${section}`];
+    return entry && Array.isArray(entry.assets) && typeof entry.savedAt === "number" ? entry : null;
+  } catch { return null; }
+}
+
+function rememberPrismAssets(instanceId: string, section: "resourcepacks" | "shaderpacks", assets: PrismInstanceAsset[]): void {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(PRISM_ASSETS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismAssets>;
+    window.localStorage.setItem(PRISM_ASSETS_CACHE_KEY, JSON.stringify({
+      ...cache,
+      [`${instanceId}:${section}`]: { savedAt: Date.now(), assets },
+    }));
+  } catch { /* The manager remains usable if local storage is unavailable or full. */ }
+}
+
 const PRISM_MODS_CACHE_KEY = "game-launcher.prism-mods-cache";
 const PRISM_MODS_CACHE_TTL = 30 * 60 * 1000;
 
@@ -588,9 +611,13 @@ export function GameDossier({
               <button type="button" onClick={async () => {
                 setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true);
                 try {
-                  const fresh = await api.getPrismInstanceDetails(game.id);
-                  if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
-                  else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                  const cached = readPrismModsCache(game.id);
+                  if (cached) setPrismDetails(cached.details);
+                  if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
+                    const fresh = await api.getPrismInstanceDetails(game.id);
+                    if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
+                    else if (!cached) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                  }
                   setInstanceFiles([]);
                 } catch(error) { setInstanceFileError(String(error)); }
                 finally { setInstanceFilesLoading(false); }
@@ -629,12 +656,22 @@ export function GameDossier({
                       setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
                       try {
                         if (id === "mods") {
-                          const fresh = await api.getPrismInstanceDetails(game.id);
-                          if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
-                          else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                          const cached = readPrismModsCache(game.id);
+                          if (cached) setPrismDetails(cached.details);
+                          if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
+                            const fresh = await api.getPrismInstanceDetails(game.id);
+                            if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
+                            else if (!cached) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                          }
                           setInstanceFiles([]); setInstanceAssets([]);
                         } else if (id === "resourcepacks" || id === "shaderpacks") {
-                          setInstanceAssets(await api.getPrismInstanceAssetMetadata(game.id, id));
+                          const cached = readPrismAssetsCache(game.id, id);
+                          if (cached) setInstanceAssets(cached.assets);
+                          if (!cached || Date.now() - cached.savedAt >= PRISM_ASSETS_CACHE_TTL) {
+                            const assets = await api.getPrismInstanceAssetMetadata(game.id, id);
+                            rememberPrismAssets(game.id, id, assets);
+                            setInstanceAssets(assets);
+                          }
                           setInstanceFiles([]);
                         } else {
                           setInstanceAssets([]);
@@ -662,7 +699,9 @@ export function GameDossier({
                             else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
                             setInstanceFiles([]); setInstanceAssets([]);
                           } else if (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") {
-                            setInstanceAssets(await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab));
+                            const assets = await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab);
+                            rememberPrismAssets(game.id, instanceManagerTab, assets);
+                            setInstanceAssets(assets);
                             setInstanceFiles([]);
                           } else {
                             setInstanceAssets([]);
