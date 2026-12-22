@@ -2735,6 +2735,101 @@ pub async fn install_prism_modrinth_project(
     Ok(file_name.to_string())
 }
 
+
+#[tauri::command]
+pub async fn update_prism_instance_mod(game_id: String, file_name: String) -> Result<String, String> {
+    let details = get_prism_instance_details(game_id.clone()).await
+        .ok_or_else(|| "Impossible de lire les mods de cette instance.".to_string())?;
+    let installed = details.mods.iter().find(|item| item.file_name == file_name)
+        .ok_or_else(|| "Ce mod n'est plus installé ou n'est pas reconnu par Modrinth.".to_string())?;
+    let project_id = installed.project_id.as_deref()
+        .ok_or_else(|| "Ce fichier n'est pas associé à un projet Modrinth.".to_string())?;
+    let current_version = installed.version.clone();
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let target_dir = prism_instance_section_dir(&instance_dir, "mods")?;
+    let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
+    let loaders: Vec<&str> = mod_loader.as_deref().map(|loader| {
+        let lower = loader.to_ascii_lowercase();
+        if lower.contains("fabric") { vec!["fabric"] }
+        else if lower.contains("neoforge") { vec!["neoforge"] }
+        else if lower.contains("forge") { vec!["forge"] }
+        else if lower.contains("quilt") { vec!["quilt"] }
+        else { Vec::new() }
+    }).unwrap_or_default();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+    let mut request = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"));
+    if let Some(version) = minecraft_version.as_deref() {
+        let versions = serde_json::to_string(&vec![version]).map_err(|error| error.to_string())?;
+        request = request.query(&[("game_versions", versions)]);
+    }
+    if !loaders.is_empty() {
+        let loader_json = serde_json::to_string(&loaders).map_err(|error| error.to_string())?;
+        request = request.query(&[("loaders", loader_json)]);
+    }
+    let response = request.send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() { return Err(format!("Modrinth a répondu avec le statut {}.", response.status())); }
+    let versions: Vec<serde_json::Value> = response.json().await.map_err(|error| error.to_string())?;
+    let version = versions.first().ok_or_else(|| "Aucune mise à jour compatible disponible.".to_string())?;
+    let version_number = version.get("version_number").and_then(|v| v.as_str()).unwrap_or("unknown");
+    if current_version.as_deref() == Some(version_number) {
+        return Ok("Ce mod est déjà à jour.".to_string());
+    }
+    let file = version.get("files").and_then(|v| v.as_array())
+        .and_then(|files| files.iter().find(|file| file.get("primary").and_then(|v| v.as_bool()) == Some(true)).or_else(|| files.first()))
+        .ok_or_else(|| "Aucun fichier disponible pour cette mise à jour.".to_string())?;
+    let url = file.get("url").and_then(|v| v.as_str()).ok_or_else(|| "URL de téléchargement absente.".to_string())?;
+    let new_name = file.get("filename").and_then(|v| v.as_str()).ok_or_else(|| "Nom de fichier absent.".to_string())?;
+    if new_name.contains('/') || new_name.contains('\\') || !new_name.to_ascii_lowercase().ends_with(".jar") {
+        return Err("Nom de fichier de mise à jour invalide.".to_string());
+    }
+    let current_path = prism_safe_child(&target_dir, &file_name)?;
+    let destination = target_dir.join(new_name);
+    if destination.exists() && destination != current_path {
+        return Err("Le fichier de destination existe déjà; il ne sera pas écrasé.".to_string());
+    }
+    let download = client.get(url).send().await.map_err(|error| error.to_string())?;
+    if !download.status().is_success() { return Err(format!("Échec du téléchargement ({})", download.status())); }
+    let bytes = download.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 { return Err("Taille de mise à jour invalide.".to_string()); }
+    let temporary = target_dir.join(format!(".{new_name}.kami-update"));
+    let backup = target_dir.join(format!(".{file_name}.kami-backup"));
+    fs::write(&temporary, &bytes).map_err(|error| error.to_string())?;
+    if let Err(error) = fs::rename(&current_path, &backup) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Impossible de préparer le remplacement du mod: {error}"));
+    }
+    if let Err(error) = fs::rename(&temporary, &destination) {
+        let _ = fs::rename(&backup, &current_path);
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Impossible d'installer la mise à jour: {error}"));
+    }
+    let _ = fs::remove_file(&backup);
+    Ok(format!("Mod mis à jour vers {version_number}."))
+}
+
+#[tauri::command]
+pub fn read_prism_instance_config(game_id: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = instance_dir.join("instance.cfg");
+    match fs::read_to_string(path) {
+        Ok(contents) if contents.len() <= 1024 * 1024 => Ok(contents),
+        Ok(_) => Err("Le fichier instance.cfg dépasse la limite de 1 Mo.".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn save_prism_instance_config(game_id: String, contents: String) -> Result<(), String> {
+    if contents.len() > 1024 * 1024 { return Err("Le fichier de configuration dépasse la limite de 1 Mo.".to_string()); }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    fs::write(instance_dir.join("instance.cfg"), contents)
+        .map_err(|error| format!("Impossible d'enregistrer instance.cfg: {error}"))
+}
+
 #[tauri::command]
 pub fn import_prism_instance_file(game_id: String, section: String, source_path: String) -> Result<String, String> {
     if !matches!(section.as_str(), "mods" | "resourcepacks" | "shaderpacks") {
