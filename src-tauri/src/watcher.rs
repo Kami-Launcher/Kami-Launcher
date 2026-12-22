@@ -1160,7 +1160,7 @@ pub fn start_background_watcher(app: AppHandle) {
             std::thread::sleep(Duration::from_secs(5));
 
             let (running_ids, running_pids) = collect_running_games_and_pids(&app);
-            crate::fps_benchmark::watch_running_games(&app, &running_ids);
+            crate::fps_benchmark::watch_running_games(&app, &running_ids, &running_pids);
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
