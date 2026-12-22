@@ -749,6 +749,97 @@ pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
 }
 
 #[cfg(target_os = "windows")]
+fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec<u32> {
+    let session_key = session_name.to_ascii_lowercase();
+    let mut pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
+        .entries
+        .into_iter()
+        .filter(|entry| entry.pid != wrapper_pid)
+        .filter(|entry| entry.name.contains("presentmon"))
+        .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
+        .map(|entry| entry.pid)
+        .collect();
+
+    // sysinfo may be unable to read the command line of the elevated worker.
+    // Use WMI as a second, read-only lookup, constrained by our unique session.
+    if pids.is_empty() {
+        let script = format!(
+            r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; $session = '{}'; Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match '(?i)presentmon' -and $_.CommandLine -and $_.CommandLine.IndexOf($session, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }} | ForEach-Object {{ [Console]::WriteLine([string]$_.ProcessId) }}"#,
+            session_key
+        );
+        if let Ok(output) = quiet_command(Path::new("powershell.exe"))
+            .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
+            .output()
+        {
+            if output.status.success() {
+                pids.extend(
+                    String::from_utf8_lossy(&output.stdout)
+                        .lines()
+                        .filter_map(|line| line.trim().parse::<u32>().ok())
+                        .filter(|pid| *pid != wrapper_pid)
+                );
+            }
+        }
+    }
+
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+#[cfg(target_os = "windows")]
+fn send_ctrl_break_to_console(process_id: u32) -> Result<(), String> {
+    // PresentMon's own Ctrl handler stops recording, posts WM_QUIT, flushes
+    // the CSV, closes ETW and exits the elevated console process cleanly.
+    let script = format!(
+        r#"
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class KamiFpsConsoleSignal {{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool FreeConsole();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GenerateConsoleCtrlEvent(uint controlEvent, uint processGroupId);
+}}
+'@
+[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+if (-not [KamiFpsConsoleSignal]::AttachConsole([uint32]{process_id})) {{
+    [Console]::Error.WriteLine("AttachConsole failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    exit 10
+}}
+if (-not [KamiFpsConsoleSignal]::GenerateConsoleCtrlEvent(1, [uint32]{process_id})) {{
+    [Console]::Error.WriteLine("GenerateConsoleCtrlEvent failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+    exit 11
+}}
+Start-Sleep -Milliseconds 250
+[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+exit 0
+"#
+    );
+    let output = quiet_command(Path::new("powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
+        .output()
+        .map_err(|error| format!("Impossible d'envoyer Ctrl+Break à PresentMon : {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let details = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Err(format!(
+            "Ctrl+Break vers PresentMon (PID {process_id}) a échoué : {}",
+            details.trim()
+        ))
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     let capture = {
         let Ok(mut slot) = active_slot().lock() else { return; };
@@ -759,20 +850,23 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     };
     let Some(mut capture) = capture else { return; };
 
-    // Stop the named ETW session explicitly. --terminate_existing_session
-    // is PresentMon's supported control path and also makes its elevated
-    // worker leave the "Started recording" state; killing the unelevated
-    // --restart_as_admin wrapper alone does not stop that worker.
-    let stop_result = quiet_command(&capture.executable_path)
-        .args([
-            "--session_name",
-            capture.session_name.as_str(),
-            "--terminate_existing_session",
-        ])
-        .output();
+    let wrapper_pid = capture.child.id();
+    let elevated_pids = find_presentmon_pids_for_session(&capture.session_name, wrapper_pid);
+
+    // First request a graceful shutdown through the console control handler.
+    // This is the only path that makes PresentMon leave its message loop and
+    // flush/close the CSV as it does on a normal Ctrl+Break.
+    for pid in &elevated_pids {
+        if let Err(error) = send_ctrl_break_to_console(*pid) {
+            if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
+                use std::io::Write;
+                let _ = writeln!(log, "{error}");
+            }
+        }
+    }
 
     let mut exited = false;
-    for _ in 0..100 {
+    for _ in 0..50 {
         match capture.child.try_wait() {
             Ok(Some(_)) => { exited = true; break; }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
@@ -780,28 +874,58 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
         }
     }
 
-    if !exited {
-        // Fallback: locate only the elevated worker belonging to this unique
-        // session, regardless of the executable's original file name.
-        let session_key = capture.session_name.to_ascii_lowercase();
-        let wrapper_pid = capture.child.id();
-        let elevated_pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
-            .entries
-            .into_iter()
-            .filter(|entry| entry.pid != wrapper_pid)
-            .filter(|entry| entry.name.contains("presentmon"))
-            .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
-            .map(|entry| entry.pid)
-            .collect();
+    // If graceful console shutdown failed, stop the ETW session explicitly.
+    // PresentMon's CLI stop command closes ETW; the targeted process fallback
+    // below then removes only the worker associated with this session name.
+    let stop_result = if !exited {
+        quiet_command(&capture.executable_path)
+            .args([
+                "--session_name",
+                capture.session_name.as_str(),
+                "--terminate_existing_session",
+            ])
+            .output()
+    } else {
+        None
+    };
 
-        for pid in elevated_pids {
+    if !exited {
+        for _ in 0..30 {
+            match capture.child.try_wait() {
+                Ok(Some(_)) => { exited = true; break; }
+                Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+    }
+
+    if !exited {
+        let pids = if elevated_pids.is_empty() {
+            find_presentmon_pids_for_session(&capture.session_name, wrapper_pid)
+        } else {
+            elevated_pids
+        };
+        for pid in pids {
             let pid_arg = pid.to_string();
-            let _ = quiet_command(Path::new("taskkill.exe"))
+            let result = quiet_command(Path::new("taskkill.exe"))
                 .args(["/PID", pid_arg.as_str(), "/T", "/F"])
                 .output();
+            if let Ok(output) = result {
+                if !output.status.success() {
+                    let details = format!(
+                        "{}{}",
+                        String::from_utf8_lossy(&output.stdout),
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                    if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
+                        use std::io::Write;
+                        let _ = writeln!(log, "taskkill PID {pid}: {}", details.trim());
+                    }
+                }
+            }
         }
 
-        for _ in 0..100 {
+        for _ in 0..50 {
             match capture.child.try_wait() {
                 Ok(Some(_)) => { exited = true; break; }
                 Ok(None) => std::thread::sleep(Duration::from_millis(100)),
@@ -815,7 +939,7 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     }
     let _ = capture.child.wait();
 
-    if let Ok(output) = stop_result {
+    if let Some(Ok(output)) = stop_result {
         if !output.status.success() {
             let details = format!(
                 "{}{}",
