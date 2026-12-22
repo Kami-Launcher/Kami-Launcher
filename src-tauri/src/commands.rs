@@ -2873,6 +2873,9 @@ pub async fn get_prism_instance_mod_updates(game_id: String, mods: Vec<PrismInst
         return Err("La liste des mods dépasse la limite autorisée.".to_string());
     }
     let instance_dir = resolve_prism_instance(&game_id)?;
+    if prism_managed_pack_metadata(&instance_dir).is_some() {
+        return Ok(Vec::new());
+    }
     let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
     let loaders = prism_modrinth_loader_ids(mod_loader.as_deref());
     let client = reqwest::Client::builder()
@@ -3348,6 +3351,10 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
 
 #[tauri::command]
 pub async fn update_prism_instance_mod(game_id: String, file_name: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    if prism_managed_pack_metadata(&instance_dir).is_some() {
+        return Err("Les mods d'un modpack géré ne peuvent pas être mis à jour individuellement. Mets à jour le modpack complet.".to_string());
+    }
     let details = get_prism_instance_details(game_id.clone()).await
         .ok_or_else(|| "Impossible de lire les mods de cette instance.".to_string())?;
     let installed = details.mods.iter().find(|item| item.file_name == file_name)
@@ -3355,7 +3362,6 @@ pub async fn update_prism_instance_mod(game_id: String, file_name: String) -> Re
     let project_id = installed.project_id.as_deref()
         .ok_or_else(|| "Ce fichier n'est pas associé à un projet Modrinth.".to_string())?;
     let current_version = installed.version.clone();
-    let instance_dir = resolve_prism_instance(&game_id)?;
     let target_dir = prism_instance_section_dir(&instance_dir, "mods")?;
     let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
     let loaders: Vec<&str> = mod_loader.as_deref().map(|loader| {
