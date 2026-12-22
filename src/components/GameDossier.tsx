@@ -214,16 +214,6 @@ export function GameDossier({
     setCropOpen(false);
   }, [game?.id]);
 
-  useEffect(() => {
-    setInstanceManagerOpen(false);
-    setInstanceFileContents(null);
-    setPrismModUpdates(new Set());
-    setCheckingPrismModUpdates(false);
-    setModpackVersions([]);
-    setSelectedModpackVersionId("");
-    setModpackVersionsLoading(false);
-    setModpackUpdating(false);
-  }, [game?.id]);
   // Wallpapers the user added (local file, link or IGDB gallery): kept per game so they can be picked again later.
   const [addedWallpapers, setAddedWallpapers] = useLocalPref<Record<string, string[]>>(ADDED_WALLPAPERS_KEY, NO_WALLPAPERS);
   const [wallpaperSources, setWallpaperSources] = useLocalPref<Record<string, WallpaperSource>>(WALLPAPER_SOURCES_KEY, NO_SOURCES);
@@ -281,6 +271,17 @@ export function GameDossier({
   const [savingRpcMode, setSavingRpcMode] = useState(false);
   const [savingRpcKamiOption, setSavingRpcKamiOption] = useState(false);
   const rpcModeSaveRef = useRef(false);
+
+  useEffect(() => {
+    setInstanceManagerOpen(false);
+    setInstanceFileContents(null);
+    setPrismModUpdates(new Set());
+    setCheckingPrismModUpdates(false);
+    setModpackVersions([]);
+    setSelectedModpackVersionId("");
+    setModpackVersionsLoading(false);
+    setModpackUpdating(false);
+  }, [game?.id]);
 
   const handleRpcKamiOptionChange = async (option: GameDiscordRpcKamiOption, value: string) => {
     if (savingRpcKamiOption) return;
