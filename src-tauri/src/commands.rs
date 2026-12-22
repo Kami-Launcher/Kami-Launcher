@@ -1745,6 +1745,25 @@ pub fn set_game_visibility(app: AppHandle, game_id: String, hide_library: bool, 
 }
 
 #[tauri::command]
+pub fn set_favorite_order(app: AppHandle, favorite_ids: Vec<String>) -> Result<Vec<String>, String> {
+    let mut settings = load_settings(&app);
+    let current: std::collections::HashSet<String> = settings.favorites.iter().cloned().collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut ordered: Vec<String> = favorite_ids
+        .into_iter()
+        .filter(|id| current.contains(id) && seen.insert(id.clone()))
+        .collect();
+    for id in &settings.favorites {
+        if seen.insert(id.clone()) {
+            ordered.push(id.clone());
+        }
+    }
+    settings.favorites = ordered;
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings.favorites)
+}
+
+#[tauri::command]
 pub fn toggle_favorite(app: AppHandle, game_id: String) -> Result<Vec<String>, String> {
     let mut settings = load_settings(&app);
     if let Some(pos) = settings.favorites.iter().position(|id| id == &game_id) {
