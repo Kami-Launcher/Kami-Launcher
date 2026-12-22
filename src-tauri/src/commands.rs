@@ -2472,13 +2472,32 @@ fn prism_safe_modpack_relative_path(value: &str) -> Result<PathBuf, String> {
 
 fn prism_safe_modpack_target(game_dir: &Path, relative: &Path) -> Result<PathBuf, String> {
     let root = fs::canonicalize(game_dir).map_err(|error| error.to_string())?;
-    let target = game_dir.join(relative);
-    let parent = target.parent().ok_or_else(|| "Chemin de destination invalide.".to_string())?;
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let canonical_parent = fs::canonicalize(parent).map_err(|error| error.to_string())?;
+    let parent_relative = relative.parent().unwrap_or_else(|| Path::new(""));
+    let mut parent = root.clone();
+    for component in parent_relative.components() {
+        let std::path::Component::Normal(part) = component else {
+            return Err("Composant de chemin de modpack invalide.".to_string());
+        };
+        parent.push(part);
+        match fs::symlink_metadata(&parent) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err("Les dossiers symboliques ne sont pas autorisés dans une mise à jour de modpack.".to_string());
+            }
+            Ok(metadata) if !metadata.is_dir() => {
+                return Err("Un dossier de destination du modpack est un fichier.".to_string());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&parent).map_err(|create_error| create_error.to_string())?;
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    let canonical_parent = fs::canonicalize(&parent).map_err(|error| error.to_string())?;
     if !canonical_parent.starts_with(&root) {
         return Err("Un chemin de modpack tente de sortir du dossier Minecraft.".to_string());
     }
+    let target = root.join(relative);
     if let Ok(metadata) = fs::symlink_metadata(&target) {
         if metadata.file_type().is_symlink() {
             return Err("Les liens symboliques ne sont pas autorisés dans une mise à jour de modpack.".to_string());
@@ -3301,6 +3320,24 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
                     }
                 }
             }
+        }
+    }
+
+    // Keep a metadata snapshot so the user can restore the previous pack profile
+    // even when a new release changes Minecraft or its loader.
+    fs::create_dir_all(&backup_dir).map_err(|error| format!("Impossible de créer la sauvegarde du modpack : {error}"))?;
+    for (source, relative_backup) in [
+        (mmc_pack_path.as_path(), Path::new("mmc-pack.json")),
+        (instance_dir.join("instance.cfg").as_path(), Path::new("instance.cfg")),
+        (instance_dir.join("mrpack").join("modrinth.index.json").as_path(), Path::new("mrpack/modrinth.index.json")),
+        (managed_files_path.as_path(), Path::new(".kami-modpack-managed.json")),
+    ] {
+        if source.is_file() {
+            let destination = backup_dir.join(relative_backup);
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            fs::copy(source, destination).map_err(|error| error.to_string())?;
         }
     }
 
