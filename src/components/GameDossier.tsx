@@ -632,8 +632,12 @@ export function GameDossier({
                           const fresh = await api.getPrismInstanceDetails(game.id);
                           if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
                           else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                          setInstanceFiles([]); setInstanceAssets([]);
+                        } else if (id === "resourcepacks" || id === "shaderpacks") {
+                          setInstanceAssets(await api.getPrismInstanceAssetMetadata(game.id, id));
                           setInstanceFiles([]);
                         } else {
+                          setInstanceAssets([]);
                           setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
                         }
                       } catch(error) { setInstanceFileError(String(error)); }
@@ -656,8 +660,12 @@ export function GameDossier({
                             const fresh = await api.getPrismInstanceDetails(game.id);
                             if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
                             else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+                            setInstanceFiles([]); setInstanceAssets([]);
+                          } else if (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") {
+                            setInstanceAssets(await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab));
                             setInstanceFiles([]);
                           } else {
+                            setInstanceAssets([]);
                             setInstanceFiles(await api.getPrismInstanceFiles(game.id, instanceManagerTab));
                           }
                         } catch(error) { setInstanceFileError(String(error)); }
