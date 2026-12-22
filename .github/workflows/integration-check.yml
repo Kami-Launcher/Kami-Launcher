@@ -1,4 +1,4 @@
-name: Integration checks
+name: Integration checks (universal plugin manager)
 
 on:
   push:
