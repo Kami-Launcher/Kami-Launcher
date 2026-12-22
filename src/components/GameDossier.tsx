@@ -247,6 +247,7 @@ export function GameDossier({
   const [instanceManagerTab, setInstanceManagerTab] = useState<"mods" | "resourcepacks" | "shaderpacks" | "worlds" | "servers" | "screenshots" | "notes" | "settings" | "logs">("mods");
   const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
   const [instanceFiles, setInstanceFiles] = useState<string[]>([]);
+  const [instanceScreenshotPaths, setInstanceScreenshotPaths] = useState<string[]>([]);
   const [instanceAssets, setInstanceAssets] = useState<PrismInstanceAsset[]>([]);
   const [instanceFilesLoading, setInstanceFilesLoading] = useState(false);
   const [instanceFileError, setInstanceFileError] = useState<string | null>(null);
@@ -1107,6 +1108,14 @@ export function GameDossier({
                             else setHomePrismShaderPacks(assets);
                           }
                           setInstanceFiles([]);
+                        } else if (id === "screenshots") {
+                          setInstanceAssets([]);
+                          const [files, paths] = await Promise.all([
+                            api.getPrismInstanceFiles(game.id, "screenshots"),
+                            api.getPrismInstanceScreenshotPaths(game.id),
+                          ]);
+                          setInstanceFiles(files);
+                          setInstanceScreenshotPaths(paths);
                         } else if (id === "servers") {
                           setInstanceAssets([]); setInstanceFiles([]);
                           setInstanceServers(await api.getPrismInstanceServers(game.id));
@@ -1260,6 +1269,24 @@ export function GameDossier({
                         </div> : <div className="flex flex-1 items-center justify-center py-16 text-xs text-white/45">{instanceAssets.length > 0 ? pick("Aucun élément ne correspond à cette recherche.", "No items match this search.") : pick("Aucun fichier dans ce dossier. Utilise le bouton Ajouter pour installer un élément.", "No files in this folder. Use Add to install an item.")}</div>}
                       </div>
                     )
+                  ) : instanceManagerTab === "screenshots" ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/20 p-3">
+                      <div className="mb-3 text-xs text-white/50">{instanceScreenshotPaths.length} {pick("capture(s) d'écran", "screenshot(s)")} · {game.name}</div>
+                      {instanceScreenshotPaths.length ? (
+                        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                          {instanceScreenshotPaths.map((path) => {
+                            const filename = path.split(/[\\/]/).pop() || path;
+                            return <div key={path} className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+                              <img src={resolveImageSrc(path)} alt={filename} loading="lazy" className="aspect-video w-full bg-black/30 object-cover" />
+                              <div className="flex items-center gap-2 p-2">
+                                <span className="min-w-0 flex-1 truncate text-[10px] text-white/75" title={filename}>{filename}</span>
+                                <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer cette capture ?", "Delete this screenshot?"))) return; try { await api.deletePrismInstanceFile(game.id, "screenshots", filename); const [files, paths] = await Promise.all([api.getPrismInstanceFiles(game.id, "screenshots"), api.getPrismInstanceScreenshotPaths(game.id)]); setInstanceFiles(files); setInstanceScreenshotPaths(paths); await api.syncAllPrismInstanceScreenshots(); } catch (error) { setInstanceFileError(String(error)); } }} className="rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
+                              </div>
+                            </div>;
+                          })}
+                        </div>
+                      ) : <div className="py-16 text-center text-xs text-white/45">{pick("Aucune capture d'écran dans cette instance.", "No screenshots in this instance.")}</div>}
+                    </div>
                   ) : instanceManagerTab === "worlds" ? (
                     <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/20 p-3">
                       <div className="mb-3 flex items-center justify-between gap-3"><span className="text-xs text-white/50">{instanceFiles.length} {pick("monde(s)", "world(s)")}</span><button type="button" onClick={() => void handlePrismWorldImport()} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">{pick("Importer un monde", "Import world")}</button></div>
