@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 const PRESENTMON_VERSION: &str = "2.6.1";
+const PRESENTMON_LICENSE: &str = include_str!("../../licenses/PresentMon-LICENSE.txt");
 const PRESENTMON_URL: &str = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe";
 const PRESENTMON_SHA256: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
 const MAX_TOOL_BYTES: usize = 5 * 1024 * 1024;
@@ -245,6 +246,8 @@ pub async fn install_fps_benchmark_tool(app: AppHandle) -> Result<String, String
             let _ = fs::remove_file(&executable);
             return Err("PresentMon a été téléchargé, mais sa vérification de fonctionnement a échoué.".to_string());
         }
+        fs::write(install_dir.join("LICENSE.txt"), PRESENTMON_LICENSE)
+            .map_err(|error| format!("Écriture de la licence PresentMon impossible : {error}"))?;
         return Ok(format!("PresentMon {PRESENTMON_VERSION} est installé et vérifié."));
     }
     #[cfg(not(target_os = "windows"))]
