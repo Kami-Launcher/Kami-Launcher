@@ -1463,7 +1463,6 @@ export function GameDossier({
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
                       <Package className="h-8 w-8 text-white/20" />
                       <p className="text-xs text-white/50">{pick("Aucun élément trouvé dans cette section.", "No items found in this section.")}</p>
-                      {instanceManagerTab === "screenshots" && <p className="max-w-md text-[10px] text-white/30">{pick("Les captures de l'instance sont visibles dans le dossier dédié.", "Instance screenshots are available in the dedicated folder.")}</p>}
                     </div>
                   )}
                 </div>

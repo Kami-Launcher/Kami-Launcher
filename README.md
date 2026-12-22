@@ -38,6 +38,16 @@ Kami Launcher est une application de bureau native construite avec **Tauri 2, Ru
 - Personnalisation des jaquettes, icônes, logos et illustrations.
 - Détails Steam, captures et résumés de succès lorsque les données sont disponibles.
 
+### Intégrations optionnelles
+
+Le gestionnaire d'intégrations classe les outils détectés par catégorie et permet d'activer ou désactiver chaque source indépendamment. Il affiche la compatibilité avec Windows, macOS et Linux, l'état de détection, le chemin trouvé et le nombre de jeux ou profils reconnus.
+
+- **Minecraft :** Prism Launcher (intégration native Kami), CurseForge, Modrinth App, OneClient, NoRisk Client, Lunar Client, Dawn, Feather, Badlion, ATLauncher et GDLauncher.
+- **Modding :** profils Thunderstore et r2modman pour les jeux Steam compatibles.
+- **Émulateurs :** bibliothèques RetroArch, Dolphin et PCSX2.
+
+Lorsque l'intégration le permet, Kami lance directement le profil ou le jeu. Certaines applications ouvrent leur launcher parent, ce qui est indiqué dans le gestionnaire. Les intégrations optionnelles sont désactivées par défaut ; Prism reste activé par défaut.
+
 <!-- SCREENSHOT PLACEHOLDER: bibliothèque avec jaquettes personnalisées -->
 <!-- ![Bibliothèque de jeux](website/public/screenshots/kami-library-custom-artwork.png) -->
 
@@ -224,9 +234,13 @@ Les retours, idées et contributions sont les bienvenus !
 
 Pour un problème de sécurité, évitez de publier des détails exploitables dans une issue publique.
 
-## 📄 Licence
+## 📄 Licences
 
-Ce projet est distribué sous licence [MIT](https://github.com/LeNomade75/Kami-Launcher/raw/refs/heads/master/LICENSE). Vous pouvez consulter et télécharger le texte complet de la licence en cliquant sur le badge **Licence** ci-dessus.
+Le code original de Kami Launcher est distribué sous licence [MIT](LICENSE).
+
+Les intégrations adaptées de Kuro Launcher, notamment `src-tauri/src/plugins_extra.rs` et les implémentations OneClient / NoRisk de `src-tauri/src/plugins.rs`, restent soumises à la **PolyForm Noncommercial License 1.0.0**. La notice de copyright requise et le texte de cette licence sont conservés dans [LICENSE.md](LICENSE.md). Ces portions ne sont pas relicenciées sous MIT.
+
+La réutilisation et la distribution de ces portions doivent respecter les conditions PolyForm Noncommercial, notamment la limitation aux usages non commerciaux et la conservation des notices.
 
 ## 🔗 Liens utiles
 
