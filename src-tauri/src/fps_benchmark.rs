@@ -746,6 +746,91 @@ pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
     });
 }
 
+#[cfg(target_os = "windows")]
+fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
+    let capture = {
+        let Ok(mut slot) = active_slot().lock() else { return; };
+        if !slot.as_ref().is_some_and(|capture| capture.active.id == capture_id) {
+            return;
+        }
+        slot.take()
+    };
+    let Some(mut capture) = capture else { return; };
+
+    // PresentMon should close itself after its target process exits. Wait for
+    // the elevated worker (the original child process waits for it) to flush
+    // and close its CSV before attempting a targeted fallback.
+    let mut exited = false;
+    for _ in 0..50 {
+        match capture.child.try_wait() {
+            Ok(Some(_)) => { exited = true; break; }
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => break,
+        }
+    }
+
+    if !exited {
+        // The --restart_as_admin wrapper waits for the elevated PresentMon
+        // process. Match its unique session name so unrelated instances are
+        // never terminated.
+        let session_key = capture.session_name.to_ascii_lowercase();
+        let wrapper_pid = capture.child.id();
+        let elevated_pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
+            .entries
+            .into_iter()
+            .filter(|entry| entry.pid != wrapper_pid)
+            .filter(|entry| matches!(entry.name.as_str(), "presentmon.exe" | "presentmon"))
+            .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
+            .map(|entry| entry.pid)
+            .collect();
+
+        for pid in elevated_pids {
+            let pid_arg = pid.to_string();
+            let _ = quiet_command(Path::new("taskkill.exe"))
+                .args(["/PID", pid_arg.as_str(), "/T", "/F"])
+                .output();
+        }
+
+        for _ in 0..50 {
+            match capture.child.try_wait() {
+                Ok(Some(_)) => { exited = true; break; }
+                Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+    }
+
+    if !exited {
+        let _ = capture.child.kill();
+    }
+    let _ = capture.child.wait();
+
+    if capture.active.phase == "session" {
+        if let Err(error) = disarm_recording(app) {
+            let _ = app.emit("fps-recording-error", error);
+        }
+    }
+
+    let result = build_record(&capture.active, &capture.csv_path);
+    let _ = fs::remove_file(&capture.diagnostics_path);
+    match result {
+        Ok(record) => {
+            if let Err(error) = append_record(app, record.clone()) {
+                let _ = app.emit("fps-recording-error", error);
+            } else {
+                let _ = app.emit("fps-recording-finished", record);
+            }
+        }
+        Err(error) => {
+            let _ = app.emit("fps-recording-error", error);
+        }
+    }
+    let _ = fs::remove_file(&capture.csv_path);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_capture_after_game_exit(_app: &AppHandle, _capture_id: &str) {}
+
 fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, now: Instant) -> bool {
     if is_running {
         *missing_since = None;
