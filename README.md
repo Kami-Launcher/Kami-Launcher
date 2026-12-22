@@ -38,6 +38,16 @@ Kami Launcher est une application de bureau native construite avec **Tauri 2, Ru
 - Personnalisation des jaquettes, icônes, logos et illustrations.
 - Détails Steam, captures et résumés de succès lorsque les données sont disponibles.
 
+### Intégrations optionnelles
+
+Le gestionnaire d'intégrations classe les outils détectés par catégorie et permet d'activer ou désactiver chaque source indépendamment. Il affiche la compatibilité avec Windows, macOS et Linux, l'état de détection, le chemin trouvé et le nombre de jeux ou profils reconnus.
+
+- **Minecraft :** Prism Launcher (intégration native Kami), CurseForge, Modrinth App, OneClient, NoRisk Client, Lunar Client, Dawn, Feather, Badlion, ATLauncher et GDLauncher.
+- **Modding :** profils Thunderstore et r2modman pour les jeux Steam compatibles.
+- **Émulateurs :** bibliothèques RetroArch, Dolphin et PCSX2.
+
+Lorsque l'intégration le permet, Kami lance directement le profil ou le jeu. Certaines applications ouvrent leur launcher parent, ce qui est indiqué dans le gestionnaire. Les intégrations optionnelles sont désactivées par défaut ; Prism reste activé par défaut.
+
 <!-- SCREENSHOT PLACEHOLDER: bibliothèque avec jaquettes personnalisées -->
 <!-- ![Bibliothèque de jeux](website/public/screenshots/kami-library-custom-artwork.png) -->
 
