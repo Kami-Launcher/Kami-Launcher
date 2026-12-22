@@ -263,18 +263,73 @@ fn quiet_command(path: &Path) -> Command {
     Command::new(path)
 }
 
-fn is_presentmon_executable(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
+fn decode_presentmon_output(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        let words: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&words);
     }
-    let output = quiet_command(path).arg("--help").output();
-    let Ok(output) = output else { return false; };
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        let words: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&words);
+    }
+
+    // PresentMon can write wide-character console output. Detect UTF-16LE
+    // even when a pipe omits the BOM so ASCII option names remain readable.
+    let pairs: Vec<_> = bytes.chunks_exact(2).collect();
+    let odd_zeroes = pairs.iter().filter(|pair| pair[0][1] == 0).count();
+    let even_zeroes = pairs.iter().filter(|pair| pair[0][0] == 0).count();
+    if pairs.len() >= 8 && odd_zeroes * 5 >= pairs.len() * 3 && even_zeroes * 5 < pairs.len() {
+        let words: Vec<u16> = pairs
+            .iter()
+            .map(|pair| u16::from_le_bytes([pair[0][0], pair[0][1]]))
+            .collect();
+        return String::from_utf16_lossy(&words);
+    }
+
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn presentmon_help(path: &Path) -> Result<String, String> {
+    if !path.is_file() {
+        return Err("Le fichier PresentMon sélectionné n'existe pas.".to_string());
+    }
+    let output = quiet_command(path)
+        .arg("--help")
+        .output()
+        .map_err(|error| format!("Impossible de lancer PresentMon : {error}"))?;
     let help = format!(
         "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        decode_presentmon_output(&output.stdout),
+        decode_presentmon_output(&output.stderr)
     );
-    output.status.success() && help.to_ascii_lowercase().contains("process_id")
+    let lower = help.to_ascii_lowercase();
+
+    // PresentMon v2.6.1 prints its help and deliberately returns false from
+    // ParseCommandLine for --help. Its non-zero exit status is therefore not
+    // evidence that the executable is broken; validate the documented CLI.
+    if lower.contains("presentmon") && lower.contains("--process_id") {
+        Ok(help)
+    } else {
+        let exit_code = output.status.code()
+            .map(|code| code.to_string())
+            .unwrap_or_else(|| "inconnu".to_string());
+        let details = help.trim();
+        Err(if details.is_empty() {
+            format!("PresentMon a démarré mais son aide est incomplète (code {exit_code}). Vérifie que le fichier sélectionné est bien la version console x64.")
+        } else {
+            format!("Le fichier lancé ne présente pas l'interface console PresentMon attendue (code {exit_code}) : {}", details.chars().take(900).collect::<String>())
+        })
+    }
+}
+
+fn is_presentmon_executable(path: &Path) -> bool {
+    presentmon_help(path).is_ok()
 }
 
 fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
@@ -397,12 +452,9 @@ pub async fn install_fps_benchmark_tool(app: AppHandle) -> Result<String, String
             fs::remove_file(&executable).map_err(|error| format!("Remplacement de l'ancien PresentMon impossible : {error}"))?;
         }
         fs::rename(&temporary, &executable).map_err(|error| error.to_string())?;
-        let output = quiet_command(&executable).arg("--help").output()
-            .map_err(|error| format!("PresentMon téléchargé mais son lancement a échoué : {error}"))?;
-        let help = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        if !output.status.success() || !help.to_ascii_lowercase().contains("process_id") {
+        if let Err(error) = presentmon_help(&executable) {
             let _ = fs::remove_file(&executable);
-            return Err("PresentMon a été téléchargé, mais sa vérification de fonctionnement a échoué.".to_string());
+            return Err(format!("PresentMon a été téléchargé et son SHA-256 est valide, mais le contrôle de son interface console a échoué : {error}"));
         }
         fs::write(install_dir.join("LICENSE.txt"), PRESENTMON_LICENSE)
             .map_err(|error| format!("Écriture de la licence PresentMon impossible : {error}"))?;
