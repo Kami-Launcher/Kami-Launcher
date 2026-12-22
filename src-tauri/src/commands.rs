@@ -2514,7 +2514,9 @@ fn prism_modrinth_download_url_is_allowed(raw: &str) -> bool {
     let Ok(url) = url::Url::parse(raw) else { return false; };
     if url.scheme() != "https" { return false; }
     matches!(url.host_str().unwrap_or("").to_ascii_lowercase().as_str(),
-        "cdn.modrinth.com" | "github.com" | "raw.githubusercontent.com" | "gitlab.com")
+        "cdn.modrinth.com" | "github.com" | "raw.githubusercontent.com" | "gitlab.com"
+        | "www.curseforge.com" | "edge.forgecdn.net" | "mediafilez.forgecdn.net"
+        | "media.forgecdn.net" | "download.nodecdn.net")
 }
 
 fn prism_update_ini_value(contents: &str, values: &[(&str, &str)]) -> String {
@@ -3060,6 +3062,9 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
     if !archive_response.status().is_success() {
         return Err(format!("Échec du téléchargement du modpack ({})", archive_response.status()));
     }
+    if archive_response.content_length().map(|length| length > 1024 * 1024 * 1024).unwrap_or(false) {
+        return Err("L'archive modpack dépasse la limite de 1 Go.".to_string());
+    }
     let archive_bytes = archive_response.bytes().await.map_err(|error| error.to_string())?;
     if archive_bytes.is_empty() || archive_bytes.len() > 1024 * 1024 * 1024 {
         return Err("Taille de l'archive modpack invalide (limite 1 Go).".to_string());
@@ -3227,7 +3232,10 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
             if !prism_modrinth_download_url_is_allowed(url) { continue; }
             let response = match client.get(url).send().await { Ok(response) => response, Err(_) => continue };
             if !prism_modrinth_download_url_is_allowed(response.url().as_str()) { continue; }
-            if !response.status().is_success() { continue; }
+            if !response.status().is_success()
+                || response.content_length().map(|length| length > 512 * 1024 * 1024).unwrap_or(false) {
+                continue;
+            }
             let bytes = match response.bytes().await { Ok(bytes) => bytes, Err(_) => continue };
             if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 { continue; }
             if prism_sha512_hex(&bytes) == expected_sha512 {
