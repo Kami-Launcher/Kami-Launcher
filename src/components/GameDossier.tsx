@@ -397,7 +397,7 @@ export function GameDossier({
 
   useEffect(() => {
     const managedPack = prismDetails?.modpack;
-    if (!instanceManagerOpen || !managedPack || managedPack.pack_type.toLowerCase() !== "modrinth" || !managedPack.project_id) {
+    if (!instanceManagerOpen || !game || !managedPack || managedPack.pack_type.toLowerCase() !== "modrinth" || !managedPack.project_id) {
       setModpackVersions([]);
       setSelectedModpackVersionId("");
       setModpackVersionsLoading(false);
