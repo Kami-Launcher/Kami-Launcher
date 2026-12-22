@@ -2549,6 +2549,527 @@ fn prism_mods_dir(instance_dir: &Path) -> PathBuf {
     if mods.is_dir() { mods } else { instance_dir.join("mods") }
 }
 
+
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PrismModrinthProject {
+    pub project_id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub icon_url: Option<String>,
+    pub downloads: u64,
+    pub latest_version: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PrismServerEntry {
+    pub name: String,
+    pub address: String,
+}
+
+fn prism_game_directory(instance_dir: &Path) -> PathBuf {
+    [instance_dir.join("minecraft"), instance_dir.join(".minecraft")]
+        .into_iter().find(|path| path.is_dir()).unwrap_or_else(|| instance_dir.to_path_buf())
+}
+
+fn prism_safe_child(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    if name.trim().is_empty() || name == "." || name == ".." ||
+        name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return Err("Nom de fichier invalide.".to_string());
+    }
+    let base = fs::canonicalize(dir).map_err(|error| error.to_string())?;
+    let target = fs::canonicalize(dir.join(name)).map_err(|error| error.to_string())?;
+    if !target.starts_with(&base) || target == base {
+        return Err("Chemin inaccessible.".to_string());
+    }
+    Ok(target)
+}
+
+#[tauri::command]
+pub fn delete_prism_instance_file(game_id: String, section: String, name: String) -> Result<(), String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let dir = prism_instance_section_dir(&instance_dir, &section)?;
+    let target = prism_safe_child(&dir, &name)?;
+    let metadata = fs::symlink_metadata(&target).map_err(|error| error.to_string())?;
+    if metadata.is_dir() {
+        fs::remove_dir_all(target).map_err(|error| format!("Impossible de supprimer le dossier: {error}"))
+    } else {
+        fs::remove_file(target).map_err(|error| format!("Impossible de supprimer le fichier: {error}"))
+    }
+}
+
+#[tauri::command]
+pub fn set_prism_instance_mod_enabled(game_id: String, file_name: String, enabled: bool) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let dir = prism_instance_section_dir(&instance_dir, "mods")?;
+    let from_name = if enabled {
+        file_name.strip_suffix(".disabled").map(str::to_string)
+            .ok_or_else(|| "Ce mod n'est pas désactivé.".to_string())?
+    } else {
+        if !file_name.to_ascii_lowercase().ends_with(".jar") {
+            return Err("Seuls les fichiers .jar peuvent être désactivés.".to_string());
+        }
+        format!("{file_name}.disabled")
+    };
+    let source = prism_safe_child(&dir, &file_name)?;
+    let destination = dir.join(&from_name);
+    if destination.exists() {
+        return Err("Un fichier portant déjà ce nom existe.".to_string());
+    }
+    fs::rename(source, &destination).map_err(|error| format!("Impossible de modifier l'état du mod: {error}"))?;
+    Ok(from_name)
+}
+
+#[tauri::command]
+pub async fn search_prism_modrinth_projects(
+    game_id: String,
+    section: String,
+    query: String,
+) -> Result<Vec<PrismModrinthProject>, String> {
+    if !matches!(section.as_str(), "mods" | "resourcepacks" | "shaderpacks") {
+        return Err("Catégorie Modrinth inconnue.".to_string());
+    }
+    let _instance_dir = resolve_prism_instance(&game_id)?;
+    let project_type = match section.as_str() {
+        "mods" => "mod",
+        "resourcepacks" => "resourcepack",
+        _ => "shader",
+    };
+    let facets = serde_json::json!([[format!("project_type:{project_type}")]]).to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get("https://api.modrinth.com/v2/search")
+        .query(&[("query", query.trim()), ("facets", facets.as_str()), ("limit", "30")])
+        .send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Modrinth a répondu avec le statut {}.", response.status()));
+    }
+    let value: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    let hits = value.get("hits").and_then(|value| value.as_array()).cloned().unwrap_or_default();
+    Ok(hits.into_iter().filter_map(|hit| {
+        Some(PrismModrinthProject {
+            project_id: hit.get("project_id")?.as_str()?.to_string(),
+            title: hit.get("title").and_then(|v| v.as_str()).unwrap_or("Projet sans nom").to_string(),
+            description: hit.get("description").and_then(|v| v.as_str()).map(str::to_string),
+            icon_url: hit.get("icon_url").and_then(|v| v.as_str()).map(str::to_string),
+            downloads: hit.get("downloads").and_then(|v| v.as_u64()).unwrap_or(0),
+            latest_version: hit.get("latest_version").and_then(|v| v.as_str()).map(str::to_string),
+        })
+    }).collect())
+}
+
+#[tauri::command]
+pub async fn install_prism_modrinth_project(
+    game_id: String,
+    section: String,
+    project_id: String,
+) -> Result<String, String> {
+    if !matches!(section.as_str(), "mods" | "resourcepacks" | "shaderpacks") {
+        return Err("Catégorie d'installation inconnue.".to_string());
+    }
+    if project_id.trim().is_empty() || project_id.len() > 100 || !project_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Identifiant Modrinth invalide.".to_string());
+    }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let target_dir = prism_instance_section_dir(&instance_dir, &section)?;
+    fs::create_dir_all(&target_dir).map_err(|error| error.to_string())?;
+    let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
+    let kind = match section.as_str() { "mods" => "mod", "resourcepacks" => "resourcepack", _ => "shader" };
+    let loaders: Vec<&str> = mod_loader.as_deref().map(|loader| {
+        let lower = loader.to_ascii_lowercase();
+        if lower.contains("fabric") { vec!["fabric"] }
+        else if lower.contains("neoforge") { vec!["neoforge"] }
+        else if lower.contains("forge") { vec!["forge"] }
+        else if lower.contains("quilt") { vec!["quilt"] }
+        else { Vec::new() }
+    }).unwrap_or_default();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+    let mut request = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"));
+    if let Some(version) = minecraft_version.as_deref() {
+        let versions = serde_json::to_string(&vec![version]).map_err(|error| error.to_string())?;
+        request = request.query(&[("game_versions", versions)]);
+    }
+    if !loaders.is_empty() {
+        let loader_json = serde_json::to_string(&loaders).map_err(|error| error.to_string())?;
+        request = request.query(&[("loaders", loader_json)]);
+    }
+    let response = request.send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Impossible de récupérer les versions compatibles ({})", response.status()));
+    }
+    let versions: Vec<serde_json::Value> = response.json().await.map_err(|error| error.to_string())?;
+    let version = versions.iter().find(|item| item.get("project_id").and_then(|v| v.as_str()) == Some(project_id.as_str()))
+        .or_else(|| versions.first()).ok_or_else(|| "Aucune version compatible trouvée sur Modrinth. Vérifie la version de Minecraft et le chargeur.".to_string())?;
+    if version.get("project_type").and_then(|v| v.as_str()).is_some_and(|value| value != kind) {
+        return Err("Le projet Modrinth ne correspond pas à cette catégorie.".to_string());
+    }
+    let files = version.get("files").and_then(|v| v.as_array()).ok_or_else(|| "Aucun fichier téléchargeable dans cette version.".to_string())?;
+    let file = files.iter().find(|item| item.get("primary").and_then(|v| v.as_bool()) == Some(true)).or_else(|| files.first())
+        .ok_or_else(|| "Aucun fichier téléchargeable dans cette version.".to_string())?;
+    let url = file.get("url").and_then(|v| v.as_str()).ok_or_else(|| "URL de téléchargement absente.".to_string())?;
+    let file_name = file.get("filename").and_then(|v| v.as_str()).ok_or_else(|| "Nom de fichier absent.".to_string())?;
+    if file_name.contains('/') || file_name.contains('\\') || file_name == "." || file_name == ".." {
+        return Err("Nom de fichier fourni par Modrinth invalide.".to_string());
+    }
+    let extension = Path::new(file_name).extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
+    let allowed = match section.as_str() {
+        "mods" => extension == "jar",
+        "resourcepacks" | "shaderpacks" => extension == "zip" || extension == "jar",
+        _ => false,
+    };
+    if !allowed { return Err("Format de fichier non pris en charge pour cette catégorie.".to_string()); }
+    let destination = target_dir.join(file_name);
+    if destination.exists() { return Err("Ce fichier est déjà installé.".to_string()); }
+    let download = client.get(url).send().await.map_err(|error| error.to_string())?;
+    if !download.status().is_success() { return Err(format!("Échec du téléchargement ({})", download.status())); }
+    let bytes = download.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 {
+        return Err("Taille du fichier téléchargé invalide (limite 512 Mo).".to_string());
+    }
+    fs::write(&destination, &bytes).map_err(|error| format!("Impossible d'enregistrer le fichier: {error}"))?;
+    Ok(file_name.to_string())
+}
+
+#[tauri::command]
+pub fn import_prism_instance_file(game_id: String, section: String, source_path: String) -> Result<String, String> {
+    if !matches!(section.as_str(), "mods" | "resourcepacks" | "shaderpacks") {
+        return Err("Import non disponible dans cette section.".to_string());
+    }
+    let source = PathBuf::from(source_path);
+    if !source.is_file() { return Err("Le fichier sélectionné est introuvable.".to_string()); }
+    let extension = source.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
+    let allowed = match section.as_str() { "mods" => extension == "jar", _ => extension == "zip" || extension == "jar" };
+    if !allowed { return Err("Extension de fichier non prise en charge.".to_string()); }
+    let file_name = source.file_name().ok_or_else(|| "Nom de fichier invalide.".to_string())?.to_string_lossy().to_string();
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let target_dir = prism_instance_section_dir(&instance_dir, &section)?;
+    fs::create_dir_all(&target_dir).map_err(|error| error.to_string())?;
+    let destination = target_dir.join(&file_name);
+    if destination.exists() { return Err("Un fichier portant déjà ce nom existe.".to_string()); }
+    fs::copy(&source, &destination).map_err(|error| format!("Impossible d'importer le fichier: {error}"))?;
+    Ok(file_name)
+}
+
+fn copy_prism_world_tree(source: &Path, destination: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(source).map_err(|error| error.to_string())?;
+    if metadata.file_type().is_symlink() { return Err("Les liens symboliques ne sont pas autorisés dans un monde importé.".to_string()); }
+    if metadata.is_dir() {
+        fs::create_dir_all(destination).map_err(|error| error.to_string())?;
+        for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            copy_prism_world_tree(&entry.path(), &destination.join(entry.file_name()))?;
+        }
+    } else if metadata.is_file() {
+        if let Some(parent) = destination.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+        fs::copy(source, destination).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn import_prism_instance_world(game_id: String, source_path: String) -> Result<String, String> {
+    let source = PathBuf::from(source_path);
+    if !source.is_dir() { return Err("Sélectionne le dossier décompressé d'un monde Minecraft.".to_string()); }
+    let name = source.file_name().ok_or_else(|| "Nom du monde invalide.".to_string())?.to_string_lossy().to_string();
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
+        return Err("Nom du monde invalide.".to_string());
+    }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let saves = prism_instance_section_dir(&instance_dir, "worlds")?;
+    fs::create_dir_all(&saves).map_err(|error| error.to_string())?;
+    let destination = saves.join(&name);
+    if destination.exists() { return Err("Un monde portant déjà ce nom existe.".to_string()); }
+    copy_prism_world_tree(&source, &destination)?;
+    Ok(name)
+}
+
+fn add_prism_world_to_zip<W: std::io::Write + std::io::Seek>(
+    archive: &mut zip::ZipWriter<W>,
+    root: &Path,
+    current: &Path,
+) -> Result<(), String> {
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let entries = fs::read_dir(current).map_err(|error| error.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if metadata.file_type().is_symlink() { continue; }
+        let relative = path.strip_prefix(root).map_err(|error| error.to_string())?.to_string_lossy().replace('\\', "/");
+        if metadata.is_dir() {
+            archive.add_directory(format!("{relative}/"), options).map_err(|error| error.to_string())?;
+            add_prism_world_to_zip(archive, root, &path)?;
+        } else if metadata.is_file() {
+            archive.start_file(relative, options).map_err(|error| error.to_string())?;
+            let mut file = fs::File::open(&path).map_err(|error| error.to_string())?;
+            std::io::copy(&mut file, archive).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn backup_prism_instance_world(game_id: String, world_name: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let saves = prism_instance_section_dir(&instance_dir, "worlds")?;
+    let world_dir = prism_safe_child(&saves, &world_name)?;
+    if !world_dir.is_dir() { return Err("Le monde sélectionné est introuvable.".to_string()); }
+    let backups = instance_dir.join("backups");
+    fs::create_dir_all(&backups).map_err(|error| error.to_string())?;
+    let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let archive_name = format!("{}-{timestamp}.zip", world_name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>());
+    let output = fs::File::create(backups.join(&archive_name)).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipWriter::new(output);
+    add_prism_world_to_zip(&mut archive, &world_dir, &world_dir)?;
+    archive.finish().map_err(|error| error.to_string())?;
+    Ok(archive_name)
+}
+
+#[tauri::command]
+pub fn read_prism_instance_options(game_id: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = prism_game_directory(&instance_dir).join("options.txt");
+    match fs::read_to_string(path) {
+        Ok(contents) if contents.len() <= 1024 * 1024 => Ok(contents),
+        Ok(_) => Err("Le fichier options.txt dépasse la limite de 1 Mo.".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn save_prism_instance_options(game_id: String, contents: String) -> Result<(), String> {
+    if contents.len() > 1024 * 1024 { return Err("Le fichier de paramètres dépasse la limite de 1 Mo.".to_string()); }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = prism_game_directory(&instance_dir).join("options.txt");
+    fs::write(path, contents).map_err(|error| format!("Impossible d'enregistrer options.txt: {error}"))
+}
+
+#[tauri::command]
+pub fn get_prism_instance_console_log(game_id: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = prism_instance_section_dir(&instance_dir, "logs")?.join("latest.log");
+    match fs::read_to_string(path) {
+        Ok(contents) => {
+            const MAX_TAIL: usize = 350_000;
+            if contents.len() <= MAX_TAIL { Ok(contents) }
+            else {
+                let start = contents.len() - MAX_TAIL;
+                let boundary = contents.char_indices().find(|(index, _)| *index >= start).map(|(index, _)| index).unwrap_or(start);
+                Ok(contents[boundary..].to_string())
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn upload_prism_instance_console_log(game_id: String) -> Result<String, String> {
+    let contents = get_prism_instance_console_log(game_id)?;
+    if contents.trim().is_empty() { return Err("La console ne contient aucun journal à envoyer.".to_string()); }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("KamiLauncher/2.0.0")
+        .build().map_err(|error| error.to_string())?;
+    let response = client.post("https://api.mclo.gs/1/log")
+        .form(&[("content", contents.as_str())])
+        .send().await.map_err(|error| error.to_string())?;
+    if !response.status().is_success() { return Err(format!("Échec de l'envoi du journal ({})", response.status())); }
+    let value: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    if value.get("success").and_then(|v| v.as_bool()) != Some(true) {
+        return Err(value.get("error").and_then(|v| v.as_str()).unwrap_or("Le service de partage a refusé le journal.").to_string());
+    }
+    value.get("url").and_then(|v| v.as_str()).map(str::to_string)
+        .ok_or_else(|| "Le service n'a pas retourné de lien.".to_string())
+}
+
+/* A small NBT reader/writer keeps servers.dat compatible with vanilla Minecraft. */
+#[derive(Clone)]
+enum PrismNbtValue {
+    End, Byte(i8), Short(i16), Int(i32), Long(i64), Float(u32), Double(u64),
+    ByteArray(Vec<i8>), String(String), List(u8, Vec<PrismNbtValue>),
+    Compound(Vec<PrismNbtTag>), IntArray(Vec<i32>), LongArray(Vec<i64>),
+}
+#[derive(Clone)]
+struct PrismNbtTag { id: u8, name: String, value: PrismNbtValue }
+
+fn prism_nbt_string_read(reader: &mut impl std::io::Read) -> Result<String, String> {
+    use std::io::Read;
+    let mut length = [0u8; 2];
+    reader.read_exact(&mut length).map_err(|error| error.to_string())?;
+    let length = u16::from_be_bytes(length) as usize;
+    let mut bytes = vec![0u8; length];
+    reader.read_exact(&mut bytes).map_err(|error| error.to_string())?;
+    String::from_utf8(bytes).map_err(|error| error.to_string())
+}
+fn prism_nbt_string_write(writer: &mut impl std::io::Write, value: &str) -> Result<(), String> {
+    use std::io::Write;
+    let bytes = value.as_bytes();
+    if bytes.len() > u16::MAX as usize { return Err("Chaîne NBT trop longue.".to_string()); }
+    writer.write_all(&(bytes.len() as u16).to_be_bytes()).map_err(|error| error.to_string())?;
+    writer.write_all(bytes).map_err(|error| error.to_string())
+}
+fn prism_nbt_read_value(reader: &mut impl std::io::Read, id: u8, depth: usize) -> Result<PrismNbtValue, String> {
+    use std::io::Read;
+    if depth > 64 { return Err("Structure NBT trop profonde.".to_string()); }
+    fn bytes<const N: usize>(reader: &mut impl std::io::Read) -> Result<[u8; N], String> {
+        let mut bytes = [0u8; N]; reader.read_exact(&mut bytes).map_err(|error| error.to_string())?; Ok(bytes)
+    }
+    let length = |reader: &mut dyn std::io::Read| -> Result<usize, String> {
+        let mut raw = [0u8; 4]; reader.read_exact(&mut raw).map_err(|error| error.to_string())?;
+        let value = i32::from_be_bytes(raw);
+        if value < 0 || value as usize > 32 * 1024 * 1024 { return Err("Longueur NBT invalide.".to_string()); }
+        Ok(value as usize)
+    };
+    Ok(match id {
+        0 => PrismNbtValue::End,
+        1 => PrismNbtValue::Byte(i8::from_be_bytes(bytes::<1>(reader)?)),
+        2 => PrismNbtValue::Short(i16::from_be_bytes(bytes::<2>(reader)?)),
+        3 => PrismNbtValue::Int(i32::from_be_bytes(bytes::<4>(reader)?)),
+        4 => PrismNbtValue::Long(i64::from_be_bytes(bytes::<8>(reader)?)),
+        5 => PrismNbtValue::Float(u32::from_be_bytes(bytes::<4>(reader)?)),
+        6 => PrismNbtValue::Double(u64::from_be_bytes(bytes::<8>(reader)?)),
+        7 => { let n = length(reader)?; let mut data = vec![0u8; n]; reader.read_exact(&mut data).map_err(|error| error.to_string())?; PrismNbtValue::ByteArray(data.into_iter().map(|v| v as i8).collect()) },
+        8 => PrismNbtValue::String(prism_nbt_string_read(reader)?),
+        9 => {
+            let element_id = bytes::<1>(reader)?[0]; let n = length(reader)?;
+            if element_id == 0 && n > 0 { return Err("Liste NBT invalide.".to_string()); }
+            let mut values = Vec::with_capacity(n);
+            for _ in 0..n { values.push(prism_nbt_read_value(reader, element_id, depth + 1)?); }
+            PrismNbtValue::List(element_id, values)
+        }
+        10 => {
+            let mut tags = Vec::new();
+            loop {
+                let child_id = bytes::<1>(reader)?[0];
+                if child_id == 0 { break; }
+                let name = prism_nbt_string_read(reader)?;
+                let value = prism_nbt_read_value(reader, child_id, depth + 1)?;
+                tags.push(PrismNbtTag { id: child_id, name, value });
+                if tags.len() > 100_000 { return Err("Compound NBT trop volumineux.".to_string()); }
+            }
+            PrismNbtValue::Compound(tags)
+        }
+        11 => { let n = length(reader)?; let mut values = Vec::with_capacity(n); for _ in 0..n { values.push(i32::from_be_bytes(bytes::<4>(reader)?)); } PrismNbtValue::IntArray(values) },
+        12 => { let n = length(reader)?; let mut values = Vec::with_capacity(n); for _ in 0..n { values.push(i64::from_be_bytes(bytes::<8>(reader)?)); } PrismNbtValue::LongArray(values) },
+        _ => return Err(format!("Type NBT inconnu: {id}")),
+    })
+}
+fn prism_nbt_write_value(writer: &mut impl std::io::Write, id: u8, value: &PrismNbtValue) -> Result<(), String> {
+    use std::io::Write;
+    fn write_len(writer: &mut impl std::io::Write, len: usize) -> Result<(), String> {
+        if len > i32::MAX as usize { return Err("Tableau NBT trop volumineux.".to_string()); }
+        writer.write_all(&(len as i32).to_be_bytes()).map_err(|error| error.to_string())
+    }
+    match (id, value) {
+        (0, PrismNbtValue::End) => {},
+        (1, PrismNbtValue::Byte(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (2, PrismNbtValue::Short(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (3, PrismNbtValue::Int(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (4, PrismNbtValue::Long(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (5, PrismNbtValue::Float(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (6, PrismNbtValue::Double(v)) => writer.write_all(&v.to_be_bytes()).map_err(|error| error.to_string())?,
+        (7, PrismNbtValue::ByteArray(values)) => { write_len(writer, values.len())?; for value in values { writer.write_all(&value.to_be_bytes()).map_err(|error| error.to_string())?; } },
+        (8, PrismNbtValue::String(value)) => prism_nbt_string_write(writer, value)?,
+        (9, PrismNbtValue::List(element_id, values)) => { writer.write_all(&[*element_id]).map_err(|error| error.to_string())?; write_len(writer, values.len())?; for value in values { prism_nbt_write_value(writer, *element_id, value)?; } },
+        (10, PrismNbtValue::Compound(tags)) => { for tag in tags { writer.write_all(&[tag.id]).map_err(|error| error.to_string())?; prism_nbt_string_write(writer, &tag.name)?; prism_nbt_write_value(writer, tag.id, &tag.value)?; } writer.write_all(&[0]).map_err(|error| error.to_string())?; },
+        (11, PrismNbtValue::IntArray(values)) => { write_len(writer, values.len())?; for value in values { writer.write_all(&value.to_be_bytes()).map_err(|error| error.to_string())?; } },
+        (12, PrismNbtValue::LongArray(values)) => { write_len(writer, values.len())?; for value in values { writer.write_all(&value.to_be_bytes()).map_err(|error| error.to_string())?; } },
+        _ => return Err("Structure NBT incompatible.".to_string()),
+    }
+    Ok(())
+}
+fn prism_nbt_find_string<'a>(tags: &'a [PrismNbtTag], key: &str) -> Option<&'a str> {
+    tags.iter().find(|tag| tag.name == key).and_then(|tag| if let PrismNbtValue::String(value) = &tag.value { Some(value.as_str()) } else { None })
+}
+fn prism_nbt_set_string(tags: &mut Vec<PrismNbtTag>, key: &str, value: String) {
+    if let Some(tag) = tags.iter_mut().find(|tag| tag.name == key) {
+        tag.id = 8; tag.value = PrismNbtValue::String(value);
+    } else { tags.push(PrismNbtTag { id: 8, name: key.to_string(), value: PrismNbtValue::String(value) }); }
+}
+fn read_prism_servers(path: &Path) -> Result<(String, Vec<PrismNbtTag>), String> {
+    if !path.exists() { return Ok((String::new(), Vec::new())); }
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    let mut decoder = flate2::read::GzDecoder::new(bytes.as_slice());
+    let mut decoded = Vec::new();
+    use std::io::Read;
+    decoder.read_to_end(&mut decoded).map_err(|error| format!("servers.dat invalide: {error}"))?;
+    if decoded.len() > 32 * 1024 * 1024 { return Err("servers.dat est trop volumineux.".to_string()); }
+    let mut cursor = std::io::Cursor::new(decoded);
+    let mut id = [0u8; 1]; cursor.read_exact(&mut id).map_err(|error| error.to_string())?;
+    if id[0] != 10 { return Err("Le fichier servers.dat n'est pas un compound NBT.".to_string()); }
+    let root_name = prism_nbt_string_read(&mut cursor)?;
+    let value = prism_nbt_read_value(&mut cursor, 10, 0)?;
+    match value { PrismNbtValue::Compound(tags) => Ok((root_name, tags)), _ => Err("Racine NBT invalide.".to_string()) }
+}
+fn write_prism_servers(path: &Path, root_name: &str, tags: &[PrismNbtTag]) -> Result<(), String> {
+    use std::io::Write;
+    let mut raw = Vec::new();
+    raw.write_all(&[10]).map_err(|error| error.to_string())?;
+    prism_nbt_string_write(&mut raw, root_name)?;
+    prism_nbt_write_value(&mut raw, 10, &PrismNbtValue::Compound(tags.to_vec()))?;
+    let file = fs::File::create(path).map_err(|error| error.to_string())?;
+    let mut encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+    encoder.write_all(&raw).map_err(|error| error.to_string())?;
+    encoder.finish().map_err(|error| error.to_string())?;
+    Ok(())
+}
+fn prism_server_list(tags: &[PrismNbtTag]) -> Vec<PrismServerEntry> {
+    let Some(tag) = tags.iter().find(|tag| tag.name == "servers") else { return Vec::new(); };
+    let PrismNbtValue::List(10, items) = &tag.value else { return Vec::new(); };
+    items.iter().filter_map(|item| {
+        let PrismNbtValue::Compound(fields) = item else { return None; };
+        Some(PrismServerEntry { name: prism_nbt_find_string(fields, "name").unwrap_or("Minecraft Server").to_string(), address: prism_nbt_find_string(fields, "ip")?.to_string() })
+    }).collect()
+}
+
+#[tauri::command]
+pub fn get_prism_instance_servers(game_id: String) -> Result<Vec<PrismServerEntry>, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = prism_game_directory(&instance_dir).join("servers.dat");
+    let (_root_name, tags) = read_prism_servers(&path)?;
+    Ok(prism_server_list(&tags))
+}
+
+#[tauri::command]
+pub fn save_prism_instance_servers(game_id: String, servers: Vec<PrismServerEntry>) -> Result<(), String> {
+    if servers.len() > 500 { return Err("Trop de serveurs (maximum 500).".to_string()); }
+    for server in &servers {
+        if server.name.trim().is_empty() || server.name.len() > 128 || server.address.trim().is_empty() || server.address.len() > 255 ||
+            server.name.contains('\0') || server.address.contains('\0') || server.address.chars().any(char::is_whitespace) {
+            return Err("Chaque serveur doit avoir un nom et une adresse valides.".to_string());
+        }
+    }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let path = prism_game_directory(&instance_dir).join("servers.dat");
+    let (root_name, mut tags) = read_prism_servers(&path)?;
+    let old_entries = tags.iter().find(|tag| tag.name == "servers").and_then(|tag| {
+        if let PrismNbtValue::List(10, values) = &tag.value { Some(values.clone()) } else { None }
+    }).unwrap_or_default();
+    let mut new_entries = Vec::new();
+    for server in servers {
+        let existing = old_entries.iter().find_map(|value| {
+            let PrismNbtValue::Compound(fields) = value else { return None; };
+            (prism_nbt_find_string(fields, "ip") == Some(server.address.as_str())).then_some(fields.clone())
+        });
+        let mut fields = existing.unwrap_or_else(|| vec![
+            PrismNbtTag { id: 1, name: "hideAddress".to_string(), value: PrismNbtValue::Byte(0) }
+        ]);
+        prism_nbt_set_string(&mut fields, "name", server.name);
+        prism_nbt_set_string(&mut fields, "ip", server.address);
+        new_entries.push(PrismNbtValue::Compound(fields));
+    }
+    tags.retain(|tag| tag.name != "servers");
+    tags.push(PrismNbtTag { id: 9, name: "servers".to_string(), value: PrismNbtValue::List(10, new_entries) });
+    write_prism_servers(&path, &root_name, &tags)
+}
+
 #[tauri::command]
 pub async fn get_prism_instance_details(game_id: String) -> Option<PrismInstanceDetails> {
     let game = scan_other_launcher_games().into_iter()
