@@ -672,7 +672,9 @@ pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
 }
 
 pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
-    let _ = finalize_if_finished(app);
+    if let Err(error) = finalize_if_finished(app) {
+        let _ = app.emit("fps-recording-error", error);
+    }
     let config = read_config(app).recording;
     if !config.armed || config.mode != "full_session" || !running_ids.iter().any(|id| id == &config.game_id) {
         return;
