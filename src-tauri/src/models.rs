@@ -592,6 +592,8 @@ pub struct CaptureItem {
     #[serde(default)]
     pub game_name: Option<String>,
     #[serde(default)]
+    pub game_source: Option<String>,
+    #[serde(default)]
     pub auto_captured: bool,
     #[serde(default)]
     pub trigger_label: Option<String>,
