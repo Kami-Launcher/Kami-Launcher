@@ -308,12 +308,10 @@ fn presentmon_help(path: &Path) -> Result<String, String> {
         decode_presentmon_output(&output.stdout),
         decode_presentmon_output(&output.stderr)
     );
-    let lower = help.to_ascii_lowercase();
-
     // PresentMon v2.6.1 prints its help and deliberately returns false from
     // ParseCommandLine for --help. Its non-zero exit status is therefore not
     // evidence that the executable is broken; validate the documented CLI.
-    if lower.contains("presentmon") && lower.contains("--process_id") {
+    if has_presentmon_cli_help(&help) {
         Ok(help)
     } else {
         let exit_code = output.status.code()
@@ -326,6 +324,11 @@ fn presentmon_help(path: &Path) -> Result<String, String> {
             format!("Le fichier lancé ne présente pas l'interface console PresentMon attendue (code {exit_code}) : {}", details.chars().take(900).collect::<String>())
         })
     }
+}
+
+fn has_presentmon_cli_help(help: &str) -> bool {
+    let lower = help.to_ascii_lowercase();
+    lower.contains("presentmon") && lower.contains("--process_id")
 }
 
 fn is_presentmon_executable(path: &Path) -> bool {
@@ -1037,6 +1040,21 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presentmon_help_signature_is_valid_even_when_help_returns_nonzero() {
+        // PresentMon 2.6.1's --help path prints the complete usage then returns
+        // false from ParseCommandLine by design; do not gate validation on exit status.
+        let help = "PresentMon 2.6.1\\n--process_id id\\nOnly record the process with the specified process ID.";
+        assert!(has_presentmon_cli_help(help));
+        assert!(!has_presentmon_cli_help("some unrelated executable"));
+    }
+
+    #[test]
+    fn presentmon_help_output_decodes_utf16le_bom() {
+        let bytes = [0xFF, 0xFE, b'P', 0, b'M', 0, b' ', 0, b'2', 0];
+        assert_eq!(decode_presentmon_output(&bytes), "PM 2");
+    }
 
     #[test]
     fn csv_parser_supports_quoted_commas_and_escaped_quotes() {
