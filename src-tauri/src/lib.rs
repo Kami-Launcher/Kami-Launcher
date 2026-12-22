@@ -40,6 +40,7 @@ mod valorant;
 mod vdf;
 mod watcher;
 
+use fps_benchmark::{cancel_fps_benchmark, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, install_fps_benchmark_tool, start_fps_benchmark};
 use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
@@ -47,7 +48,6 @@ use commands::{
     get_app_build_info, get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, get_prism_instance_mod_updates, get_prism_instance_modpack_versions, update_prism_instance_modpack, get_prism_instance_asset_metadata, get_prism_instance_files, sync_all_prism_instance_screenshots, get_prism_instance_screenshot_paths, read_prism_instance_text_file, open_prism_instance_location, delete_prism_instance_file, set_prism_instance_mod_enabled, search_prism_modrinth_projects, install_prism_modrinth_project, import_prism_instance_file, import_prism_instance_world, backup_prism_instance_world, read_prism_instance_options, save_prism_instance_options, get_prism_instance_console_log, upload_prism_instance_console_log, get_prism_instance_servers, save_prism_instance_servers, update_prism_instance_mod, read_prism_instance_config, save_prism_instance_config, export_playtime_csv, get_replay_status, get_storage_overview,
     get_running_games, get_plugins, set_plugin_enabled, get_settings, get_steam_path, get_steam_social, get_uninstalled_steam_games, install_steam_game, import_playnite_custom_games, install_cs2_gsi,
-    fps_benchmark::{cancel_fps_benchmark, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, install_fps_benchmark_tool, start_fps_benchmark},
     debug_log, get_debug_log_path, get_platform_info, get_microphone_input_level, get_microphone_test_level, start_microphone_test, stop_microphone_test, install_dota2_gsi, launch_game, list_audio_devices, list_captures, open_app_data_folder,
     open_captures_folder, open_game_folder, remove_custom_game, update_custom_game, set_custom_game_logo, set_game_discord_rpc_profile, set_game_discord_rpc_mode, set_game_discord_rpc_kami_option, sync_discord_rpc_cover_urls, remove_game_discord_rpc_appearance_override, reset_all_discord_rpc_appearance_overrides, rename_capture,
     reset_custom_heroes, reset_local_playtime_data, restore_boost, run_manual_boost, save_replay_clip, save_settings,
