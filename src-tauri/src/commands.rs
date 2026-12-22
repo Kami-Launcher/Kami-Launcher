@@ -704,12 +704,12 @@ pub fn launch_game(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    if matches!(source.as_str(), "curseforge" | "modrinth") {
+    if crate::plugins::is_plugin_source(&source) {
         let game = crate::plugins::scan_plugin_games(&settings.enabled_plugins)
             .into_iter()
             .find(|game| game.id == id && game.source == source)
-            .ok_or_else(|| "This Minecraft launcher instance is not enabled or no longer exists.".to_string())?;
-        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
+            .ok_or_else(|| "This plugin integration is disabled or its instance is no longer available.".to_string())?;
+        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), game.exe_path.clone());
         crate::plugins::launch_plugin_game(&game)?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
@@ -748,20 +748,6 @@ pub fn launch_game(
         let opened = crate::platform::open_launcher_link(&uri, &id);
         crate::epic_log::log(&format!("Lancement de {gname} : {uri} -> {opened:?}"));
         opened.map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
-        settings.game_last_played.insert(id, now_unix());
-        let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
-        *entry = entry.saturating_add(1);
-        let _ = save_settings_to_disk(&app, &settings);
-        return Ok(());
-    }
-
-    if source == "prism" {
-        let game = scan_other_launcher_games()
-            .into_iter()
-            .find(|game| game.id == id && game.source == "prism")
-            .ok_or_else(|| "Cette instance Prism est introuvable.".to_string())?;
-        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
-        crate::plugins::launch_plugin_game(&game)?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
         *entry = entry.saturating_add(1);
@@ -1092,7 +1078,7 @@ pub fn collect_running_games_and_pids(app: &AppHandle) -> (Vec<String>, Vec<u32>
     // line or working directory points into the corresponding instance directory.
     for game in crate::plugins::scan_plugin_games(&settings.enabled_plugins)
         .into_iter()
-        .filter(|game| matches!(game.source.as_str(), "curseforge" | "modrinth"))
+        .filter(|game| crate::plugins::is_plugin_source(&game.source))
     {
         let pids = crate::plugins::plugin_game_pids(&game, &process_snapshot);
         if !pids.is_empty() {
@@ -1100,15 +1086,6 @@ pub fn collect_running_games_and_pids(app: &AppHandle) -> (Vec<String>, Vec<u32>
             matched_pids.extend(pids);
         }
     }
-    for game in other_games.iter().filter(|game| game.source == "prism") {
-        if let Some(instance_dir) = game.install_dir.as_deref() {
-            for pid in process_snapshot.pids_referencing_dir(Path::new(instance_dir), is_java_process) {
-                running_ids.insert(game.id.clone());
-                matched_pids.insert(pid);
-            }
-        }
-    }
-
     for (pid_u32, exe) in &proc_entries {
         let pid_u32 = *pid_u32;
         let proc_path = normalize_win_path(&exe.to_string_lossy());
@@ -1298,7 +1275,7 @@ pub fn stop_game(
                 target_pids.push(pid.as_u32());
             }
         }
-    } else if matches!(source.as_str(), "curseforge" | "modrinth") {
+    } else if crate::plugins::is_plugin_source(&source) {
         let game = crate::plugins::scan_plugin_games(&load_settings(&app).enabled_plugins)
             .into_iter()
             .find(|game| game.id == id && game.source == source)
