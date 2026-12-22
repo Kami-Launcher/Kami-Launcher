@@ -29,6 +29,7 @@ import type {
   PluginInfo,
   PrismInstanceDetails,
   PrismInstanceAsset,
+  PrismInstalledMod,
   PrismModrinthProject,
   PrismServerEntry,
   PlaytimeAnalytics,
@@ -303,6 +304,8 @@ export const api = {
     invoke<GameDetails | null>("get_game_details", { appid }),
   getPrismInstanceDetails: (gameId: string) =>
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
+  getPrismInstanceModUpdates: (gameId: string, mods: PrismInstalledMod[]) =>
+    invoke<string[]>("get_prism_instance_mod_updates", { gameId, mods }),
   getPrismInstanceAssetMetadata: (gameId: string, section: string) =>
     invoke<PrismInstanceAsset[]>("get_prism_instance_asset_metadata", { gameId, section }),
   getPrismInstanceFiles: (gameId: string, section: string) =>
