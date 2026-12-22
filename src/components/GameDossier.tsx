@@ -30,6 +30,14 @@ import {
   X,
   Package,
   Shuffle,
+  BookOpen,
+  Boxes,
+  Server,
+  Image as ScreenshotIcon,
+  FileText,
+  Settings as SettingsIcon,
+  Terminal,
+  X as CloseIcon,
 } from "lucide-react";
 import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
@@ -191,6 +199,12 @@ export function GameDossier({
   const [details, setDetails] = useState<GameDetails | null>(null);
   const [prismDetails, setPrismDetails] = useState<PrismInstanceDetails | null>(null);
   const [refreshingMods, setRefreshingMods] = useState(false);
+  const [instanceManagerTab, setInstanceManagerTab] = useState<"mods" | "resourcepacks" | "shaderpacks" | "worlds" | "servers" | "screenshots" | "notes" | "settings" | "logs">("mods");
+  const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
+  const [instanceFiles, setInstanceFiles] = useState<string[]>([]);
+  const [instanceFilesLoading, setInstanceFilesLoading] = useState(false);
+  const [instanceFileError, setInstanceFileError] = useState<string | null>(null);
+  const [instanceFileContents, setInstanceFileContents] = useState<string | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
   );
@@ -560,6 +574,94 @@ export function GameDossier({
             </div>
           </div>
         </div>
+
+        {/* Prism instance manager */}
+        {game.source === "prism" && (
+          <div className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-5 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-white/65" />
+                <h3 className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</h3>
+              </div>
+              <button type="button" onClick={() => { setInstanceManagerOpen(true); setInstanceManagerTab("mods"); }} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
+                <SettingsIcon className="h-3.5 w-3.5" /> {pick("Ouvrir la gestion", "Open manager", "Abrir gestión", "Verwaltung öffnen")}
+              </button>
+            </div>
+            <p className="text-xs text-white/45">{pick("Mods, packs, mondes, serveurs, captures, notes, paramètres et journaux.", "Manage mods, packs, worlds, servers, screenshots, notes, settings and logs.", "Mods, paquetes, mundos, servidores, capturas, notas, ajustes y registros.", "Mods, Pakete, Welten, Server, Screenshots, Notizen, Einstellungen und Protokolle.")}</p>
+          </div>
+        )}
+
+        {instanceManagerOpen && game.source === "prism" && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+            <div className="flex h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15171b] shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
+                <div>
+                  <div className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</div>
+                  <div className="text-[11px] text-white/45">{game.name} · {prismDetails?.minecraft_version ?? "Minecraft"}</div>
+                </div>
+                <button type="button" onClick={() => { setInstanceManagerOpen(false); setInstanceFileContents(null); }} aria-label={pick("Fermer", "Close", "Cerrar", "Schließen")} className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"><CloseIcon className="h-4 w-4" /></button>
+              </div>
+              <div className="flex min-h-0 flex-1">
+                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-black/20 p-2">
+                  {([
+                    ["mods", "Mods", Package],
+                    ["resourcepacks", "Resource Packs", Boxes],
+                    ["shaderpacks", "Shader Packs", Sparkles],
+                    ["worlds", "Worlds", BookOpen],
+                    ["servers", "Servers", Server],
+                    ["screenshots", "Screenshots", ScreenshotIcon],
+                    ["notes", "Notes", FileText],
+                    ["settings", "Settings", SettingsIcon],
+                    ["logs", "Other Logs", Terminal],
+                  ] as const).map(([id,label,Icon]) => (
+                    <button key={id} type="button" onClick={() => { setInstanceManagerTab(id); setInstanceFileContents(null); }} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${instanceManagerTab===id ? "bg-blue-600 text-white" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
+                      <Icon className="h-4 w-4 shrink-0" />{label}
+                    </button>
+                  ))}
+                </nav>
+                <div className="flex min-w-0 flex-1 flex-col p-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="text-base font-semibold text-white">{({
+                      mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Other Logs"
+                    } as Record<string,string>)[instanceManagerTab]}</h4>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={instanceFilesLoading} onClick={async () => {
+                        setInstanceFilesLoading(true); setInstanceFileError(null); setInstanceFileContents(null);
+                        try { const result=await api.getPrismInstanceFiles(game.id,instanceManagerTab); setInstanceFiles(result); }
+                        catch(error) { setInstanceFileError(String(error)); }
+                        finally { setInstanceFilesLoading(false); }
+                      }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">
+                        <RefreshCw className={`mr-1 inline h-3 w-3 ${instanceFilesLoading?"animate-spin":""}`} />{pick("Actualiser", "Refresh")}
+                      </button>
+                      <button type="button" onClick={() => void api.openPrismInstanceLocation(game.id,instanceManagerTab)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10">
+                        <FolderOpen className="mr-1 inline h-3 w-3" />{pick("Ouvrir le dossier", "Open folder")}
+                      </button>
+                    </div>
+                  </div>
+                  {instanceFileError && <p className="mb-3 text-xs text-red-300">{instanceFileError}</p>}
+                  {instanceFileContents !== null ? (
+                    <pre className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/30 p-3 text-xs text-white/75 whitespace-pre-wrap">{instanceFileContents}</pre>
+                  ) : instanceFilesLoading ? (
+                    <div className="flex flex-1 items-center justify-center text-xs text-white/45">{pick("Lecture du contenu…", "Loading contents…")}</div>
+                  ) : instanceFiles.length ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/20 p-2">
+                      {instanceFiles.map((name) => <button key={name} type="button" onClick={async () => {
+                        try { setInstanceFileContents(await api.readPrismInstanceTextFile(game.id,instanceManagerTab,name)); }
+                        catch(error) { setInstanceFileError(String(error)); }
+                      }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-white/75 hover:bg-white/10"><FileText className="h-3.5 w-3.5 text-white/40" />{name}</button>)}
+                    </div>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+                      <Package className="h-8 w-8 text-white/20" />
+                      <p className="text-xs text-white/50">{pick("Aucun élément trouvé dans cette section.", "No items found in this section.")}</p>
+                      <p className="max-w-md text-[10px] text-white/30">{pick("Les dossiers sont lus directement depuis l'instance. Les actions d'installation, suppression et console temps réel seront ajoutées dans une étape dédiée.", "Folders are read directly from the instance. Install/remove actions and live console will be added in a dedicated step.")}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Prism instance: loader and installed mods resolved through Modrinth hashes */}
         {game.source === "prism" && (
