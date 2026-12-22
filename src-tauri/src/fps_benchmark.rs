@@ -574,7 +574,7 @@ fn spawn_capture(
     command.args([
         "--process_id".to_string(), process.pid.to_string(),
         "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
-        "--session_name".to_string(), session_name,
+        "--session_name".to_string(), session_name.clone(),
         "--stop_existing_session".to_string(),
         "--restart_as_admin".to_string(),
     ]);
