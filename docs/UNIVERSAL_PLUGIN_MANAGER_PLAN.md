@@ -23,11 +23,12 @@ Périmètre: étendre le gestionnaire d'intégrations de Kami à partir des int�
 - [x] Routage générique des lancements, du suivi d'exécution et de l'arrêt des jeux intégrés.
 - [x] Panneau Plugins regroupé par catégorie, avec actualisation de la détection.
 - [x] Extension du type TypeScript `GameSource`.
-- [ ] Exécuter `cargo fmt --check`, `cargo check --all-targets`, `cargo test --all-targets` et `npm run build`.
+- [x] `npm ci` et `npm run build` : succès GitHub Actions sur le commit de code `5a255bcef06ba4ff5491180f66a238b61ee0d027`.
+- [ ] `cargo fmt --check`, `cargo check --all-targets` et `cargo test --all-targets` : vérification CI en cours sur Windows, Linux et macOS (run [50996413625](https://github.com/LeNomade75/Kami-Launcher/actions/runs/50996413625)).
 - [ ] Vérifier manuellement la détection et le lancement sur Windows, Linux et macOS.
 - [ ] Vérifier les cas de lancement indirect et l'arrêt des seuls processus du jeu.
 
-La branche n'a pas encore passé de compilation ni de tests automatisés : le contrôle CI n'a pas été déclenché sur cette branche. Les cases restantes sont donc volontairement marquées comme non validées.
+Le build frontend est validé. La compilation Rust, les tests unitaires et les essais manuels ne sont pas encore déclarés réussis tant que les résultats correspondants ne sont pas disponibles.
 
 ## État actuel de Kami
 
