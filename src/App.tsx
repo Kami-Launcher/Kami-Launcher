@@ -632,32 +632,49 @@ export default function App() {
     activeLibraryScansRef.current += 1;
     setRefreshingLibrary(true);
     const scanStartedAt = Date.now();
+    const pending = new Set<string>();
+
+    // Apply each result as soon as it arrives instead of making the whole UI
+    // wait for the slowest library/statistics probe.
+    const load = <T,>(name: string, request: () => Promise<T>, apply: (value: T) => void) => {
+      pending.add(name);
+      return Promise.resolve()
+        .then(request)
+        .then(apply)
+        .catch((error) => {
+          dlog("startup", `${name} loading failed`, String(error));
+        })
+        .finally(() => pending.delete(name));
+    };
+
     try {
-      const [
-        fetchedGames,
-        fetchedSettings,
-        detectedPath,
-        detectedEpicPath,
-        fetchedAnalytics,
-      ] = await Promise.all([
-        api.getGames(),
-        api.getSettings(),
-        api.getSteamPath(),
-        api.getEpicPath(),
-        api.getPlaytimeAnalytics(),
-      ]);
-      setGames(fetchedGames);
-      setSettings(fetchedSettings);
-      setSettingsReady(true);
-      setSteamPath(detectedPath);
-      setEpicPath(detectedEpicPath);
-      setAnalytics(fetchedAnalytics);
-      setSelectedGameId((prev) => {
-        if (prev && fetchedGames.some((g) => g.id === prev)) return prev;
-        return fetchedGames[0]?.id ?? null;
+      const tasks = [
+        load("games", () => api.getGames(), (fetchedGames) => {
+          setGames(fetchedGames);
+          setSelectedGameId((prev) => {
+            if (prev && fetchedGames.some((game) => game.id === prev)) return prev;
+            return fetchedGames[0]?.id ?? null;
+          });
+        }),
+        load("settings", () => api.getSettings(), setSettings).finally(() => setSettingsReady(true)),
+        load("Steam path", () => api.getSteamPath(), setSteamPath),
+        load("Epic path", () => api.getEpicPath(), setEpicPath),
+        load("playtime analytics", () => api.getPlaytimeAnalytics(), setAnalytics),
+      ];
+
+      // A stalled native scan must never leave the startup splash on screen
+      // forever. Slow commands remain active and still update the UI when done.
+      const startupDeadline = new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          if (pending.size > 0) {
+            dlog("startup", "Loading deadline reached; continuing with pending tasks", [...pending]);
+          }
+          setSettingsReady(true);
+          resolve();
+        }, 12_000);
       });
-    } catch (err) {
-      showToast(`Erreur de scan: ${String(err)}`);
+      await Promise.race([Promise.all(tasks).then(() => undefined), startupDeadline]);
+      setSettingsReady(true);
     } finally {
       // Keep the visual scan indicator on screen long enough to be perceived,
       // even when the parallel library scan completes very quickly.
@@ -672,7 +689,7 @@ export default function App() {
         setRefreshingLibrary(false);
       }
     }
-  }, [showToast]);
+  }, []);
 
   const loadRunningGames = useCallback(async () => {
     try {
