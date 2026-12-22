@@ -898,32 +898,48 @@ export function GameDossier({
                   {instanceFileError && <p className="mb-3 text-xs text-red-300">{instanceFileError}</p>}
                   {(instanceManagerTab === "mods" || instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") && (
                     <div className="mb-3 flex flex-col gap-2">
-                      <div className="flex flex-wrap gap-2">
-                        <input value={modrinthQuery} onChange={(event) => setModrinthQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void handlePrismModrinthSearch(); }} placeholder={pick("Rechercher sur Modrinth…", "Search Modrinth…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
-                        <button type="button" disabled={modrinthSearching || !modrinthQuery.trim()} onClick={() => void handlePrismModrinthSearch()} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40">{modrinthSearching ? pick("Recherche…", "Searching…") : pick("Rechercher", "Search")}</button>
-                        <button type="button" disabled={instanceFilesLoading} onClick={() => void handlePrismAssetImport()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">{pick("Importer un fichier", "Import file")}</button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {instanceManagerTab === "mods" ? (
+                          <input value={modsSearch} onChange={(event) => setModsSearch(event.target.value)} placeholder={pick("Rechercher dans les mods installés…", "Search installed mods…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
+                        ) : instanceManagerTab === "resourcepacks" ? (
+                          <input value={resourcePacksSearch} onChange={(event) => setResourcePacksSearch(event.target.value)} placeholder={pick("Rechercher dans les packs de ressources…", "Search resource packs…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
+                        ) : (
+                          <input value={shaderPacksSearch} onChange={(event) => setShaderPacksSearch(event.target.value)} placeholder={pick("Rechercher dans les shaders installés…", "Search installed shaders…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
+                        )}
+                        <button type="button" onClick={() => { setShowModrinthAdd((value) => !value); setModrinthResults([]); setModrinthQuery(""); }} className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
+                          {showModrinthAdd ? pick("Fermer", "Close") : instanceManagerTab === "mods" ? pick("Ajouter un mod", "Add a mod") : instanceManagerTab === "resourcepacks" ? pick("Ajouter un pack de ressources", "Add a resource pack") : pick("Ajouter un shader", "Add a shader")}
+                        </button>
                       </div>
-                      {modrinthResults.length > 0 && (
-                        <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-2">
-                          <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-white/40">{pick("Résultats Modrinth", "Modrinth results")}</div>
-                          <div className="flex flex-col gap-1.5">
-                            {modrinthResults.map((project) => (
-                              <div key={project.project_id} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/[0.05]">
-                                {project.icon_url ? <img src={project.icon_url} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <div className="h-8 w-8 shrink-0 rounded-md bg-white/10" />}
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-xs font-semibold text-white">{project.title}</div>
-                                  <div className="text-[10px] text-white/40">{project.downloads.toLocaleString()} downloads · {project.latest_version ?? "Modrinth"}</div>
-                                  {project.description && <div className="line-clamp-1 text-[10px] text-white/50">{project.description}</div>}
-                                </div>
-                                <button type="button" disabled={!!modrinthInstalling} onClick={async () => {
-                                  setModrinthInstalling(project.project_id); setInstanceFileError(null);
-                                  try { await api.installPrismModrinthProject(game.id, instanceManagerTab, project.project_id); await refreshPrismManagerSection(); setModrinthResults((items) => items.filter((item) => item.project_id !== project.project_id)); }
-                                  catch (error) { setInstanceFileError(String(error)); }
-                                  finally { setModrinthInstalling(null); }
-                                }} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[10px] font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{modrinthInstalling === project.project_id ? pick("Installation…", "Installing…") : pick("Installer", "Install")}</button>
-                              </div>
-                            ))}
+                      {showModrinthAdd && (
+                        <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-3">
+                          <div className="flex flex-wrap gap-2">
+                            <input value={modrinthQuery} onChange={(event) => setModrinthQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void handlePrismModrinthSearch(); }} placeholder={instanceManagerTab === "mods" ? pick("Nom du mod à chercher sur Modrinth…", "Search for a mod on Modrinth…") : instanceManagerTab === "resourcepacks" ? pick("Nom du pack de ressources…", "Search for a resource pack…") : pick("Nom du shader…", "Search for a shader…")} className="min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-400/60" />
+                            <button type="button" disabled={modrinthSearching || !modrinthQuery.trim()} onClick={() => void handlePrismModrinthSearch()} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40">{modrinthSearching ? pick("Recherche…", "Searching…") : pick("Rechercher sur Modrinth", "Search Modrinth")}</button>
+                            <button type="button" disabled={instanceFilesLoading} onClick={() => void handlePrismAssetImport()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">{pick("Importer depuis le Mac", "Import from computer")}</button>
                           </div>
+                          {modrinthResults.length > 0 && (
+                            <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-2">
+                              <div className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-white/40">{pick("Résultats Modrinth", "Modrinth results")}</div>
+                              <div className="flex flex-col gap-1.5">
+                                {modrinthResults.map((project) => (
+                                  <div key={project.project_id} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/[0.05]">
+                                    {project.icon_url ? <img src={project.icon_url} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <div className="h-8 w-8 shrink-0 rounded-md bg-white/10" />}
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-xs font-semibold text-white">{project.title}</div>
+                                      <div className="text-[10px] text-white/40">{project.downloads.toLocaleString()} downloads · {project.latest_version ?? "Modrinth"}</div>
+                                      {project.description && <div className="line-clamp-1 text-[10px] text-white/50">{project.description}</div>}
+                                    </div>
+                                    <button type="button" disabled={!!modrinthInstalling} onClick={async () => {
+                                      setModrinthInstalling(project.project_id); setInstanceFileError(null);
+                                      try { await api.installPrismModrinthProject(game.id, instanceManagerTab, project.project_id); await refreshPrismManagerSection(); setModrinthResults((items) => items.filter((item) => item.project_id !== project.project_id)); }
+                                      catch (error) { setInstanceFileError(String(error)); }
+                                      finally { setModrinthInstalling(null); }
+                                    }} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[10px] font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40">{modrinthInstalling === project.project_id ? pick("Installation…", "Installing…") : pick("Installer", "Install")}</button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
