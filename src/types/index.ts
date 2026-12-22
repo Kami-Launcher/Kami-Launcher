@@ -180,6 +180,7 @@ export interface PrismManagedPack {
   version_id: string | null;
   version_name: string | null;
   url: string | null;
+  icon_url: string | null;
 }
 
 export interface PrismModpackVersion {
