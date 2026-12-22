@@ -81,6 +81,7 @@ struct ActiveCapture {
     active: FpsBenchmarkActive,
     child: Child,
     csv_path: PathBuf,
+    stderr_path: PathBuf,
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
@@ -362,6 +363,8 @@ pub async fn start_fps_benchmark(
         let output_dir = data_dir(&app)?.join("raw");
         fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
         let csv_path = output_dir.join(format!("{capture_id}.csv"));
+        let stderr_path = output_dir.join(format!("{capture_id}.stderr.log"));
+        let stderr_file = fs::File::create(&stderr_path).map_err(|error| error.to_string())?;
         let mut command = quiet_command(&executable);
         command.args([
             "--process_id".to_string(), process_id.to_string(),
@@ -373,7 +376,7 @@ pub async fn start_fps_benchmark(
             "--no_console_stats".to_string(),
             "--exclude_dropped".to_string(),
         ]);
-        command.stdout(Stdio::null()).stderr(Stdio::null());
+        command.stdout(Stdio::null()).stderr(Stdio::from(stderr_file));
         let child = command.spawn().map_err(|error| format!("Démarrage de PresentMon impossible : {error}"))?;
         let active = FpsBenchmarkActive {
             id: capture_id,
@@ -387,7 +390,7 @@ pub async fn start_fps_benchmark(
             duration_secs,
             warmup_secs,
         };
-        *slot = Some(ActiveCapture { active: active.clone(), child, csv_path });
+        *slot = Some(ActiveCapture { active: active.clone(), child, csv_path, stderr_path });
         Ok(active)
     }
     #[cfg(not(target_os = "windows"))]
@@ -404,6 +407,7 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
         let _ = capture.child.kill();
         let _ = capture.child.wait();
         let _ = fs::remove_file(capture.csv_path);
+        let _ = fs::remove_file(capture.stderr_path);
         let _ = app;
     }
     Ok(())
@@ -420,14 +424,28 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         if !finished { return Ok(()); }
         let capture = slot.take().expect("capture checked above");
         drop(slot);
+        let status = capture.child.try_wait().map_err(|error| error.to_string())?;
+        if !status.as_ref().is_some_and(|value| value.success()) {
+            let details = fs::read_to_string(&capture.stderr_path).unwrap_or_default();
+            let _ = fs::remove_file(&capture.csv_path);
+            let _ = fs::remove_file(&capture.stderr_path);
+            let details = details.trim();
+            return Err(if details.is_empty() {
+                "PresentMon s'est arrêté avec une erreur. Vérifie les droits Windows et le journal ETW.".to_string()
+            } else {
+                format!("PresentMon a échoué : {}", details.chars().take(500).collect::<String>())
+            });
+        }
         let metadata = fs::metadata(&capture.csv_path)
             .map_err(|error| format!("CSV PresentMon introuvable : {error}"))?;
         if metadata.len() > MAX_CAPTURE_BYTES {
             let _ = fs::remove_file(&capture.csv_path);
+            let _ = fs::remove_file(&capture.stderr_path);
             return Err("Le CSV du benchmark dépasse la taille maximale autorisée.".to_string());
         }
         let result = build_record(&capture.active, &capture.csv_path);
         let _ = fs::remove_file(&capture.csv_path);
+        let _ = fs::remove_file(&capture.stderr_path);
         let record = result?;
         append_record(app, record)?;
     }
@@ -444,6 +462,7 @@ pub fn stop_active_capture(app: &AppHandle) {
             let _ = capture.child.kill();
             let _ = capture.child.wait();
             let _ = fs::remove_file(capture.csv_path);
+            let _ = fs::remove_file(capture.stderr_path);
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -490,7 +509,13 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
     if frame_times.len() < 30 {
         return Err(format!("Capture insuffisante : seulement {} frames valides. Vérifie que le jeu affichait bien une scène 3D pendant la mesure.", frame_times.len()));
     }
-    let average_frame_time_ms = frame_times.iter().sum::<f64>() / frame_times.len() as f64;
+    let total_frame_time_ms = frame_times.iter().sum::<f64>();
+    let measured_duration_secs = total_frame_time_ms / 1000.0;
+    let minimum_duration_secs = active.duration_secs as f64 * 0.85;
+    if measured_duration_secs < minimum_duration_secs {
+        return Err(format!("Capture interrompue après {:.1} s sur {} s prévues. Le jeu a pu se fermer ou PresentMon a perdu la session.", measured_duration_secs, active.duration_secs));
+    }
+    let average_frame_time_ms = total_frame_time_ms / frame_times.len() as f64;
     let average_fps = 1000.0 / average_frame_time_ms;
     let mut slowest = frame_times.clone();
     slowest.sort_by(|left, right| right.total_cmp(left));
@@ -509,7 +534,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         game_name: active.game_name.clone(),
         phase: active.phase.clone(),
         created_at_ms: now_ms(),
-        duration_secs: active.duration_secs,
+        duration_secs: measured_duration_secs.round() as u32,
         warmup_secs: active.warmup_secs,
         process_id: active.process_id,
         process_name: active.process_name.clone(),
