@@ -39,6 +39,7 @@ pub struct FpsRecordingConfig {
     pub start_hotkey: String,
     pub stop_hotkey: String,
     pub armed: bool,
+    #[serde(default)]
     pub wait_for_exit: bool,
 }
 
