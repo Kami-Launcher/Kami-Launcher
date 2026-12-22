@@ -773,19 +773,27 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn stop_active_capture(_app: &AppHandle) {
+pub fn stop_active_capture(app: &AppHandle) {
     #[cfg(target_os = "windows")]
     {
         let capture = active_slot().lock().ok().and_then(|mut slot| slot.take());
         if let Some(mut capture) = capture {
             let _ = capture.child.kill();
             let _ = capture.child.wait();
+            if capture.active.phase == "session" {
+                if let Ok(record) = build_record(&capture.active, &capture.csv_path) {
+                    let _ = append_record(app, record);
+                }
+                let mut config = read_config(app);
+                config.recording.armed = false;
+                let _ = write_config(app, &config);
+            }
             let _ = fs::remove_file(capture.csv_path);
             let _ = fs::remove_file(capture.diagnostics_path);
         }
     }
     #[cfg(not(target_os = "windows"))]
-    { let _ = _app; }
+    { let _ = app; }
 }
 
 #[tauri::command]
