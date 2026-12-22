@@ -1101,6 +1101,8 @@ export function GameDossier({
                             const assets = await api.getPrismInstanceAssetMetadata(game.id, id);
                             rememberPrismAssets(game.id, id, assets);
                             setInstanceAssets(assets);
+                            if (id === "resourcepacks") setHomePrismResourcePacks(assets);
+                            else setHomePrismShaderPacks(assets);
                           }
                           setInstanceFiles([]);
                         } else if (id === "servers") {
