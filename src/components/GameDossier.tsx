@@ -595,6 +595,14 @@ export function GameDossier({
       if (instanceManagerTab === "resourcepacks") setHomePrismResourcePacks(assets);
       else setHomePrismShaderPacks(assets);
       setInstanceFiles([]);
+    } else if (instanceManagerTab === "screenshots") {
+      const [files, paths] = await Promise.all([
+        api.getPrismInstanceFiles(game.id, "screenshots"),
+        api.getPrismInstanceScreenshotPaths(game.id),
+      ]);
+      setInstanceFiles(files);
+      setInstanceScreenshotPaths(paths);
+      setInstanceAssets([]);
     } else if (instanceManagerTab === "servers") {
       setInstanceServers(await api.getPrismInstanceServers(game.id));
       setInstanceFiles([]);
