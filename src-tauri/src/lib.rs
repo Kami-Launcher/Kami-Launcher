@@ -40,7 +40,7 @@ mod valorant;
 mod vdf;
 mod watcher;
 
-use fps_benchmark::{cancel_fps_benchmark, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, install_fps_benchmark_tool, start_fps_benchmark};
+use fps_benchmark::{cancel_fps_benchmark, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, get_fps_recording_config, install_fps_benchmark_tool, save_fps_recording_config, set_fps_benchmark_tool_path, start_fps_benchmark, stop_fps_session_recording};
 use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
@@ -619,6 +619,10 @@ pub fn run() {
             get_running_games,
             get_fps_benchmark_environment,
             install_fps_benchmark_tool,
+            set_fps_benchmark_tool_path,
+            get_fps_recording_config,
+            save_fps_recording_config,
+            stop_fps_session_recording,
             get_fps_benchmark_processes,
             start_fps_benchmark,
             cancel_fps_benchmark,
