@@ -39,6 +39,7 @@ pub struct FpsRecordingConfig {
     pub start_hotkey: String,
     pub stop_hotkey: String,
     pub armed: bool,
+    pub wait_for_exit: bool,
 }
 
 impl Default for FpsRecordingConfig {
@@ -49,6 +50,7 @@ impl Default for FpsRecordingConfig {
             start_hotkey: "CTRL+SHIFT+F9".to_string(),
             stop_hotkey: "CTRL+SHIFT+F10".to_string(),
             armed: false,
+            wait_for_exit: false,
         }
     }
 }
@@ -194,12 +196,19 @@ pub fn save_fps_recording_config(
             return Err("Les raccourcis de début et de fin doivent être différents.".to_string());
         }
     }
+    let mut next = config;
+    if next.armed {
+        let (running_ids, _) = crate::commands::collect_running_games_and_pids(&app);
+        next.wait_for_exit = running_ids.iter().any(|id| id == &next.game_id);
+    } else {
+        next.wait_for_exit = false;
+    }
     let mut stored = read_config(&app);
-    stored.recording = config.clone();
+    stored.recording = next.clone();
     write_config(&app, &stored)?;
     let capture_settings = crate::storage::load_settings(&app).capture;
     crate::capture::sync_global_shortcuts(&app, &capture_settings)?;
-    Ok(config)
+    Ok(next)
 }
 
 fn read_history(app: &AppHandle) -> Result<FpsBenchmarkHistory, String> {
@@ -676,7 +685,24 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
         let _ = app.emit("fps-recording-error", error);
     }
     let config = read_config(app).recording;
-    if !config.armed || config.mode != "full_session" || !running_ids.iter().any(|id| id == &config.game_id) {
+    if !config.armed {
+        return;
+    }
+    let game_is_running = running_ids.iter().any(|id| id == &config.game_id);
+    if config.wait_for_exit {
+        if !game_is_running {
+            let mut stored = read_config(app);
+            if stored.recording.armed && stored.recording.wait_for_exit {
+                stored.recording.wait_for_exit = false;
+                if write_config(app, &stored).is_ok() {
+                    let settings = crate::storage::load_settings(app).capture;
+                    let _ = crate::capture::sync_global_shortcuts(app, &settings);
+                }
+            }
+        }
+        return;
+    }
+    if config.mode != "full_session" || !game_is_running {
         return;
     }
     #[cfg(target_os = "windows")]
