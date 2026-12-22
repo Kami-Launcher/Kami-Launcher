@@ -1,5 +1,6 @@
 //! Optional plugins add extra games to the library when enabled in Settings → Plugins.
-//! Prism Launcher is enabled by default; CurseForge and Modrinth are opt-in.
+//! Prism Launcher is enabled by default; other integrations are opt-in.
+//! Extra integrations are adapted from Kuro and kept under PolyForm Noncommercial 1.0.0.
 //!
 //! Minecraft plugins (one library entry per instance / modpack):
 //! - Prism Launcher  — Windows, macOS & Linux (incl. Flatpak). Launches the instance
@@ -21,6 +22,10 @@ use std::time::UNIX_EPOCH;
 use crate::launchers_local::curated_external_artwork;
 use crate::models::Game;
 use crate::proc_scan::{is_java_process, ProcSnapshot};
+
+#[path = "plugins_extra.rs"]
+mod extra;
+use extra::*;
 
 pub const PLUGIN_PRISM: &str = "minecraft_prism";
 pub const PLUGIN_CURSEFORGE: &str = "minecraft_curseforge";
@@ -54,6 +59,8 @@ pub struct PluginInfo {
 struct PluginDef {
     id: &'static str,
     name: &'static str,
+    /// UI group: minecraft, modding or emulators.
+    category: &'static str,
     windows: bool,
     macos: bool,
     linux: bool,
@@ -64,6 +71,7 @@ const PLUGINS: &[PluginDef] = &[
     PluginDef {
         id: PLUGIN_PRISM,
         name: "Prism Launcher",
+        category: "minecraft",
         windows: true,
         macos: true,
         linux: true,
@@ -72,6 +80,7 @@ const PLUGINS: &[PluginDef] = &[
     PluginDef {
         id: PLUGIN_CURSEFORGE,
         name: "CurseForge",
+        category: "minecraft",
         windows: true,
         macos: false,
         linux: false,
@@ -80,10 +89,47 @@ const PLUGINS: &[PluginDef] = &[
     PluginDef {
         id: PLUGIN_MODRINTH,
         name: "Modrinth App",
+        category: "minecraft",
         windows: true,
         macos: false,
         linux: false,
         direct_launch: false,
+    },
+    PluginDef {
+        id: PLUGIN_ONECLIENT, name: "OneClient", category: "minecraft",
+        windows: true, macos: true, linux: true, direct_launch: true,
+    },
+    PluginDef {
+        id: PLUGIN_NORISK, name: "NoRisk Client", category: "minecraft",
+        windows: true, macos: true, linux: true, direct_launch: false,
+    },
+    PluginDef {
+        id: PLUGIN_MC_CLIENTS, name: "Lunar · Dawn · Feather · Badlion", category: "minecraft",
+        windows: true, macos: false, linux: false, direct_launch: false,
+    },
+    PluginDef {
+        id: PLUGIN_ATLAUNCHER, name: "ATLauncher", category: "minecraft",
+        windows: true, macos: true, linux: true, direct_launch: true,
+    },
+    PluginDef {
+        id: PLUGIN_GDLAUNCHER, name: "GDLauncher", category: "minecraft",
+        windows: true, macos: true, linux: true, direct_launch: false,
+    },
+    PluginDef {
+        id: PLUGIN_THUNDERSTORE, name: "Thunderstore / r2modman", category: "modding",
+        windows: true, macos: false, linux: false, direct_launch: true,
+    },
+    PluginDef {
+        id: PLUGIN_RETROARCH, name: "RetroArch", category: "emulators",
+        windows: true, macos: true, linux: true, direct_launch: true,
+    },
+    PluginDef {
+        id: PLUGIN_DOLPHIN, name: "Dolphin (GameCube / Wii)", category: "emulators",
+        windows: true, macos: true, linux: true, direct_launch: true,
+    },
+    PluginDef {
+        id: PLUGIN_PCSX2, name: "PCSX2 (PlayStation 2)", category: "emulators",
+        windows: true, macos: true, linux: true, direct_launch: true,
     },
 ];
 
@@ -99,10 +145,11 @@ pub fn is_known_plugin(id: &str) -> bool {
 
 pub fn is_plugin_source(source: &str) -> bool {
     matches!(source, SOURCE_PRISM | SOURCE_CURSEFORGE | SOURCE_MODRINTH)
+        || extra::is_extra_source(source)
 }
 
 pub fn is_plugin_id(id: &str) -> bool {
-    id.starts_with(ID_PREFIX)
+    id.starts_with(ID_PREFIX) || id.starts_with(EXTRA_ID_PREFIX)
 }
 
 fn is_enabled(enabled: &[String], id: &str) -> bool {
@@ -123,7 +170,7 @@ pub fn list_plugins(enabled: &[String]) -> Vec<PluginInfo> {
             PluginInfo {
                 id: def.id.to_string(),
                 name: def.name.to_string(),
-                category: "minecraft".to_string(),
+                category: def.category.to_string(),
                 platforms: [("windows", def.windows), ("macos", def.macos), ("linux", def.linux)]
                     .iter()
                     .filter(|(_, on)| *on)
@@ -162,7 +209,7 @@ fn scan_plugin(id: &str) -> Vec<Game> {
         PLUGIN_PRISM => scan_prism(),
         PLUGIN_CURSEFORGE => scan_curseforge(),
         PLUGIN_MODRINTH => scan_modrinth(),
-        _ => Vec::new(),
+        _ => extra::scan_extra(id).unwrap_or_default(),
     }
 }
 
@@ -171,7 +218,7 @@ fn data_roots(id: &str) -> Vec<PathBuf> {
         PLUGIN_PRISM => prism_data_dirs(),
         PLUGIN_CURSEFORGE => curseforge_instance_roots(),
         PLUGIN_MODRINTH => modrinth_data_dirs(),
-        _ => Vec::new(),
+        _ => extra::extra_data_roots(id).unwrap_or_default(),
     }
 }
 
@@ -829,12 +876,16 @@ pub fn launch_plugin_game(game: &Game) -> Result<(), String> {
         SOURCE_PRISM => launch_prism(game),
         SOURCE_CURSEFORGE => launch_curseforge(),
         SOURCE_MODRINTH => launch_modrinth(),
-        other => Err(format!("Unknown plugin source: {other}")),
+        other => extra::launch_extra(game)
+            .unwrap_or_else(|| Err(format!("Unknown plugin source: {other}"))),
     }
 }
 
 /// Java processes running this instance.
 pub fn plugin_game_pids(game: &Game, snapshot: &ProcSnapshot) -> Vec<u32> {
+    if let Some(pids) = extra::extra_pids(game, snapshot) {
+        return pids;
+    }
     let Some(dir) = game.install_dir.as_deref() else {
         return Vec::new();
     };
