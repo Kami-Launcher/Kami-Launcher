@@ -2199,7 +2199,6 @@ export default function App() {
 
         {/* Full-screen overlays: one at a time, so a leaving view never shows through the next */}
         <AnimatePresence
-          mode="wait"
           custom={nav.instant}
           onExitComplete={() => dlog("nav", "overlay exit complete", { viewMode })}
         >
