@@ -2507,7 +2507,13 @@ fn prism_safe_modpack_target(game_dir: &Path, relative: &Path) -> Result<PathBuf
 }
 
 fn prism_sha512_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha512::digest(bytes))
+    let digest = Sha512::digest(bytes);
+    let mut output = String::with_capacity(digest.len() * 2);
+    for byte in digest.iter() {
+        use std::fmt::Write as _;
+        write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    output
 }
 
 fn prism_modrinth_download_url_is_allowed(raw: &str) -> bool {
