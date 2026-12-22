@@ -234,6 +234,11 @@ export function GameDossier({
   const [modrinthResults, setModrinthResults] = useState<PrismModrinthProject[]>([]);
   const [modrinthSearching, setModrinthSearching] = useState(false);
   const [modrinthInstalling, setModrinthInstalling] = useState<string | null>(null);
+  const [showModrinthAdd, setShowModrinthAdd] = useState(false);
+  const [modsSearch, setModsSearch] = useState("");
+  const [resourcePacksSearch, setResourcePacksSearch] = useState("");
+  const [shaderPacksSearch, setShaderPacksSearch] = useState("");
+  const [consoleFollow, setConsoleFollow] = useState(true);
   const [instanceServers, setInstanceServers] = useState<PrismServerEntry[]>([]);
   const [newServerName, setNewServerName] = useState("");
   const [newServerAddress, setNewServerAddress] = useState("");
@@ -369,6 +374,38 @@ export function GameDossier({
   if (!game) {
     return null;
   }
+
+  useEffect(() => {
+    if (!consoleFollow || !instanceManagerOpen || instanceManagerTab !== "logs") return;
+    const pane = consolePaneRef.current;
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  }, [consoleLog, consoleFind, consoleFollow, instanceManagerOpen, instanceManagerTab]);
+
+  const readPrismOption = (key: string, fallback: string) => {
+    const line = instanceOptions.split(/\r?\n/).find((item) => item.startsWith(key + ":"));
+    return line === undefined ? fallback : line.slice(key.length + 1);
+  };
+
+  const updatePrismOption = (key: string, value: string) => {
+    const lines = instanceOptions.split(/\r?\n/);
+    const index = lines.findIndex((line) => line.startsWith(key + ":"));
+    if (index >= 0) lines[index] = key + ":" + value;
+    else lines.push(key + ":" + value);
+    setInstanceOptions(lines.filter((line, lineIndex) => line.length > 0 || lineIndex < lines.length - 1).join("\n"));
+  };
+
+  const filteredPrismMods = (prismDetails?.mods ?? []).filter((mod) => {
+    const query = modsSearch.trim().toLocaleLowerCase();
+    return !query || [mod.title, mod.file_name, mod.description ?? "", mod.version ?? ""].join(" ").toLocaleLowerCase().includes(query);
+  });
+  const filteredDisabledPrismMods = instanceFiles.filter((file) => {
+    const query = modsSearch.trim().toLocaleLowerCase();
+    return file.toLowerCase().endsWith(".jar.disabled") && (!query || file.toLocaleLowerCase().includes(query));
+  });
+  const assetSearch = (instanceManagerTab === "resourcepacks" ? resourcePacksSearch : shaderPacksSearch).trim().toLocaleLowerCase();
+  const filteredPrismAssets = instanceAssets.filter((asset) =>
+    !assetSearch || [asset.title, asset.file_name, asset.description ?? "", asset.version ?? ""].join(" ").toLocaleLowerCase().includes(assetSearch)
+  );
 
   const refreshPrismManagerSection = async () => {
     if (instanceManagerTab === "mods") {
@@ -752,7 +789,7 @@ export function GameDossier({
                 <h3 className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</h3>
               </div>
               <button type="button" onClick={async () => {
-                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setConsoleLog(""); setConsoleFind(""); setConsoleFeedback(""); consoleOffsetRef.current = 0;
+                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery(""); setShowModrinthAdd(false); setModsSearch(""); setResourcePacksSearch(""); setShaderPacksSearch(""); setConsoleLog(""); setConsoleFind(""); setConsoleFeedback(""); consoleOffsetRef.current = 0;
                 try {
                   const cached = readPrismModsCache(game.id);
                   if (cached) setPrismDetails(cached.details);
@@ -796,7 +833,7 @@ export function GameDossier({
                     ["logs", "Console", Terminal],
                   ] as const).map(([id,label,Icon]) => (
                     <button key={id} type="button" onClick={async () => {
-                      setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery("");
+                      setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery(""); setShowModrinthAdd(false);
                       try {
                         if (id === "mods") {
                           const cached = readPrismModsCache(game.id);
