@@ -467,6 +467,80 @@ pub async fn get_fps_benchmark_processes(
     }
 }
 
+#[cfg(target_os = "windows")]
+fn spawn_capture(
+    app: &AppHandle,
+    game: &crate::models::Game,
+    process: &FpsBenchmarkProcess,
+    phase: String,
+    comparison_id: String,
+    duration_secs: u32,
+    warmup_secs: u32,
+) -> Result<FpsBenchmarkActive, String> {
+    let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+    if slot.is_some() {
+        return Err("Un enregistrement ou benchmark FPS est déjà en cours.".to_string());
+    }
+    let executable = presentmon_path(app)
+        .ok_or_else(|| "PresentMon n'est pas installé. Installe-le ou indique son chemin dans Performance.".to_string())?;
+    let capture_id = new_id();
+    let output_dir = data_dir(app)?.join("raw");
+    fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
+    let csv_path = output_dir.join(format!("{capture_id}.csv"));
+    let diagnostics_path = output_dir.join(format!("{capture_id}.presentmon.log"));
+    let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| error.to_string())?;
+    let stdout_file = diagnostics_file.try_clone().map_err(|error| error.to_string())?;
+    let session_name = format!("KamiFPS-{}-{}", now_ms(), process.pid);
+    let mut command = quiet_command(&executable);
+    command.args([
+        "--process_id".to_string(), process.pid.to_string(),
+        "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
+        "--session_name".to_string(), session_name,
+        "--stop_existing_session".to_string(),
+        "--restart_as_admin".to_string(),
+    ]);
+    if duration_secs > 0 {
+        command.args(["--timed".to_string(), duration_secs.to_string()]);
+        command.arg("--terminate_after_timed");
+    }
+    if warmup_secs > 0 {
+        command.args(["--delay".to_string(), warmup_secs.to_string()]);
+    }
+    command.args([
+        "--terminate_on_proc_exit".to_string(),
+        "--no_console_stats".to_string(),
+        "--exclude_dropped".to_string(),
+    ]);
+    command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
+    let child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            let _ = fs::remove_file(&csv_path);
+            let _ = fs::remove_file(&diagnostics_path);
+            return Err(format!("Démarrage de PresentMon impossible : {error}"));
+        }
+    };
+    let active = FpsBenchmarkActive {
+        id: capture_id,
+        comparison_id,
+        game_id: game.id.clone(),
+        game_name: game.name.clone(),
+        phase,
+        process_id: process.pid,
+        process_name: process.name.clone(),
+        started_at_ms: now_ms(),
+        duration_secs,
+        warmup_secs,
+    };
+    *slot = Some(ActiveCapture {
+        active: active.clone(),
+        child,
+        csv_path,
+        diagnostics_path,
+    });
+    Ok(active)
+}
+
 #[tauri::command]
 pub async fn start_fps_benchmark(
     app: AppHandle,
@@ -494,62 +568,113 @@ pub async fn start_fps_benchmark(
         let (game, processes) = matching_processes_for_game(&app, &game_id).await?;
         let process = processes.into_iter().find(|process| process.pid == process_id)
             .ok_or_else(|| "Ce processus ne correspond plus au jeu sélectionné. Actualise la liste des processus.".to_string())?;
-        let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
-        if slot.is_some() {
-            return Err("Un benchmark est déjà en cours.".to_string());
-        }
-        let executable = presentmon_path(&app)
-            .ok_or_else(|| "PresentMon n'est pas installé. Installe-le depuis le panneau Benchmark.".to_string())?;
-        let capture_id = new_id();
-        let output_dir = data_dir(&app)?.join("raw");
-        fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
-        let csv_path = output_dir.join(format!("{capture_id}.csv"));
-        let diagnostics_path = output_dir.join(format!("{capture_id}.presentmon.log"));
-        let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| error.to_string())?;
-        let stdout_file = diagnostics_file.try_clone().map_err(|error| error.to_string())?;
-        let session_name = format!("KamiFPS-{}-{}", now_ms(), process_id);
-        let mut command = quiet_command(&executable);
-        command.args([
-            "--process_id".to_string(), process_id.to_string(),
-            "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
-            "--session_name".to_string(), session_name,
-            "--stop_existing_session".to_string(),
-            "--restart_as_admin".to_string(),
-            "--timed".to_string(), duration_secs.to_string(),
-            "--delay".to_string(), warmup_secs.to_string(),
-            "--terminate_after_timed".to_string(),
-            "--terminate_on_proc_exit".to_string(),
-            "--no_console_stats".to_string(),
-            "--exclude_dropped".to_string(),
-        ]);
-        command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
-        let child = match command.spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                let _ = fs::remove_file(&csv_path);
-                let _ = fs::remove_file(&diagnostics_path);
-                return Err(format!("Démarrage de PresentMon impossible : {error}"));
-            }
-        };
-        let active = FpsBenchmarkActive {
-            id: capture_id,
-            comparison_id,
-            game_id: game.id,
-            game_name: game.name,
-            phase,
-            process_id,
-            process_name: process.name,
-            started_at_ms: now_ms(),
-            duration_secs,
-            warmup_secs,
-        };
-        *slot = Some(ActiveCapture { active: active.clone(), child, csv_path, diagnostics_path });
-        Ok(active)
+        spawn_capture(&app, &game, &process, phase, comparison_id, duration_secs, warmup_secs)
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (app, game_id, process_id, phase, comparison_id, duration_secs, warmup_secs);
         Err("La mesure FPS native est actuellement disponible sur Windows uniquement.".to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Result<FpsBenchmarkActive, String> {
+    let (game, processes) = matching_processes_for_game(app, &config.game_id).await?;
+    let process = processes.into_iter().next()
+        .ok_or_else(|| "Le jeu est lancé, mais aucun processus de rendu correspondant n'a été détecté. Vérifie le chemin de son exécutable.".to_string())?;
+    spawn_capture(
+        app,
+        &game,
+        &process,
+        "session".to_string(),
+        new_id(),
+        0,
+        0,
+    )
+}
+
+#[tauri::command]
+pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkRecord>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let capture = {
+            let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+            match slot.take() {
+                Some(capture) if capture.active.phase == "session" => Some(capture),
+                Some(capture) => {
+                    *slot = Some(capture);
+                    return Err("Une mesure comparative est en cours ; elle ne peut pas être arrêtée par ce raccourci.".to_string());
+                }
+                None => return Ok(None),
+            }
+        };
+        if let Some(mut capture) = capture {
+            let _ = capture.child.kill();
+            let _ = capture.child.wait();
+            let result = build_record(&capture.active, &capture.csv_path);
+            let _ = fs::remove_file(&capture.csv_path);
+            let _ = fs::remove_file(&capture.diagnostics_path);
+            let record = result?;
+            append_record(&app, record.clone())?;
+            let mut config = read_config(&app);
+            config.recording.armed = false;
+            write_config(&app, &config)?;
+            let settings = crate::storage::load_settings(&app).capture;
+            let _ = crate::capture::sync_global_shortcuts(&app, &settings);
+            let _ = app.emit("fps-recording-finished", record.clone());
+            return Ok(Some(record));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = app; }
+    Ok(None)
+}
+
+pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if start {
+            let config = read_config(&app).recording;
+            if !config.armed || config.mode != "hotkeys" {
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let result = tauri::async_runtime::block_on(start_armed_session(&app, &config));
+                match result {
+                    Ok(active) => { let _ = app.emit("fps-recording-started", active); }
+                    Err(error) => { let _ = app.emit("fps-recording-error", error); }
+                }
+            }
+        } else {
+            if let Err(error) = stop_fps_session_recording(app.clone()) {
+                let _ = app.emit("fps-recording-error", error);
+            }
+        }
+    });
+}
+
+pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
+    let _ = finalize_if_finished(app);
+    let config = read_config(app).recording;
+    if !config.armed || config.mode != "full_session" || !running_ids.iter().any(|id| id == &config.game_id) {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let result = tauri::async_runtime::block_on(start_armed_session(app, &config));
+        match result {
+            Ok(active) => {
+                let mut stored = read_config(app);
+                stored.recording.armed = false;
+                let _ = write_config(app, &stored);
+                let _ = app.emit("fps-recording-started", active);
+            }
+            Err(error) => {
+                // Keep the one-shot armed; the process may become visible on a later watcher tick.
+                let _ = app.emit("fps-recording-error", error);
+            }
+        }
     }
 }
 
@@ -601,6 +726,14 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         let _ = fs::remove_file(&capture.diagnostics_path);
         let record = result?;
         append_record(app, record)?;
+        if capture.active.phase == "session" {
+            let mut config = read_config(app);
+            config.recording.armed = false;
+            write_config(app, &config)?;
+            let settings = crate::storage::load_settings(app).capture;
+            let _ = crate::capture::sync_global_shortcuts(app, &settings);
+            let _ = app.emit("fps-recording-finished", ());
+        }
     }
     #[cfg(not(target_os = "windows"))]
     { let _ = app; }
