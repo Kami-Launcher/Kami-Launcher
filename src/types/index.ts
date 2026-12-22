@@ -414,6 +414,7 @@ export interface CaptureItem {
   created_at: number;
   size_bytes: number;
   game_name: string | null;
+  game_source?: string | null;
   auto_captured: boolean;
   trigger_label: string | null;
   pinned: boolean;
