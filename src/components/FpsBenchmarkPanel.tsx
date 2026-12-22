@@ -149,6 +149,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const [startHotkey, setStartHotkey] = useState("CTRL+SHIFT+F9");
   const [stopHotkey, setStopHotkey] = useState("CTRL+SHIFT+F10");
   const [armed, setArmed] = useState(false);
+  const [waitForExit, setWaitForExit] = useState(false);
   const [environment, setEnvironment] = useState<FpsBenchmarkEnvironment | null>(null);
   const [active, setActive] = useState<FpsBenchmarkActive | null>(null);
   const [records, setRecords] = useState<FpsBenchmarkRecord[]>([]);
@@ -193,6 +194,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         setStartHotkey(config.start_hotkey);
         setStopHotkey(config.stop_hotkey);
         setArmed(config.armed);
+        setWaitForExit(config.wait_for_exit);
         setActive(status ?? null);
         const history = await api.getFpsBenchmarkHistory(config.game_id || games[0]?.id || "");
         if (alive) setRecords(history);
@@ -237,6 +239,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         .then(([status, config]) => {
           setActive(status ?? null);
           setArmed(config.armed);
+          setWaitForExit(config.wait_for_exit);
           if (!status) void refreshHistory().catch(() => {});
         })
         .catch((error) => setNotice({ kind: "error", message: String(error) }));
@@ -260,10 +263,12 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       start_hotkey: startHotkey,
       stop_hotkey: stopHotkey,
       armed: nextArmed,
+      wait_for_exit: false,
     };
     try {
       const saved = await api.saveFpsRecordingConfig(config);
       setArmed(saved.armed);
+      setWaitForExit(saved.wait_for_exit);
       setNotice({
         kind: "success",
         message: nextArmed
@@ -446,7 +451,9 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                       {isSessionActive
                         ? `${active?.game_name} · ${active?.process_name} · ${formatDuration(elapsedSecs)}`
                         : armed
-                          ? selectedGame?.name ?? "Jeu sélectionné"
+                          ? waitForExit
+                            ? "En attente de la fermeture du jeu déjà ouvert"
+                            : selectedGame?.name ?? "Jeu sélectionné"
                           : "Aucune session n'est actuellement enregistrée"}
                     </div>
                   </div>
