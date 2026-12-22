@@ -69,6 +69,13 @@ export interface Game {
   tag: string;
 }
 
+export interface GameCollection {
+  id: string;
+  name: string;
+  /** Ordered game IDs; order is preserved for manual drag-and-drop sorting. */
+  game_ids: string[];
+}
+
 export interface CustomGame {
   id: string;
   name: string;
@@ -307,6 +314,7 @@ export interface AppSettings {
   steam_api_key: string;
   steam_id: string;
   favorites: string[];
+  custom_collections?: GameCollection[];
   tray_pinned_favorites?: string[];
   hidden_game_ids?: string[];
   stats_excluded_game_ids?: string[];

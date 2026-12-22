@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { motion } from "framer-motion";
-import { Download, Gamepad2, LayoutGrid, List, Play, Plus, Search, Square, Star, X } from "lucide-react";
-import type { Game, GameSource, LibrarySortMode } from "../types";
+import { Check, Download, Folder, FolderMinus, FolderPlus, Gamepad2, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, X } from "lucide-react";
+import type { Game, GameCollection, GameSource, LibrarySortMode } from "../types";
 import { formatPlaytime, formatSize } from "../lib/format";
 import { PLATFORM_LABELS, PLATFORM_ORDER } from "../lib/platforms";
 import { fallbackArt } from "../lib/fallbackArt";
@@ -26,6 +26,8 @@ interface LibraryGridProps {
   onToggleFavorite: (game: Game) => void;
   favoriteOrder?: string[];
   onReorderFavorites?: (favoriteIds: string[]) => void;
+  customCollections?: GameCollection[];
+  onUpdateCustomCollections?: (collections: GameCollection[]) => void;
   hiddenGameIds?: string[];
   showHiddenSection?: boolean;
   onOpenSettings: () => void;
@@ -45,6 +47,7 @@ function LibraryCard({
   onPlay,
   onStop,
   onToggleFavorite,
+  onRemoveFromCollection,
   resolveImageSrc,
 }: {
   game: Game;
@@ -53,6 +56,7 @@ function LibraryCard({
   onPlay: () => void;
   onStop: () => void;
   onToggleFavorite: () => void;
+  onRemoveFromCollection?: () => void;
   resolveImageSrc: (url: string | null | undefined) => string;
 }) {
   const { pick } = useI18n();
@@ -146,6 +150,12 @@ function LibraryCard({
           />
         </button>
 
+        {onRemoveFromCollection && (
+          <button type="button" onClick={(event) => { event.stopPropagation(); onRemoveFromCollection(); }} title={pick("Retirer de cette collection", "Remove from this collection")} className="absolute bottom-2.5 left-2.5 w-8 h-8 rounded-full bg-black/70 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            <FolderMinus className="w-3.5 h-3.5" />
+          </button>
+        )}
+
         {/* Minimal Play / Stop action */}
         {isRunning ? (
           <button
@@ -195,6 +205,8 @@ export function LibraryGrid({
   onToggleFavorite,
   favoriteOrder = [],
   onReorderFavorites,
+  customCollections = [],
+  onUpdateCustomCollections,
   hiddenGameIds = [],
   showHiddenSection = false,
   onOpenSettings,
@@ -206,6 +218,12 @@ export function LibraryGrid({
 }: LibraryGridProps) {
   const leavingGuard = useLeavingGuard();
   const [draggedFavoriteId, setDraggedFavoriteId] = useState<string | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [showCreateCollection, setShowCreateCollection] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [showAddGames, setShowAddGames] = useState(false);
+  const [renamingCollection, setRenamingCollection] = useState(false);
+  const [renameCollectionName, setRenameCollectionName] = useState("");
   useEffect(() => {
     onDebug?.("mount", "LibraryGrid mounted");
     return () => onDebug?.("mount", "LibraryGrid unmounted");
@@ -213,7 +231,7 @@ export function LibraryGrid({
   const { pick } = useI18n();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>(initialFilter);
-  const [sort, setSort] = useState<LibrarySortMode>(defaultSort);
+  const [sort, setSort] = useState<LibrarySortMode | "custom">(defaultSort);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(() => {
     if (embedded) return "grid";
     try {
@@ -242,6 +260,17 @@ export function LibraryGrid({
     setSort(defaultSort);
   }, [defaultSort]);
 
+  const selectedCollection = customCollections.find((collection) => collection.id === selectedCollectionId) ?? null;
+
+  useEffect(() => {
+    if (selectedCollectionId && !selectedCollection) {
+      setSelectedCollectionId(null);
+      setSort(defaultSort);
+      setShowAddGames(false);
+      setRenamingCollection(false);
+    }
+  }, [selectedCollectionId, selectedCollection, defaultSort]);
+
   const combinedGames = useMemo(() => {
     if (!showUninstalled || uninstalledGames.length === 0) return games;
     const seen = new Set(games.map((game) => game.id));
@@ -257,12 +286,18 @@ export function LibraryGrid({
       if (filter !== "all" && filter !== "favorites" && filter !== "hidden" && g.source !== filter) {
         return false;
       }
+      if (selectedCollection && !selectedCollection.game_ids.includes(g.id)) return false;
       if (q && !g.name.toLowerCase().includes(q)) return false;
       return true;
     });
 
     list.sort((a, b) => {
-      if (filter === "favorites" && !q) {
+      if (selectedCollection && sort === "custom") {
+        const ai = selectedCollection.game_ids.indexOf(a.id);
+        const bi = selectedCollection.game_ids.indexOf(b.id);
+        return ai - bi;
+      }
+      if (filter === "favorites" && !q && sort === "custom") {
         const ai = favoriteOrder.indexOf(a.id);
         const bi = favoriteOrder.indexOf(b.id);
         return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
@@ -277,7 +312,7 @@ export function LibraryGrid({
       return b.last_played - a.last_played || a.name.localeCompare(b.name);
     });
     return list;
-  }, [combinedGames, search, filter, sort, hiddenGameIds, favoriteOrder]);
+  }, [combinedGames, search, filter, sort, hiddenGameIds, favoriteOrder, selectedCollection]);
 
   const filters = useMemo<{ id: FilterKind; label: string }[]>(() => {
     const present = new Set<GameSource>(games.map((g) => g.source));
@@ -303,12 +338,100 @@ export function LibraryGrid({
   }, [showHiddenSection, filter]);
   const filterIdx = filters.findIndex((f) => f.id === filter);
 
-  const sorts: { id: LibrarySortMode; label: string }[] = [
-    { id: "recent", label: pick("Récents", "Recent", "Recientes", "Zuletzt") },
-    { id: "playtime", label: pick("Temps", "Time", "Tiempo", "Spielzeit") },
+  const sorts: { id: LibrarySortMode | "custom"; label: string }[] = [
+    { id: "recent", label: pick("Dernière utilisation", "Last used", "Último uso", "Zuletzt genutzt") },
+    { id: "playtime", label: pick("Temps de jeu", "Playtime", "Tiempo de juego", "Spielzeit") },
     { id: "name", label: "A–Z" },
     { id: "size", label: pick("Taille", "Size", "Tamaño", "Größe") },
+    ...((selectedCollection || filter === "favorites") ? [{ id: "custom" as const, label: pick("Ordre perso", "Manual order") }] : []),
   ];
+
+  const canReorderManually = !search.trim() && sort === "custom" && (selectedCollection
+    ? Boolean(onUpdateCustomCollections)
+    : filter === "favorites" && Boolean(onReorderFavorites));
+
+  const startManualDrag = (event: DragEvent<HTMLDivElement>, gameId: string) => {
+    if (!canReorderManually) { event.preventDefault(); return; }
+    setDraggedFavoriteId(gameId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", gameId);
+  };
+
+  const dragOverGame = (event: DragEvent<HTMLDivElement>, gameId: string) => {
+    if (canReorderManually && draggedFavoriteId && draggedFavoriteId !== gameId) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    }
+  };
+
+  const dropOnGame = (event: DragEvent<HTMLDivElement>, targetId: string) => {
+    event.preventDefault();
+    const sourceId = draggedFavoriteId || event.dataTransfer.getData("text/plain");
+    if (!sourceId || sourceId === targetId) { setDraggedFavoriteId(null); return; }
+    if (selectedCollection && onUpdateCustomCollections) {
+      const ordered = [...selectedCollection.game_ids];
+      const from = ordered.indexOf(sourceId);
+      const to = ordered.indexOf(targetId);
+      if (from >= 0 && to >= 0) {
+        ordered.splice(from, 1);
+        ordered.splice(to, 0, sourceId);
+        onUpdateCustomCollections(customCollections.map((collection) => collection.id === selectedCollection.id ? { ...collection, game_ids: ordered } : collection));
+      }
+    } else if (filter === "favorites" && onReorderFavorites) {
+      const ordered = [...favoriteOrder];
+      const from = ordered.indexOf(sourceId);
+      const to = ordered.indexOf(targetId);
+      if (from >= 0 && to >= 0) {
+        ordered.splice(from, 1);
+        ordered.splice(to, 0, sourceId);
+        onReorderFavorites(ordered);
+      }
+    }
+    setDraggedFavoriteId(null);
+  };
+
+  const addGameToCollection = (gameId: string) => {
+    if (!selectedCollection || !onUpdateCustomCollections || selectedCollection.game_ids.includes(gameId)) return;
+    onUpdateCustomCollections(customCollections.map((collection) => collection.id === selectedCollection.id ? { ...collection, game_ids: [...collection.game_ids, gameId] } : collection));
+  };
+
+  const removeGameFromCollection = (gameId: string) => {
+    if (!selectedCollection || !onUpdateCustomCollections) return;
+    onUpdateCustomCollections(customCollections.map((collection) => collection.id === selectedCollection.id ? { ...collection, game_ids: collection.game_ids.filter((id) => id !== gameId) } : collection));
+  };
+
+  const createCollection = () => {
+    const name = newCollectionName.trim();
+    if (!name || !onUpdateCustomCollections) return;
+    const id = `collection-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    onUpdateCustomCollections([...customCollections, { id, name: name.slice(0, 64), game_ids: [] }]);
+    setNewCollectionName("");
+    setShowCreateCollection(false);
+    setSelectedCollectionId(id);
+    setSort("custom");
+    setFilter("all");
+  };
+
+  const renameCollection = () => {
+    const name = renameCollectionName.trim();
+    if (!selectedCollection || !name || !onUpdateCustomCollections) return;
+    onUpdateCustomCollections(customCollections.map((collection) => collection.id === selectedCollection.id ? { ...collection, name: name.slice(0, 64) } : collection));
+    setRenamingCollection(false);
+  };
+
+  const deleteCollection = () => {
+    if (!selectedCollection || !onUpdateCustomCollections) return;
+    const confirmed = window.confirm(pick(
+      `Supprimer la collection « ${selectedCollection.name} » ? Les jeux ne seront pas supprimés.`,
+      `Delete “${selectedCollection.name}”? The games themselves will not be deleted.`
+    ));
+    if (!confirmed) return;
+    onUpdateCustomCollections(customCollections.filter((collection) => collection.id !== selectedCollection.id));
+    setSelectedCollectionId(null);
+    setShowAddGames(false);
+    setRenamingCollection(false);
+    setSort(filter === "favorites" ? "custom" : defaultSort);
+  };
 
   return (
     <motion.section
@@ -355,7 +478,11 @@ export function LibraryGrid({
                     data-pad-library-filter
                     aria-pressed={active}
                     data-pad-default={f.id === "all" ? "true" : undefined}
-                    onClick={() => setFilter(f.id)}
+                    onClick={() => {
+                      setFilter(f.id);
+                      if (f.id === "favorites") setSort("custom");
+                      else if (sort === "custom" && !selectedCollectionId) setSort(defaultSort);
+                    }}
                     className={`relative z-[1] h-7 px-3.5 rounded-full text-xs font-semibold transition-colors ${
                       active ? "text-zinc-950" : "text-white/60 hover:text-white"
                     }`}
@@ -465,6 +592,48 @@ export function LibraryGrid({
           </div>
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="mr-1 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/40"><Folder className="h-3.5 w-3.5" /> {pick("Collections", "Collections")}</span>
+            <button type="button" onClick={() => { setSelectedCollectionId(null); setShowAddGames(false); setRenamingCollection(false); setSort(filter === "favorites" ? "custom" : defaultSort); }} className={`rounded-full px-3 py-1.5 text-[11px] font-medium transition ${!selectedCollection ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/65 hover:bg-white/[0.12] hover:text-white"}`}>{pick("Toutes", "All games")}</button>
+            {customCollections.map((collection) => {
+              const active = selectedCollectionId === collection.id;
+              return <button key={collection.id} type="button" onClick={() => {
+                if (active) { setSelectedCollectionId(null); setSort(filter === "favorites" ? "custom" : defaultSort); }
+                else { setSelectedCollectionId(collection.id); setSort("custom"); setShowAddGames(false); }
+                setRenamingCollection(false);
+              }} aria-pressed={active} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${active ? "bg-white text-zinc-950" : "bg-white/[0.06] text-white/65 hover:bg-white/[0.12] hover:text-white"}`}>
+                <Folder className="h-3 w-3" /> {collection.name}<span className={active ? "text-zinc-500" : "text-white/35"}>{collection.game_ids.length}</span>
+              </button>;
+            })}
+            <button type="button" onClick={() => { setShowCreateCollection((value) => !value); setRenamingCollection(false); }} className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-white/15 px-3 py-1.5 text-[11px] font-medium text-white/55 transition hover:border-white/30 hover:text-white"><Plus className="h-3 w-3" /> {pick("Nouvelle collection", "New collection")}</button>
+          </div>
+          {selectedCollection && <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setShowAddGames((value) => !value)} className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white/75 hover:bg-white/[0.14] hover:text-white"><FolderPlus className="h-3 w-3" /> {pick("Ajouter des jeux", "Add games")}</button>
+            <button type="button" onClick={() => { setRenameCollectionName(selectedCollection.name); setRenamingCollection(true); setShowCreateCollection(false); }} title={pick("Renommer", "Rename")} className="flex h-7 w-7 items-center justify-center rounded-full text-white/45 hover:bg-white/10 hover:text-white"><Pencil className="h-3 w-3" /></button>
+            <button type="button" onClick={deleteCollection} title={pick("Supprimer la collection", "Delete collection")} className="flex h-7 w-7 items-center justify-center rounded-full text-white/45 hover:bg-red-500/15 hover:text-red-200"><Trash2 className="h-3 w-3" /></button>
+          </div>}
+        </div>
+
+        {showCreateCollection && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] p-3">
+          <input autoFocus value={newCollectionName} onChange={(event) => setNewCollectionName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") createCollection(); }} maxLength={64} placeholder={pick("Nom de la collection", "Collection name")} className="h-8 min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 text-xs text-white outline-none focus:border-white/30" />
+          <button type="button" disabled={!newCollectionName.trim()} onClick={createCollection} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-zinc-950 disabled:opacity-40"><Check className="h-3.5 w-3.5" /> {pick("Créer", "Create")}</button>
+          <button type="button" onClick={() => { setShowCreateCollection(false); setNewCollectionName(""); }} className="h-8 rounded-full px-3 text-xs text-white/55 hover:text-white">{pick("Annuler", "Cancel")}</button>
+        </div>}
+
+        {renamingCollection && selectedCollection && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] p-3">
+          <input autoFocus value={renameCollectionName} onChange={(event) => setRenameCollectionName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") renameCollection(); }} maxLength={64} aria-label={pick("Nouveau nom", "New name")} className="h-8 min-w-[180px] flex-1 rounded-lg border border-white/10 bg-black/25 px-3 text-xs text-white outline-none focus:border-white/30" />
+          <button type="button" disabled={!renameCollectionName.trim()} onClick={renameCollection} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-zinc-950 disabled:opacity-40"><Check className="h-3.5 w-3.5" /> {pick("Enregistrer", "Save")}</button>
+          <button type="button" onClick={() => setRenamingCollection(false)} className="h-8 rounded-full px-3 text-xs text-white/55 hover:text-white">{pick("Annuler", "Cancel")}</button>
+        </div>}
+
+        {showAddGames && selectedCollection && <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.035] p-3">
+          <div className="mb-2 flex items-center justify-between gap-3"><span className="text-xs font-semibold text-white/80">{pick("Ajouter des jeux à", "Add games to")} {selectedCollection.name}</span><button type="button" onClick={() => setShowAddGames(false)} className="text-[11px] text-white/45 hover:text-white">{pick("Fermer", "Close")}</button></div>
+          <div className="gl-scroll-fade flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+            {combinedGames.filter((game) => !selectedCollection.game_ids.includes(game.id) && (!search.trim() || game.name.toLowerCase().includes(search.trim().toLowerCase()))).slice(0, 80).map((game) => <button key={game.id} type="button" onClick={() => addGameToCollection(game.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[11px] text-white/70 transition hover:bg-white/[0.13] hover:text-white"><Plus className="h-3 w-3" /> {game.name}</button>)}
+          </div>
+        </div>}
+
         {/* Poster grid or Steam-style List */}
         <div className="gl-scroll-fade flex-1 overflow-y-auto no-scrollbar pt-6 pr-1">
           {filteredGames.length === 0 ? (
@@ -478,34 +647,12 @@ export function LibraryGrid({
               {filteredGames.map((game) => (
                 <div
                   key={game.id}
-                  draggable={filter === "favorites" && !search.trim()}
-                  onDragStart={(event) => {
-                    if (filter !== "favorites" || search.trim()) return;
-                    setDraggedFavoriteId(game.id);
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", game.id);
-                  }}
-                  onDragOver={(event) => {
-                    if (draggedFavoriteId && draggedFavoriteId !== game.id) {
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                    }
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const sourceId = draggedFavoriteId || event.dataTransfer.getData("text/plain");
-                    if (!sourceId || sourceId === game.id || !onReorderFavorites) return;
-                    const ordered = [...favoriteOrder];
-                    const from = ordered.indexOf(sourceId);
-                    const to = ordered.indexOf(game.id);
-                    if (from < 0 || to < 0) return;
-                    ordered.splice(from, 1);
-                    ordered.splice(to, 0, sourceId);
-                    onReorderFavorites(ordered);
-                    setDraggedFavoriteId(null);
-                  }}
+                  draggable={canReorderManually}
+                  onDragStart={(event) => startManualDrag(event, game.id)}
+                  onDragOver={(event) => dragOverGame(event, game.id)}
+                  onDrop={(event) => dropOnGame(event, game.id)}
                   onDragEnd={() => setDraggedFavoriteId(null)}
-                  className={filter === "favorites" && !search.trim() ? "cursor-grab active:cursor-grabbing" : ""}
+                  className={canReorderManually ? "cursor-grab active:cursor-grabbing" : ""}
                 >
                   <LibraryCard
                     game={game}
@@ -517,6 +664,7 @@ export function LibraryGrid({
                     onPlay={() => onPlayGame(game)}
                     onStop={() => onStopGame(game)}
                     onToggleFavorite={() => onToggleFavorite(game)}
+                    onRemoveFromCollection={selectedCollection ? () => removeGameFromCollection(game.id) : undefined}
                     resolveImageSrc={resolveImageSrc}
                   />
                 </div>
@@ -531,6 +679,11 @@ export function LibraryGrid({
                 return (
                   <div
                     key={game.id}
+                    draggable={canReorderManually}
+                    onDragStart={(event) => startManualDrag(event, game.id)}
+                    onDragOver={(event) => dragOverGame(event, game.id)}
+                    onDrop={(event) => dropOnGame(event, game.id)}
+                    onDragEnd={() => setDraggedFavoriteId(null)}
                     data-pad-library-card
                     data-game-id={game.id}
                     data-game-name={game.name}
@@ -554,7 +707,7 @@ export function LibraryGrid({
                       if (running) onStopGame(game);
                       else onPlayGame(game);
                     }}
-                    className="group flex items-center gap-4 px-3 py-2 rounded-xl hover:px-4 hover:py-3 hover:bg-white/[0.08] cursor-pointer transition-all duration-150"
+                    className={`group flex items-center gap-4 px-3 py-2 rounded-xl hover:px-4 hover:py-3 hover:bg-white/[0.08] cursor-pointer transition-all duration-150 ${canReorderManually ? "cursor-grab active:cursor-grabbing" : ""}`}
                   >
                     <div className="w-9 h-9 group-hover:w-14 group-hover:h-14 rounded-lg bg-zinc-900 overflow-hidden shrink-0 flex items-center justify-center transition-all duration-150">
                       <img
@@ -589,6 +742,7 @@ export function LibraryGrid({
                     </span>
 
                     <div className="flex items-center justify-end gap-1.5 shrink-0">
+                      {selectedCollection && <button type="button" onClick={(event) => { event.stopPropagation(); removeGameFromCollection(game.id); }} title={pick("Retirer de cette collection", "Remove from this collection")} className="flex h-8 w-8 items-center justify-center rounded-full text-white/40 hover:bg-white/10 hover:text-white"><FolderMinus className="h-3.5 w-3.5" /></button>}
                       <button
                         type="button"
                         onClick={(e) => {

@@ -26,7 +26,7 @@ use crate::launchers_local::{
 };
 use crate::models::{
     AppSettings, BoostSettings, BoostStatus, CacheCleanResult, CaptureItem, CaptureSettings,
-    CustomGame, DevicePlaytimeAnalytics, DiscordRpcStatus, Game, GameAchievementsSummary, GameDiscordRpcProfile,
+    CustomGame, DevicePlaytimeAnalytics, DiscordRpcStatus, Game, GameCollection, GameAchievementsSummary, GameDiscordRpcProfile,
     GameDetails, PlaySession, PlaytimeAnalytics, PreferencesPayload,
     ProfileCustomization, ReplayStatus, ShareLinkResult, SteamSocialData,
 };
@@ -1738,6 +1738,37 @@ pub fn set_favorite_order(app: AppHandle, favorite_ids: Vec<String>) -> Result<V
     settings.favorites = ordered;
     save_settings_to_disk(&app, &settings)?;
     Ok(settings.favorites)
+}
+
+fn normalize_custom_collections(collections: Vec<GameCollection>) -> Vec<GameCollection> {
+    let mut seen_collection_ids = HashSet::new();
+    collections
+        .into_iter()
+        .filter_map(|mut collection| {
+            let id = collection.id.trim().to_string();
+            let name: String = collection.name.trim().chars().take(64).collect();
+            if id.is_empty() || name.is_empty() || !seen_collection_ids.insert(id.clone()) {
+                return None;
+            }
+            collection.id = id;
+            collection.name = name;
+            let mut seen_game_ids = HashSet::new();
+            collection.game_ids = collection.game_ids.into_iter().filter_map(|game_id| {
+                let game_id = game_id.trim().to_string();
+                if game_id.is_empty() || !seen_game_ids.insert(game_id.clone()) { None } else { Some(game_id) }
+            }).collect();
+            Some(collection)
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn set_custom_collections(app: AppHandle, collections: Vec<GameCollection>) -> Result<Vec<GameCollection>, String> {
+    let mut settings = load_settings(&app);
+    let normalized = normalize_custom_collections(collections);
+    settings.custom_collections = normalized.clone();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(normalized)
 }
 
 #[tauri::command]

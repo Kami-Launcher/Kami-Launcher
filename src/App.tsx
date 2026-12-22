@@ -12,6 +12,7 @@ import type {
   CaptureItem,
   CaptureSettings,
   Game,
+  GameCollection,
   GameDiscordRpcProfile,
   GameDiscordRpcKamiArtwork,
   GameDiscordRpcKamiOption,
@@ -126,6 +127,7 @@ export default function App() {
     steam_api_key: "",
     steam_id: "",
     favorites: [],
+    custom_collections: [],
     custom_games: [],
     activity_log: {},
     game_daily_playtime: {},
@@ -1099,6 +1101,18 @@ export default function App() {
     } catch (error) {
       setSettings((prev) => ({ ...prev, favorites: previous }));
       showToast(`Erreur de réorganisation des favoris : ${String(error)}`);
+    }
+  };
+
+  const handleUpdateCustomCollections = async (collections: GameCollection[]) => {
+    const previous = settings.custom_collections ?? [];
+    setSettings((current) => ({ ...current, custom_collections: collections }));
+    try {
+      const saved = await api.setCustomCollections(collections);
+      setSettings((current) => ({ ...current, custom_collections: saved }));
+    } catch (error) {
+      setSettings((current) => ({ ...current, custom_collections: previous }));
+      showToast(`Erreur d’enregistrement des collections : ${String(error)}`);
     }
   };
 
@@ -2172,6 +2186,8 @@ export default function App() {
               onToggleFavorite={(g) => void handleToggleFavorite(g)}
               favoriteOrder={settings.favorites ?? []}
               onReorderFavorites={(ids) => void handleReorderFavorites(ids)}
+              customCollections={settings.custom_collections ?? []}
+              onUpdateCustomCollections={(collections) => void handleUpdateCustomCollections(collections)}
               hiddenGameIds={settings.hidden_game_ids ?? []}
               showHiddenSection={showHiddenSection}
               onOpenSettings={() => openSettings("local")}
