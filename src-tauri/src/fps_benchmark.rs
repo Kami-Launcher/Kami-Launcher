@@ -751,11 +751,13 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         let result = build_record(&capture.active, &capture.csv_path);
         let _ = fs::remove_file(&capture.csv_path);
         let _ = fs::remove_file(&capture.diagnostics_path);
-        let record = result?;
-        append_record(app, record)?;
         if capture.active.phase == "session" {
             disarm_recording(app)?;
-            let _ = app.emit("fps-recording-finished", ());
+        }
+        let record = result?;
+        append_record(app, record.clone())?;
+        if capture.active.phase == "session" {
+            let _ = app.emit("fps-recording-finished", record);
         }
     }
     #[cfg(not(target_os = "windows"))]
