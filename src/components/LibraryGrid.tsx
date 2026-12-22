@@ -835,11 +835,8 @@ export function LibraryGrid({
                 const isProjected = libraryDrag?.active && libraryDrag.sourceId === game.id;
                 const isHovered = libraryDrag?.active && libraryDrag.hoveredId === game.id;
                 return (
-                <motion.div
+                <div
                   key={game.id}
-                  // Layout projection is expensive across a large library; enable it only while reordering.
-                  layout={libraryDrag?.active === true}
-                  transition={{ layout: { duration: 0.18, ease: CALM } }}
                   data-library-reorder-id={game.id}
                   draggable={false}
                   onPointerDown={(event) => startManualDrag(event, game)}
@@ -869,13 +866,13 @@ export function LibraryGrid({
                     </div>
                   )}
                   {isProjected && <span className="pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/50 bg-black/75 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-white shadow-xl">{pick("Position prévue", "Drop preview")}</span>}
-                </motion.div>
+                </div>
               );
               })}
-              {libraryDrag?.active && <motion.div layout data-library-reorder-end className="flex aspect-[2/3] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/45 bg-white/[0.035] text-white/55">
+              {libraryDrag?.active && <div data-library-reorder-end className="flex aspect-[2/3] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/45 bg-white/[0.035] text-white/55">
                 <Plus className="h-6 w-6" />
                 <span className="text-center text-[10px] font-semibold uppercase tracking-wider">{pick("Fin de grille", "End of grid")}</span>
-              </motion.div>}
+              </div>}
             </div>
           ) : (
             <div ref={libraryGridRef} className="flex flex-col gap-1 pb-6">
