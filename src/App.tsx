@@ -120,9 +120,11 @@ export default function App() {
     }
   });
   const [settingsReady, setSettingsReady] = useState(false);
-  const customCollectionsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const libraryOrderSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const customCollectionsSaveVersionRef = useRef(0);
+  const favoriteOrderSaveVersionRef = useRef(0);
   const persistedCustomCollectionsRef = useRef<GameCollection[]>([]);
+  const persistedFavoriteOrderRef = useRef<string[]>([]);
   const [uninstalledSteamGames, setUninstalledSteamGames] = useState<Game[]>([]);
   const [loadingUninstalled, setLoadingUninstalled] = useState(false);
   const [uninstalledSteamLoaded, setUninstalledSteamLoaded] = useState(false);
@@ -663,6 +665,7 @@ export default function App() {
         }),
         load("settings", () => api.getSettings(), (loadedSettings) => {
           persistedCustomCollectionsRef.current = loadedSettings.custom_collections ?? [];
+          persistedFavoriteOrderRef.current = loadedSettings.favorites ?? [];
           setSettings(loadedSettings);
         }).finally(() => setSettingsReady(true)),
         load("Steam path", () => api.getSteamPath(), setSteamPath),
@@ -1098,23 +1101,34 @@ export default function App() {
     }
   };
 
-  const handleReorderFavorites = async (favoriteIds: string[]) => {
-    const previous = settings.favorites;
-    setSettings((prev) => ({ ...prev, favorites: favoriteIds }));
-    try {
-      const saved = await api.setFavoriteOrder(favoriteIds);
-      setSettings((prev) => ({ ...prev, favorites: saved }));
-    } catch (error) {
-      setSettings((prev) => ({ ...prev, favorites: previous }));
-      showToast(`Erreur de réorganisation des favoris : ${String(error)}`);
-    }
+  const handleReorderFavorites = (favoriteIds: string[]) => {
+    const writeVersion = ++favoriteOrderSaveVersionRef.current;
+    setSettings((current) => ({ ...current, favorites: favoriteIds }));
+
+    const save = libraryOrderSaveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        const saved = await api.setFavoriteOrder(favoriteIds);
+        persistedFavoriteOrderRef.current = saved;
+        if (writeVersion === favoriteOrderSaveVersionRef.current) {
+          setSettings((current) => ({ ...current, favorites: saved }));
+        }
+      })
+      .catch((error) => {
+        if (writeVersion === favoriteOrderSaveVersionRef.current) {
+          setSettings((current) => ({ ...current, favorites: persistedFavoriteOrderRef.current }));
+          showToast(`Erreur de réorganisation des favoris : ${String(error)}`);
+        }
+      });
+
+    libraryOrderSaveQueueRef.current = save;
   };
 
   const handleUpdateCustomCollections = (collections: GameCollection[]) => {
     const writeVersion = ++customCollectionsSaveVersionRef.current;
     setSettings((current) => ({ ...current, custom_collections: collections }));
 
-    const save = customCollectionsSaveQueueRef.current
+    const save = libraryOrderSaveQueueRef.current
       .catch(() => undefined)
       .then(async () => {
         const saved = await api.setCustomCollections(collections);
@@ -1135,7 +1149,7 @@ export default function App() {
         }
       });
 
-    customCollectionsSaveQueueRef.current = save;
+    libraryOrderSaveQueueRef.current = save;
   };
 
   const handleToggleTrayPin = async (game: Game) => {
