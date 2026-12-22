@@ -2407,7 +2407,7 @@ pub async fn get_hd_backdrop(appid: String) -> Option<String> {
 }
 
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PrismInstalledMod {
     pub file_name: String,
     pub size_bytes: u64,
@@ -2420,12 +2420,56 @@ pub struct PrismInstalledMod {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+pub struct PrismManagedPack {
+    pub pack_type: String,
+    pub name: String,
+    pub project_id: Option<String>,
+    pub version_id: Option<String>,
+    pub version_name: Option<String>,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PrismInstanceDetails {
     pub size_on_disk: u64,
     pub minecraft_version: Option<String>,
     pub mod_loader: Option<String>,
     pub mods: Vec<PrismInstalledMod>,
     pub modrinth_matched: usize,
+    pub modpack: Option<PrismManagedPack>,
+}
+
+fn prism_managed_pack_metadata(instance_dir: &Path) -> Option<PrismManagedPack> {
+    let raw = fs::read_to_string(instance_dir.join("instance.cfg")).ok()?;
+    let values: HashMap<String, String> = raw.lines().filter_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        Some((key.trim().to_string(), value.trim().to_string()))
+    }).collect();
+    let value = |key: &str| values.get(key).map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty());
+    let is_managed = value("ManagedPack").map(|item| item.eq_ignore_ascii_case("true") || item == "1").unwrap_or(false)
+        || value("ManagedPackID").is_some()
+        || value("ManagedPackVersionID").is_some();
+    if !is_managed { return None; }
+
+    Some(PrismManagedPack {
+        pack_type: value("ManagedPackType").unwrap_or_else(|| "unknown".to_string()),
+        name: value("ManagedPackName").or_else(|| value("ManagedPackID"))
+            .unwrap_or_else(|| "Modpack géré".to_string()),
+        project_id: value("ManagedPackID"),
+        version_id: value("ManagedPackVersionID"),
+        version_name: value("ManagedPackVersionName"),
+        url: value("ManagedPackURL"),
+    })
+}
+
+fn prism_modrinth_loader_ids(loader: Option<&str>) -> Vec<&'static str> {
+    let lower = loader.unwrap_or("").to_ascii_lowercase();
+    if lower.contains("fabric") { vec!["fabric"] }
+    else if lower.contains("neoforge") { vec!["neoforge"] }
+    else if lower.contains("forge") { vec!["forge"] }
+    else if lower.contains("quilt") { vec!["quilt"] }
+    else { Vec::new() }
 }
 
 fn prism_loader_metadata(instance_dir: &Path) -> (Option<String>, Option<String>) {
@@ -2690,14 +2734,7 @@ pub async fn install_prism_modrinth_project(
     if project.get("project_type").and_then(|v| v.as_str()) != Some(kind) {
         return Err("Le projet Modrinth ne correspond pas à cette catégorie.".to_string());
     }
-    let loaders: Vec<&str> = mod_loader.as_deref().map(|loader| {
-        let lower = loader.to_ascii_lowercase();
-        if lower.contains("fabric") { vec!["fabric"] }
-        else if lower.contains("neoforge") { vec!["neoforge"] }
-        else if lower.contains("forge") { vec!["forge"] }
-        else if lower.contains("quilt") { vec!["quilt"] }
-        else { Vec::new() }
-    }).unwrap_or_default();
+    let loaders = prism_modrinth_loader_ids(mod_loader.as_deref());
     let mut request = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"));
     if let Some(version) = minecraft_version.as_deref() {
         let versions = serde_json::to_string(&vec![version]).map_err(|error| error.to_string())?;
@@ -2741,6 +2778,75 @@ pub async fn install_prism_modrinth_project(
     Ok(file_name.to_string())
 }
 
+
+#[tauri::command]
+pub async fn get_prism_instance_mod_updates(game_id: String, mods: Vec<PrismInstalledMod>) -> Result<Vec<String>, String> {
+    if mods.len() > 2_000 {
+        return Err("La liste des mods dépasse la limite autorisée.".to_string());
+    }
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let (minecraft_version, mod_loader) = prism_loader_metadata(&instance_dir);
+    let loaders = prism_modrinth_loader_ids(mod_loader.as_deref());
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+        .build().map_err(|error| error.to_string())?;
+
+    let mut checks = tokio::task::JoinSet::new();
+    let mut updates = HashSet::<String>::new();
+    for installed in mods {
+        let (Some(project_id), Some(current_version)) = (installed.project_id, installed.version) else {
+            continue;
+        };
+        // Modrinth project IDs are base62 identifiers; reject anything else before
+        // using the value in a request path.
+        if project_id.is_empty() || !project_id.chars().all(|character| character.is_ascii_alphanumeric()) {
+            continue;
+        }
+        let client = client.clone();
+        let minecraft_version = minecraft_version.clone();
+        let loaders = loaders.clone();
+        let file_name = installed.file_name;
+        checks.spawn(async move {
+            let mut request = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"));
+            if let Some(version) = minecraft_version.as_deref() {
+                if let Ok(versions) = serde_json::to_string(&vec![version]) {
+                    request = request.query(&[("game_versions", versions)]);
+                }
+            }
+            if !loaders.is_empty() {
+                if let Ok(loader_json) = serde_json::to_string(&loaders) {
+                    request = request.query(&[("loaders", loader_json)]);
+                }
+            }
+            let response = request.send().await.ok()?;
+            if !response.status().is_success() { return None; }
+            let versions = response.json::<Vec<serde_json::Value>>().await.ok()?;
+            let latest = versions.iter()
+                .filter(|version| version.get("project_id").and_then(|value| value.as_str()) == Some(project_id.as_str()))
+                .max_by(|left, right| {
+                    let left_date = left.get("date_published").and_then(|value| value.as_str()).unwrap_or("");
+                    let right_date = right.get("date_published").and_then(|value| value.as_str()).unwrap_or("");
+                    left_date.cmp(right_date)
+                })
+                .and_then(|version| version.get("version_number").and_then(|value| value.as_str()));
+            latest.filter(|latest_version| *latest_version != current_version).map(|_| file_name)
+        });
+        if checks.len() >= 8 {
+            if let Some(Ok(Some(file_name))) = checks.join_next().await {
+                updates.insert(file_name);
+            }
+        }
+    }
+    while let Some(result) = checks.join_next().await {
+        if let Ok(Some(file_name)) = result {
+            updates.insert(file_name);
+        }
+    }
+    let mut result: Vec<String> = updates.into_iter().collect();
+    result.sort_by_key(|name| name.to_ascii_lowercase());
+    Ok(result)
+}
 
 #[tauri::command]
 pub async fn update_prism_instance_mod(game_id: String, file_name: String) -> Result<String, String> {
@@ -3279,6 +3385,7 @@ pub async fn get_prism_instance_details(game_id: String) -> Option<PrismInstance
         mod_loader,
         mods,
         modrinth_matched,
+        modpack: prism_managed_pack_metadata(&instance_dir),
     })
 }
 
