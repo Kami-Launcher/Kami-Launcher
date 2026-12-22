@@ -3037,9 +3037,12 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
         return Err("Cette version n'appartient pas au modpack installé.".to_string());
     }
     let version_number = version.get("version_number").and_then(|value| value.as_str())
+        .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "Numéro de version absent de la réponse Modrinth.".to_string())?.to_string();
-    let version_name = version.get("name").and_then(|value| value.as_str()).unwrap_or(&version_number).to_string();
-    if version_name.contains('\n') || version_name.contains('\r') || version_name.len() > 255 {
+    let version_name = version.get("name").and_then(|value| value.as_str())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(&version_number).to_string();
+    if version_name.len() > 255 || version_name.chars().any(char::is_control) {
         return Err("Nom de version de modpack invalide.".to_string());
     }
     let files = version.get("files").and_then(|value| value.as_array())
@@ -3092,15 +3095,18 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
     if !manifest_version_id.is_empty() && manifest_version_id != version_id {
         return Err("L'identifiant de version du manifeste ne correspond pas à la version sélectionnée.".to_string());
     }
-    let manifest_name = manifest.get("name").and_then(|value| value.as_str()).unwrap_or(&pack.name).to_string();
-    if manifest_name.contains('\n') || manifest_name.contains('\r') || manifest_name.len() > 255 {
+    let manifest_name = manifest.get("name").and_then(|value| value.as_str())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(&pack.name).to_string();
+    if manifest_name.len() > 255 || manifest_name.chars().any(char::is_control) {
         return Err("Nom de modpack invalide dans le manifeste.".to_string());
     }
     let dependencies = manifest.get("dependencies").and_then(|value| value.as_object())
         .ok_or_else(|| "Le manifeste ne contient pas les dépendances Minecraft.".to_string())?;
     let minecraft_version = dependencies.get("minecraft").and_then(|value| value.as_str())
         .ok_or_else(|| "Le manifeste du modpack ne précise pas la version de Minecraft.".to_string())?.to_string();
-    if minecraft_version.is_empty() || minecraft_version.len() > 64 {
+    if minecraft_version.trim().is_empty() || minecraft_version.len() > 64
+        || minecraft_version.chars().any(char::is_control) {
         return Err("Version Minecraft invalide dans le manifeste.".to_string());
     }
 
@@ -3113,7 +3119,7 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
     let mut desired_loaders = HashMap::<String, String>::new();
     for (dependency, uid) in loader_uids {
         if let Some(loader_version) = dependencies.get(dependency).and_then(|value| value.as_str()) {
-            if loader_version.is_empty() || loader_version.len() > 128
+            if loader_version.trim().is_empty() || loader_version.len() > 128
                 || loader_version.chars().any(|character| character.is_control()) {
                 return Err(format!("Version du chargeur {dependency} invalide."));
             }
