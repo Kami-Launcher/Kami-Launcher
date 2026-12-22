@@ -215,6 +215,8 @@ export function GameDossier({
   }, [game?.id]);
 
   useEffect(() => {
+    setInstanceManagerOpen(false);
+    setInstanceFileContents(null);
     setPrismModUpdates(new Set());
     setCheckingPrismModUpdates(false);
     setModpackVersions([]);
