@@ -3054,6 +3054,9 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
         return Err("L'URL de téléchargement du modpack n'est pas autorisée.".to_string());
     }
     let archive_response = client.get(archive_url).send().await.map_err(|error| error.to_string())?;
+    if !prism_modrinth_download_url_is_allowed(archive_response.url().as_str()) {
+        return Err("Le serveur de téléchargement du modpack a redirigé vers une URL non autorisée.".to_string());
+    }
     if !archive_response.status().is_success() {
         return Err(format!("Échec du téléchargement du modpack ({})", archive_response.status()));
     }
@@ -3139,6 +3142,7 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
         let uid = component.get("uid").and_then(|value| value.as_str()).unwrap_or("");
         if uid == "net.minecraft" {
             component["version"] = serde_json::Value::String(minecraft_version.clone());
+            component["important"] = serde_json::Value::Bool(true);
             component.as_object_mut().map(|fields| {
                 fields.remove("cachedVersion");
                 fields.remove("cachedName");
@@ -3222,6 +3226,7 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
             let Some(url) = candidate.as_str() else { continue; };
             if !prism_modrinth_download_url_is_allowed(url) { continue; }
             let response = match client.get(url).send().await { Ok(response) => response, Err(_) => continue };
+            if !prism_modrinth_download_url_is_allowed(response.url().as_str()) { continue; }
             if !response.status().is_success() { continue; }
             let bytes = match response.bytes().await { Ok(bytes) => bytes, Err(_) => continue };
             if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 { continue; }
