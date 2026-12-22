@@ -111,8 +111,12 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
 
   useEffect(() => {
     if (!games.length) { setGameId(""); return; }
+    if (active && games.some((game) => game.id === active.game_id)) {
+      if (gameId !== active.game_id) setGameId(active.game_id);
+      return;
+    }
     if (!games.some((game) => game.id === gameId)) setGameId(games[0].id);
-  }, [games, gameId]);
+  }, [games, gameId, active?.game_id]);
 
   useEffect(() => {
     if (!gameId || !environment?.supported) return;
@@ -198,6 +202,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const progress = active ? Math.max(0, Math.min(100, ((elapsed - active.warmup_secs * 1000) / (active.duration_secs * 1000)) * 100)) : 0;
   const remaining = active ? Math.max(0, Math.ceil((total - elapsed) / 1000)) : 0;
   const canRunAfter = phase !== "after" || records.some((record) => record.comparison_id === comparisonId && record.phase === "before");
+  const phaseAlreadyMeasured = records.some((record) => record.comparison_id === comparisonId && record.phase === phase);
 
   const start = async () => {
     if (!selectedGame || !selectedPid || !comparisonId) return;
@@ -287,7 +292,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 <button type="button" onClick={() => setPhase("after")} disabled={!!active || !canRunAfter} aria-pressed={phase === "after"} className={"h-9 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-40 " + (phase === "after" ? "bg-emerald-300 text-zinc-950" : "bg-white/[0.06] text-white/60 hover:text-white")}>2 · Après</button>
                 <button type="button" onClick={() => { setComparisonId(makeComparisonId()); setPhase("before"); }} disabled={!!active} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 px-3 text-[11px] text-white/50 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"><RefreshCw className="h-3 w-3" />{pick("Nouvelle comparaison", "New comparison")}</button>
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-white/35">{phase === "before" ? "Lance cette mesure avant de modifier tes réglages graphiques." : "Lance la même scène après tes changements. La phase Avant est requise."}</p>
+              <p className="mt-2 text-[10px] leading-relaxed text-white/35">{phaseAlreadyMeasured ? "Cette phase est déjà enregistrée. Démarre une nouvelle comparaison pour refaire une campagne." : phase === "before" ? "Lance cette mesure avant de modifier tes réglages graphiques." : "Lance la même scène après tes changements. La phase Avant est requise."}</p>
             </div>
             <div className="grid min-w-48 grid-cols-2 gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3">
               <label className="text-[10px] text-white/45">Durée<select value={durationSecs} onChange={(event) => setDurationSecs(Number(event.target.value))} disabled={!!active} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-zinc-950 px-2 text-xs text-white"><option value={30}>30 s</option><option value={60}>60 s</option><option value={120}>2 min</option><option value={300}>5 min</option><option value={600}>10 min</option></select></label>
@@ -302,7 +307,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
               <div className="mt-3 flex items-center justify-between"><span className="text-[10px] text-white/40">{active.warmup_secs > 0 && elapsed < active.warmup_secs * 1000 ? "Préparation de la scène…" : "Capture des frames affichées…"}</span><button type="button" onClick={() => void cancel()} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-[10px] text-white/60 transition hover:bg-white/10 hover:text-white"><X className="h-3 w-3" />Annuler</button></div>
             </div>
           ) : (
-            <button type="button" onClick={() => void start()} disabled={!selectedGame || !selectedPid || !comparisonId || !canRunAfter} className={"inline-flex h-11 items-center justify-center gap-2 self-start rounded-xl px-5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 " + (phase === "before" ? "bg-sky-300 text-zinc-950 hover:bg-sky-200" : "bg-emerald-300 text-zinc-950 hover:bg-emerald-200")}><Play className="h-4 w-4" />{phase === "before" ? "Démarrer la mesure avant" : "Démarrer la mesure après"}</button>
+            <button type="button" onClick={() => void start()} disabled={!selectedGame || !selectedPid || !comparisonId || !canRunAfter || phaseAlreadyMeasured} className={"inline-flex h-11 items-center justify-center gap-2 self-start rounded-xl px-5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 " + (phase === "before" ? "bg-sky-300 text-zinc-950 hover:bg-sky-200" : "bg-emerald-300 text-zinc-950 hover:bg-emerald-200")}><Play className="h-4 w-4" />{phase === "before" ? "Démarrer la mesure avant" : "Démarrer la mesure après"}</button>
           )}
 
           {notice && <div className={"flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed " + (notice.kind === "error" ? "border-rose-300/15 bg-rose-300/[0.05] text-rose-200" : notice.kind === "success" ? "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200" : "border-white/10 bg-white/[0.04] text-white/65")}><span>{notice.kind === "success" ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5" /> : <Activity className="mt-0.5 h-3.5 w-3.5" />}</span><span>{notice.message}</span><button type="button" onClick={() => setNotice(null)} className="ml-auto"><X className="h-3 w-3" /></button></div>}
