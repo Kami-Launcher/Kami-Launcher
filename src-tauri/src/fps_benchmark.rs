@@ -203,11 +203,16 @@ pub fn save_fps_recording_config(
     } else {
         next.wait_for_exit = false;
     }
-    let mut stored = read_config(&app);
+    let previous = read_config(&app);
+    let mut stored = previous.clone();
     stored.recording = next.clone();
     write_config(&app, &stored)?;
     let capture_settings = crate::storage::load_settings(&app).capture;
-    crate::capture::sync_global_shortcuts(&app, &capture_settings)?;
+    if let Err(error) = crate::capture::sync_global_shortcuts(&app, &capture_settings) {
+        let _ = write_config(&app, &previous);
+        let _ = crate::capture::sync_global_shortcuts(&app, &capture_settings);
+        return Err(error);
+    }
     Ok(next)
 }
 
