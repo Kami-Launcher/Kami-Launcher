@@ -28,6 +28,7 @@ import type {
   PlatformInfo,
   PluginInfo,
   PrismInstanceDetails,
+  PrismInstanceAsset,
   PlaytimeAnalytics,
   ProfileCustomization,
   ReplayStatus,
@@ -300,6 +301,8 @@ export const api = {
     invoke<GameDetails | null>("get_game_details", { appid }),
   getPrismInstanceDetails: (gameId: string) =>
     invoke<PrismInstanceDetails | null>("get_prism_instance_details", { gameId }),
+  getPrismInstanceAssetMetadata: (gameId: string, section: string) =>
+    invoke<PrismInstanceAsset[]>("get_prism_instance_asset_metadata", { gameId, section }),
   getPrismInstanceFiles: (gameId: string, section: string) =>
     invoke<string[]>("get_prism_instance_files", { gameId, section }),
   readPrismInstanceTextFile: (gameId: string, section: string, name: string) =>
