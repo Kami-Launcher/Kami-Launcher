@@ -1042,9 +1042,9 @@ export function GameDossier({
         )}
 
         {instanceManagerOpen && game.source === "prism" && createPortal((
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
-            <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#171717] shadow-2xl">
-              <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-xl" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
+            <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/20 bg-slate-950/65 shadow-[0_24px_100px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
+              <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-white/[0.045] px-5 py-4 backdrop-blur-xl">
                 <div>
                   <div className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</div>
                   <div className="text-[11px] text-white/45">{game.name} · {prismDetails?.minecraft_version ?? "Minecraft"}</div>
@@ -1099,8 +1099,8 @@ export function GameDossier({
                 </div>
                 <button type="button" onClick={() => { setInstanceManagerOpen(false); setInstanceFileContents(null); }} aria-label={pick("Fermer", "Close", "Cerrar", "Schließen")} className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"><CloseIcon className="h-4 w-4" /></button>
               </div>
-              <div className="flex min-h-0 flex-1">
-                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-black/20 p-2">
+              <div className="flex min-h-0 flex-1 bg-white/[0.015]">
+                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-white/[0.025] p-2 backdrop-blur-xl">
                   {([
                     ["mods", "Mods", Package],
                     ["resourcepacks", "Resource Packs", Boxes],
@@ -1169,7 +1169,7 @@ export function GameDossier({
                         }
                       } catch(error) { setInstanceFileError(String(error)); }
                       finally { setInstanceFilesLoading(false); }
-                    }} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${instanceManagerTab===id ? "bg-blue-600 text-white" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
+                    }} className={`mb-1 flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs backdrop-blur-md transition ${instanceManagerTab===id ? "border-blue-300/30 bg-blue-500/25 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]" : "border-transparent bg-white/[0.025] text-white/65 hover:border-white/10 hover:bg-white/[0.08] hover:text-white"}`}>
                       <Icon className="h-4 w-4 shrink-0" />{label}
                     </button>
                   ))}
@@ -1186,10 +1186,10 @@ export function GameDossier({
                           await refreshPrismManagerSection();
                         } catch(error) { setInstanceFileError(String(error)); }
                         finally { setInstanceFilesLoading(false); }
-                      }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">
+                      }} className="rounded-xl border border-white/15 bg-white/[0.035] px-3 py-2 text-xs text-white/75 backdrop-blur-md hover:bg-white/[0.09] disabled:opacity-40">
                         <RefreshCw className={`mr-1 inline h-3 w-3 ${instanceFilesLoading?"animate-spin":""}`} />{pick("Actualiser", "Refresh")}
                       </button>
-                      <button type="button" onClick={() => void api.openPrismInstanceLocation(game.id,instanceManagerTab)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10">
+                      <button type="button" onClick={() => void api.openPrismInstanceLocation(game.id,instanceManagerTab)} className="rounded-xl border border-white/15 bg-white/[0.035] px-3 py-2 text-xs text-white/75 backdrop-blur-md hover:bg-white/[0.09]">
                         <FolderOpen className="mr-1 inline h-3 w-3" />{pick("Ouvrir le dossier", "Open folder")}
                       </button>
                     </div>
