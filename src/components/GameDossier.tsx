@@ -367,6 +367,97 @@ export function GameDossier({
     return null;
   }
 
+  const refreshPrismManagerSection = async () => {
+    if (instanceManagerTab === "mods") {
+      const [fresh, files] = await Promise.all([
+        api.getPrismInstanceDetails(game.id),
+        api.getPrismInstanceFiles(game.id, "mods"),
+      ]);
+      if (!fresh) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
+      rememberPrismMods(game.id, fresh);
+      setPrismDetails(fresh);
+      setInstanceFiles(files);
+      setInstanceAssets([]);
+    } else if (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") {
+      const assets = await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab);
+      rememberPrismAssets(game.id, instanceManagerTab, assets);
+      setInstanceAssets(assets);
+      setInstanceFiles([]);
+    } else if (instanceManagerTab === "servers") {
+      setInstanceServers(await api.getPrismInstanceServers(game.id));
+      setInstanceFiles([]);
+      setInstanceAssets([]);
+    } else if (instanceManagerTab === "settings") {
+      setInstanceOptions(await api.readPrismInstanceOptions(game.id));
+      setInstanceFiles(await api.getPrismInstanceFiles(game.id, "settings"));
+    } else {
+      setInstanceFiles(await api.getPrismInstanceFiles(game.id, instanceManagerTab));
+      setInstanceAssets([]);
+    }
+  };
+
+  const handlePrismModrinthSearch = async () => {
+    if (!modrinthQuery.trim()) return;
+    setModrinthSearching(true);
+    setInstanceFileError(null);
+    try {
+      setModrinthResults(await api.searchPrismModrinthProjects(game.id, instanceManagerTab, modrinthQuery.trim()));
+    } catch (error) {
+      setInstanceFileError(String(error));
+      setModrinthResults([]);
+    } finally {
+      setModrinthSearching(false);
+    }
+  };
+
+  const handlePrismAssetImport = async () => {
+    const section = instanceManagerTab;
+    const selected = await open({
+      multiple: false,
+      title: pick("Importer un fichier dans l'instance", "Import a file into this instance"),
+      filters: [{ name: section === "mods" ? "Mods" : "Archives", extensions: section === "mods" ? ["jar"] : ["zip", "jar"] }],
+    });
+    if (typeof selected !== "string" || !selected) return;
+    setInstanceFilesLoading(true);
+    setInstanceFileError(null);
+    try {
+      await api.importPrismInstanceFile(game.id, section, selected);
+      await refreshPrismManagerSection();
+    } catch (error) {
+      setInstanceFileError(String(error));
+    } finally {
+      setInstanceFilesLoading(false);
+    }
+  };
+
+  const handlePrismWorldImport = async () => {
+    const selected = await open({ directory: true, multiple: false, title: pick("Choisir le dossier du monde Minecraft", "Choose the Minecraft world folder") });
+    if (typeof selected !== "string" || !selected) return;
+    setInstanceFilesLoading(true);
+    setInstanceFileError(null);
+    try {
+      await api.importPrismInstanceWorld(game.id, selected);
+      await refreshPrismManagerSection();
+    } catch (error) {
+      setInstanceFileError(String(error));
+    } finally {
+      setInstanceFilesLoading(false);
+    }
+  };
+
+  const handlePrismServerSave = async (servers: PrismServerEntry[]) => {
+    setSavingServers(true);
+    setInstanceFileError(null);
+    try {
+      await api.savePrismInstanceServers(game.id, servers);
+      setInstanceServers(await api.getPrismInstanceServers(game.id));
+    } catch (error) {
+      setInstanceFileError(String(error));
+    } finally {
+      setSavingServers(false);
+    }
+  };
+
   const handleBrowseWallpaper = async () => {
     const selected = await open({
       multiple: false,
@@ -743,20 +834,7 @@ export function GameDossier({
                       <button type="button" disabled={instanceFilesLoading} onClick={async () => {
                         setInstanceFilesLoading(true); setInstanceFileError(null); setInstanceFileContents(null);
                         try {
-                          if (instanceManagerTab === "mods") {
-                            const fresh = await api.getPrismInstanceDetails(game.id);
-                            if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
-                            else throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
-                            setInstanceFiles([]); setInstanceAssets([]);
-                          } else if (instanceManagerTab === "resourcepacks" || instanceManagerTab === "shaderpacks") {
-                            const assets = await api.getPrismInstanceAssetMetadata(game.id, instanceManagerTab);
-                            rememberPrismAssets(game.id, instanceManagerTab, assets);
-                            setInstanceAssets(assets);
-                            setInstanceFiles([]);
-                          } else {
-                            setInstanceAssets([]);
-                            setInstanceFiles(await api.getPrismInstanceFiles(game.id, instanceManagerTab));
-                          }
+                          await refreshPrismManagerSection();
                         } catch(error) { setInstanceFileError(String(error)); }
                         finally { setInstanceFilesLoading(false); }
                       }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/75 hover:bg-white/10 disabled:opacity-40">
