@@ -29,6 +29,8 @@ import type {
   PluginInfo,
   PrismInstanceDetails,
   PrismInstanceAsset,
+  PrismModrinthProject,
+  PrismServerEntry,
   PlaytimeAnalytics,
   ProfileCustomization,
   ReplayStatus,
@@ -309,6 +311,32 @@ export const api = {
     invoke<string>("read_prism_instance_text_file", { gameId, section, name }),
   openPrismInstanceLocation: (gameId: string, section: string) =>
     invoke<void>("open_prism_instance_location", { gameId, section }),
+  deletePrismInstanceFile: (gameId: string, section: string, name: string) =>
+    invoke<void>("delete_prism_instance_file", { gameId, section, name }),
+  setPrismInstanceModEnabled: (gameId: string, fileName: string, enabled: boolean) =>
+    invoke<string>("set_prism_instance_mod_enabled", { gameId, fileName, enabled }),
+  searchPrismModrinthProjects: (gameId: string, section: string, query: string) =>
+    invoke<PrismModrinthProject[]>("search_prism_modrinth_projects", { gameId, section, query }),
+  installPrismModrinthProject: (gameId: string, section: string, projectId: string) =>
+    invoke<string>("install_prism_modrinth_project", { gameId, section, projectId }),
+  importPrismInstanceFile: (gameId: string, section: string, sourcePath: string) =>
+    invoke<string>("import_prism_instance_file", { gameId, section, sourcePath }),
+  importPrismInstanceWorld: (gameId: string, sourcePath: string) =>
+    invoke<string>("import_prism_instance_world", { gameId, sourcePath }),
+  backupPrismInstanceWorld: (gameId: string, worldName: string) =>
+    invoke<string>("backup_prism_instance_world", { gameId, worldName }),
+  readPrismInstanceOptions: (gameId: string) =>
+    invoke<string>("read_prism_instance_options", { gameId }),
+  savePrismInstanceOptions: (gameId: string, contents: string) =>
+    invoke<void>("save_prism_instance_options", { gameId, contents }),
+  getPrismInstanceConsoleLog: (gameId: string) =>
+    invoke<string>("get_prism_instance_console_log", { gameId }),
+  uploadPrismInstanceConsoleLog: (gameId: string) =>
+    invoke<string>("upload_prism_instance_console_log", { gameId }),
+  getPrismInstanceServers: (gameId: string) =>
+    invoke<PrismServerEntry[]>("get_prism_instance_servers", { gameId }),
+  savePrismInstanceServers: (gameId: string, servers: PrismServerEntry[]) =>
+    invoke<void>("save_prism_instance_servers", { gameId, servers }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
   setPlaytimeOffset: (gameId: string, minutes: number) =>
