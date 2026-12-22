@@ -2672,7 +2672,6 @@ pub struct PrismInstanceAsset {
     pub project_id: Option<String>,
 }
 
-#[tauri::command]
 #[derive(Debug, Clone)]
 struct CachedPrismAssetMetadata {
     project_id: String,
