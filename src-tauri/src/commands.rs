@@ -3020,7 +3020,9 @@ fn prism_nbt_read_value(reader: &mut impl std::io::Read, id: u8, depth: usize) -
     use std::io::Read;
     if depth > 64 { return Err("Structure NBT trop profonde.".to_string()); }
     fn bytes<const N: usize>(reader: &mut impl std::io::Read) -> Result<[u8; N], String> {
-        let mut bytes = [0u8; N]; reader.read_exact(&mut bytes).map_err(|error| error.to_string())?; Ok(bytes)
+        let mut bytes = [0u8; N];
+        std::io::Read::read_exact(reader, &mut bytes).map_err(|error| error.to_string())?;
+        Ok(bytes)
     }
     let length = |reader: &mut dyn std::io::Read| -> Result<usize, String> {
         let mut raw = [0u8; 4]; reader.read_exact(&mut raw).map_err(|error| error.to_string())?;
@@ -3066,7 +3068,7 @@ fn prism_nbt_write_value(writer: &mut impl std::io::Write, id: u8, value: &Prism
     use std::io::Write;
     fn write_len(writer: &mut impl std::io::Write, len: usize) -> Result<(), String> {
         if len > i32::MAX as usize { return Err("Tableau NBT trop volumineux.".to_string()); }
-        writer.write_all(&(len as i32).to_be_bytes()).map_err(|error| error.to_string())
+        std::io::Write::write_all(writer, &(len as i32).to_be_bytes()).map_err(|error| error.to_string())
     }
     match (id, value) {
         (0, PrismNbtValue::End) => {},
