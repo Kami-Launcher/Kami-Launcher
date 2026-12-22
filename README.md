@@ -224,9 +224,13 @@ Les retours, idées et contributions sont les bienvenus !
 
 Pour un problème de sécurité, évitez de publier des détails exploitables dans une issue publique.
 
-## 📄 Licence
+## 📄 Licences
 
-Ce projet est distribué sous licence [MIT](https://github.com/LeNomade75/Kami-Launcher/raw/refs/heads/master/LICENSE). Vous pouvez consulter et télécharger le texte complet de la licence en cliquant sur le badge **Licence** ci-dessus.
+Le code original de Kami Launcher est distribué sous licence [MIT](LICENSE).
+
+Les intégrations adaptées de Kuro Launcher, notamment `src-tauri/src/plugins_extra.rs` et les implémentations OneClient / NoRisk de `src-tauri/src/plugins.rs`, restent soumises à la **PolyForm Noncommercial License 1.0.0**. La notice de copyright requise et le texte de cette licence sont conservés dans [LICENSE.md](LICENSE.md). Ces portions ne sont pas relicenciées sous MIT.
+
+La réutilisation et la distribution de ces portions doivent respecter les conditions PolyForm Noncommercial, notamment la limitation aux usages non commerciaux et la conservation des notices.
 
 ## 🔗 Liens utiles
 
