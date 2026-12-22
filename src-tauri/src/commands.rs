@@ -3260,8 +3260,49 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
     }
 
     let managed_files_path = instance_dir.join(".kami-modpack-managed.json");
-    let previous_managed: HashMap<String, String> = fs::read_to_string(&managed_files_path)
+    let mut previous_managed: HashMap<String, String> = fs::read_to_string(&managed_files_path)
         .ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
+
+    // Existing Prism-managed packs predate Kami's ownership index. Rebuild that
+    // index from Prism's saved Modrinth manifest and override lists so old pack
+    // files can be removed safely without touching user-edited files.
+    if previous_managed.is_empty() {
+        let mrpack_dir = instance_dir.join("mrpack");
+        if let Ok(raw) = fs::read_to_string(mrpack_dir.join("modrinth.index.json")) {
+            if let Ok(old_manifest) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(old_files) = old_manifest.get("files").and_then(|value| value.as_array()) {
+                    for old_file in old_files {
+                        let Some(path) = old_file.get("path").and_then(|value| value.as_str()) else { continue; };
+                        let Ok(relative) = prism_safe_modpack_relative_path(path) else { continue; };
+                        let client_env = old_file.get("env").and_then(|value| value.get("client")).and_then(|value| value.as_str());
+                        if client_env == Some("unsupported") { continue; }
+                        let tracked_path = if client_env == Some("optional") {
+                            PathBuf::from(format!("{}.disabled", relative.to_string_lossy()))
+                        } else {
+                            relative
+                        };
+                        let Some(hash) = old_file.get("hashes").and_then(|value| value.get("sha512")).and_then(|value| value.as_str()) else { continue; };
+                        let normalized_hash = hash.to_ascii_lowercase();
+                        if normalized_hash.len() == 128 && normalized_hash.chars().all(|character| character.is_ascii_hexdigit()) {
+                            previous_managed.insert(tracked_path.to_string_lossy().to_string(), normalized_hash);
+                        }
+                    }
+                }
+            }
+        }
+        for override_list in ["overrides.txt", "client-overrides.txt"] {
+            if let Ok(raw) = fs::read_to_string(mrpack_dir.join(override_list)) {
+                for entry in raw.lines().map(str::trim).filter(|entry| !entry.is_empty()) {
+                    let Ok(relative) = prism_safe_modpack_relative_path(entry) else { continue; };
+                    let path = game_dir.join(&relative);
+                    if !path.is_file() { continue; }
+                    if let Ok(bytes) = fs::read(&path) {
+                        previous_managed.insert(relative.to_string_lossy().to_string(), prism_sha512_hex(&bytes));
+                    }
+                }
+            }
+        }
+    }
 
     // Remove old pack-owned files only when their contents still match the old pack.
     // User-edited or manually added files are kept.
