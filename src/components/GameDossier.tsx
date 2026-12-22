@@ -245,7 +245,6 @@ export function GameDossier({
   const [modpackUpdating, setModpackUpdating] = useState(false);
   const [refreshingMods, setRefreshingMods] = useState(false);
   const [instanceManagerTab, setInstanceManagerTab] = useState<"mods" | "resourcepacks" | "shaderpacks" | "worlds" | "servers" | "screenshots" | "notes" | "settings" | "logs">("mods");
-  const [instanceManagerHome, setInstanceManagerHome] = useState(true);
   const [instanceManagerOpen, setInstanceManagerOpen] = useState(false);
   const [instanceFiles, setInstanceFiles] = useState<string[]>([]);
   const [instanceScreenshotPaths, setInstanceScreenshotPaths] = useState<string[]>([]);
@@ -525,7 +524,6 @@ export function GameDossier({
 
   const openPrismInstanceManager = async (tab: "mods" | "resourcepacks" | "shaderpacks") => {
     setInstanceManagerOpen(true);
-    setInstanceManagerHome(true);
     setInstanceManagerTab(tab);
     setInstanceFileContents(null);
     setInstanceAssets([]);
@@ -1075,7 +1073,7 @@ export function GameDossier({
                 <button type="button" onClick={() => { setInstanceManagerOpen(false); setInstanceFileContents(null); }} aria-label={pick("Fermer", "Close", "Cerrar", "Schließen")} className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"><CloseIcon className="h-4 w-4" /></button>
               </div>
               <div className="flex min-h-0 flex-1">
-                <nav aria-hidden="true" className="hidden">
+                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-black/20 p-2">
                   {([
                     ["mods", "Mods", Package],
                     ["resourcepacks", "Resource Packs", Boxes],
@@ -1087,8 +1085,7 @@ export function GameDossier({
                     ["settings", "Settings", SettingsIcon],
                     ["logs", "Console", Terminal],
                   ] as const).map(([id,label,Icon]) => (
-                    <button key={id} data-instance-tab={id} type="button" onClick={async () => {
-                      setInstanceManagerHome(false);
+                    <button key={id} type="button" onClick={async () => {
                       setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery(""); setShowModrinthAdd(false);
                       try {
                         if (id === "mods") {
@@ -1150,39 +1147,11 @@ export function GameDossier({
                     </button>
                   ))}
                 </nav>
-                {instanceManagerHome ? (
-                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto p-5 sm:grid-cols-3 sm:gap-5">
-                    {([
-                      ["mods", "Mods", Package],
-                      ["resourcepacks", "Resource Packs", Boxes],
-                      ["shaderpacks", "Shader Packs", Sparkles],
-                      ["worlds", "Worlds", BookOpen],
-                      ["servers", "Servers", Server],
-                      ["screenshots", "Screenshots", ScreenshotIcon],
-                      ["notes", "Notes", FileText],
-                      ["settings", "Settings", SettingsIcon],
-                      ["logs", "Other Logs", Terminal],
-                    ] as const).map(([id, label, Icon]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => document.querySelector<HTMLButtonElement>(`[data-instance-tab="${id}"]`)?.click()}
-                        className="group flex min-h-[112px] flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] text-center text-white/85 transition hover:border-white/15 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70"
-                      >
-                        <Icon className="h-8 w-8 stroke-[2]" />
-                        <span className="text-sm font-medium sm:text-base">{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
                 <div className="flex min-w-0 flex-1 flex-col p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <button type="button" onClick={() => { setInstanceManagerHome(true); setInstanceFileContents(null); setInstanceFileError(null); }} aria-label={pick("Retour à l'accueil", "Back to home")} className="rounded-lg border border-white/10 px-2.5 py-2 text-xs text-white/70 transition hover:bg-white/10 hover:text-white">←</button>
-                      <h4 className="text-base font-semibold text-white">{({
-                        mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Console"
-                      } as Record<string,string>)[instanceManagerTab]}</h4>
-                    </div>
+                    <h4 className="text-base font-semibold text-white">{({
+                      mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Console"
+                    } as Record<string,string>)[instanceManagerTab]}</h4>
                     <div className="flex gap-2">
                       <button type="button" disabled={instanceFilesLoading} onClick={async () => {
                         setInstanceFilesLoading(true); setInstanceFileError(null); setInstanceFileContents(null);
@@ -1471,7 +1440,6 @@ export function GameDossier({
                     </div>
                   )}
                 </div>
-                )}
               </div>
             </section>
           </div>
