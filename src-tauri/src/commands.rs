@@ -2462,6 +2462,86 @@ fn prism_loader_metadata(instance_dir: &Path) -> (Option<String>, Option<String>
     (minecraft, loader)
 }
 
+
+fn prism_instance_section_dir(instance_dir: &Path, section: &str) -> Result<PathBuf, String> {
+    let game_dir = [instance_dir.join("minecraft"), instance_dir.join(".minecraft")]
+        .into_iter().find(|path| path.is_dir()).unwrap_or_else(|| instance_dir.to_path_buf());
+    let relative = match section {
+        "mods" => "mods",
+        "resourcepacks" => "resourcepacks",
+        "shaderpacks" => "shaderpacks",
+        "worlds" => "saves",
+        "servers" => "servers",
+        "screenshots" => "screenshots",
+        "notes" => "notes",
+        "settings" => "config",
+        "logs" => "logs",
+        _ => return Err("Section d'instance inconnue.".to_string()),
+    };
+    Ok(game_dir.join(relative))
+}
+
+fn resolve_prism_instance(game_id: &str) -> Result<PathBuf, String> {
+    let game = scan_other_launcher_games().into_iter()
+        .find(|game| game.id == game_id && game.source == "prism")
+        .ok_or_else(|| "Instance Prism introuvable.".to_string())?;
+    let instance_dir = PathBuf::from(game.install_dir.ok_or_else(|| "Dossier de l'instance introuvable.".to_string())?);
+    if !instance_dir.is_dir() {
+        return Err("Le dossier de l'instance n'existe plus.".to_string());
+    }
+    Ok(instance_dir)
+}
+
+#[tauri::command]
+pub fn get_prism_instance_files(game_id: String, section: String) -> Result<Vec<String>, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let dir = prism_instance_section_dir(&instance_dir, &section)?;
+    if !dir.is_dir() { return Ok(Vec::new()); }
+    let mut files = fs::read_dir(&dir)
+        .map_err(|error| format!("Impossible de lire le dossier: {error}"))?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let metadata = entry.metadata().ok()?;
+            (metadata.is_file() || metadata.is_dir()).then_some(name)
+        })
+        .collect::<Vec<_>>();
+    files.sort_by_key(|name| name.to_lowercase());
+    Ok(files)
+}
+
+#[tauri::command]
+pub fn read_prism_instance_text_file(game_id: String, section: String, name: String) -> Result<String, String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+        return Err("Nom de fichier invalide.".to_string());
+    }
+    let dir = prism_instance_section_dir(&instance_dir, &section)?;
+    let target = dir.join(name);
+    let canonical_dir = fs::canonicalize(&dir).map_err(|error| error.to_string())?;
+    let canonical_file = fs::canonicalize(&target).map_err(|error| error.to_string())?;
+    if !canonical_file.starts_with(&canonical_dir) || !canonical_file.is_file() {
+        return Err("Fichier inaccessible.".to_string());
+    }
+    let extension = canonical_file.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "txt" | "log" | "json" | "toml" | "cfg" | "ini" | "properties" | "dat" | "yaml" | "yml" | "md") {
+        return Err("Ce type de fichier ne peut pas être affiché comme texte.".to_string());
+    }
+    let metadata = fs::metadata(&canonical_file).map_err(|error| error.to_string())?;
+    if metadata.len() > 2 * 1024 * 1024 {
+        return Err("Fichier trop volumineux pour l'aperçu (limite 2 Mo).".to_string());
+    }
+    fs::read_to_string(&canonical_file).map_err(|error| format!("Impossible de lire le fichier: {error}"))
+}
+
+#[tauri::command]
+pub fn open_prism_instance_location(game_id: String, section: String) -> Result<(), String> {
+    let instance_dir = resolve_prism_instance(&game_id)?;
+    let dir = prism_instance_section_dir(&instance_dir, &section)?;
+    fs::create_dir_all(&dir).map_err(|error| format!("Impossible de créer le dossier: {error}"))?;
+    crate::platform::open_folder(&dir)
+}
+
 fn prism_mods_dir(instance_dir: &Path) -> PathBuf {
     let game_dir = [instance_dir.join("minecraft"), instance_dir.join(".minecraft")]
         .into_iter().find(|p| p.is_dir()).unwrap_or_else(|| instance_dir.to_path_buf());
