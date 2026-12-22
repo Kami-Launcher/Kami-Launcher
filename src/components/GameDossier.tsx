@@ -1031,10 +1031,10 @@ export function GameDossier({
                       document.querySelector<HTMLButtonElement>(`[data-instance-tab="${id}"]`)?.click();
                     }
                   }}
-                  className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-3 text-center text-white/80 transition hover:border-white/15 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70"
+                  className="flex min-h-[60px] flex-col items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-1.5 py-2 text-center text-white/80 transition hover:border-white/15 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70"
                 >
-                  <Icon className="h-6 w-6" />
-                  <span className="text-[11px] font-medium sm:text-xs">{label}</span>
+                  <Icon className="h-5 w-5" />
+                  <span className="text-[10px] font-medium sm:text-[11px]">{label}</span>
                 </button>
               ))}
             </div>
