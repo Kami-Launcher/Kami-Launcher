@@ -2673,6 +2673,19 @@ pub struct PrismInstanceAsset {
 }
 
 #[tauri::command]
+#[derive(Debug, Clone)]
+struct CachedPrismAssetMetadata {
+    project_id: String,
+    version: Option<String>,
+    title: String,
+    description: Option<String>,
+    icon_url: Option<String>,
+    slug: Option<String>,
+}
+
+static PRISM_ASSET_METADATA_CACHE: OnceLock<Mutex<HashMap<String, Option<CachedPrismAssetMetadata>>>> = OnceLock::new();
+
+#[tauri::command]
 pub async fn get_prism_instance_asset_metadata(game_id: String, section: String) -> Result<Vec<PrismInstanceAsset>, String> {
     if !matches!(section.as_str(), "resourcepacks" | "shaderpacks") {
         return Err("Cette section ne prend pas en charge les métadonnées Modrinth.".to_string());
@@ -2680,6 +2693,7 @@ pub async fn get_prism_instance_asset_metadata(game_id: String, section: String)
     let instance_dir = resolve_prism_instance(&game_id)?;
     let dir = prism_instance_section_dir(&instance_dir, &section)?;
     if !dir.is_dir() { return Ok(Vec::new()); }
+
     let mut local = Vec::<(String, u64, String)>::new();
     for entry in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
         let path = entry.path();
@@ -2693,58 +2707,105 @@ pub async fn get_prism_instance_asset_metadata(game_id: String, section: String)
     }
     local.sort_by(|a,b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
     if local.is_empty() { return Ok(Vec::new()); }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
-        .build().map_err(|e| e.to_string())?;
-    let hashes: Vec<String> = local.iter().map(|item| item.2.clone()).collect();
-    let mut by_hash = HashMap::<String, (String, Option<String>)>::new();
-    for batch in hashes.chunks(100) {
-        let response = client.post("https://api.modrinth.com/v2/version_files")
-            .json(&serde_json::json!({"hashes": batch, "algorithm": "sha1"}))
-            .send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() { continue; }
-        let value: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-        if let Some(map) = value.as_object() {
-            for (hash, version) in map {
-                let Some(project_id) = version.get("project_id").and_then(|v| v.as_str()) else { continue };
-                let version_number = version.get("version_number").and_then(|v| v.as_str()).map(str::to_string);
-                by_hash.insert(hash.clone(), (project_id.to_string(), version_number));
+
+    // One shared cache for resource packs and shaders: identical SHA1 hashes
+    // reuse the same Modrinth project/version metadata across both tabs.
+    let cache = PRISM_ASSET_METADATA_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut metadata_by_hash = HashMap::<String, Option<CachedPrismAssetMetadata>>::new();
+    if let Ok(guard) = cache.lock() {
+        for (_, _, hash) in &local {
+            if let Some(cached) = guard.get(hash) {
+                metadata_by_hash.insert(hash.clone(), cached.clone());
             }
         }
     }
-    let mut ids: Vec<String> = by_hash.values().map(|v| v.0.clone()).collect();
-    ids.sort(); ids.dedup();
-    let mut projects = HashMap::<String, (String, Option<String>, Option<String>, Option<String>)>::new();
-    for batch in ids.chunks(100) {
-        let ids_json = serde_json::to_string(batch).map_err(|e| e.to_string())?;
-        let response = client.get("https://api.modrinth.com/v2/projects")
-            .query(&[("ids", ids_json)])
-            .send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() { continue; }
-        let values: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-        if let Some(items) = values.as_array() {
-            for project in items {
-                let Some(id) = project.get("id").and_then(|v| v.as_str()) else { continue };
-                let title = project.get("title").and_then(|v| v.as_str()).unwrap_or(id).to_string();
-                let description = project.get("description").and_then(|v| v.as_str()).map(str::to_string);
-                let icon = project.get("icon_url").and_then(|v| v.as_str()).map(str::to_string);
-                let slug = project.get("slug").and_then(|v| v.as_str()).map(str::to_string);
-                projects.insert(id.to_string(), (title, description, icon, slug));
+
+    let missing_hashes: Vec<String> = local.iter()
+        .map(|(_, _, hash)| hash.clone())
+        .filter(|hash| !metadata_by_hash.contains_key(hash))
+        .collect();
+
+    if !missing_hashes.is_empty() {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(12))
+            .user_agent("KamiLauncher/2.0.0 (https://kami-launcher.vercel.app)")
+            .build().map_err(|e| e.to_string())?;
+
+        let mut versions = HashMap::<String, (String, Option<String>)>::new();
+        for batch in missing_hashes.chunks(100) {
+            let response = client.post("https://api.modrinth.com/v2/version_files")
+                .json(&serde_json::json!({"hashes": batch, "algorithm": "sha1"}))
+                .send().await.map_err(|e| e.to_string())?;
+            if !response.status().is_success() { continue; }
+            let value: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+            if let Some(map) = value.as_object() {
+                for (hash, version) in map {
+                    let Some(project_id) = version.get("project_id").and_then(|v| v.as_str()) else { continue };
+                    let version_number = version.get("version_number").and_then(|v| v.as_str()).map(str::to_string);
+                    versions.insert(hash.clone(), (project_id.to_string(), version_number));
+                }
+            }
+        }
+
+        let mut ids: Vec<String> = versions.values().map(|v| v.0.clone()).collect();
+        ids.sort(); ids.dedup();
+        let mut projects = HashMap::<String, (String, Option<String>, Option<String>, Option<String>)>::new();
+        for batch in ids.chunks(100) {
+            let ids_json = serde_json::to_string(batch).map_err(|e| e.to_string())?;
+            let response = client.get("https://api.modrinth.com/v2/projects")
+                .query(&[("ids", ids_json)])
+                .send().await.map_err(|e| e.to_string())?;
+            if !response.status().is_success() { continue; }
+            let values: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+            if let Some(items) = values.as_array() {
+                for project in items {
+                    let Some(id) = project.get("id").and_then(|v| v.as_str()) else { continue };
+                    let title = project.get("title").and_then(|v| v.as_str()).unwrap_or(id).to_string();
+                    let description = project.get("description").and_then(|v| v.as_str()).map(str::to_string);
+                    let icon = project.get("icon_url").and_then(|v| v.as_str()).map(str::to_string);
+                    let slug = project.get("slug").and_then(|v| v.as_str()).map(str::to_string);
+                    projects.insert(id.to_string(), (title, description, icon, slug));
+                }
+            }
+        }
+
+        for hash in &missing_hashes {
+            let resolved = versions.get(hash).and_then(|(project_id, version)| {
+                projects.get(project_id).map(|(title, description, icon, slug)| CachedPrismAssetMetadata {
+                    project_id: project_id.clone(),
+                    version: version.clone(),
+                    title: title.clone(),
+                    description: description.clone(),
+                    icon_url: icon.clone(),
+                    slug: slug.clone(),
+                })
+            });
+            metadata_by_hash.insert(hash.clone(), resolved);
+        }
+
+        if let Ok(mut guard) = cache.lock() {
+            for (hash, metadata) in &metadata_by_hash {
+                guard.insert(hash.clone(), metadata.clone());
             }
         }
     }
+
     let kind = if section == "resourcepacks" { "resourcepack" } else { "shader" };
-    Ok(local.into_iter().map(|(file_name,size_bytes,hash)| {
-        let lookup = by_hash.get(&hash);
-        let project_id = lookup.map(|v| v.0.clone());
-        let version = lookup.and_then(|v| v.1.clone());
-        let project = project_id.as_ref().and_then(|id| projects.get(id));
+    Ok(local.into_iter().map(|(file_name, size_bytes, hash)| {
+        let metadata = metadata_by_hash.get(&hash).and_then(|value| value.as_ref());
         let fallback = Path::new(&file_name).file_stem().unwrap_or_default().to_string_lossy().to_string();
-        let (title,description,icon_url,project_url) = if let Some((title,description,icon,slug)) = project {
-            (title.clone(), description.clone(), icon.clone(), slug.as_ref().map(|s| format!("https://modrinth.com/{kind}/{s}")))
-        } else { (fallback,None,None,None) };
-        PrismInstanceAsset { file_name,size_bytes,title,description,icon_url,project_url,version,project_id }
+        let (title, description, icon_url, project_url, version, project_id) = match metadata {
+            Some(data) => (
+                data.title.clone(),
+                data.description.clone(),
+                data.icon_url.clone(),
+                data.slug.as_ref().map(|slug| format!("https://modrinth.com/{kind}/{slug}")),
+                data.version.clone(),
+                Some(data.project_id.clone()),
+            ),
+            None => (fallback, None, None, None, None, None),
+        };
+        PrismInstanceAsset { file_name, size_bytes, title, description, icon_url, project_url, version, project_id }
     }).collect())
 }
 
