@@ -120,6 +120,9 @@ export default function App() {
     }
   });
   const [settingsReady, setSettingsReady] = useState(false);
+  const customCollectionsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const customCollectionsSaveVersionRef = useRef(0);
+  const persistedCustomCollectionsRef = useRef<GameCollection[]>([]);
   const [uninstalledSteamGames, setUninstalledSteamGames] = useState<Game[]>([]);
   const [loadingUninstalled, setLoadingUninstalled] = useState(false);
   const [uninstalledSteamLoaded, setUninstalledSteamLoaded] = useState(false);
@@ -658,7 +661,10 @@ export default function App() {
             return fetchedGames[0]?.id ?? null;
           });
         }),
-        load("settings", () => api.getSettings(), setSettings).finally(() => setSettingsReady(true)),
+        load("settings", () => api.getSettings(), (loadedSettings) => {
+          persistedCustomCollectionsRef.current = loadedSettings.custom_collections ?? [];
+          setSettings(loadedSettings);
+        }).finally(() => setSettingsReady(true)),
         load("Steam path", () => api.getSteamPath(), setSteamPath),
         load("Epic path", () => api.getEpicPath(), setEpicPath),
         load("playtime analytics", () => api.getPlaytimeAnalytics(), setAnalytics),
@@ -1104,16 +1110,32 @@ export default function App() {
     }
   };
 
-  const handleUpdateCustomCollections = async (collections: GameCollection[]) => {
-    const previous = settings.custom_collections ?? [];
+  const handleUpdateCustomCollections = (collections: GameCollection[]) => {
+    const writeVersion = ++customCollectionsSaveVersionRef.current;
     setSettings((current) => ({ ...current, custom_collections: collections }));
-    try {
-      const saved = await api.setCustomCollections(collections);
-      setSettings((current) => ({ ...current, custom_collections: saved }));
-    } catch (error) {
-      setSettings((current) => ({ ...current, custom_collections: previous }));
-      showToast(`Erreur d’enregistrement des collections : ${String(error)}`);
-    }
+
+    const save = customCollectionsSaveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        const saved = await api.setCustomCollections(collections);
+        persistedCustomCollectionsRef.current = saved;
+        // An older request may finish after a newer drag operation. Never let
+        // its response replace the latest optimistic order in the UI.
+        if (writeVersion === customCollectionsSaveVersionRef.current) {
+          setSettings((current) => ({ ...current, custom_collections: saved }));
+        }
+      })
+      .catch((error) => {
+        if (writeVersion === customCollectionsSaveVersionRef.current) {
+          setSettings((current) => ({
+            ...current,
+            custom_collections: persistedCustomCollectionsRef.current,
+          }));
+          showToast(`Erreur d’enregistrement des collections : ${String(error)}`);
+        }
+      });
+
+    customCollectionsSaveQueueRef.current = save;
   };
 
   const handleToggleTrayPin = async (game: Game) => {

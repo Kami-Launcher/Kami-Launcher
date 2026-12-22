@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { motion } from "framer-motion";
 import { Check, Download, Folder, FolderMinus, FolderPlus, Gamepad2, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Star, Trash2, X } from "lucide-react";
 import type { Game, GameCollection, GameSource, LibrarySortMode } from "../types";
@@ -110,6 +110,7 @@ function LibraryCard({
           <img
             src={src}
             alt={game.name}
+            draggable={false}
             onError={() => setImgIdx((prev) => prev + 1)}
             loading="lazy"
             decoding="async"
@@ -218,6 +219,7 @@ export function LibraryGrid({
 }: LibraryGridProps) {
   const leavingGuard = useLeavingGuard();
   const [draggedFavoriteId, setDraggedFavoriteId] = useState<string | null>(null);
+  const draggedGameIdRef = useRef<string | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [showCreateCollection, setShowCreateCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
@@ -352,42 +354,59 @@ export function LibraryGrid({
 
   const startManualDrag = (event: DragEvent<HTMLDivElement>, gameId: string) => {
     if (!canReorderManually) { event.preventDefault(); return; }
+    // Keep the source ID synchronously: React state updates are not guaranteed
+    // to have rendered by the first dragover event in the WebView.
+    draggedGameIdRef.current = gameId;
     setDraggedFavoriteId(gameId);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", gameId);
+    event.dataTransfer.setData("application/x-kami-game-id", gameId);
   };
 
   const dragOverGame = (event: DragEvent<HTMLDivElement>, gameId: string) => {
-    if (canReorderManually && draggedFavoriteId && draggedFavoriteId !== gameId) {
+    const sourceId = draggedGameIdRef.current;
+    // A drop target must cancel dragover or the browser never dispatches drop.
+    if (canReorderManually && sourceId && sourceId !== gameId) {
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
     }
   };
 
+  const moveGameBeforeOrAfter = (ids: string[], sourceId: string, targetId: string, afterTarget: boolean) => {
+    const sourceIndex = ids.indexOf(sourceId);
+    if (sourceIndex < 0 || !ids.includes(targetId)) return null;
+    const next = [...ids];
+    next.splice(sourceIndex, 1);
+    const targetIndex = next.indexOf(targetId);
+    if (targetIndex < 0) return null;
+    next.splice(targetIndex + (afterTarget ? 1 : 0), 0, sourceId);
+    return next;
+  };
+
   const dropOnGame = (event: DragEvent<HTMLDivElement>, targetId: string) => {
     event.preventDefault();
-    const sourceId = draggedFavoriteId || event.dataTransfer.getData("text/plain");
-    if (!sourceId || sourceId === targetId) { setDraggedFavoriteId(null); return; }
+    const sourceId = draggedGameIdRef.current
+      || event.dataTransfer.getData("application/x-kami-game-id")
+      || event.dataTransfer.getData("text/plain");
+    draggedGameIdRef.current = null;
+    setDraggedFavoriteId(null);
+
+    if (!canReorderManually || !sourceId || sourceId === targetId) return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const afterTarget = event.clientY > bounds.top + bounds.height / 2;
+
     if (selectedCollection && onUpdateCustomCollections) {
-      const ordered = [...selectedCollection.game_ids];
-      const from = ordered.indexOf(sourceId);
-      const to = ordered.indexOf(targetId);
-      if (from >= 0 && to >= 0) {
-        ordered.splice(from, 1);
-        ordered.splice(to, 0, sourceId);
-        onUpdateCustomCollections(customCollections.map((collection) => collection.id === selectedCollection.id ? { ...collection, game_ids: ordered } : collection));
+      const ordered = moveGameBeforeOrAfter(selectedCollection.game_ids, sourceId, targetId, afterTarget);
+      if (ordered) {
+        onUpdateCustomCollections(customCollections.map((collection) =>
+          collection.id === selectedCollection.id ? { ...collection, game_ids: ordered } : collection
+        ));
       }
     } else if (filter === "favorites" && onReorderFavorites) {
-      const ordered = [...favoriteOrder];
-      const from = ordered.indexOf(sourceId);
-      const to = ordered.indexOf(targetId);
-      if (from >= 0 && to >= 0) {
-        ordered.splice(from, 1);
-        ordered.splice(to, 0, sourceId);
-        onReorderFavorites(ordered);
-      }
+      const ordered = moveGameBeforeOrAfter(favoriteOrder, sourceId, targetId, afterTarget);
+      if (ordered) onReorderFavorites(ordered);
     }
-    setDraggedFavoriteId(null);
   };
 
   const addGameToCollection = (gameId: string) => {
@@ -651,8 +670,8 @@ export function LibraryGrid({
                   onDragStart={(event) => startManualDrag(event, game.id)}
                   onDragOver={(event) => dragOverGame(event, game.id)}
                   onDrop={(event) => dropOnGame(event, game.id)}
-                  onDragEnd={() => setDraggedFavoriteId(null)}
-                  className={canReorderManually ? "cursor-grab active:cursor-grabbing" : ""}
+                  onDragEnd={() => { draggedGameIdRef.current = null; setDraggedFavoriteId(null); }}
+                  className={`${canReorderManually ? "cursor-grab active:cursor-grabbing" : ""} ${draggedFavoriteId === game.id ? "opacity-50" : ""}`}
                 >
                   <LibraryCard
                     game={game}
@@ -683,7 +702,7 @@ export function LibraryGrid({
                     onDragStart={(event) => startManualDrag(event, game.id)}
                     onDragOver={(event) => dragOverGame(event, game.id)}
                     onDrop={(event) => dropOnGame(event, game.id)}
-                    onDragEnd={() => setDraggedFavoriteId(null)}
+                    onDragEnd={() => { draggedGameIdRef.current = null; setDraggedFavoriteId(null); }}
                     data-pad-library-card
                     data-game-id={game.id}
                     data-game-name={game.name}
@@ -707,12 +726,13 @@ export function LibraryGrid({
                       if (running) onStopGame(game);
                       else onPlayGame(game);
                     }}
-                    className={`group flex items-center gap-4 px-3 py-2 rounded-xl hover:px-4 hover:py-3 hover:bg-white/[0.08] cursor-pointer transition-all duration-150 ${canReorderManually ? "cursor-grab active:cursor-grabbing" : ""}`}
+                    className={`group flex items-center gap-4 px-3 py-2 rounded-xl hover:px-4 hover:py-3 hover:bg-white/[0.08] cursor-pointer transition-all duration-150 ${canReorderManually ? "cursor-grab active:cursor-grabbing" : ""} ${draggedFavoriteId === game.id ? "opacity-50" : ""}`}
                   >
                     <div className="w-9 h-9 group-hover:w-14 group-hover:h-14 rounded-lg bg-zinc-900 overflow-hidden shrink-0 flex items-center justify-center transition-all duration-150">
                       <img
                         src={iconSrc}
                         alt=""
+                        draggable={false}
                         loading="lazy"
                         decoding="async"
                         className="w-full h-full object-cover"
