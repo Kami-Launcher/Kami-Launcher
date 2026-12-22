@@ -961,7 +961,9 @@ export default function App() {
   // The dock of the other pages has its own number of icons.
   const [otherDockCount, setOtherDockCount] = useLocalPref<number>("game-launcher.other-dock-count", 8);
   const otherDockGames = useMemo(() => {
-    const favs = visibleGames.filter((g) => g.is_favorite);
+    const favoriteMap = new Map(visibleGames.filter((g) => g.is_favorite).map((g) => [g.id, g]));
+    const favs = (settings.favorites ?? []).map((id) => favoriteMap.get(id)).filter((g): g is Game => Boolean(g));
+    for (const g of favoriteMap.values()) if (!favs.some((fav) => fav.id === g.id)) favs.push(g);
     const seen = new Set(favs.map((g) => g.id));
     const merged = [...favs];
     for (const g of quickListGames) {
@@ -972,7 +974,7 @@ export default function App() {
     }
     const configured = Math.min(16, Math.max(4, otherDockCount));
     return merged.slice(0, Math.min(16, Math.max(favs.length, configured), capQuick2 ?? 99));
-  }, [visibleGames, quickListGames, otherDockCount, capQuick2]);
+  }, [visibleGames, quickListGames, settings.favorites, otherDockCount, capQuick2]);
 
   // Move through the same ordered games shown in the top quick dock.
   const stepQuickDockGame = useCallback((delta: number) => {
