@@ -2654,6 +2654,27 @@ fn resolve_prism_instance(game_id: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
+pub fn sync_all_prism_instance_screenshots(app: AppHandle) -> Result<Vec<crate::models::CaptureItem>, String> {
+    let games = scan_other_launcher_games();
+    for game in games.into_iter().filter(|game| game.source == "prism") {
+        let Some(instance_path) = game.install_dir.as_deref() else { continue; };
+        let instance_dir = PathBuf::from(instance_path);
+        if !instance_dir.is_dir() { continue; }
+        let screenshots_dir = prism_instance_section_dir(&instance_dir, "screenshots")?;
+        if !screenshots_dir.is_dir() { continue; }
+        let canonical_dir = fs::canonicalize(&screenshots_dir).map_err(|error| error.to_string())?;
+        let entries = fs::read_dir(&canonical_dir).map_err(|error| format!("Impossible de lire les captures de {} : {error}", game.name))?;
+        for entry in entries.flatten() {
+            let source = entry.path();
+            let Ok(canonical_source) = fs::canonicalize(&source) else { continue; };
+            if !canonical_source.starts_with(&canonical_dir) || !canonical_source.is_file() { continue; }
+            crate::capture::import_instance_screenshot(&app, &canonical_source, &game.name)?;
+        }
+    }
+    Ok(crate::capture::list_captures(&app))
+}
+
+#[tauri::command]
 pub fn get_prism_instance_files(game_id: String, section: String) -> Result<Vec<String>, String> {
     let instance_dir = resolve_prism_instance(&game_id)?;
     let dir = prism_instance_section_dir(&instance_dir, &section)?;
