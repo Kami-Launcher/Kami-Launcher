@@ -58,7 +58,7 @@ export function DockMenu({ pos, onClose, title, children }: { pos: { x: number; 
   );
 }
 
-export const menuItemClass = "w-full rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/15 flex items-center justify-between gap-3";
+export const menuItemClass = "mb-1.5 w-full rounded-xl px-3 py-2 text-left text-xs text-white hover:bg-white/15 flex items-center justify-between gap-3 transition-colors";
 
 /** A row with a check mark, used for on/off choices. */
 export function MenuCheck({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
