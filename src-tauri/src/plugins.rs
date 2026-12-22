@@ -100,40 +100,85 @@ const PLUGINS: &[PluginDef] = &[
         direct_launch: false,
     },
     PluginDef {
-        id: PLUGIN_ONECLIENT, name: "OneClient", category: "minecraft",
-        windows: true, macos: true, linux: true, direct_launch: true,
+        id: PLUGIN_ONECLIENT,
+        name: "OneClient",
+        category: "minecraft",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: true,
     },
     PluginDef {
-        id: PLUGIN_NORISK, name: "NoRisk Client", category: "minecraft",
-        windows: true, macos: true, linux: true, direct_launch: false,
+        id: PLUGIN_NORISK,
+        name: "NoRisk Client",
+        category: "minecraft",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: false,
     },
     PluginDef {
-        id: PLUGIN_MC_CLIENTS, name: "Lunar · Dawn · Feather · Badlion", category: "minecraft",
-        windows: true, macos: false, linux: false, direct_launch: false,
+        id: PLUGIN_MC_CLIENTS,
+        name: "Lunar · Dawn · Feather · Badlion",
+        category: "minecraft",
+        windows: true,
+        macos: false,
+        linux: false,
+        direct_launch: false,
     },
     PluginDef {
-        id: PLUGIN_ATLAUNCHER, name: "ATLauncher", category: "minecraft",
-        windows: true, macos: true, linux: true, direct_launch: true,
+        id: PLUGIN_ATLAUNCHER,
+        name: "ATLauncher",
+        category: "minecraft",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: true,
     },
     PluginDef {
-        id: PLUGIN_GDLAUNCHER, name: "GDLauncher", category: "minecraft",
-        windows: true, macos: true, linux: true, direct_launch: false,
+        id: PLUGIN_GDLAUNCHER,
+        name: "GDLauncher",
+        category: "minecraft",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: false,
     },
     PluginDef {
-        id: PLUGIN_THUNDERSTORE, name: "Thunderstore / r2modman", category: "modding",
-        windows: true, macos: false, linux: false, direct_launch: true,
+        id: PLUGIN_THUNDERSTORE,
+        name: "Thunderstore / r2modman",
+        category: "modding",
+        windows: true,
+        macos: false,
+        linux: false,
+        direct_launch: true,
     },
     PluginDef {
-        id: PLUGIN_RETROARCH, name: "RetroArch", category: "emulators",
-        windows: true, macos: true, linux: true, direct_launch: true,
+        id: PLUGIN_RETROARCH,
+        name: "RetroArch",
+        category: "emulators",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: true,
     },
     PluginDef {
-        id: PLUGIN_DOLPHIN, name: "Dolphin (GameCube / Wii)", category: "emulators",
-        windows: true, macos: true, linux: true, direct_launch: true,
+        id: PLUGIN_DOLPHIN,
+        name: "Dolphin (GameCube / Wii)",
+        category: "emulators",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: true,
     },
     PluginDef {
-        id: PLUGIN_PCSX2, name: "PCSX2 (PlayStation 2)", category: "emulators",
-        windows: true, macos: true, linux: true, direct_launch: true,
+        id: PLUGIN_PCSX2,
+        name: "PCSX2 (PlayStation 2)",
+        category: "emulators",
+        windows: true,
+        macos: true,
+        linux: true,
+        direct_launch: true,
     },
 ];
 
@@ -1182,6 +1227,31 @@ mod tests {
 
         let disabled = list_plugins(&[]);
         assert!(!disabled.iter().find(|p| p.id == PLUGIN_PRISM).unwrap().enabled);
+    }
+
+    #[test]
+    fn universal_plugin_catalog_has_categories_and_dispatch_sources() {
+        let plugins = list_plugins(&[]);
+        let find = |id: &str| plugins.iter().find(|plugin| plugin.id == id).unwrap();
+
+        assert_eq!(find(PLUGIN_ONECLIENT).category, "minecraft");
+        assert_eq!(find(PLUGIN_NORISK).category, "minecraft");
+        assert_eq!(find(PLUGIN_ATLAUNCHER).category, "minecraft");
+        assert_eq!(find(PLUGIN_GDLAUNCHER).category, "minecraft");
+        assert_eq!(find(PLUGIN_MC_CLIENTS).category, "minecraft");
+        assert_eq!(find(PLUGIN_THUNDERSTORE).category, "modding");
+        assert_eq!(find(PLUGIN_RETROARCH).category, "emulators");
+        assert_eq!(find(PLUGIN_DOLPHIN).category, "emulators");
+        assert_eq!(find(PLUGIN_PCSX2).category, "emulators");
+
+        for source in [
+            "oneclient", "norisk", "mcclient", "atlauncher", "gdlauncher",
+            "thunderstore", "retroarch", "dolphin", "pcsx2",
+        ] {
+            assert!(is_plugin_source(source), "source not registered: {source}");
+        }
+        assert!(is_plugin_id("plg_ra_test-game"));
+        assert!(find(PLUGIN_PRISM).enabled == false);
     }
 
     #[test]
