@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Activity,
@@ -213,6 +214,21 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     });
     return () => { alive = false; };
   }, [gameId]);
+
+  useEffect(() => {
+    let alive = true;
+    let unlistenError: (() => void) | undefined;
+    void listen<string>("fps-recording-error", (event) => {
+      if (alive) setNotice({ kind: "error", message: event.payload });
+    }).then((unlisten) => {
+      if (alive) unlistenError = unlisten;
+      else unlisten();
+    });
+    return () => {
+      alive = false;
+      unlistenError?.();
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
