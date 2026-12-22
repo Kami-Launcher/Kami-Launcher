@@ -215,3 +215,24 @@ input, textarea, select {
 .gl-unfold { animation: gl-unfold 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .gl-pop-in { animation: gl-pop-in 0.5s cubic-bezier(0.34, 1.3, 0.64, 1) both; }
 @media (prefers-reduced-motion: reduce) { .gl-pop-in, .gl-unfold { animation: none; } }
+
+
+/* Minecraft mods list: show a subtle white scroll-progress thumb only on this list. */
+.mod-list-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.72) transparent;
+}
+.mod-list-scroll::-webkit-scrollbar {
+  display: block;
+  width: 4px;
+}
+.mod-list-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mod-list-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+}
+.mod-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.95);
+}
