@@ -40,7 +40,7 @@ import {
   Terminal,
   X as CloseIcon,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset, PrismModrinthProject, PrismServerEntry } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -230,6 +230,21 @@ export function GameDossier({
   const [instanceFilesLoading, setInstanceFilesLoading] = useState(false);
   const [instanceFileError, setInstanceFileError] = useState<string | null>(null);
   const [instanceFileContents, setInstanceFileContents] = useState<string | null>(null);
+  const [modrinthQuery, setModrinthQuery] = useState("");
+  const [modrinthResults, setModrinthResults] = useState<PrismModrinthProject[]>([]);
+  const [modrinthSearching, setModrinthSearching] = useState(false);
+  const [modrinthInstalling, setModrinthInstalling] = useState<string | null>(null);
+  const [instanceServers, setInstanceServers] = useState<PrismServerEntry[]>([]);
+  const [newServerName, setNewServerName] = useState("");
+  const [newServerAddress, setNewServerAddress] = useState("");
+  const [savingServers, setSavingServers] = useState(false);
+  const [instanceOptions, setInstanceOptions] = useState("");
+  const [savingInstanceOptions, setSavingInstanceOptions] = useState(false);
+  const [consoleLog, setConsoleLog] = useState("");
+  const [consoleFind, setConsoleFind] = useState("");
+  const [consoleFeedback, setConsoleFeedback] = useState("");
+  const consoleOffsetRef = useRef(0);
+  const consolePaneRef = useRef<HTMLPreElement | null>(null);
   const [achievements, setAchievements] = useState<GameAchievementsSummary | null>(
     null
   );
@@ -319,6 +334,34 @@ export function GameDossier({
     setOffsetHours(playtimeOffsetMinutes > 0 ? String(Math.floor(playtimeOffsetMinutes / 60)) : "");
     setOffsetMins(playtimeOffsetMinutes > 0 ? String(playtimeOffsetMinutes % 60) : "");
   }, [game?.id, playtimeOffsetMinutes]);
+
+  useEffect(() => {
+    if (!instanceManagerOpen || instanceManagerTab !== "logs" || game?.source !== "prism" || !game.id) return;
+    let active = true;
+    const pollConsole = async () => {
+      try {
+        const next = await api.getPrismInstanceConsoleLog(game.id);
+        if (!active) return;
+        const previousLength = consoleOffsetRef.current;
+        if (next.length >= previousLength) {
+          const appended = next.slice(previousLength);
+          if (appended) setConsoleLog((current) => current + appended);
+        } else {
+          // The game rotated or truncated latest.log.
+          setConsoleLog(next);
+        }
+        consoleOffsetRef.current = next.length;
+      } catch (error) {
+        if (active) setConsoleFeedback(String(error));
+      }
+    };
+    void pollConsole();
+    const interval = window.setInterval(() => void pollConsole(), 1500);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [instanceManagerOpen, instanceManagerTab, game?.id, game?.source]);
 
   if (!game) {
     return null;
@@ -609,7 +652,7 @@ export function GameDossier({
                 <h3 className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</h3>
               </div>
               <button type="button" onClick={async () => {
-                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true);
+                setInstanceManagerOpen(true); setInstanceManagerTab("mods"); setInstanceFileContents(null); setInstanceAssets([]); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setConsoleLog(""); setConsoleFind(""); setConsoleFeedback(""); consoleOffsetRef.current = 0;
                 try {
                   const cached = readPrismModsCache(game.id);
                   if (cached) setPrismDetails(cached.details);
@@ -650,7 +693,7 @@ export function GameDossier({
                     ["screenshots", "Screenshots", ScreenshotIcon],
                     ["notes", "Notes", FileText],
                     ["settings", "Settings", SettingsIcon],
-                    ["logs", "Other Logs", Terminal],
+                    ["logs", "Console", Terminal],
                   ] as const).map(([id,label,Icon]) => (
                     <button key={id} type="button" onClick={async () => {
                       setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
@@ -663,7 +706,7 @@ export function GameDossier({
                             if (fresh) { rememberPrismMods(game.id, fresh); setPrismDetails(fresh); }
                             else if (!cached) throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
                           }
-                          setInstanceFiles([]); setInstanceAssets([]);
+                          setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods")); setInstanceAssets([]);
                         } else if (id === "resourcepacks" || id === "shaderpacks") {
                           const cached = readPrismAssetsCache(game.id, id);
                           if (cached) setInstanceAssets(cached.assets);
@@ -673,6 +716,13 @@ export function GameDossier({
                             setInstanceAssets(assets);
                           }
                           setInstanceFiles([]);
+                        } else if (id === "servers") {
+                          setInstanceAssets([]); setInstanceFiles([]);
+                          setInstanceServers(await api.getPrismInstanceServers(game.id));
+                        } else if (id === "settings") {
+                          setInstanceAssets([]);
+                          setInstanceOptions(await api.readPrismInstanceOptions(game.id));
+                          setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
                         } else {
                           setInstanceAssets([]);
                           setInstanceFiles(await api.getPrismInstanceFiles(game.id, id));
@@ -687,7 +737,7 @@ export function GameDossier({
                 <div className="flex min-w-0 flex-1 flex-col p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h4 className="text-base font-semibold text-white">{({
-                      mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Other Logs"
+                      mods:"Mods", resourcepacks:"Resource Packs", shaderpacks:"Shader Packs", worlds:"Worlds", servers:"Servers", screenshots:"Screenshots", notes:"Notes", settings:"Settings", logs:"Console"
                     } as Record<string,string>)[instanceManagerTab]}</h4>
                     <div className="flex gap-2">
                       <button type="button" disabled={instanceFilesLoading} onClick={async () => {
