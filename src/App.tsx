@@ -714,6 +714,10 @@ export default function App() {
 
   const loadCaptures = useCallback(async () => {
     try {
+      // Import newly-created screenshots from every detected Prism instance before listing captures.
+      await api.syncAllPrismInstanceScreenshots().catch((error) =>
+        dlog("captures", "Minecraft screenshot sync skipped", error)
+      );
       const [items, status] = await Promise.all([
         api.listCaptures(),
         api.getReplayStatus(),
