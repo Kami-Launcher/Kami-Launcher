@@ -2,6 +2,7 @@
 //! Measurements and history are kept in app-local storage and are not cloud-synced.
 
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "windows")]
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
@@ -163,7 +164,7 @@ fn presentmon_path(app: &AppHandle) -> Option<PathBuf> {
             let bundled = local.join("tools").join("presentmon").join("PresentMon.exe");
             if bundled.is_file() {
                 let verified = fs::read(&bundled)
-                    .map(|bytes| format!("{:x}", Sha256::digest(&bytes)) == PRESENTMON_SHA256)
+                    .map(|bytes| Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>() == PRESENTMON_SHA256)
                     .unwrap_or(false);
                 if verified {
                     return Some(bundled);
@@ -224,7 +225,7 @@ pub async fn install_fps_benchmark_tool(app: AppHandle) -> Result<String, String
         if bytes.is_empty() || bytes.len() > MAX_TOOL_BYTES || !bytes.starts_with(b"MZ") {
             return Err("Le fichier téléchargé n'est pas un exécutable Windows valide.".to_string());
         }
-        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let digest = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         if digest != PRESENTMON_SHA256 {
             return Err("La vérification SHA-256 de PresentMon a échoué. Aucun fichier n'a été installé.".to_string());
         }
@@ -463,7 +464,7 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn stop_active_capture(app: &AppHandle) {
+pub fn stop_active_capture(_app: &AppHandle) {
     #[cfg(target_os = "windows")]
     {
         let capture = active_slot().lock().ok().and_then(|mut slot| slot.take());
@@ -475,7 +476,7 @@ pub fn stop_active_capture(app: &AppHandle) {
         }
     }
     #[cfg(not(target_os = "windows"))]
-    { let _ = app; }
+    { let _ = _app; }
 }
 
 #[tauri::command]
