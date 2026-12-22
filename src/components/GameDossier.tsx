@@ -1045,11 +1045,11 @@ export function GameDossier({
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {[
-                            { key: "renderDistance", label: pick("Distance d'affichage", "Render distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks" },
-                            { key: "simulationDistance", label: pick("Distance de simulation", "Simulation distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks" },
-                            { key: "maxFps", label: pick("Limite d'images par seconde", "Max frame rate"), min: 10, max: 260, step: 10, fallback: "120", suffix: " FPS" },
-                            { key: "mipmapLevels", label: "Mipmap", min: 0, max: 4, step: 1, fallback: "4", suffix: "" },
-                            { key: "gamma", label: pick("Luminosité", "Brightness"), min: 0, max: 1, step: 0.05, fallback: "0", suffix: "%" , percent: true },
+                            { key: "renderDistance", label: pick("Distance d'affichage", "Render distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks", percent: false },
+                            { key: "simulationDistance", label: pick("Distance de simulation", "Simulation distance"), min: 2, max: 32, step: 1, fallback: "12", suffix: " chunks", percent: false },
+                            { key: "maxFps", label: pick("Limite d'images par seconde", "Max frame rate"), min: 10, max: 260, step: 10, fallback: "120", suffix: " FPS", percent: false },
+                            { key: "mipmapLevels", label: "Mipmap", min: 0, max: 4, step: 1, fallback: "4", suffix: "", percent: false },
+                            { key: "gamma", label: pick("Luminosité", "Brightness"), min: 0, max: 1, step: 0.05, fallback: "0", suffix: "%", percent: true },
                           ].map((setting) => {
                             const parsed = Number(readPrismOption(setting.key, setting.fallback));
                             const value = Number.isFinite(parsed) ? Math.min(setting.max, Math.max(setting.min, parsed)) : Number(setting.fallback);
