@@ -315,6 +315,8 @@ export const api = {
     invoke<PrismInstanceAsset[]>("get_prism_instance_asset_metadata", { gameId, section }),
   getPrismInstanceFiles: (gameId: string, section: string) =>
     invoke<string[]>("get_prism_instance_files", { gameId, section }),
+  getPrismInstanceScreenshotPaths: (gameId: string) =>
+    invoke<string[]>("get_prism_instance_screenshot_paths", { gameId }),
   syncAllPrismInstanceScreenshots: () =>
     invoke<CaptureItem[]>("sync_all_prism_instance_screenshots"),
   readPrismInstanceTextFile: (gameId: string, section: string, name: string) =>
