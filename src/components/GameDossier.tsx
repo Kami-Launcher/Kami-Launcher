@@ -509,6 +509,43 @@ export function GameDossier({
     }
   };
 
+  const handlePrismModpackUpdate = async () => {
+    const selected = modpackVersions.find((version) => version.id === selectedModpackVersionId);
+    if (!selected || modpackUpdating || selected.id === prismDetails?.modpack?.version_id) return;
+    const targetMinecraft = selected.game_versions.length
+      ? selected.game_versions.join(", ")
+      : pick("définie dans le manifeste", "defined by the pack manifest");
+    const confirmed = window.confirm(pick(
+      `Remplacer le contenu géré de ce modpack par la version « ${selected.name} » ? La version de Minecraft sera définie par le manifeste (${targetMinecraft}). Une sauvegarde des fichiers locaux remplacés sera conservée.`,
+      `Replace this modpack's managed files with version "${selected.name}"? Minecraft will be set by its manifest (${targetMinecraft}). A backup of replaced local files will be kept.`
+    ));
+    if (!confirmed) return;
+
+    setModpackUpdating(true);
+    setInstanceFileError(null);
+    try {
+      const result = await api.updatePrismInstanceModpack(game.id, selected.id);
+      setConsoleFeedback(result);
+      const [fresh, files, versions] = await Promise.all([
+        api.getPrismInstanceDetails(game.id),
+        api.getPrismInstanceFiles(game.id, "mods"),
+        api.getPrismInstanceModpackVersions(game.id),
+      ]);
+      if (!fresh) throw new Error(pick("Modpack mis à jour, mais impossible de relire les informations de l'instance.", "Modpack updated, but instance details could not be reloaded."));
+      rememberPrismMods(game.id, fresh);
+      setPrismDetails(fresh);
+      setInstanceFiles(files);
+      setModpackVersions(versions);
+      setSelectedModpackVersionId(fresh.modpack?.version_id ?? selected.id);
+      setPrismModUpdates(new Set());
+      setCheckingPrismModUpdates(false);
+    } catch (error) {
+      setInstanceFileError(String(error));
+    } finally {
+      setModpackUpdating(false);
+    }
+  };
+
   const handlePrismModrinthSearch = async () => {
     if (!modrinthQuery.trim()) return;
     setModrinthSearching(true);
@@ -861,17 +898,19 @@ export function GameDossier({
                   const cached = readPrismModsCache(game.id);
                   if (cached) setPrismDetails(cached.details);
                   let modsForUpdateCheck = cached?.details.mods ?? [];
+                  let isManagedPackForUpdateCheck = !!cached?.details.modpack;
                   if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
                     const fresh = await api.getPrismInstanceDetails(game.id);
                     if (fresh) {
                       rememberPrismMods(game.id, fresh);
                       setPrismDetails(fresh);
                       modsForUpdateCheck = fresh.mods;
+                      isManagedPackForUpdateCheck = !!fresh.modpack;
                     } else if (!cached) {
                       throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
                     }
                   }
-                  void detectPrismModUpdates(modsForUpdateCheck);
+                  void detectPrismModUpdates(modsForUpdateCheck, isManagedPackForUpdateCheck);
                   setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods"));
                 } catch(error) { setInstanceFileError(String(error)); }
                 finally { setInstanceFilesLoading(false); }
@@ -891,12 +930,47 @@ export function GameDossier({
                   <div className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</div>
                   <div className="text-[11px] text-white/45">{game.name} · {prismDetails?.minecraft_version ?? "Minecraft"}</div>
                   {prismDetails?.modpack && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px]">
-                      <span className="rounded-md border border-violet-300/20 bg-violet-300/10 px-2 py-0.5 font-semibold text-violet-200">Modpack</span>
-                      <span className="font-medium text-white/80">{prismDetails.modpack.name}</span>
-                      <span className="text-white/40">· {prismDetails.modpack.pack_type === "flame" || prismDetails.modpack.pack_type === "curseforge" ? "CurseForge" : prismDetails.modpack.pack_type === "modrinth" ? "Modrinth" : prismDetails.modpack.pack_type}</span>
-                      {prismDetails.modpack.version_name && <span className="text-white/45">· {prismDetails.modpack.version_name}</span>}
-                      {prismDetails.modpack.url && <a href={prismDetails.modpack.url} target="_blank" rel="noreferrer" className="text-blue-300 hover:text-blue-200">Page du modpack ↗</a>}
+                    <div className="mt-1 flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                        <span className="rounded-md border border-violet-300/20 bg-violet-300/10 px-2 py-0.5 font-semibold text-violet-200">Modpack</span>
+                        <span className="font-medium text-white/80">{prismDetails.modpack.name}</span>
+                        <span className="text-white/40">· {prismDetails.modpack.pack_type === "flame" || prismDetails.modpack.pack_type === "curseforge" ? "CurseForge" : prismDetails.modpack.pack_type === "modrinth" ? "Modrinth" : prismDetails.modpack.pack_type}</span>
+                        {prismDetails.modpack.version_name && <span className="text-white/45">· {prismDetails.modpack.version_name}</span>}
+                        {prismDetails.modpack.url && <a href={prismDetails.modpack.url} target="_blank" rel="noreferrer" className="text-blue-300 hover:text-blue-200">Page du modpack ↗</a>}
+                      </div>
+                      {prismDetails.modpack.pack_type.toLowerCase() === "modrinth" ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={selectedModpackVersionId}
+                            onChange={(event) => setSelectedModpackVersionId(event.target.value)}
+                            disabled={modpackVersionsLoading || modpackUpdating || modpackVersions.length === 0}
+                            aria-label={pick("Version du modpack", "Modpack version")}
+                            className="min-w-[220px] flex-1 rounded-lg border border-white/10 bg-[#202020] px-3 py-2 text-[11px] text-white outline-none disabled:opacity-50"
+                          >
+                            {modpackVersions.length === 0 && <option value="">{modpackVersionsLoading ? pick("Chargement des versions…", "Loading versions…") : pick("Aucune version disponible", "No versions available")}</option>}
+                            {modpackVersions.map((version) => (
+                              <option key={version.id} value={version.id}>
+                                {version.version_number} · {version.name}{version.game_versions.length ? " · MC " + version.game_versions.join(", ") : ""}{version.id === prismDetails.modpack?.version_id ? pick(" · installée", " · installed") : ""}
+                              </option>
+                            ))}
+                          </select>
+                          {selectedModpackVersionId !== prismDetails.modpack.version_id && selectedModpackVersionId && (
+                            <button
+                              type="button"
+                              onClick={() => void handlePrismModpackUpdate()}
+                              disabled={modpackUpdating || modpackVersionsLoading}
+                              className="rounded-lg bg-blue-500 px-3 py-2 text-[11px] font-semibold text-white hover:bg-blue-400 disabled:opacity-50"
+                            >
+                              {modpackUpdating ? pick("Mise à jour du modpack…", "Updating modpack…") : pick("Mettre à jour le modpack", "Update modpack")}
+                            </button>
+                          )}
+                          {modpackVersionsLoading && <span className="text-[10px] text-white/40">{pick("Recherche des versions…", "Checking versions…")}</span>}
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-amber-200/65">
+                          {pick("Mises à jour globales des modpacks CurseForge non disponibles actuellement.", "Full CurseForge modpack updates are not available yet.")}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -922,17 +996,19 @@ export function GameDossier({
                           const cached = readPrismModsCache(game.id);
                           if (cached) setPrismDetails(cached.details);
                           let modsForUpdateCheck = cached?.details.mods ?? [];
+                          let isManagedPackForUpdateCheck = !!cached?.details.modpack;
                           if (!cached || Date.now() - cached.savedAt >= PRISM_MODS_CACHE_TTL) {
                             const fresh = await api.getPrismInstanceDetails(game.id);
                             if (fresh) {
                               rememberPrismMods(game.id, fresh);
                               setPrismDetails(fresh);
                               modsForUpdateCheck = fresh.mods;
+                              isManagedPackForUpdateCheck = !!fresh.modpack;
                             } else if (!cached) {
                               throw new Error(pick("Impossible de lire la liste des mods.", "Unable to load the mod list."));
                             }
                           }
-                          void detectPrismModUpdates(modsForUpdateCheck);
+                          void detectPrismModUpdates(modsForUpdateCheck, isManagedPackForUpdateCheck);
                           setInstanceFiles(await api.getPrismInstanceFiles(game.id, "mods")); setInstanceAssets([]);
                         } else if (id === "resourcepacks" || id === "shaderpacks") {
                           const cached = readPrismAssetsCache(game.id, id);
@@ -1057,7 +1133,7 @@ export function GameDossier({
                                 </div>
                                 <div className="shrink-0 text-[10px] text-white/40">{formatSize(mod.size_bytes)}</div>
                                 {mod.project_url && <a href={mod.project_url} target="_blank" rel="noreferrer" className="shrink-0 text-[10px] text-white/60 hover:text-white">Modrinth ↗</a>}
-                                {prismModUpdates.has(mod.file_name) && <button type="button" onClick={async () => { setInstanceFileError(null); try { const result = await api.updatePrismInstanceMod(game.id, mod.file_name); setConsoleFeedback(result); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-blue-400/20 px-2 py-1 text-[10px] text-blue-200 hover:bg-blue-500/10">{pick("Mettre à jour", "Update")}</button>}
+                                {!prismDetails.modpack && prismModUpdates.has(mod.file_name) && <button type="button" onClick={async () => { setInstanceFileError(null); try { const result = await api.updatePrismInstanceMod(game.id, mod.file_name); setConsoleFeedback(result); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-blue-400/20 px-2 py-1 text-[10px] text-blue-200 hover:bg-blue-500/10">{pick("Mettre à jour", "Update")}</button>}
                                 <button type="button" onClick={async () => { try { await api.setPrismInstanceModEnabled(game.id, mod.file_name, false); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10">{pick("Désactiver", "Disable")}</button>
                                 <button type="button" onClick={async () => { if (!window.confirm(pick("Supprimer " + mod.file_name + " ?", "Delete " + mod.file_name + "?"))) return; try { await api.deletePrismInstanceFile(game.id, "mods", mod.file_name); await refreshPrismManagerSection(); } catch (error) { setInstanceFileError(String(error)); } }} className="shrink-0 rounded-md border border-red-400/20 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/10">{pick("Supprimer", "Delete")}</button>
                               </div>
