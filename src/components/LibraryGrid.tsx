@@ -138,8 +138,6 @@ function LibraryCard({
         }
       }}
       className={`group cursor-pointer flex flex-col ${isUninstalledSteam ? "opacity-75 hover:opacity-100" : ""}`}
-      // Offscreen cards skip layout and paint until scrolled near
-      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 300px" }}
     >
       <div data-library-poster className="relative aspect-[2/3] rounded-xl overflow-hidden bg-white/[0.04] transition-transform duration-200 group-hover:scale-[1.03]">
         {src ? (
@@ -905,7 +903,6 @@ export function LibraryGrid({
                         onClose();
                       }
                     }}
-                    style={{ contentVisibility: "auto", containIntrinsicSize: "auto 56px" }}
                     onClick={() => {
                       onSelectGame(game);
                       onClose();
