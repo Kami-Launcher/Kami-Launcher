@@ -699,8 +699,9 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
             .collect();
 
         for pid in elevated_pids {
+            let pid_arg = pid.to_string();
             let _ = quiet_command(Path::new("taskkill.exe"))
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .args(["/PID", pid_arg.as_str(), "/T", "/F"])
                 .output();
         }
 
