@@ -1,5 +1,5 @@
 use sha1::Digest;
-use sha2::Sha512;
+use sha2::{Digest as Sha2Digest, Sha512};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
