@@ -89,7 +89,6 @@ export type SettingsTab =
   | "account"
   | "captures"
   | "boost"
-  | "benchmark"
   | "local"
   | "saves"
   | "appearance"
@@ -100,7 +99,6 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "account", label: "Compte" },
   { id: "captures", label: "Captures" },
   { id: "boost", label: "Performance" },
-  { id: "benchmark", label: "FPS Benchmark" },
   { id: "local", label: "Jeux locaux" },
   { id: "saves", label: "Sauvegardes" },
   { id: "appearance", label: "Apparence" },
@@ -425,8 +423,6 @@ export function SettingsView({
         return pick("Captures", "Captures", "Capturas", "Aufnahmen");
       case "boost":
         return pick("Performance", "Performance", "Rendimiento", "Leistung");
-      case "benchmark":
-        return "FPS Benchmark";
       case "local":
         return pick("Jeux locaux", "Local games", "Juegos locales", "Lokale Spiele");
       case "saves":
@@ -1449,7 +1445,6 @@ export function SettingsView({
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >
-            {tab === "benchmark" && <FpsBenchmarkPanel games={games} />}
             {tab === "saves" && <SaveManagerPanel />}
 
             {tab === "activity" && (
@@ -3248,6 +3243,7 @@ export function SettingsView({
 
             {tab === "boost" && (
               <div className="flex flex-col gap-5 pb-6">
+                <FpsBenchmarkPanel games={games} />
                 {/* Single Editorial Hero Surface */}
                 <div className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-6 flex flex-col gap-6">
                   {/* Top Row: Score Ring + Title + Preset Switcher */}
