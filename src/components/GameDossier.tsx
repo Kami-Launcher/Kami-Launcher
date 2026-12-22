@@ -126,7 +126,10 @@ function readPrismModsCache(instanceId: string): CachedPrismDetails | null {
   try {
     const cache = JSON.parse(window.localStorage.getItem(PRISM_MODS_CACHE_KEY) ?? "{}") as Record<string, CachedPrismDetails>;
     const entry = cache[instanceId];
-    return entry?.details && Array.isArray(entry.details.mods) && typeof entry.savedAt === "number"
+    return entry?.details
+      && Array.isArray(entry.details.mods)
+      && Object.prototype.hasOwnProperty.call(entry.details, "modpack")
+      && typeof entry.savedAt === "number"
       ? entry
       : null;
   } catch {
