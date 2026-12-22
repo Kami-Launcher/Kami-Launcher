@@ -424,10 +424,9 @@ export function CapturesView({
 
   const renderCaptureCard = (item: CaptureItem) => {
     const src = resolveImageSrc(item.path);
-    const primaryLabel =
-      item.custom_title ||
-      item.game_name ||
-      (item.kind === "clip" ? "Clip" : "Screenshot");
+    const primaryLabel = item.game_source === "minecraft"
+      ? `(${item.game_name || "Minecraft"}) ${item.custom_title || item.filename}`
+      : item.custom_title || item.game_name || (item.kind === "clip" ? item.filename : "Screenshot");
 
     return (
       <div
@@ -548,11 +547,9 @@ export function CapturesView({
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-white/85 truncate">
-            {primaryLabel}
-            {item.trigger_label
-              ? ` · ${item.trigger_label}`
-              : ` · ${formatCaptureDate(item.created_at, locale)}`}
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-white/85 truncate">
+            {item.game_source === "minecraft" && <span title={item.game_name || "Minecraft"} className="shrink-0 rounded-md border border-emerald-300/20 bg-emerald-300/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200">Minecraft</span>}
+            <span className="truncate">{primaryLabel}{item.trigger_label ? ` · ${item.trigger_label}` : ` · ${formatCaptureDate(item.created_at, locale)}`}</span>
           </span>
           <span className="text-white/45 tabular-nums shrink-0">
             {formatSize(item.size_bytes)}
