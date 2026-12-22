@@ -1554,10 +1554,10 @@ export default function App() {
       );
       showToast(
         pick(
-          customTitle ? "Clip renommé" : "Nom personnalisé supprimé",
-          customTitle ? "Clip renamed" : "Custom name cleared",
-          customTitle ? "Clip renombrado" : "Nombre personalizado eliminado",
-          customTitle ? "Clip umbenannt" : "Eigener Name entfernt"
+          customTitle ? "Capture renommée" : "Nom personnalisé supprimé",
+          customTitle ? "Capture renamed" : "Custom name cleared",
+          customTitle ? "Captura renombrada" : "Nombre personalizado eliminado",
+          customTitle ? "Aufnahme umbenannt" : "Eigener Name entfernt"
         )
       );
     } catch (err) {
