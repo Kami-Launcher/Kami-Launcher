@@ -237,7 +237,6 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         setActive(status ?? null);
         if (!status) void refreshHistory().catch(() => {});
       }).catch((error) => setNotice({ kind: "error", message: String(error) }));
-      void api.getFpsBenchmarkEnvironment().then(setEnvironment).catch(() => {});
     }, 2500);
     return () => {
       window.clearInterval(timer);
