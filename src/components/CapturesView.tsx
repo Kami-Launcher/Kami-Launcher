@@ -452,7 +452,7 @@ export function CapturesView({
           )}
 
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-            {item.kind === "clip" && (
+            {(
               <button
                 type="button"
                 onClick={(e) => {
@@ -461,8 +461,8 @@ export function CapturesView({
                   setRenameTitle(item.custom_title ?? "");
                   setRenameError(null);
                 }}
-                title={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
-                aria-label={pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                title={pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
+                aria-label={pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
                 className="w-7 h-7 rounded-full bg-black/65 text-white/75 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -1237,7 +1237,7 @@ export function CapturesView({
               >
                 <div className="mb-4">
                   <h3 className="text-sm font-semibold">
-                    {pick("Renommer le clip", "Rename clip", "Renombrar clip", "Clip umbenennen")}
+                    {pick("Renommer", "Rename", "Renombrar", "Umbenennen")}
                   </h3>
                   <p className="mt-1 text-xs text-white/45">{renameDialog.filename}</p>
                 </div>
