@@ -427,15 +427,14 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
-        let finished = match slot.as_mut() {
-            Some(capture) => capture.child.try_wait().map_err(|error| error.to_string())?.is_some(),
-            None => false,
+        let status = match slot.as_mut() {
+            Some(capture) => capture.child.try_wait().map_err(|error| error.to_string())?,
+            None => None,
         };
-        if !finished { return Ok(()); }
-        let capture = slot.take().expect("capture checked above");
+        let Some(status) = status else { return Ok(()); };
+        let capture = slot.take().expect("status checked above");
         drop(slot);
-        let status = capture.child.try_wait().map_err(|error| error.to_string())?;
-        if !status.as_ref().is_some_and(|value| value.success()) {
+        if !status.success() {
             let details = fs::read_to_string(&capture.stderr_path).unwrap_or_default();
             let _ = fs::remove_file(&capture.csv_path);
             let _ = fs::remove_file(&capture.stderr_path);
@@ -512,6 +511,24 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
     write_history(&app, &history)
 }
 
+fn calculate_metrics(frame_times: &[f64]) -> Result<(f64, f64, f64, f64), String> {
+    if frame_times.is_empty() || frame_times.iter().any(|value| !value.is_finite() || *value <= 0.0) {
+        return Err("Échantillon de frametimes vide ou invalide.".to_string());
+    }
+    let average_frame_time_ms = frame_times.iter().sum::<f64>() / frame_times.len() as f64;
+    let average_fps = 1000.0 / average_frame_time_ms;
+    let mut slowest = frame_times.to_vec();
+    slowest.sort_by(|left, right| right.total_cmp(left));
+    let slow_count = ((slowest.len() as f64 * 0.01).ceil() as usize).max(1);
+    let slowest_average = slowest.iter().take(slow_count).sum::<f64>() / slow_count as f64;
+    let one_percent_low_fps = 1000.0 / slowest_average;
+    let mut ascending = frame_times.to_vec();
+    ascending.sort_by(|left, right| left.total_cmp(right));
+    let p99_index = ((ascending.len() as f64 * 0.99).ceil() as usize)
+        .saturating_sub(1).min(ascending.len() - 1);
+    Ok((average_fps, one_percent_low_fps, ascending[p99_index], average_frame_time_ms))
+}
+
 fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBenchmarkRecord, String> {
     let csv = fs::read_to_string(csv_path)
         .map_err(|error| format!("Lecture de la capture PresentMon impossible : {error}"))?;
@@ -519,24 +536,13 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
     if frame_times.len() < 30 {
         return Err(format!("Capture insuffisante : seulement {} frames valides. Vérifie que le jeu affichait bien une scène 3D pendant la mesure.", frame_times.len()));
     }
-    let total_frame_time_ms = frame_times.iter().sum::<f64>();
-    let measured_duration_secs = total_frame_time_ms / 1000.0;
+    let measured_duration_secs = frame_times.iter().sum::<f64>() / 1000.0;
     let minimum_duration_secs = active.duration_secs as f64 * 0.85;
     if measured_duration_secs < minimum_duration_secs {
         return Err(format!("Capture interrompue après {:.1} s sur {} s prévues. Le jeu a pu se fermer ou PresentMon a perdu la session.", measured_duration_secs, active.duration_secs));
     }
-    let average_frame_time_ms = total_frame_time_ms / frame_times.len() as f64;
-    let average_fps = 1000.0 / average_frame_time_ms;
-    let mut slowest = frame_times.clone();
-    slowest.sort_by(|left, right| right.total_cmp(left));
-    let slow_count = ((slowest.len() as f64 * 0.01).ceil() as usize).max(1);
-    let slowest_average = slowest.iter().take(slow_count).sum::<f64>() / slow_count as f64;
-    let one_percent_low_fps = 1000.0 / slowest_average;
-    let mut ascending = frame_times.clone();
-    ascending.sort_by(|left, right| left.total_cmp(right));
-    let p99_index = ((ascending.len() as f64 * 0.99).ceil() as usize)
-        .saturating_sub(1).min(ascending.len() - 1);
-    let p99_frame_time_ms = ascending[p99_index];
+    let (average_fps, one_percent_low_fps, p99_frame_time_ms, average_frame_time_ms) =
+        calculate_metrics(&frame_times)?;
     Ok(FpsBenchmarkRecord {
         id: active.id.clone(),
         comparison_id: active.comparison_id.clone(),
@@ -634,13 +640,17 @@ mod tests {
     fn metrics_calculate_average_and_slowest_one_percent() {
         let mut frame_times = vec![10.0; 990];
         frame_times.extend(vec![20.0; 10]);
-        let avg = 1000.0 / (frame_times.iter().sum::<f64>() / frame_times.len() as f64);
-        let mut sorted = frame_times.clone();
-        sorted.sort_by(|a, b| b.total_cmp(a));
-        let low_count = ((sorted.len() as f64 * 0.01).ceil() as usize).max(1);
-        let low = 1000.0 / (sorted.iter().take(low_count).sum::<f64>() / low_count as f64);
-        assert!((avg - (1000.0 / 10.1)).abs() < 0.001);
+        let (average, low, p99, average_frame_time) = calculate_metrics(&frame_times).unwrap();
+        assert!((average - (1000.0 / 10.1)).abs() < 0.001);
         assert!((low - 50.0).abs() < 0.001);
+        assert!((p99 - 10.0).abs() < 0.001);
+        assert!((average_frame_time - 10.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn metrics_reject_empty_or_invalid_frame_times() {
+        assert!(calculate_metrics(&[]).is_err());
+        assert!(calculate_metrics(&[16.0, f64::NAN]).is_err());
     }
 
     #[test]
