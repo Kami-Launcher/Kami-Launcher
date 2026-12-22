@@ -1010,7 +1010,34 @@ export function GameDossier({
                 <SettingsIcon className="h-3.5 w-3.5" /> {pick("Ouvrir la gestion", "Open manager", "Abrir gestión", "Verwaltung öffnen")}
               </button>
             </div>
-            <p className="text-xs text-white/45">{pick("Mods, packs, mondes, serveurs, captures, notes, paramètres et journaux.", "Manage mods, packs, worlds, servers, screenshots, notes, settings and logs.", "Mods, paquetes, mundos, servidores, capturas, notas, ajustes y registros.", "Mods, Pakete, Welten, Server, Screenshots, Notizen, Einstellungen und Protokolle.")}</p>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {([
+                ["mods", "Mods", Package],
+                ["resourcepacks", "Resource Packs", Boxes],
+                ["shaderpacks", "Shader Packs", Sparkles],
+                ["worlds", "Worlds", BookOpen],
+                ["servers", "Servers", Server],
+                ["screenshots", "Screenshots", ScreenshotIcon],
+                ["notes", "Notes", FileText],
+                ["settings", "Settings", SettingsIcon],
+                ["logs", "Other Logs", Terminal],
+              ] as const).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={async () => {
+                    await openPrismInstanceManager("mods");
+                    if (id !== "mods") {
+                      document.querySelector<HTMLButtonElement>(`[data-instance-tab="${id}"]`)?.click();
+                    }
+                  }}
+                  className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-3 text-center text-white/80 transition hover:border-white/15 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70"
+                >
+                  <Icon className="h-6 w-6" />
+                  <span className="text-[11px] font-medium sm:text-xs">{label}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -1085,7 +1112,7 @@ export function GameDossier({
                     ["settings", "Settings", SettingsIcon],
                     ["logs", "Console", Terminal],
                   ] as const).map(([id,label,Icon]) => (
-                    <button key={id} type="button" onClick={async () => {
+                    <button key={id} data-instance-tab={id} type="button" onClick={async () => {
                       setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery(""); setShowModrinthAdd(false);
                       try {
                         if (id === "mods") {
