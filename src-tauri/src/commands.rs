@@ -26,7 +26,7 @@ use crate::launchers_local::{
 };
 use crate::models::{
     AppSettings, BoostSettings, BoostStatus, CacheCleanResult, CaptureItem, CaptureSettings,
-    CustomGame, DevicePlaytimeAnalytics, DiscordRpcStatus, Game, GameAchievementsSummary, GameDiscordRpcProfile,
+    CustomGame, DevicePlaytimeAnalytics, DiscordRpcStatus, Game, GameCollection, GameAchievementsSummary, GameDiscordRpcProfile,
     GameDetails, PlaySession, PlaytimeAnalytics, PreferencesPayload,
     ProfileCustomization, ReplayStatus, ShareLinkResult, SteamSocialData,
 };
@@ -704,11 +704,11 @@ pub fn launch_game(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    if matches!(source.as_str(), "curseforge" | "modrinth") {
+    if crate::plugins::is_plugin_source(&source) {
         let game = crate::plugins::scan_plugin_games(&settings.enabled_plugins)
             .into_iter()
             .find(|game| game.id == id && game.source == source)
-            .ok_or_else(|| "This Minecraft launcher instance is not enabled or no longer exists.".to_string())?;
+            .ok_or_else(|| "This plugin integration is disabled or its instance is no longer available.".to_string())?;
         trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
         crate::plugins::launch_plugin_game(&game)?;
         settings.game_last_played.insert(id, now_unix());
@@ -748,20 +748,6 @@ pub fn launch_game(
         let opened = crate::platform::open_launcher_link(&uri, &id);
         crate::epic_log::log(&format!("Lancement de {gname} : {uri} -> {opened:?}"));
         opened.map_err(|e| format!("Impossible de lancer Epic Games ({uri}): {e}"))?;
-        settings.game_last_played.insert(id, now_unix());
-        let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
-        *entry = entry.saturating_add(1);
-        let _ = save_settings_to_disk(&app, &settings);
-        return Ok(());
-    }
-
-    if source == "prism" {
-        let game = scan_other_launcher_games()
-            .into_iter()
-            .find(|game| game.id == id && game.source == "prism")
-            .ok_or_else(|| "Cette instance Prism est introuvable.".to_string())?;
-        trigger_launch_boost_if_enabled(&settings, &id, game.name.clone(), None);
-        crate::plugins::launch_plugin_game(&game)?;
         settings.game_last_played.insert(id, now_unix());
         let entry = settings.activity_log.entry(today_ymd()).or_insert(0);
         *entry = entry.saturating_add(1);
@@ -1092,7 +1078,7 @@ pub fn collect_running_games_and_pids(app: &AppHandle) -> (Vec<String>, Vec<u32>
     // line or working directory points into the corresponding instance directory.
     for game in crate::plugins::scan_plugin_games(&settings.enabled_plugins)
         .into_iter()
-        .filter(|game| matches!(game.source.as_str(), "curseforge" | "modrinth"))
+        .filter(|game| crate::plugins::is_plugin_source(&game.source))
     {
         let pids = crate::plugins::plugin_game_pids(&game, &process_snapshot);
         if !pids.is_empty() {
@@ -1100,15 +1086,6 @@ pub fn collect_running_games_and_pids(app: &AppHandle) -> (Vec<String>, Vec<u32>
             matched_pids.extend(pids);
         }
     }
-    for game in other_games.iter().filter(|game| game.source == "prism") {
-        if let Some(instance_dir) = game.install_dir.as_deref() {
-            for pid in process_snapshot.pids_referencing_dir(Path::new(instance_dir), is_java_process) {
-                running_ids.insert(game.id.clone());
-                matched_pids.insert(pid);
-            }
-        }
-    }
-
     for (pid_u32, exe) in &proc_entries {
         let pid_u32 = *pid_u32;
         let proc_path = normalize_win_path(&exe.to_string_lossy());
@@ -1298,7 +1275,7 @@ pub fn stop_game(
                 target_pids.push(pid.as_u32());
             }
         }
-    } else if matches!(source.as_str(), "curseforge" | "modrinth") {
+    } else if crate::plugins::is_plugin_source(&source) {
         let game = crate::plugins::scan_plugin_games(&load_settings(&app).enabled_plugins)
             .into_iter()
             .find(|game| game.id == id && game.source == source)
@@ -1761,6 +1738,84 @@ pub fn set_favorite_order(app: AppHandle, favorite_ids: Vec<String>) -> Result<V
     settings.favorites = ordered;
     save_settings_to_disk(&app, &settings)?;
     Ok(settings.favorites)
+}
+
+#[cfg(test)]
+mod custom_collection_tests {
+    use super::{normalize_custom_collections, GameCollection};
+
+    #[test]
+    fn trims_names_and_deduplicates_collection_and_game_ids() {
+        let collections = normalize_custom_collections(vec![
+            GameCollection {
+                id: "  favourites  ".to_string(),
+                name: "  Mes favoris  ".to_string(),
+                game_ids: vec![
+                    "game-a".to_string(),
+                    " game-a ".to_string(),
+                    "game-b".to_string(),
+                    "".to_string(),
+                ],
+            },
+            GameCollection {
+                id: "favourites".to_string(),
+                name: "Duplicate".to_string(),
+                game_ids: vec![],
+            },
+            GameCollection {
+                id: "empty-name".to_string(),
+                name: "   ".to_string(),
+                game_ids: vec![],
+            },
+        ]);
+
+        assert_eq!(collections.len(), 1);
+        assert_eq!(collections[0].id, "favourites");
+        assert_eq!(collections[0].name, "Mes favoris");
+        assert_eq!(collections[0].game_ids, vec!["game-a", "game-b"]);
+    }
+
+    #[test]
+    fn limits_collection_names_to_sixty_four_characters() {
+        let collections = normalize_custom_collections(vec![GameCollection {
+            id: "long-name".to_string(),
+            name: "x".repeat(80),
+            game_ids: vec![],
+        }]);
+
+        assert_eq!(collections[0].name.chars().count(), 64);
+    }
+}
+
+fn normalize_custom_collections(collections: Vec<GameCollection>) -> Vec<GameCollection> {
+    let mut seen_collection_ids = HashSet::new();
+    collections
+        .into_iter()
+        .filter_map(|mut collection| {
+            let id = collection.id.trim().to_string();
+            let name: String = collection.name.trim().chars().take(64).collect();
+            if id.is_empty() || name.is_empty() || !seen_collection_ids.insert(id.clone()) {
+                return None;
+            }
+            collection.id = id;
+            collection.name = name;
+            let mut seen_game_ids = HashSet::new();
+            collection.game_ids = collection.game_ids.into_iter().filter_map(|game_id| {
+                let game_id = game_id.trim().to_string();
+                if game_id.is_empty() || !seen_game_ids.insert(game_id.clone()) { None } else { Some(game_id) }
+            }).collect();
+            Some(collection)
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn set_custom_collections(app: AppHandle, collections: Vec<GameCollection>) -> Result<Vec<GameCollection>, String> {
+    let mut settings = load_settings(&app);
+    let normalized = normalize_custom_collections(collections);
+    settings.custom_collections = normalized.clone();
+    save_settings_to_disk(&app, &settings)?;
+    Ok(normalized)
 }
 
 #[tauri::command]

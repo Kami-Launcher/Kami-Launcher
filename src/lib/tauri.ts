@@ -9,6 +9,7 @@ import type {
   CustomGame,
   DiscordRpcStatus,
   Game,
+  GameCollection,
   GameDiscordRpcProfile,
   GameDiscordRpcMode,
   GameDiscordRpcKamiArtwork,
@@ -234,6 +235,8 @@ export const api = {
     invoke<string[]>("toggle_favorite", { gameId }),
   setFavoriteOrder: (favoriteIds: string[]) =>
     invoke<string[]>("set_favorite_order", { favoriteIds }),
+  setCustomCollections: (collections: GameCollection[]) =>
+    invoke<GameCollection[]>("set_custom_collections", { collections }),
   setGameVisibility: (gameId: string, hideLibrary: boolean, hideStats: boolean) =>
     invoke<AppSettings>("set_game_visibility", { gameId, hideLibrary, hideStats }),
   getIgdbStatus: () => invoke<IgdbStatus>("get_igdb_status"),

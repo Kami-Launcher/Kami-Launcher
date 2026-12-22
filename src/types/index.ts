@@ -16,8 +16,16 @@ export type GameSource =
   | "xbox"
   | "roblox"
   | "prism"
+  | "oneclient"
+  | "norisk"
+  | "mcclient"
   | "multimc"
   | "atlauncher"
+  | "gdlauncher"
+  | "thunderstore"
+  | "retroarch"
+  | "dolphin"
+  | "pcsx2"
   | "curseforge"
   | "modrinth"
   | "playnite"
@@ -59,6 +67,13 @@ export interface Game {
   icon_url: string;
   is_favorite: boolean;
   tag: string;
+}
+
+export interface GameCollection {
+  id: string;
+  name: string;
+  /** Ordered game IDs; order is preserved for manual drag-and-drop sorting. */
+  game_ids: string[];
 }
 
 export interface CustomGame {
@@ -299,6 +314,7 @@ export interface AppSettings {
   steam_api_key: string;
   steam_id: string;
   favorites: string[];
+  custom_collections?: GameCollection[];
   tray_pinned_favorites?: string[];
   hidden_game_ids?: string[];
   stats_excluded_game_ids?: string[];

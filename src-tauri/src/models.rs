@@ -52,6 +52,14 @@ fn default_sync_mode() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameCollection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub game_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
     pub appid: Option<String>,
@@ -304,6 +312,8 @@ pub struct AppSettings {
     pub steam_id: String,
     pub favorites: Vec<String>,
     #[serde(default)]
+    pub custom_collections: Vec<GameCollection>,
+    #[serde(default)]
     pub tray_pinned_favorites: Vec<String>,
     #[serde(default)]
     pub hidden_game_ids: Vec<String>,
@@ -446,6 +456,7 @@ impl Default for AppSettings {
             steam_api_key: String::new(),
             steam_id: String::new(),
             favorites: Vec::new(),
+            custom_collections: Vec::new(),
             tray_pinned_favorites: Vec::new(),
             hidden_game_ids: Vec::new(),
             stats_excluded_game_ids: Vec::new(),
