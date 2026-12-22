@@ -337,6 +337,12 @@ export const api = {
     invoke<PrismServerEntry[]>("get_prism_instance_servers", { gameId }),
   savePrismInstanceServers: (gameId: string, servers: PrismServerEntry[]) =>
     invoke<void>("save_prism_instance_servers", { gameId, servers }),
+  updatePrismInstanceMod: (gameId: string, fileName: string) =>
+    invoke<string>("update_prism_instance_mod", { gameId, fileName }),
+  readPrismInstanceConfig: (gameId: string) =>
+    invoke<string>("read_prism_instance_config", { gameId }),
+  savePrismInstanceConfig: (gameId: string, contents: string) =>
+    invoke<void>("save_prism_instance_config", { gameId, contents }),
   setCustomHero: (gameId: string, heroUrl: string) =>
     invoke<AppSettings>("set_custom_hero", { gameId, heroUrl }),
   setPlaytimeOffset: (gameId: string, minutes: number) =>
