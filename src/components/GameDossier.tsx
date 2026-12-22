@@ -1042,9 +1042,9 @@ export function GameDossier({
         )}
 
         {instanceManagerOpen && game.source === "prism" && createPortal((
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-xl" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
-            <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/20 bg-slate-950/65 shadow-[0_24px_100px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
-              <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-white/[0.045] px-5 py-4 backdrop-blur-xl">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) { setInstanceManagerOpen(false); setInstanceFileContents(null); } }}>
+            <section role="dialog" aria-modal="true" aria-label={pick("Gestion de l'instance", "Instance management")} className="gl-nav-glass flex max-h-[90vh] h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
                 <div>
                   <div className="text-sm font-semibold text-white">{pick("Gestion de l'instance", "Instance management", "Gestión de instancia", "Instanzverwaltung")}</div>
                   <div className="text-[11px] text-white/45">{game.name} · {prismDetails?.minecraft_version ?? "Minecraft"}</div>
@@ -1100,7 +1100,7 @@ export function GameDossier({
                 <button type="button" onClick={() => { setInstanceManagerOpen(false); setInstanceFileContents(null); }} aria-label={pick("Fermer", "Close", "Cerrar", "Schließen")} className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"><CloseIcon className="h-4 w-4" /></button>
               </div>
               <div className="flex min-h-0 flex-1 bg-white/[0.015]">
-                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-white/[0.025] p-2 backdrop-blur-xl">
+                <nav className="w-48 shrink-0 overflow-y-auto border-r border-white/10 bg-black/10 p-2">
                   {([
                     ["mods", "Mods", Package],
                     ["resourcepacks", "Resource Packs", Boxes],
