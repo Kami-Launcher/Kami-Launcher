@@ -173,6 +173,17 @@ export interface PrismInstalledMod {
   project_id: string | null;
 }
 
+export interface PrismInstanceAsset {
+  file_name: string;
+  size_bytes: number;
+  title: string;
+  description: string | null;
+  icon_url: string | null;
+  project_url: string | null;
+  version: string | null;
+  project_id: string | null;
+}
+
 export interface PrismInstanceDetails {
   size_on_disk: number;
   minecraft_version: string | null;
