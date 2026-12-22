@@ -137,7 +137,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     const hasAfter = pair.some((record) => record.phase === "after");
     if (hasBefore && !hasAfter) { setComparisonId(latest.comparison_id); setPhase("after"); }
     else if (hasAfter && !hasBefore) { setComparisonId(latest.comparison_id); setPhase("before"); }
-    else { setComparisonId(makeComparisonId()); setPhase("before"); }
+    else { setComparisonId(latest.comparison_id); setPhase("before"); }
   }, [gameId, historyGameId, records]);
 
   useEffect(() => {
