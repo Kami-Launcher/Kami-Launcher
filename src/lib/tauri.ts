@@ -122,6 +122,54 @@ export interface MedalClipPage {
   nextOffset: number | null;
 }
 
+export interface FpsBenchmarkProcess {
+  pid: number;
+  name: string;
+  executable_path: string | null;
+}
+
+export interface FpsBenchmarkActive {
+  id: string;
+  comparison_id: string;
+  game_id: string;
+  game_name: string;
+  phase: "before" | "after";
+  process_id: number;
+  process_name: string;
+  started_at_ms: number;
+  duration_secs: number;
+  warmup_secs: number;
+}
+
+export interface FpsBenchmarkEnvironment {
+  supported: boolean;
+  presentmon_installed: boolean;
+  presentmon_version: string | null;
+  installable: boolean;
+  active: FpsBenchmarkActive | null;
+  message: string | null;
+}
+
+export interface FpsBenchmarkRecord {
+  id: string;
+  comparison_id: string;
+  game_id: string;
+  game_name: string;
+  phase: "before" | "after";
+  created_at_ms: number;
+  duration_secs: number;
+  warmup_secs: number;
+  process_id: number;
+  process_name: string;
+  sample_count: number;
+  average_fps: number;
+  one_percent_low_fps: number;
+  p99_frame_time_ms: number;
+  average_frame_time_ms: number;
+  frame_time_source: string;
+  frame_times_ms: number[];
+}
+
 export const api = {
   getPlatformInfo: () => invoke<PlatformInfo>("get_platform_info"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
@@ -151,6 +199,34 @@ export const api = {
     invoke<void>("sync_tray_favorites", { games }),
   toggleTrayFavoritePin: (gameId: string) =>
     invoke<string[]>("toggle_tray_favorite_pin", { gameId }),
+  getFpsBenchmarkEnvironment: () =>
+    invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
+  installFpsBenchmarkTool: () =>
+    invoke<string>("install_fps_benchmark_tool"),
+  getFpsBenchmarkProcesses: (gameId: string) =>
+    invoke<FpsBenchmarkProcess[]>("get_fps_benchmark_processes", { gameId }),
+  startFpsBenchmark: (input: {
+    gameId: string;
+    processId: number;
+    phase: "before" | "after";
+    comparisonId: string;
+    durationSecs: number;
+    warmupSecs: number;
+  }) => invoke<FpsBenchmarkActive>("start_fps_benchmark", {
+    gameId: input.gameId,
+    processId: input.processId,
+    phase: input.phase,
+    comparisonId: input.comparisonId,
+    durationSecs: input.durationSecs,
+    warmupSecs: input.warmupSecs,
+  }),
+  cancelFpsBenchmark: () => invoke<void>("cancel_fps_benchmark"),
+  getFpsBenchmarkStatus: () =>
+    invoke<FpsBenchmarkActive | null>("get_fps_benchmark_status"),
+  getFpsBenchmarkHistory: (gameId?: string) =>
+    invoke<FpsBenchmarkRecord[]>("get_fps_benchmark_history", { gameId: gameId ?? null }),
+  deleteFpsBenchmarkRecord: (recordId: string) =>
+    invoke<void>("delete_fps_benchmark_record", { recordId }),
   getRunningGames: () => invoke<string[]>("get_running_games"),
   stopGame: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("stop_game", { id, source, exePath }),
