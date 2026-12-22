@@ -795,7 +795,7 @@ export function GameDossier({
                     ["logs", "Console", Terminal],
                   ] as const).map(([id,label,Icon]) => (
                     <button key={id} type="button" onClick={async () => {
-                      setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true);
+                      setInstanceManagerTab(id); setInstanceFileContents(null); setInstanceFileError(null); setInstanceFilesLoading(true); setModrinthResults([]); setModrinthQuery("");
                       try {
                         if (id === "mods") {
                           const cached = readPrismModsCache(game.id);
