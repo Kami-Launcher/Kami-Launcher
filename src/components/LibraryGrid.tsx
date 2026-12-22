@@ -837,7 +837,8 @@ export function LibraryGrid({
                 return (
                 <motion.div
                   key={game.id}
-                  layout
+                  // Layout projection is expensive across a large library; enable it only while reordering.
+                  layout={libraryDrag?.active === true}
                   transition={{ layout: { duration: 0.18, ease: CALM } }}
                   data-library-reorder-id={game.id}
                   draggable={false}
