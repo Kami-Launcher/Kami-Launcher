@@ -3314,18 +3314,6 @@ pub async fn update_prism_instance_modpack(game_id: String, version_id: String) 
                 }
             }
         }
-        for override_list in ["overrides.txt", "client-overrides.txt"] {
-            if let Ok(raw) = fs::read_to_string(mrpack_dir.join(override_list)) {
-                for entry in raw.lines().map(str::trim).filter(|entry| !entry.is_empty()) {
-                    let Ok(relative) = prism_safe_modpack_relative_path(entry) else { continue; };
-                    let path = game_dir.join(&relative);
-                    if !path.is_file() { continue; }
-                    if let Ok(bytes) = fs::read(&path) {
-                        previous_managed.insert(relative.to_string_lossy().to_string(), prism_sha512_hex(&bytes));
-                    }
-                }
-            }
-        }
     }
 
     // Keep a metadata snapshot so the user can restore the previous pack profile
