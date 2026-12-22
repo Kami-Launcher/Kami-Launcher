@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 const PRESENTMON_VERSION: &str = "2.6.1";
@@ -117,6 +117,7 @@ struct ActiveCapture {
     csv_path: PathBuf,
     diagnostics_path: PathBuf,
     session_name: String,
+    game_missing_since: Option<Instant>,
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
@@ -617,130 +618,11 @@ fn spawn_capture(
         csv_path,
         diagnostics_path,
         session_name,
+        game_missing_since: None,
     });
     drop(slot);
-    start_process_exit_monitor(app.clone(), active.id.clone(), process.pid);
     Ok(active)
 }
-
-#[cfg(target_os = "windows")]
-fn start_process_exit_monitor(app: AppHandle, capture_id: String, process_id: u32) {
-    std::thread::spawn(move || {
-        let mut last_seen = std::time::Instant::now();
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-
-            let still_active = active_slot()
-                .lock()
-                .ok()
-                .and_then(|slot| slot.as_ref().map(|capture| capture.active.id == capture_id))
-                .unwrap_or(false);
-            if !still_active {
-                break;
-            }
-
-            let process_alive = crate::proc_scan::ProcSnapshot::capture()
-                .entries
-                .iter()
-                .any(|process| process.pid == process_id);
-            if process_alive {
-                last_seen = std::time::Instant::now();
-                continue;
-            }
-
-            // Require a continuous 2-second absence to avoid reacting to a
-            // transient process enumeration gap during game startup/loading.
-            if last_seen.elapsed() >= std::time::Duration::from_secs(2) {
-                stop_capture_after_game_exit(&app, &capture_id);
-                break;
-            }
-        }
-    });
-}
-
-#[cfg(not(target_os = "windows"))]
-fn start_process_exit_monitor(_app: AppHandle, _capture_id: String, _process_id: u32) {}
-
-#[cfg(target_os = "windows")]
-fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
-    let capture = {
-        let Ok(mut slot) = active_slot().lock() else { return; };
-        if !slot.as_ref().is_some_and(|capture| capture.active.id == capture_id) {
-            return;
-        }
-        slot.take()
-    };
-    let Some(mut capture) = capture else { return; };
-
-    // PresentMon normally exits itself on --terminate_on_proc_exit. Give it
-    // three seconds to flush the CSV and close ETW before using a hard fallback.
-    let mut exited = false;
-    for _ in 0..30 {
-        match capture.child.try_wait() {
-            Ok(Some(_)) => { exited = true; break; }
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
-            Err(_) => break,
-        }
-    }
-
-    if !exited {
-        // --restart_as_admin makes PresentMon wait for its elevated copy.
-        // Locate that exact copy by the unique ETW session name, not by image
-        // name alone, so unrelated PresentMon instances are never terminated.
-        let session_key = capture.session_name.to_ascii_lowercase();
-        let wrapper_pid = capture.child.id();
-        let elevated_pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
-            .entries
-            .into_iter()
-            .filter(|entry| entry.pid != wrapper_pid)
-            .filter(|entry| matches!(entry.name.as_str(), "presentmon.exe" | "presentmon"))
-            .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
-            .map(|entry| entry.pid)
-            .collect();
-
-        for pid in elevated_pids {
-            let pid_arg = pid.to_string();
-            let _ = quiet_command(Path::new("taskkill.exe"))
-                .args(["/PID", pid_arg.as_str(), "/T", "/F"])
-                .output();
-        }
-
-        for _ in 0..30 {
-            match capture.child.try_wait() {
-                Ok(Some(_)) => { exited = true; break; }
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
-                Err(_) => break,
-            }
-        }
-    }
-
-    if !exited {
-        // Final fallback for the original process handle. The elevated process
-        // was already targeted by its unique session command line above.
-        let _ = capture.child.kill();
-    }
-    let _ = capture.child.wait();
-
-    if capture.active.phase == "session" {
-        let _ = disarm_recording(app);
-    }
-
-    let result = build_record(&capture.active, &capture.csv_path);
-    let _ = fs::remove_file(&capture.diagnostics_path);
-    match result {
-        Ok(record) => {
-            let _ = append_record(app, record.clone());
-            let _ = app.emit("fps-recording-finished", record);
-        }
-        Err(error) => {
-            let _ = app.emit("fps-recording-error", error);
-        }
-    }
-    let _ = fs::remove_file(&capture.csv_path);
-}
-
-#[cfg(not(target_os = "windows"))]
-fn stop_capture_after_game_exit(_app: &AppHandle, _capture_id: &str) {}
 
 #[tauri::command]
 pub async fn start_fps_benchmark(
@@ -864,10 +746,44 @@ pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
     });
 }
 
+fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, now: Instant) -> bool {
+    if is_running {
+        *missing_since = None;
+        return false;
+    }
+    let missing_at = missing_since.get_or_insert(now);
+    now.duration_since(*missing_at) >= Duration::from_secs(5)
+}
+
 pub fn watch_running_games(app: &AppHandle, running_ids: &[String]) {
     if let Err(error) = finalize_if_finished(app) {
         let _ = app.emit("fps-recording-error", error);
     }
+
+    // Follow the launcher's canonical game-running result instead of polling
+    // the PresentMon target PID separately. Confirm disappearance on two
+    // consecutive watcher ticks to tolerate transient detection gaps.
+    #[cfg(target_os = "windows")]
+    {
+        let should_stop = {
+            let Ok(mut slot) = active_slot().lock() else { return; };
+            match slot.as_mut() {
+                Some(capture) if capture.active.phase == "session" => {
+                    let is_running = running_ids.iter().any(|id| id == &capture.active.game_id);
+                    if update_game_presence(is_running, &mut capture.game_missing_since, Instant::now()) {
+                        Some(capture.active.id.clone())
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(capture_id) = should_stop {
+            stop_capture_after_game_exit(app, &capture_id);
+        }
+    }
+
     let config = read_config(app).recording;
     if !config.armed {
         return;
@@ -1199,6 +1115,24 @@ mod tests {
     fn presentmon_help_output_decodes_utf16le_bom() {
         let bytes = [0xFF, 0xFE, b'P', 0, b'M', 0, b' ', 0, b'2', 0];
         assert_eq!(decode_presentmon_output(&bytes), "PM 2");
+    }
+
+    #[test]
+    fn launcher_running_detection_requires_two_missing_ticks_and_resets_on_reappearance() {
+        let start = Instant::now();
+        let mut missing_since = None;
+
+        assert!(!update_game_presence(true, &mut missing_since, start));
+        assert!(missing_since.is_none());
+
+        assert!(!update_game_presence(false, &mut missing_since, start));
+        assert!(missing_since.is_some());
+        assert!(!update_game_presence(true, &mut missing_since, start + Duration::from_secs(4)));
+        assert!(missing_since.is_none());
+
+        assert!(!update_game_presence(false, &mut missing_since, start + Duration::from_secs(5)));
+        assert!(!update_game_presence(false, &mut missing_since, start + Duration::from_secs(9)));
+        assert!(update_game_presence(false, &mut missing_since, start + Duration::from_secs(10)));
     }
 
     #[test]
