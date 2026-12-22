@@ -281,13 +281,13 @@ fn decode_presentmon_output(bytes: &[u8]) -> String {
 
     // PresentMon can write wide-character console output. Detect UTF-16LE
     // even when a pipe omits the BOM so ASCII option names remain readable.
-    let pairs: Vec<_> = bytes.chunks_exact(2).collect();
-    let odd_zeroes = pairs.iter().filter(|pair| pair[0][1] == 0).count();
-    let even_zeroes = pairs.iter().filter(|pair| pair[0][0] == 0).count();
+    let pairs: Vec<&[u8]> = bytes.chunks_exact(2).collect();
+    let odd_zeroes = pairs.iter().filter(|pair| pair[1] == 0).count();
+    let even_zeroes = pairs.iter().filter(|pair| pair[0] == 0).count();
     if pairs.len() >= 8 && odd_zeroes * 5 >= pairs.len() * 3 && even_zeroes * 5 < pairs.len() {
         let words: Vec<u16> = pairs
             .iter()
-            .map(|pair| u16::from_le_bytes([pair[0][0], pair[0][1]]))
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect();
         return String::from_utf16_lossy(&words);
     }
