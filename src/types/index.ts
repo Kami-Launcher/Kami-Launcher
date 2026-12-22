@@ -173,6 +173,15 @@ export interface PrismInstalledMod {
   project_id: string | null;
 }
 
+export interface PrismManagedPack {
+  pack_type: string;
+  name: string;
+  project_id: string | null;
+  version_id: string | null;
+  version_name: string | null;
+  url: string | null;
+}
+
 export interface PrismInstanceAsset {
   file_name: string;
   size_bytes: number;
@@ -190,6 +199,7 @@ export interface PrismInstanceDetails {
   mod_loader: string | null;
   mods: PrismInstalledMod[];
   modrinth_matched: number;
+  modpack: PrismManagedPack | null;
 }
 
 export interface PrismModrinthProject {
