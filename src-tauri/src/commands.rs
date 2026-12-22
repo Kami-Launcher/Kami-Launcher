@@ -2830,7 +2830,7 @@ pub async fn get_prism_instance_mod_updates(game_id: String, mods: Vec<PrismInst
                     left_date.cmp(right_date)
                 })
                 .and_then(|version| version.get("version_number").and_then(|value| value.as_str()));
-            latest.filter(|latest_version| *latest_version != current_version).map(|_| file_name)
+            latest.filter(|latest_version| *latest_version != current_version.as_str()).map(|_| file_name)
         });
         if checks.len() >= 8 {
             if let Some(Ok(Some(file_name))) = checks.join_next().await {
