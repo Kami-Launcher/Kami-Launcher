@@ -73,6 +73,21 @@ impl ProcSnapshot {
     }
 }
 
+/// Ignores launcher front-ends so stopping a modded game never kills
+/// Heroic, Prism, CurseForge, Modrinth or Steam itself.
+pub fn is_launcher_frontend(entry: &ProcEntry) -> bool {
+    let name = entry.name.as_str();
+    name.starts_with("heroic")
+        || name == "legendary"
+        || name.starts_with("prismlauncher")
+        || name == "curseforge.exe"
+        || name == "modrinth app.exe"
+        || name == "modrinth-app"
+        || name == "wineserver"
+        || name == "explorer.exe"
+        || name == "steam"
+}
+
 pub fn is_java_process(entry: &ProcEntry) -> bool {
     matches!(entry.name.as_str(), "java" | "javaw" | "java.exe" | "javaw.exe")
         || entry.haystacks.first().map(|exe| {
