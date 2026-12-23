@@ -51,13 +51,31 @@ export function FpsOverlayDragHandle() {
     const currentWindow = getCurrentWindow();
     let disposed = false;
     let unlistenMoved: (() => void) | null = null;
-    let saveTimer: number | null = null;
+    let moveFrame = 0;
+    let pendingPosition: { x: number; y: number } | null = null;
+    let dragActive = false;
+
+    const enqueuePosition = (position: { x: number; y: number }) => {
+      moveQueueRef.current = moveQueueRef.current
+        .catch(() => undefined)
+        .then(() => api.moveFpsStatsOverlayFromDragHandle(position.x, position.y));
+    };
+
+    const flushPendingPosition = () => {
+      if (moveFrame) {
+        window.cancelAnimationFrame(moveFrame);
+        moveFrame = 0;
+      }
+      const position = pendingPosition;
+      pendingPosition = null;
+      if (position) enqueuePosition(position);
+    };
 
     const persistPosition = () => {
-      const latest = latestPositionRef.current;
-      if (!latest) return;
-      // Movement events already keep the main window and both handles in
-      // sync. Persist only after the queued native moves have settled.
+      if (!dragActive) return;
+      dragActive = false;
+      flushPendingPosition();
+      // Persist only after the last native move has reached the main overlay.
       moveQueueRef.current = moveQueueRef.current
         .catch(() => undefined)
         .then(() => api.saveFpsStatsOverlayPosition())
@@ -65,35 +83,34 @@ export function FpsOverlayDragHandle() {
     };
 
     void currentWindow.onMoved(({ payload }) => {
+      dragActive = true;
       latestPositionRef.current = { x: payload.x, y: payload.y };
-      const { x, y } = latestPositionRef.current;
-      moveQueueRef.current = moveQueueRef.current
-        .catch(() => undefined)
-        .then(() => api.moveFpsStatsOverlayFromDragHandle(x, y));
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(persistPosition, 500);
+      pendingPosition = latestPositionRef.current;
+
+      // Native move notifications can arrive faster than the UI thread can
+      // update the overlay. Coalesce them to one position update per frame.
+      if (!moveFrame) {
+        moveFrame = window.requestAnimationFrame(() => {
+          moveFrame = 0;
+          flushPendingPosition();
+        });
+      }
     }).then((unlisten) => {
       if (disposed) unlisten();
       else unlistenMoved = unlisten;
     }).catch(() => undefined);
 
-    const finishDrag = () => {
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
-      saveTimer = null;
-      persistPosition();
-    };
-
-    window.addEventListener("pointerup", finishDrag);
-    window.addEventListener("pointercancel", finishDrag);
-    window.addEventListener("blur", finishDrag);
+    window.addEventListener("pointerup", persistPosition);
+    window.addEventListener("pointercancel", persistPosition);
+    window.addEventListener("blur", persistPosition);
 
     return () => {
       disposed = true;
       unlistenMoved?.();
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
-      window.removeEventListener("pointerup", finishDrag);
-      window.removeEventListener("pointercancel", finishDrag);
-      window.removeEventListener("blur", finishDrag);
+      if (moveFrame) window.cancelAnimationFrame(moveFrame);
+      window.removeEventListener("pointerup", persistPosition);
+      window.removeEventListener("pointercancel", persistPosition);
+      window.removeEventListener("blur", persistPosition);
     };
   }, []);
 
