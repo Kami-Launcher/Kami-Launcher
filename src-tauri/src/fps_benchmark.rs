@@ -1483,58 +1483,135 @@ fn disarm_recording(app: &AppHandle) -> Result<(), String> {
 fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+        let mut slot = active_slot().lock().map_err(|error| {
+            fps_log!("finalize", "ERREUR verrouillage active_slot: {error}");
+            "État benchmark verrouillé"
+        })?;
         let status = match slot.as_mut() {
-            Some(capture) => capture.child.try_wait().map_err(|error| error.to_string())?,
+            Some(capture) => {
+                match capture.child.try_wait() {
+                    Ok(status) => status,
+                    Err(error) => {
+                        fps_log!(
+                            "finalize",
+                            "try_wait erreur pour capture={} wrapper_pid={} csv={}: {error:?}",
+                            capture.active.id, capture.child.id(), capture.csv_path.display()
+                        );
+                        return Err(error.to_string());
+                    }
+                }
+            }
             None => None,
         };
         let Some(status) = status else { return Ok(()); };
         let capture = slot.take().expect("status checked above");
         drop(slot);
+
+        fps_log!(
+            "finalize",
+            "Processus PresentMon terminé: capture={} code={:?} success={} game={:?} pid={} phase={}",
+            capture.active.id, status.code(), status.success(),
+            capture.active.game_name, capture.active.process_id, capture.active.phase
+        );
+        log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize_if_finished après sortie");
+        log_diagnostics_file(&capture.diagnostics_path, "finalize_if_finished");
+
         if !status.success() {
             let details = fs::read_to_string(&capture.diagnostics_path).unwrap_or_default();
             let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
-            let _ = fs::remove_file(&capture.diagnostics_path);
+            fps_log!("finalize", "PresentMon code non nul={exit_code}, diagnostic={details:?}");
             if capture.active.phase == "session" {
                 let partial = if capture.csv_path.exists() {
-                    build_record(&capture.active, &capture.csv_path).ok()
+                    match build_record(&capture.active, &capture.csv_path) {
+                        Ok(record) => Some(record),
+                        Err(error) => {
+                            fps_log!("finalize", "Capture partielle non exploitable: {error}");
+                            None
+                        }
+                    }
                 } else {
+                    fps_log!("finalize", "CSV absent après sortie non nulle: {}", capture.csv_path.display());
                     None
                 };
-                let _ = fs::remove_file(&capture.csv_path);
                 disarm_recording(app)?;
                 if let Some(record) = partial {
                     append_record(app, record.clone())?;
                     let _ = app.emit("fps-recording-finished", record);
+                    let _ = fs::remove_file(&capture.csv_path);
+                    let _ = fs::remove_file(&capture.diagnostics_path);
                     return Ok(());
                 }
-            } else {
-                let _ = fs::remove_file(&capture.csv_path);
             }
-            let details = details.trim();
-            return Err(if details.is_empty() {
-                format!("PresentMon s'est arrêté (code {exit_code}) sans diagnostic. Vérifie l'autorisation UAC et les droits ETW.")
+            log_raw_directory(
+                capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+                "PresentMon code non nul; fichiers conservés",
+            );
+            return Err(if details.trim().is_empty() {
+                format!("PresentMon s'est arrêté (code {exit_code}) sans diagnostic. Fichier log: {}", capture.diagnostics_path.display())
             } else {
                 format!("PresentMon s'est arrêté (code {exit_code}) : {}", details.chars().take(1800).collect::<String>())
             });
         }
-        let metadata = fs::metadata(&capture.csv_path)
-            .map_err(|error| format!("CSV PresentMon introuvable : {error}"))?;
+
+        let metadata = match fs::metadata(&capture.csv_path) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                fps_log!(
+                    "finalize",
+                    "CSV introuvable après sortie normale: path={} kind={:?} raw_os_error={:?} error={error:?}",
+                    capture.csv_path.display(), error.kind(), error.raw_os_error()
+                );
+                log_raw_directory(
+                    capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+                    "CSV absent après exit success",
+                );
+                log_diagnostics_file(&capture.diagnostics_path, "CSV absent après exit success; log conservé");
+                if capture.active.phase == "session" {
+                    disarm_recording(app)?;
+                }
+                return Err(format!(
+                    "PresentMon s'est terminé sans créer le CSV attendu : {} : {}. Diagnostic: {}",
+                    capture.csv_path.display(), error, capture.diagnostics_path.display()
+                ));
+            }
+        };
+        fps_log!(
+            "finalize",
+            "CSV metadata OK: path={} bytes={}",
+            capture.csv_path.display(), metadata.len()
+        );
         if metadata.len() > MAX_CAPTURE_BYTES {
-            let _ = fs::remove_file(&capture.csv_path);
-            let _ = fs::remove_file(&capture.diagnostics_path);
+            fps_log!("finalize", "CSV dépasse limite: {} > {}", metadata.len(), MAX_CAPTURE_BYTES);
             return Err("Le CSV du benchmark dépasse la taille maximale autorisée.".to_string());
         }
         let result = build_record(&capture.active, &capture.csv_path);
-        let _ = fs::remove_file(&capture.csv_path);
-        let _ = fs::remove_file(&capture.diagnostics_path);
         if capture.active.phase == "session" {
             disarm_recording(app)?;
         }
-        let record = result?;
-        append_record(app, record.clone())?;
-        if capture.active.phase == "session" {
-            let _ = app.emit("fps-recording-finished", record);
+        match result {
+            Ok(record) => {
+                fps_log!(
+                    "finalize",
+                    "Record finalisé sample_count={} avg_fps={:.2} low_1%={:.2}",
+                    record.sample_count, record.average_fps, record.one_percent_low_fps
+                );
+                append_record(app, record.clone())?;
+                if capture.active.phase == "session" {
+                    let _ = app.emit("fps-recording-finished", record);
+                }
+                let _ = fs::remove_file(&capture.csv_path);
+                let _ = fs::remove_file(&capture.diagnostics_path);
+            }
+            Err(error) => {
+                fps_log!("finalize", "ERREUR build_record: {error}; fichiers conservés");
+                log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize build_record failure");
+                log_diagnostics_file(&capture.diagnostics_path, "finalize build_record failure");
+                log_raw_directory(
+                    capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+                    "finalize build_record failure",
+                );
+                return Err(error);
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -1617,32 +1694,89 @@ fn calculate_metrics(frame_times: &[f64]) -> Result<(f64, f64, f64, f64), String
 }
 
 fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
+    fps_log!("csv.read", "Lecture CSV demandée: path={}", path.display());
+    match fs::metadata(path) {
+        Ok(metadata) => fps_log!(
+            "csv.read",
+            "Metadata avant lecture: {} octets, fichier={}, modifié={:?}",
+            metadata.len(), metadata.is_file(), metadata.modified().ok()
+        ),
+        Err(error) => {
+            fps_log!(
+                "csv.read",
+                "CSV absent/inaccessible avant lecture: path={} kind={:?} raw_os_error={:?} error={error:?}",
+                path.display(), error.kind(), error.raw_os_error()
+            );
+            if let Some(parent) = path.parent() {
+                log_raw_directory(parent, "CSV manquant avant lecture");
+            }
+        }
+    }
+
     let mut last_error = None;
     for attempt in 0..50 {
         match fs::read_to_string(path) {
-            Ok(csv) => return Ok(csv),
+            Ok(csv) => {
+                fps_log!("csv.read", "Lecture réussie: path={} bytes={} tentative={}", path.display(), csv.len(), attempt + 1);
+                return Ok(csv);
+            }
             Err(error) if error.raw_os_error() == Some(32) || error.raw_os_error() == Some(33) => {
+                if attempt == 0 || attempt % 10 == 9 {
+                    fps_log!(
+                        "csv.read",
+                        "CSV encore verrouillé: tentative={} path={} raw_os_error={:?} error={error:?}",
+                        attempt + 1, path.display(), error.raw_os_error()
+                    );
+                }
                 last_error = Some(error);
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(Duration::from_millis(100));
             }
             Err(error) => {
-                return Err(format!("Lecture de la capture PresentMon impossible : {error}"));
+                fps_log!(
+                    "csv.read",
+                    "ERREUR lecture immédiate: path={} kind={:?} raw_os_error={:?} error={error:?}",
+                    path.display(), error.kind(), error.raw_os_error()
+                );
+                if let Some(parent) = path.parent() {
+                    log_raw_directory(parent, "CSV absent après erreur de lecture");
+                }
+                return Err(format!(
+                    "Lecture de la capture PresentMon impossible : {} : {}",
+                    path.display(), error
+                ));
             }
         }
         if attempt == 49 {
             break;
         }
     }
+    let error = last_error.unwrap_or_else(|| std::io::Error::other("erreur de partage inconnue"));
+    fps_log!(
+        "csv.read",
+        "ÉCHEC après 50 tentatives: path={} kind={:?} raw_os_error={:?} error={error:?}",
+        path.display(), error.kind(), error.raw_os_error()
+    );
     Err(format!(
-        "Le CSV PresentMon est toujours verrouillé après l'arrêt de la capture : {}",
-        last_error.map(|error| error.to_string()).unwrap_or_else(|| "erreur de partage inconnue".to_string())
+        "Le CSV PresentMon est toujours verrouillé après l'arrêt de la capture : {} : {}",
+        path.display(), error
     ))
 }
 
 fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBenchmarkRecord, String> {
+    fps_log!(
+        "record.build",
+        "Début build_record id={} game={:?} game_id={} phase={} target_pid={} csv={}",
+        active.id, active.game_name, active.game_id, active.phase, active.process_id, csv_path.display()
+    );
     let csv = read_presentmon_csv_with_retry(csv_path)?;
-    let (frame_times, source) = parse_presentmon_csv(&csv)?;
+    fps_log!("record.build", "CSV chargé: {} octets", csv.len());
+    let (frame_times, source) = parse_presentmon_csv(&csv).map_err(|error| {
+        fps_log!("record.build", "ERREUR parse_presentmon_csv: {error}");
+        error
+    })?;
+    fps_log!("record.build", "CSV parsé: frames={} source={source}", frame_times.len());
     if frame_times.len() < 30 {
+        fps_log!("record.build", "Capture insuffisante: seulement {} frames", frame_times.len());
         return Err(format!("Capture insuffisante : seulement {} frames valides. Vérifie que le jeu affichait bien une scène 3D pendant la mesure.", frame_times.len()));
     }
     let measured_duration_secs = frame_times.iter().sum::<f64>() / 1000.0;
@@ -1651,7 +1785,14 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         return Err(format!("Capture interrompue après {:.1} s sur {} s prévues. Le jeu a pu se fermer ou PresentMon a perdu la session.", measured_duration_secs, active.duration_secs));
     }
     let (average_fps, one_percent_low_fps, p99_frame_time_ms, average_frame_time_ms) =
-        calculate_metrics(&frame_times)?;
+        calculate_metrics(&frame_times).map_err(|error| {
+            fps_log!("record.build", "ERREUR calcul metrics: {error}");
+            error
+        })?;
+    fps_log!(
+        "record.build",
+        "Metrics OK avg_fps={average_fps:.2} 1%low={one_percent_low_fps:.2} p99_ms={p99_frame_time_ms:.3} avg_frame_ms={average_frame_time_ms:.3}"
+    );
     Ok(FpsBenchmarkRecord {
         id: active.id.clone(),
         comparison_id: active.comparison_id.clone(),
