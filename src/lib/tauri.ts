@@ -142,6 +142,9 @@ export interface FpsBenchmarkActive {
   live_sample_count: number;
   live_average_fps: number | null;
   live_one_percent_low_fps: number | null;
+  live_one_tenth_percent_low_fps: number | null;
+  live_min_fps: number | null;
+  live_max_fps: number | null;
   live_frame_times_ms: number[];
 }
 
@@ -178,6 +181,9 @@ export interface FpsBenchmarkRecord {
   sample_count: number;
   average_fps: number;
   one_percent_low_fps: number;
+  one_tenth_percent_low_fps: number | null;
+  min_fps: number | null;
+  max_fps: number | null;
   p99_frame_time_ms: number;
   average_frame_time_ms: number;
   frame_time_source: string;
