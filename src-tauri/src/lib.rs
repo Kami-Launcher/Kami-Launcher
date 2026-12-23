@@ -632,6 +632,7 @@ pub fn run() {
             get_fps_benchmark_environment,
             fps_overlay::toggle_fps_stats_overlay,
             fps_overlay::is_fps_stats_overlay_visible,
+            fps_overlay::resize_fps_stats_overlay,
             install_fps_benchmark_tool,
             set_fps_benchmark_tool_path,
             get_fps_recording_config,
