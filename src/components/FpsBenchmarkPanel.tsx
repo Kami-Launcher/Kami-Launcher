@@ -170,6 +170,41 @@ function ResultMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5"><div className="text-[10px] text-white/40">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums text-white">{value}</div></div>;
 }
 
+type ResultChartItem = { id: string; label: string; value: number; unit: string };
+function ResultMetricCharts({ items }: { items: ResultChartItem[] }) {
+  const groups = [
+    { unit: "ms", title: "Latences et temps de traitement", suffix: " ms" },
+    { unit: "%", title: "Utilisation et charge", suffix: " %" },
+    { unit: "MHz", title: "Fréquences", suffix: " MHz" },
+    { unit: "W", title: "Puissance", suffix: " W" },
+    { unit: "GB", title: "Mémoire utilisée", suffix: " GB" },
+    { unit: "°C", title: "Températures", suffix: " °C" },
+    { unit: "RPM", title: "Ventilation", suffix: " RPM" },
+  ];
+  const available = groups.map((group) => ({
+    ...group,
+    items: items.filter((item) => item.unit === group.unit && Number.isFinite(item.value)),
+  })).filter((group) => group.items.length > 0);
+  if (available.length === 0) return null;
+  return <div className="flex flex-col gap-3">
+    {available.map((group) => {
+      const max = Math.max(0.001, ...group.items.map((item) => Math.abs(item.value)));
+      return <div key={group.unit} className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+        <div className="mb-3 text-[11px] font-semibold text-white/75">{group.title}</div>
+        <div className="flex flex-col gap-2.5">
+          {group.items.map((item) => <div key={item.id} className="grid grid-cols-[minmax(105px,0.8fr)_minmax(70px,2fr)_auto] items-center gap-2">
+            <span className="truncate text-[9px] text-white/50" title={item.label}>{item.label}</span>
+            <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="h-full rounded-full bg-sky-300/75" style={{ width: `${Math.max(1, Math.min(100, Math.abs(item.value) / max * 100))}%` }} />
+            </div>
+            <span className="min-w-[66px] text-right text-[10px] font-semibold tabular-nums text-white/80">{item.value.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}{group.suffix}</span>
+          </div>)}
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
 
 function FpsTimelineChart({
   series,
@@ -361,6 +396,37 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         durationSecs: record.duration_secs,
       }));
   const liveHardwareTelemetry = active?.live_hardware_telemetry ?? displayedRecord?.hardware_telemetry ?? null;
+  const resultChartItems: ResultChartItem[] = displayedRecord ? FPS_RESULT_MODULE_GROUPS
+    .flatMap((group) => group.modules)
+    .filter(([id]) => resultModules.includes(id))
+    .flatMap(([id, label]) => {
+      if (id.startsWith("hw_")) {
+        const hw = displayedRecord.hardware_telemetry;
+        const gpu = hw?.gpus[0];
+        const metric = id === "hw_cpu_usage" ? hw?.cpu_usage_percent
+          : id === "hw_cpu_frequency" ? hw?.cpu_frequency_mhz
+          : id === "hw_cpu_temperature" ? hw?.cpu_temperature_celsius
+          : id === "hw_ram_used" ? hw?.ram_used_bytes
+          : id === "hw_gpu_usage" ? gpu?.usage_percent
+          : id === "hw_gpu_temperature" ? gpu?.temperature_celsius
+          : id === "hw_gpu_power" ? gpu?.power_watts
+          : id === "hw_gpu_core_clock" ? gpu?.core_clock_mhz
+          : id === "hw_gpu_memory_clock" ? gpu?.memory_clock_mhz
+          : id === "hw_gpu_vram" ? gpu?.memory_used_bytes
+          : gpu?.fan_percent;
+        if (!metric) return [];
+        const unit = id === "hw_ram_used" || id === "hw_gpu_vram" ? "GB"
+          : id.includes("temperature") ? "°C"
+          : id.includes("frequency") || id.includes("clock") ? "MHz"
+          : id.includes("usage") ? "%"
+          : id.includes("power") ? "W" : "%";
+        const value = unit === "GB" ? metric.average / (1024 ** 3) : metric.average;
+        return [{ id, label, value, unit }];
+      }
+      const metric = displayedRecord.presentmon_metrics?.find((item) => item.name.toLowerCase() === id.toLowerCase());
+      return metric ? [{ id, label, value: metric.mean, unit: "ms" }] : [];
+    }) : [];
+
   const isSessionActive = active?.phase === "session";
   const isTemporaryOverlayActive = active?.phase === "overlay";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
@@ -1054,6 +1120,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         </div>
       )}
 
+      {resultChartItems.length > 0 && <ResultMetricCharts items={resultChartItems} />}
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold text-white">Historique des presets · {selectedGame?.name ?? "Jeu"}</div>
