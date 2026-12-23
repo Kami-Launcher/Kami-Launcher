@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DiscordRpcPreview } from "./DiscordRpcPreview";
 import { FpsOverlayOptions } from "./SettingsView";
+import { FpsBenchmarkPanel } from "./FpsBenchmarkPanel";
 import { motion } from "framer-motion";
 import { ColorDot } from "./ColorDot";
 import { IconCropper } from "./IconCropper";
@@ -2393,6 +2394,11 @@ export function GameDossier({
             onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
           />
         </div>
+        {game && (
+          <div className="mt-6 border-t border-white/[0.08] pt-6">
+            <FpsBenchmarkPanel key={game.id} games={[game]} showOverlayControls={false} />
+          </div>
+        )}
       </div>
     </section>
   );
