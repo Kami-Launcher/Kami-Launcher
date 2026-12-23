@@ -216,7 +216,7 @@ fn hide_control_windows(app: &AppHandle) {
     }
 }
 
-fn apply_overlay_size_on_main(app: &AppHandle) -> Result<(), String> {
+fn apply_overlay_size_on_main(app: &AppHandle, sync_handles: bool) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let (base_width, base_height) = base_content_size();
         let scale = current_scale();
@@ -235,7 +235,9 @@ fn apply_overlay_size_on_main(app: &AppHandle) -> Result<(), String> {
             // Keep the default top-right anchor while content dimensions change.
             place_overlay(app, &window, width);
         }
-        sync_control_window_positions(app, &window);
+        if sync_handles {
+            sync_control_window_positions(app, &window);
+        }
     }
 
     Ok(())
@@ -359,7 +361,7 @@ pub fn resize_fps_stats_overlay(
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
-        let result = apply_overlay_size_on_main(&callback_app);
+        let result = apply_overlay_size_on_main(&callback_app, true);
         let _ = sender.send(result);
     })
     .map_err(|error| format!("Planification du redimensionnement de l’overlay impossible : {error}"))?;
@@ -405,7 +407,7 @@ pub fn preview_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(),
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
-        let result = apply_overlay_size_on_main(&callback_app).and_then(|_| {
+        let result = apply_overlay_size_on_main(&callback_app, false).and_then(|_| {
             callback_app
                 .emit_to(WINDOW_LABEL, "fps-overlay-scale-preview", current_scale())
                 .map_err(|error| format!("Mise à jour de l’échelle de l’overlay impossible : {error}"))
@@ -442,8 +444,25 @@ pub fn save_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(), St
     settings.fps_overlay_scale = scale;
     crate::storage::save_settings_to_disk(&app, &settings)?;
     set_current_scale(scale);
-    app.emit_to(WINDOW_LABEL, "fps-overlay-scale-preview", scale)
-        .map_err(|error| format!("Enregistrement de l’échelle de l’overlay impossible : {error}"))
+
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let callback_app = app.clone();
+    app.run_on_main_thread(move || {
+        let result = if let Some(window) = callback_app.get_webview_window(WINDOW_LABEL) {
+            sync_control_window_positions(&callback_app, &window);
+            callback_app
+                .emit_to(WINDOW_LABEL, "fps-overlay-scale-preview", scale)
+                .map_err(|error| format!("Enregistrement de l’échelle de l’overlay impossible : {error}"))
+        } else {
+            Ok(())
+        };
+        let _ = sender.send(result);
+    })
+    .map_err(|error| format!("Planification de la fin du redimensionnement impossible : {error}"))?;
+
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(8))
+        .map_err(|error| format!("Aucune réponse du thread principal pour la fin du redimensionnement : {error}"))?
 }
 
 #[tauri::command]
