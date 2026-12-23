@@ -146,7 +146,11 @@ export function FpsOverlayResizeHandle() {
       const session = sessionRef.current;
       if (!session) return;
       sessionRef.current = null;
-      persistScale();
+      const scale = session.scale;
+      scaleSaveQueueRef.current = scaleSaveQueueRef.current
+        .catch(() => undefined)
+        .then(() => api.saveFpsOverlayScale(scale))
+        .catch(() => undefined);
     };
 
     window.addEventListener("pointerup", finishResize);
