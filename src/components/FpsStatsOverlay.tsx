@@ -301,7 +301,7 @@ export function FpsStatsOverlay() {
   // scaled size while the WebView transforms the complete UI uniformly.
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || typeof ResizeObserver === "undefined") return;
+    if (!initialScaleLoadedRef.current || !panel || typeof ResizeObserver === "undefined") return;
 
     let animationFrame = 0;
     let disposed = false;
@@ -335,7 +335,7 @@ export function FpsStatsOverlay() {
       observer.disconnect();
       window.cancelAnimationFrame(animationFrame);
     };
-  }, [overlayScale]);
+  }, [overlayScale, settings?.fps_overlay_scale]);
 
   const backgroundOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_background_opacity ?? 0.88));
   const textOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_text_opacity ?? 0.88));
