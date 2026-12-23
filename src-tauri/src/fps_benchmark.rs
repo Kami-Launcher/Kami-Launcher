@@ -9,7 +9,6 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(target_os = "windows")]
 use std::io::Write;
-#[cfg(target_os = "windows")]
 use std::net::TcpStream;
 #[cfg(target_os = "windows")]
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
