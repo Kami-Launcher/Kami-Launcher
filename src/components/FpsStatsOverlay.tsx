@@ -69,6 +69,8 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
   const p99FrameTime = sortedFrameTimes.length
     ? sortedFrameTimes[Math.min(sortedFrameTimes.length - 1, Math.floor((sortedFrameTimes.length - 1) * 0.99))]
     : null;
+  const minFrameTime = sortedFrameTimes.length ? sortedFrameTimes[0] : null;
+  const maxFrameTime = sortedFrameTimes.length ? sortedFrameTimes[sortedFrameTimes.length - 1] : null;
   const ramStats = hardware?.ram_used_bytes;
   const ramUsed = ramStats?.average;
   const ramTotal = hardware?.ram_total_bytes ?? active.system_info.total_ram_bytes;
@@ -107,8 +109,11 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
     max_fps: { label: "FPS maximum", value: formatMetric(active.live_max_fps) },
     average_frame_time: { label: "Frametime moyen", value: formatMetric(averageFrameTime, 2, " ms") },
     p99_frame_time: { label: "Frametime P99", value: formatMetric(p99FrameTime, 2, " ms") },
+    frame_time_range: { label: "Plage de frametime", value: minFrameTime == null || maxFrameTime == null ? "—" : `${minFrameTime.toFixed(2)}–${maxFrameTime.toFixed(2)} ms` },
+    frame_time_buckets: { label: "Buckets de frametime", value: active.live_frame_time_bucket_durations_ms.length.toLocaleString("fr-FR") },
     frame_samples: { label: "Frames analysées", value: active.live_sample_count.toLocaleString("fr-FR") },
     capture_duration: { label: "Durée de capture", value: formatDuration(elapsedSecs) },
+    capture_started_at: { label: "Début de capture", value: new Date(active.started_at_ms).toLocaleTimeString("fr-FR") },
     capture_phase: { label: "Phase du benchmark", value: phaseLabel },
     capture_preset: { label: "Préréglage", value: active.preset_name || "—" },
     game_name: { label: "Nom du jeu", value: active.game_name || "—" },
