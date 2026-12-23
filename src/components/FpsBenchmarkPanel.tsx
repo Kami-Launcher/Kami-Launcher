@@ -827,10 +827,6 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
               </div>
 
               </div>
-            </details>
-          </section>
-
-
 
       <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
         <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
@@ -1174,6 +1170,8 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         Les mesures sont locales. Pour comparer plusieurs sessions, conserve les mêmes réglages graphiques et des conditions similaires (résolution, V-Sync, limite FPS et température).
       </p>
       </section>
+            </details>
+          </section>
         </>
       )}
     </div>
