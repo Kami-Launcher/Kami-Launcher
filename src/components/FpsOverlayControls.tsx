@@ -200,7 +200,7 @@ export function FpsOverlayResizeHandle() {
         onPointerDown={(event) => void startResizing(event)}
         className="flex h-full w-full cursor-nwse-resize items-center justify-center rounded-tl-md border border-white/20 bg-zinc-950/85 text-white/80 shadow-lg backdrop-blur-md transition hover:border-white/40 hover:bg-zinc-900/95 active:cursor-nwse-resize"
       >
-        <MoveDiagonal2 className="h-3.5 w-3.5" strokeWidth={2.2} />
+        <MoveDiagonal className="h-3.5 w-3.5" strokeWidth={2.2} />
       </button>
     </div>
   );
