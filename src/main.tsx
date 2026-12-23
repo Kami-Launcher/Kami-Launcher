@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ScreenOverlay } from "./components/ScreenOverlay";
+import { FpsStatsOverlay } from "./components/FpsStatsOverlay";
 import { preloadPlatformInfo } from "./lib/platformInfo";
 import { installGlobalErrorLogging } from "./lib/debug";
 import { installScrollFade } from "./lib/scrollFade";
@@ -13,8 +14,9 @@ installGlobalErrorLogging();
 installScrollFade();
 migrateThemedPrefs();
 
-const isOverlay =
-  new URLSearchParams(window.location.search).get("overlay") === "1";
+const searchParams = new URLSearchParams(window.location.search);
+const isOverlay = searchParams.get("overlay") === "1";
+const isFpsOverlay = searchParams.get("fps-overlay") === "1";
 
 // Keep the app's startup splash responsive on macOS: do not make the first
 // React paint (and therefore the hidden main window reveal) wait for the OS probe.
@@ -22,12 +24,12 @@ const isOverlay =
 const renderRoot = () => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      {isOverlay ? <ScreenOverlay /> : <App />}
+      {isFpsOverlay ? <FpsStatsOverlay /> : isOverlay ? <ScreenOverlay /> : <App />}
     </React.StrictMode>
   );
 };
 
-if (isOverlay) {
+if (isOverlay || isFpsOverlay) {
   renderRoot();
 } else {
   const platformInfo = preloadPlatformInfo();
