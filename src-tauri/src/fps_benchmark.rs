@@ -1566,7 +1566,6 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
     )
 }
 
-#[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkRecord>, String> {
     #[cfg(target_os = "windows")]
