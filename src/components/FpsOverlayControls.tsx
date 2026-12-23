@@ -96,30 +96,24 @@ type ResizeSession = {
 
 export function FpsOverlayResizeHandle() {
   const sessionRef = useRef<ResizeSession | null>(null);
+  const pendingPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const applyPositionRef = useRef<(position: { x: number; y: number }) => void>(() => undefined);
   const scaleSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const currentWindow = getCurrentWindow();
     let disposed = false;
     let unlistenMoved: (() => void) | null = null;
-    let saveTimer: number | null = null;
 
-    const persistScale = () => {
+    applyPositionRef.current = (position) => {
       const session = sessionRef.current;
-      if (!session) return;
-      const scale = session.scale;
-      scaleSaveQueueRef.current = scaleSaveQueueRef.current
-        .catch(() => undefined)
-        .then(() => api.saveFpsOverlayScale(scale))
-        .catch(() => undefined);
-    };
+      if (!session) {
+        pendingPositionRef.current = position;
+        return;
+      }
 
-    void currentWindow.onMoved(({ payload }) => {
-      const session = sessionRef.current;
-      if (!session) return;
-
-      const targetWidth = payload.x + session.handleWidth - session.overlayX;
-      const targetHeight = payload.y + session.handleHeight - session.overlayY;
+      const targetWidth = position.x + session.handleWidth - session.overlayX;
+      const targetHeight = position.y + session.handleHeight - session.overlayY;
       if (targetWidth <= 0 || targetHeight <= 0 || session.baseWidth <= 0 || session.baseHeight <= 0) return;
 
       // A single factor is applied to both axes: the corner grip scales the
@@ -133,19 +127,20 @@ export function FpsOverlayResizeHandle() {
       scaleSaveQueueRef.current = scaleSaveQueueRef.current
         .catch(() => undefined)
         .then(() => api.previewFpsOverlayScale(nextScale));
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(persistScale, 600);
+    };
+
+    void currentWindow.onMoved(({ payload }) => {
+      applyPositionRef.current({ x: payload.x, y: payload.y });
     }).then((unlisten) => {
       if (disposed) unlisten();
       else unlistenMoved = unlisten;
     }).catch(() => undefined);
 
     const finishResize = () => {
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
-      saveTimer = null;
       const session = sessionRef.current;
       if (!session) return;
       sessionRef.current = null;
+      pendingPositionRef.current = null;
       const scale = session.scale;
       scaleSaveQueueRef.current = scaleSaveQueueRef.current
         .catch(() => undefined)
@@ -160,7 +155,6 @@ export function FpsOverlayResizeHandle() {
     return () => {
       disposed = true;
       unlistenMoved?.();
-      if (saveTimer !== null) window.clearTimeout(saveTimer);
       window.removeEventListener("pointerup", finishResize);
       window.removeEventListener("pointercancel", finishResize);
       window.removeEventListener("blur", finishResize);
@@ -172,8 +166,8 @@ export function FpsOverlayResizeHandle() {
     event.preventDefault();
 
     try {
-      // Start the native drag immediately from the pointer gesture while the
-      // overlay's geometry is fetched in parallel.
+      // Start the native drag inside the original pointer gesture. Buffer any
+      // early movement events until the initial overlay geometry is available.
       const dragPromise = getCurrentWindow().startDragging();
       const geometry = await api.getFpsStatsOverlayGeometry();
       sessionRef.current = {
@@ -185,9 +179,13 @@ export function FpsOverlayResizeHandle() {
         handleHeight: geometry.resize_handle_height_px,
         scale: clampScale(geometry.scale),
       };
+      const pendingPosition = pendingPositionRef.current;
+      pendingPositionRef.current = null;
+      if (pendingPosition) applyPositionRef.current(pendingPosition);
       await dragPromise;
     } catch {
       sessionRef.current = null;
+      pendingPositionRef.current = null;
     }
   };
 
