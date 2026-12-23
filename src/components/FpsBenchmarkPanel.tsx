@@ -289,6 +289,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
   const [gameOverrides, setGameOverrides] = useLocalPref<Record<string, Partial<FpsRecordingConfig>>>("fps-benchmark-game-overrides", {});
   const isGameOverride = scope === "game" && games.length === 1;
   const overrideGameId = isGameOverride ? games[0].id : "";
+  const hasGameOverride = Boolean(overrideGameId && gameOverrides[overrideGameId]);
 
   const selectedGame = games.find((game) => game.id === gameId) ?? null;
   const history = useMemo(
@@ -430,10 +431,10 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
     setSaving(true);
     setNotice(null);
     if (isGameOverride) {
-      setGameOverrides((previous) => ({
-        ...previous,
+      setGameOverrides({
+        ...gameOverrides,
         [gameId]: { mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim() },
-      }));
+      });
     }
     const config: FpsRecordingConfig = {
       game_id: gameId,
@@ -680,6 +681,24 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
                   <ChevronDown className="h-4 w-4" />
                 </span>
               </summary>
+              {isGameOverride && (
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-[10px] text-white/40">{hasGameOverride ? "Personnalisation enregistrée pour ce jeu" : "Hérite des valeurs par défaut"}</span>
+                  {hasGameOverride && (
+                    <button type="button" onClick={() => {
+                      const next = { ...gameOverrides };
+                      delete next[overrideGameId];
+                      setGameOverrides(next);
+                      void api.getFpsRecordingConfig().then((defaults) => {
+                        setMode(defaults.mode);
+                        setStartHotkey(defaults.start_hotkey);
+                        setStopHotkey(defaults.stop_hotkey);
+                        setPresetName(defaults.preset_name ?? "");
+                      }).catch((error) => setNotice({ kind: "error", message: String(error) }));
+                    }} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/60 transition hover:bg-white/[0.06]">Réinitialiser sur les valeurs par défaut</button>
+                  )}
+                </div>
+              )}
               <div className="mt-4 flex flex-col gap-4">
 
             <div className="grid gap-3 md:grid-cols-2">
