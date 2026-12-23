@@ -823,6 +823,7 @@ fn spawn_capture(
         "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
         "--session_name".to_string(), session_name.clone(),
         "--stop_existing_session".to_string(),
+        "--restart_as_admin".to_string(),
     ]);
     if duration_secs > 0 {
         command.args(["--timed".to_string(), duration_secs.to_string()]);
@@ -953,73 +954,150 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
 }
 
 #[cfg(target_os = "windows")]
+fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec<u32> {
+    let session_key = session_name.to_ascii_lowercase();
+    fps_log!(
+        "process.find",
+        "Recherche du worker PresentMon élevé session={session_name:?} wrapper_pid={wrapper_pid}"
+    );
+
+    let snapshot = crate::proc_scan::ProcSnapshot::capture();
+    let mut pids: Vec<u32> = snapshot.entries
+        .into_iter()
+        .filter(|entry| entry.pid != wrapper_pid && entry.name.contains("presentmon"))
+        .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
+        .map(|entry| entry.pid)
+        .collect();
+
+    if pids.is_empty() {
+        // WMI is a read-only fallback for elevated command lines that sysinfo cannot read.
+        let script = format!(
+            r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; $session = '{}'; Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match '(?i)^PresentMon(\.exe)?$' -and $_.CommandLine -and $_.CommandLine.IndexOf($session, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }} | ForEach-Object {{ [Console]::WriteLine([string]$_.ProcessId) }}"#,
+            session_key
+        );
+        match quiet_command(Path::new("powershell.exe"))
+            .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
+            .output()
+        {
+            Ok(output) if output.status.success() => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                pids.extend(
+                    stdout.lines()
+                        .filter_map(|line| line.trim().parse::<u32>().ok())
+                        .filter(|pid| *pid != wrapper_pid)
+                );
+                fps_log!("process.find", "Fallback WMI PIDs={pids:?}");
+            }
+            Ok(output) => fps_log!(
+                "process.find",
+                "Fallback WMI échec exit={:?} stderr={:?}",
+                output.status.code(),
+                String::from_utf8_lossy(&output.stderr)
+            ),
+            Err(error) => fps_log!("process.find", "PowerShell/WMI impossible: {error}"),
+        }
+    }
+
+    pids.sort_unstable();
+    pids.dedup();
+    fps_log!("process.find", "Workers PresentMon retenus pour {session_name}: {pids:?}");
+    pids
+}
+
+#[cfg(target_os = "windows")]
+fn send_ctrl_break_to_console(process_id: u32) -> Result<(), String> {
+    let script = format!(
+        r#"
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class KamiFpsConsoleSignal {{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool FreeConsole();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GenerateConsoleCtrlEvent(uint controlEvent, uint processGroupId);
+}}
+'@
+[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+if (-not [KamiFpsConsoleSignal]::AttachConsole([uint32]{process_id})) {{
+    [Console]::Error.WriteLine("AttachConsole failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    exit 10
+}}
+if (-not [KamiFpsConsoleSignal]::GenerateConsoleCtrlEvent(1, [uint32]{process_id})) {{
+    [Console]::Error.WriteLine("GenerateConsoleCtrlEvent failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+    exit 11
+}}
+Start-Sleep -Milliseconds 250
+[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+exit 0
+"#
+    );
+
+    let output = quiet_command(Path::new("powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
+        .output()
+        .map_err(|error| format!("Impossible de lancer PowerShell pour Ctrl+Break : {error}"))?;
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        let details = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Err(format!("Ctrl+Break vers PresentMon PID {process_id} impossible : {}", details.trim()))
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
     match capture.child.try_wait() {
         Ok(Some(status)) => {
             fps_log!(
                 "stop.process",
-                "PresentMon déjà terminé: PID={} exit={:?} success={}",
+                "Wrapper PresentMon déjà terminé: PID={} exit={:?} success={}",
                 capture.child.id(), status.code(), status.success()
             );
             return Ok(());
         }
         Ok(None) => {}
         Err(error) => {
-            fps_log!(
-                "stop.process",
-                "Vérification initiale du processus PresentMon impossible PID={}: {error}",
-                capture.child.id()
-            );
+            fps_log!("stop.process", "try_wait wrapper PID={} : {error}", capture.child.id());
         }
     }
 
-    // Stop the ETW session from the same Windows security context that started it.
-    // This lets PresentMon flush and close its CSV before Kami considers a forced stop.
-    let (stop_succeeded, stop_details) = match quiet_command(&capture.executable_path)
-        .args([
-            "--session_name",
-            capture.session_name.as_str(),
-            "--terminate_existing_session",
-        ])
-        .output()
-    {
-        Ok(output) => {
-            let stdout = decode_presentmon_output(&output.stdout);
-            let stderr = decode_presentmon_output(&output.stderr);
-            fps_log!(
-                "stop.process",
-                "Arrêt ETW demandé session={} exit={:?} success={} stdout={:?} stderr={:?}",
-                capture.session_name,
-                output.status.code(),
-                output.status.success(),
-                stdout,
-                stderr
-            );
-            (
-                output.status.success(),
-                format!(
-                    "code {:?}; stdout={}; stderr={}",
-                    output.status.code(),
-                    stdout.trim(),
-                    stderr.trim()
-                ),
-            )
-        }
-        Err(error) => {
-            fps_log!(
-                "stop.process",
-                "Lancement de terminate_existing_session impossible: {error}"
-            );
-            (false, error.to_string())
-        }
-    };
+    // PresentMon uses ShellExecuteEx("runas") for its elevated worker. The child
+    // process is not owned by Rust's Child handle; signal that exact worker via
+    // its unique session name, then wait for the wrapper to report its exit.
+    let pids = find_presentmon_pids_for_session(&capture.session_name, capture.child.id());
+    if pids.is_empty() {
+        return Err(format!(
+            "Impossible de retrouver le processus PresentMon élevé pour la session {}. Le wrapper est conservé actif pour éviter de laisser une capture orpheline.",
+            capture.session_name
+        ));
+    }
 
-    for attempt in 0..50 {
+    let mut signal_errors = Vec::new();
+    for pid in pids {
+        match send_ctrl_break_to_console(pid) {
+            Ok(()) => fps_log!("stop.process", "Ctrl+Break envoyé au worker PresentMon PID={pid}"),
+            Err(error) => {
+                fps_log!("stop.process", "Échec Ctrl+Break PID={pid}: {error}");
+                signal_errors.push(error);
+            }
+        }
+    }
+
+    for attempt in 0..100 {
         match capture.child.try_wait() {
             Ok(Some(status)) => {
                 fps_log!(
                     "stop.process",
-                    "PresentMon terminé après demande ETW en {} ms: exit={:?} success={}",
+                    "Wrapper terminé après Ctrl+Break en {} ms: exit={:?} success={}",
                     (attempt + 1) * 100,
                     status.code(),
                     status.success()
@@ -1028,36 +1106,16 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Err(error) => {
-                fps_log!("stop.process", "try_wait PresentMon a échoué: {error}");
+                signal_errors.push(format!("try_wait wrapper impossible : {error}"));
                 break;
             }
         }
     }
 
-    // The child is the real PresentMon worker (there is no elevated detached copy).
-    // Only fall back to killing this exact child after the graceful ETW stop timed out.
-    fps_log!(
-        "stop.process",
-        "PresentMon PID={} ne s'est pas arrêté après 5 secondes; arrêt de dernier recours",
-        capture.child.id()
-    );
-    let kill_result = capture.child.kill();
-    let wait_result = capture.child.wait();
-    fps_log!(
-        "stop.process",
-        "Arrêt de dernier recours PID={}: kill={:?} wait={:?}",
-        capture.child.id(),
-        kill_result,
-        wait_result
-    );
-
-    let stop_outcome = if stop_succeeded {
-        "la commande d'arrêt ETW a réussi"
-    } else {
-        "la commande d'arrêt ETW a échoué"
-    };
     Err(format!(
-        "PresentMon n'a pas terminé proprement après 5 secondes; son processus a été arrêté en dernier recours ({stop_outcome}: {stop_details})."
+        "PresentMon n'a pas confirmé l'arrêt après Ctrl+Break (session {}). {}",
+        capture.session_name,
+        signal_errors.join(" | ")
     ))
 }
 
@@ -1078,7 +1136,12 @@ pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkR
         };
         if let Some(mut capture) = capture {
             if let Err(error) = stop_presentmon_process(&mut capture) {
-                fps_log!("stop.session", "Arrêt PresentMon avec avertissement: {error}");
+                if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+                    fps_log!("stop.session", "Capture conservée active: {error}");
+                    *active_slot().lock().map_err(|_| "État benchmark verrouillé")? = Some(capture);
+                    return Err(error);
+                }
+                fps_log!("stop.session", "Le wrapper s'est terminé malgré l'avertissement: {error}");
             }
             let result = build_record(&capture.active, &capture.csv_path);
             let _ = fs::remove_file(&capture.csv_path);
@@ -1168,7 +1231,14 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     log_diagnostics_file(&capture.diagnostics_path, "avant arrêt");
 
     if let Err(error) = stop_presentmon_process(&mut capture) {
-        fps_log!("stop.process", "Arrêt PresentMon avec avertissement: {error}");
+        if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+            fps_log!("stop.process", "Capture conservée active pour nouvel essai: {error}");
+            if let Ok(mut slot) = active_slot().lock() {
+                *slot = Some(capture);
+            }
+            return;
+        }
+        fps_log!("stop.process", "Le wrapper s'est terminé malgré l'avertissement: {error}");
     }
 
     if capture.active.phase == "session" {
@@ -1391,7 +1461,11 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
     if let Some(mut capture) = capture {
         #[cfg(target_os = "windows")]
         if let Err(error) = stop_presentmon_process(&mut capture) {
-            fps_log!("stop.cancel", "Arrêt PresentMon avec avertissement: {error}");
+            if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+                *active_slot().lock().map_err(|_| "État benchmark verrouillé")? = Some(capture);
+                return Err(error);
+            }
+            fps_log!("stop.cancel", "Le wrapper est terminé malgré l'avertissement: {error}");
         }
         let _ = fs::remove_file(capture.csv_path);
         let _ = fs::remove_file(capture.diagnostics_path);
@@ -1446,7 +1520,9 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         log_diagnostics_file(&capture.diagnostics_path, "finalize_if_finished");
 
         if !status.success() {
-            let details = fs::read_to_string(&capture.diagnostics_path).unwrap_or_default();
+            let details = fs::read(&capture.diagnostics_path)
+                .map(|bytes| decode_presentmon_output(&bytes))
+                .unwrap_or_default();
             let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
             fps_log!("finalize", "PresentMon code non nul={exit_code}, diagnostic={details:?}");
             if capture.active.phase == "session" {
@@ -1555,6 +1631,10 @@ pub fn stop_active_capture(app: &AppHandle) {
         if let Some(mut capture) = capture {
             if let Err(error) = stop_presentmon_process(&mut capture) {
                 fps_log!("stop.shutdown", "Arrêt PresentMon avec avertissement: {error}");
+                if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+                    fps_log!("stop.shutdown", "Le worker élevé peut s'arrêter seul lorsque le jeu se ferme.");
+                    return;
+                }
             }
             if capture.active.phase == "session" {
                 if let Ok(record) = build_record(&capture.active, &capture.csv_path) {
