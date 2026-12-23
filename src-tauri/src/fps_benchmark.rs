@@ -2880,6 +2880,7 @@ fn build_fps_report_csv(
         ("CPU", report_text(system.cpu_name.as_deref())),
         ("Avg CPU usage (%)", report_number(hardware.as_ref().and_then(|value| value.cpu_usage_percent.as_ref()).map(|value| value.average))),
         ("Avg CPU frequency (MHz)", report_number(hardware.as_ref().and_then(|value| value.cpu_frequency_mhz.as_ref()).map(|value| value.average))),
+        ("Avg CPU temperature (C)", report_number(hardware.as_ref().and_then(|value| value.cpu_temperature_celsius.as_ref()).map(|value| value.average))),
         ("Avg RAM used (GB)", report_number(hardware.as_ref().and_then(|value| value.ram_used_bytes.as_ref()).map(|value| value.average / 1_073_741_824.0))),
         ("Resolution", report_text(system.resolution.as_deref())),
         ("Runtime", report_text(runtime.as_deref())),
@@ -2976,6 +2977,7 @@ fn build_fps_report_csv(
     if let Some(hardware) = hardware.as_ref() {
         append_hardware_stat_row(&mut output, "CPU usage", hardware.cpu_usage_percent.as_ref(), "%");
         append_hardware_stat_row(&mut output, "CPU frequency", hardware.cpu_frequency_mhz.as_ref(), "MHz");
+        append_hardware_stat_row(&mut output, "CPU temperature", hardware.cpu_temperature_celsius.as_ref(), "°C");
         append_hardware_stat_row(&mut output, "RAM used", hardware.ram_used_bytes.as_ref(), "bytes");
         if let Some(total) = hardware.ram_total_bytes {
             append_csv_row(&mut output, &[
