@@ -5,11 +5,11 @@ const OVERLAY_WIDTH: f64 = 432.0;
 const OVERLAY_HEIGHT: f64 = 188.0;
 const SCREEN_MARGIN: f64 = 18.0;
 
-fn place_overlay(app: &AppHandle, window: &WebviewWindow) {
+fn place_overlay(app: &AppHandle, window: &WebviewWindow, overlay_width: f64) {
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let scale = monitor.scale_factor().max(0.1);
         let width = monitor.size().width as f64 / scale;
-        let x = (width - OVERLAY_WIDTH - SCREEN_MARGIN).max(SCREEN_MARGIN);
+        let x = (width - overlay_width - SCREEN_MARGIN).max(SCREEN_MARGIN);
         let _ = window.set_position(tauri::Position::Logical(
             tauri::LogicalPosition::new(x, SCREEN_MARGIN),
         ));
@@ -51,7 +51,7 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     window
         .set_ignore_cursor_events(true)
         .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
-    place_overlay(app, &window);
+    place_overlay(app, &window, OVERLAY_WIDTH);
     window
         .show()
         .map_err(|error| format!("Affichage de l’overlay FPS impossible : {error}"))?;
@@ -107,6 +107,34 @@ pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false);
     set_fps_stats_overlay_visible(&app, !visible)
+}
+
+
+/// Resize the transparent overlay to fit the user's configured row/column grid.
+#[tauri::command]
+pub fn resize_fps_stats_overlay(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let width = width.clamp(OVERLAY_WIDTH, 920.0);
+    let height = height.clamp(OVERLAY_HEIGHT, 700.0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let callback_app = app.clone();
+    app.run_on_main_thread(move || {
+        let result = if let Some(window) = callback_app.get_webview_window(WINDOW_LABEL) {
+            window
+                .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+                .map_err(|error| format!("Redimensionnement de l’overlay FPS impossible : {error}"))
+                .map(|_| {
+                    place_overlay(&callback_app, &window, width);
+                })
+        } else {
+            Ok(())
+        };
+        let _ = sender.send(result);
+    })
+    .map_err(|error| format!("Planification du redimensionnement de l’overlay impossible : {error}"))?;
+
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(8))
+        .map_err(|error| format!("Aucune réponse du thread principal pour le redimensionnement : {error}"))?
 }
 
 #[tauri::command]
