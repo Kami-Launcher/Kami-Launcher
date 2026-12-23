@@ -977,7 +977,7 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             if byte[0] == b'\n' {
                 break;
             }
-            if byte[0] != b'\\r' {
+            if byte[0] != b'\r' {
                 bytes.push(byte[0]);
             }
             if bytes.len() > 1024 {
