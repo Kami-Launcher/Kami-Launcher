@@ -172,6 +172,9 @@ export function FpsOverlayResizeHandle() {
     event.preventDefault();
 
     try {
+      // Start the native drag immediately from the pointer gesture while the
+      // overlay's geometry is fetched in parallel.
+      const dragPromise = getCurrentWindow().startDragging();
       const geometry = await api.getFpsStatsOverlayGeometry();
       sessionRef.current = {
         overlayX: geometry.overlay_x,
@@ -182,7 +185,7 @@ export function FpsOverlayResizeHandle() {
         handleHeight: geometry.resize_handle_height_px,
         scale: clampScale(geometry.scale),
       };
-      await getCurrentWindow().startDragging();
+      await dragPromise;
     } catch {
       sessionRef.current = null;
     }
