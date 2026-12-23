@@ -183,7 +183,7 @@ export function FpsStatsOverlay() {
               <div className="text-[12px] font-semibold" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(textOpacity * 100)}%, transparent)` }}>
                 Aucune capture FPS active
               </div>
-              <div className="mt-1 max-w-[330px] text-[10px] leading-relaxed" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,0.45))" }}>
+              <div className="mt-1 max-w-[330px] text-[10px] leading-relaxed" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.45)) ${Math.round(textOpacity * 100)}%, transparent)` }}>
                 Arme l’enregistrement FPS dans Kami puis lance ton jeu. Les statistiques apparaîtront ici automatiquement.
               </div>
               {refreshError && <div className="mt-1 max-w-full truncate text-[9px]" style={{ color: `color-mix(in srgb, #fecdd3 ${Math.round(textOpacity * 75)}%, transparent)` }}>{refreshError}</div>}
