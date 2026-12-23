@@ -481,7 +481,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
               </div>
 
-              {isSessionActive && active && (
+              {active && (
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
                     <div className="text-[10px] text-white/45">FPS moyen récent</div>
@@ -541,7 +541,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         </div>
         <FrameTimeChart
           record={latest}
-          liveMode={isSessionActive}
+          liveMode={!!active}
           liveValues={active?.live_frame_times_ms ?? []}
         />
         {history.length === 0 ? (
