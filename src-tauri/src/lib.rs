@@ -349,16 +349,6 @@ fn reveal_main_window(app: tauri::AppHandle) {
     show_main_window(&app);
 }
 
-#[cfg(target_os = "windows")]
-pub fn run_fps_capture_helper(config: &str) -> i32 {
-    fps_benchmark::run_fps_capture_helper(config)
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn run_fps_capture_helper(_config: &str) -> i32 {
-    2
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
