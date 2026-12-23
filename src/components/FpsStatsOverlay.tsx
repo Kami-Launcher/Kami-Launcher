@@ -163,6 +163,16 @@ function OverlayStat({
   accent?: boolean;
   textOpacity: number;
 }) {
+  const valueParts = value.split(/(\s*\([^)]*\))/g).filter(Boolean);
+  const primaryValue = valueParts
+    .filter((part) => !part.trimStart().startsWith("("))
+    .join("")
+    .trim();
+  const secondaryValue = valueParts
+    .filter((part) => part.trimStart().startsWith("("))
+    .map((part) => part.trim())
+    .join(" ");
+
   return (
     <div
       className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2"
@@ -177,15 +187,21 @@ function OverlayStat({
       >
         {label}
       </div>
-      <div
-        className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums"
-        style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(textOpacity * 100)}%, transparent)` }}
-      >
-        {value.split(/(\s*\([^)]*\))/g).filter(Boolean).map((part, index) => (
-          part.trimStart().startsWith("(")
-            ? <span key={index} className="text-[10px] font-medium opacity-80">{part}</span>
-            : <span key={index}>{part}</span>
-        ))}
+      <div className="mt-1 min-w-0">
+        <div
+          className="break-words text-[16px] font-semibold leading-tight tabular-nums"
+          style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(textOpacity * 100)}%, transparent)` }}
+        >
+          {primaryValue || value}
+        </div>
+        {secondaryValue && (
+          <div
+            className="mt-0.5 break-words text-[10px] font-medium leading-tight tabular-nums opacity-80"
+            style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.65)) ${Math.round(textOpacity * 100)}%, transparent)` }}
+          >
+            {secondaryValue}
+          </div>
+        )}
       </div>
     </div>
   );
