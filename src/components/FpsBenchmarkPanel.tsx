@@ -310,6 +310,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         elapsedPerPointMs: record.frame_time_bucket_durations_ms,
         durationSecs: record.duration_secs,
       }));
+  const liveHardwareTelemetry = active?.live_hardware_telemetry ?? null;
   const isSessionActive = active?.phase === "session";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
 
@@ -695,7 +696,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
               )}
 
-              {active.live_hardware_telemetry && (
+              {liveHardwareTelemetry && (
                 <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-[11px] font-semibold text-white">Télémétrie matérielle</div>
