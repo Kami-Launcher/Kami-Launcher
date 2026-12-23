@@ -724,6 +724,16 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
 
           <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
                 <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
+      {notice && (
+        <div className={"flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed " + (notice.kind === "error" ? "border-rose-300/15 bg-rose-300/[0.05] text-rose-200" : notice.kind === "success" ? "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200" : "border-white/10 bg-white/[0.04] text-white/65")}>
+          {notice.kind === "success" ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-none" /> : <Activity className="mt-0.5 h-3.5 w-3.5 flex-none" />}
+          <span className="min-w-0 break-words">{notice.message}</span>
+          <button type="button" onClick={() => setNotice(null)} className="ml-auto flex-none"><X className="h-3 w-3" /></button>
+        </div>
+      )}
+
+      <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
         <div className="pt-1 text-[11px] font-semibold text-white/50">Mesures en direct et télémétrie</div>
         {active && (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
