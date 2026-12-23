@@ -110,41 +110,103 @@ function HotkeyField({
   );
 }
 
-function FrameTimeChart({
+function formatChartTime(seconds: number) {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const remaining = total % 60;
+  return `${minutes}:${String(remaining).padStart(2, "0")}`;
+}
+
+function FpsTimelineChart({
   record,
   liveMode = false,
   liveValues = [],
+  durationSecs = 0,
 }: {
   record: FpsBenchmarkRecord | null;
   liveMode?: boolean;
   liveValues?: number[];
+  durationSecs?: number;
 }) {
-  const values = liveMode ? liveValues : record?.frame_times_ms ?? [];
-  if (values.length < 2) {
+  const frameTimes = liveMode ? liveValues : record?.frame_times_ms ?? [];
+  const fpsValues = frameTimes
+    .filter((value) => Number.isFinite(value) && value > 0)
+    .map((frameTime) => 1000 / frameTime);
+
+  if (fpsValues.length < 2) {
     return (
-      <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-white/35">
-        {liveMode ? "En attente des premières frames…" : "Le graphique apparaîtra après la première session enregistrée."}
+      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-white/35">
+        {liveMode ? "En attente des premières frames…" : "La courbe FPS apparaîtra après la première session enregistrée."}
       </div>
     );
   }
-  const max = Math.min(100, Math.max(40, ...values));
-  const points = values.map((value, index) => {
-    const x = (index / (values.length - 1)) * 760;
-    const y = 132 - (Math.min(max, Math.max(0, value)) / max) * 124;
+
+  const maxObservedFps = Math.max(...fpsValues);
+  const axisMax = Math.max(60, Math.ceil(maxObservedFps / 30) * 30);
+  const left = 42;
+  const right = 748;
+  const top = 12;
+  const bottom = 126;
+  const width = right - left;
+  const height = bottom - top;
+  const points = fpsValues.map((value, index) => {
+    const x = left + (index / (fpsValues.length - 1)) * width;
+    const y = bottom - (Math.min(axisMax, value) / axisMax) * height;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
+
+  const totalDuration = durationSecs || record?.duration_secs || 0;
+  const timeTicks = [0, 1, 2, 3].map((tick) => ({
+    x: left + (tick / 3) * width,
+    label: formatChartTime(totalDuration * tick / 3),
+  }));
+
   return (
     <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3">
-      <div className="mb-2 flex items-center justify-between text-[10px] text-white/40">
-        <span>{liveMode ? "Frametime en direct · ms" : "Frametime · ms"}</span>
-        <span>{values.length.toLocaleString()} points affichés</span>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+        <span className="font-semibold text-white/75">FPS au fil du temps</span>
+        <span className="text-white/40">
+          {liveMode ? "En direct" : "Dernière session"} · {fpsValues.length.toLocaleString()} points
+        </span>
       </div>
-      <svg viewBox="0 0 760 140" className="h-36 w-full overflow-visible" role="img" aria-label={liveMode ? "Courbe des frametimes en direct" : "Courbe des frametimes de la dernière session"}>
-        {[0, 1, 2, 3].map((line) => {
-          const y = 8 + line * 41;
-          return <line key={line} x1="0" x2="760" y1={y} y2={y} stroke="rgba(255,255,255,0.10)" strokeDasharray="3 5" />;
+      <svg
+        viewBox="0 0 760 166"
+        className="h-44 w-full"
+        role="img"
+        aria-label={liveMode ? "Courbe des FPS en direct au fil du temps" : "Courbe des FPS de la dernière session au fil du temps"}
+      >
+        {[0, 1, 2, 3].map((tick) => {
+          const y = top + (tick / 3) * height;
+          const value = Math.round(axisMax * (1 - tick / 3));
+          return (
+            <g key={tick}>
+              <line x1={left} x2={right} y1={y} y2={y} stroke="rgba(255,255,255,0.10)" strokeDasharray="3 5" />
+              <text x="34" y={y + 3.5} textAnchor="end" fill="rgba(255,255,255,0.38)" fontSize="9">{value}</text>
+            </g>
+          );
         })}
-        <polyline points={points} fill="none" stroke="#7dd3fc" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <polyline
+          points={points}
+          fill="none"
+          stroke="#7dd3fc"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        {timeTicks.map((tick, index) => (
+          <text
+            key={index}
+            x={tick.x}
+            y="151"
+            textAnchor={index === 0 ? "start" : index === 3 ? "end" : "middle"}
+            fill="rgba(255,255,255,0.38)"
+            fontSize="9"
+          >
+            {tick.label}
+          </text>
+        ))}
+        <text x="395" y="164" textAnchor="middle" fill="rgba(255,255,255,0.28)" fontSize="8">Temps écoulé</text>
       </svg>
     </div>
   );
@@ -482,14 +544,26 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
               </div>
 
               {active && (
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
                     <div className="text-[10px] text-white/45">FPS moyen récent</div>
                     <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_average_fps)}</div>
                   </div>
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">FPS minimum récent</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_min_fps)}</div>
+                  </div>
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">FPS maximum récent</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_max_fps)}</div>
+                  </div>
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
                     <div className="text-[10px] text-white/45">1% low récent</div>
                     <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_one_percent_low_fps)}</div>
+                  </div>
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">0,1% low récent</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_one_tenth_percent_low_fps)}</div>
                   </div>
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
                     <div className="text-[10px] text-white/45">Frames analysées · fenêtre récente</div>
@@ -516,14 +590,26 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       )}
 
       {latest && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">FPS moyen</div>
             <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.average_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">1% lows</div>
+            <div className="text-[10px] text-white/40">FPS minimum</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.min_fps)}</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+            <div className="text-[10px] text-white/40">FPS maximum</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.max_fps)}</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+            <div className="text-[10px] text-white/40">1% low</div>
             <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.one_percent_low_fps)}</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+            <div className="text-[10px] text-white/40">0,1% low</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.one_tenth_percent_low_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">Durée de la dernière session</div>
@@ -539,10 +625,11 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <RefreshCw className="h-3 w-3" />Actualiser
           </button>
         </div>
-        <FrameTimeChart
+        <FpsTimelineChart
           record={latest}
           liveMode={!!active}
           liveValues={active?.live_frame_times_ms ?? []}
+          durationSecs={active ? elapsedSecs : latest?.duration_secs ?? 0}
         />
         {history.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-white/35">
@@ -558,12 +645,15 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <span>{formatDuration(record.duration_secs)}</span>
                     <span>{record.sample_count.toLocaleString()} frames</span>
                     <span>{record.process_name}</span>
+                    <span>Min {formatFps(record.min_fps)}</span>
+                    <span>Max {formatFps(record.max_fps)}</span>
+                    <span>1% {formatFps(record.one_percent_low_fps)}</span>
+                    <span>0,1% {formatFps(record.one_tenth_percent_low_fps)}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right text-[10px] tabular-nums">
                     <div className="font-semibold text-white/80">{formatFps(record.average_fps)} FPS</div>
-                    <div className="mt-0.5 text-white/40">1% {formatFps(record.one_percent_low_fps)}</div>
                   </div>
                   <button type="button" onClick={() => void deleteRecord(record)} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
                     <Trash2 className="h-3.5 w-3.5" />
