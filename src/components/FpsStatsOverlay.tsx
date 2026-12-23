@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FpsBenchmarkActive } from "../lib/tauri";
+import type { AppSettings } from "../types";
 import { api } from "../lib/tauri";
+import { activeAppearanceProfileId, restoreAppearanceProfile } from "../lib/appearanceProfile";
 
 function formatMetric(value: number | null | undefined, digits = 0, suffix = "") {
   return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(digits)}${suffix}`;
@@ -12,9 +14,23 @@ function formatGb(value: number | null | undefined) {
 
 function OverlayStat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg border border-white/[0.08] bg-white/[0.045] px-2.5 py-2">
-      <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em] text-white/45">{label}</div>
-      <div className={`mt-1 truncate text-[17px] font-semibold leading-none tabular-nums ${accent ? "text-sky-200" : "text-white"}`}>
+    <div
+      className="min-w-0 rounded-lg border px-2.5 py-2"
+      style={{
+        borderColor: "var(--gl-border, rgba(255,255,255,0.08))",
+        backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)",
+      }}
+    >
+      <div
+        className="truncate text-[9px] font-medium uppercase tracking-[0.12em]"
+        style={{ color: "var(--gl-text-secondary, rgba(255,255,255,0.55))" }}
+      >
+        {label}
+      </div>
+      <div
+        className="mt-1 truncate text-[17px] font-semibold leading-none tabular-nums"
+        style={{ color: accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)" }}
+      >
         {value}
       </div>
     </div>
@@ -23,6 +39,7 @@ function OverlayStat({ label, value, accent = false }: { label: string; value: s
 
 export function FpsStatsOverlay() {
   const [active, setActive] = useState<FpsBenchmarkActive | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,9 +50,13 @@ export function FpsStatsOverlay() {
       if (inFlight) return;
       inFlight = true;
       try {
-        const status = await api.getFpsBenchmarkStatus();
+        const [status, appSettings] = await Promise.all([
+          api.getFpsBenchmarkStatus(),
+          api.getSettings(),
+        ]);
         if (alive) {
           setActive(status);
+          setSettings(appSettings);
           setRefreshError(null);
         }
       } catch (error) {
@@ -49,6 +70,34 @@ export function FpsStatsOverlay() {
     const interval = window.setInterval(() => void refresh(), 1000);
     return () => {
       alive = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  // The overlay lives in its own WebView. Restore the selected launcher
+  // appearance there and refresh it when the main window changes profiles.
+  useEffect(() => {
+    restoreAppearanceProfile();
+    let currentThemeId = activeAppearanceProfileId();
+    const refreshTheme = () => {
+      currentThemeId = activeAppearanceProfileId();
+      restoreAppearanceProfile();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === "game-launcher.appearance-active.v1" ||
+        event.key === "game-launcher.appearance-profiles.v1"
+      ) {
+        refreshTheme();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    const interval = window.setInterval(() => {
+      const nextThemeId = activeAppearanceProfileId();
+      if (nextThemeId !== currentThemeId) refreshTheme();
+    }, 1000);
+    return () => {
+      window.removeEventListener("storage", onStorage);
       window.clearInterval(interval);
     };
   }, []);
@@ -70,55 +119,77 @@ export function FpsStatsOverlay() {
       ? formatGb(ramUsed)
       : `${formatGb(ramUsed)} / ${formatGb(ramTotal)}`;
 
-  return (
-    <main className="h-full w-full select-none p-2 text-white">
-      <section className="h-full overflow-hidden rounded-xl border border-white/[0.14] bg-[#080b12]/90 px-3 py-2.5 shadow-[0_12px_42px_rgba(0,0,0,0.55)] backdrop-blur-xl">
-        <header className="mb-2 flex min-w-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="relative flex h-2 w-2 flex-none">
-              {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
-              <span className={`relative inline-flex h-2 w-2 rounded-full ${active ? "bg-emerald-300" : "bg-white/25"}`} />
-            </span>
-            <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/65">Kami performance</span>
-            <span className="rounded-full border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[8px] font-semibold text-white/45">
-              {active ? "LIVE" : "EN ATTENTE"}
-            </span>
-          </div>
-          <span className="max-w-[48%] truncate text-right text-[9px] text-white/40">
-            {active?.game_name || active?.process_name || "FPS Overlay"}
-          </span>
-        </header>
+  const backgroundOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_background_opacity ?? 0.88));
+  const textOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_text_opacity ?? 0.88));
 
-        {active ? (
-          <>
-            <div className="grid grid-cols-4 gap-1.5">
-              <OverlayStat label="FPS actuel" value={formatMetric(active.live_current_fps, 0)} accent />
-              <OverlayStat label="FPS moy." value={formatMetric(active.live_average_fps, 0)} />
-              <OverlayStat label="1% low" value={formatMetric(active.live_one_percent_low_fps, 0)} />
-              <OverlayStat label="Temp GPU" value={formatMetric(gpu?.temperature_celsius?.average, 0, " °C")} />
-              <OverlayStat label="Charge GPU" value={formatMetric(gpu?.usage_percent?.average, 0, "%")} />
-              <OverlayStat label="VRAM utilisée" value={vramValue} />
-              <OverlayStat label="CPU" value={formatMetric(hardware?.cpu_usage_percent?.average, 0, "%")} />
-            </div>
-            <footer className="mt-2 flex min-w-0 items-center justify-between gap-2 text-[9px] text-white/40">
-              <span className="truncate">
-                {gpu?.name || active.process_name}
-                {gpu?.provider ? ` · ${gpu.provider}` : ""}
+  return (
+    <main className="h-full w-full select-none p-2" style={{ color: "var(--gl-text-primary, #ffffff)" }}>
+      <section
+        className="h-full overflow-hidden rounded-xl border px-3 py-2.5 shadow-[0_12px_42px_rgba(0,0,0,0.55)] backdrop-blur-xl"
+        style={{
+          backgroundColor: `color-mix(in srgb, var(--gl-glass-tint, #080b12) ${Math.round(backgroundOpacity * 100)}%, transparent)`,
+          borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
+        }}
+      >
+        <div style={{ opacity: textOpacity }}>
+          <header className="mb-2 flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="relative flex h-2 w-2 flex-none">
+                {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
+                <span className={`relative inline-flex h-2 w-2 rounded-full ${active ? "bg-emerald-300" : "bg-white/25"}`} />
               </span>
-              <span className="flex-none tabular-nums">
-                RAM {ramValue} · {active.live_sample_count.toLocaleString()} frames
+              <span className="text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--gl-text-primary, #ffffff)" }}>
+                Kami performance
               </span>
-            </footer>
-          </>
-        ) : (
-          <div className="flex h-[118px] flex-col items-center justify-center px-4 text-center">
-            <div className="text-[12px] font-semibold text-white/75">Aucune capture FPS active</div>
-            <div className="mt-1 max-w-[330px] text-[10px] leading-relaxed text-white/40">
-              Arme l’enregistrement FPS dans Kami puis lance ton jeu. Les statistiques apparaîtront ici automatiquement.
+              <span
+                className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold"
+                style={{
+                  borderColor: "var(--gl-border, rgba(255,255,255,0.1))",
+                  backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)",
+                  color: "var(--gl-text-secondary, rgba(255,255,255,0.55))",
+                }}
+              >
+                {active ? "LIVE" : "EN ATTENTE"}
+              </span>
             </div>
-            {refreshError && <div className="mt-1 max-w-full truncate text-[9px] text-rose-200/75">{refreshError}</div>}
-          </div>
-        )}
+            <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,0.5))" }}>
+              {active?.game_name || active?.process_name || "FPS Overlay"}
+            </span>
+          </header>
+
+          {active ? (
+            <>
+              <div className="grid grid-cols-4 gap-1.5">
+                <OverlayStat label="FPS actuel" value={formatMetric(active.live_current_fps, 0)} accent />
+                <OverlayStat label="FPS moy." value={formatMetric(active.live_average_fps, 0)} />
+                <OverlayStat label="1% low" value={formatMetric(active.live_one_percent_low_fps, 0)} />
+                <OverlayStat label="Temp GPU" value={formatMetric(gpu?.temperature_celsius?.average, 0, " °C")} />
+                <OverlayStat label="Charge GPU" value={formatMetric(gpu?.usage_percent?.average, 0, "%")} />
+                <OverlayStat label="VRAM utilisée" value={vramValue} />
+                <OverlayStat label="CPU" value={formatMetric(hardware?.cpu_usage_percent?.average, 0, "%")} />
+              </div>
+              <footer className="mt-2 flex min-w-0 items-center justify-between gap-2 text-[9px]" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,0.45))" }}>
+                <span className="truncate">
+                  {gpu?.name || active.process_name}
+                  {gpu?.provider ? ` · ${gpu.provider}` : ""}
+                </span>
+                <span className="flex-none tabular-nums">
+                  RAM {ramValue} · {active.live_sample_count.toLocaleString()} frames
+                </span>
+              </footer>
+            </>
+          ) : (
+            <div className="flex h-[118px] flex-col items-center justify-center px-4 text-center">
+              <div className="text-[12px] font-semibold" style={{ color: "var(--gl-text-primary, #ffffff)" }}>
+                Aucune capture FPS active
+              </div>
+              <div className="mt-1 max-w-[330px] text-[10px] leading-relaxed" style={{ color: "var(--gl-text-secondary, rgba(255,255,255,0.45))" }}>
+                Arme l’enregistrement FPS dans Kami puis lance ton jeu. Les statistiques apparaîtront ici automatiquement.
+              </div>
+              {refreshError && <div className="mt-1 max-w-full truncate text-[9px] text-rose-200/75">{refreshError}</div>}
+            </div>
+          )}
+        </div>
       </section>
     </main>
   );
