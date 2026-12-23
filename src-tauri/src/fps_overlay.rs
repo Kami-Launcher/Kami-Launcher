@@ -191,9 +191,10 @@ fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
     let Ok(position) = overlay.outer_position() else {
         return;
     };
-    let Ok(size) = overlay.outer_size() else {
-        return;
-    };
+    let scale_factor = overlay.scale_factor().unwrap_or(1.0).max(0.1);
+    let (base_width, base_height) = base_content_size();
+    let width_px = (base_width * current_scale() * scale_factor).round() as i32;
+    let height_px = (base_height * current_scale() * scale_factor).round() as i32;
 
     if let Some(handle) = app.get_webview_window(DRAG_HANDLE_LABEL) {
         set_physical_position(&handle, position.x, position.y);
@@ -207,8 +208,8 @@ fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
         let handle_height = handle_size
             .map(|value| value.height as i32)
             .unwrap_or_else(|| RESIZE_HANDLE_HEIGHT as i32);
-        let x = position.x + size.width as i32 - handle_width;
-        let y = position.y + size.height as i32 - handle_height;
+        let x = position.x + width_px - handle_width;
+        let y = position.y + height_px - handle_height;
         set_physical_position(&handle, x, y);
     }
 }
