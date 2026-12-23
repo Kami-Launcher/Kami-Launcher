@@ -362,7 +362,6 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
           setActive(status ?? null);
           setArmed(config.armed);
           setWaitForExit(config.wait_for_exit);
-          setPresetName(config.preset_name ?? "");
           if (!status) void refreshHistory().catch(() => {});
         })
         .catch((error) => setNotice({ kind: "error", message: String(error) }));
@@ -393,12 +392,13 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       const saved = await api.saveFpsRecordingConfig(config);
       setArmed(saved.armed);
       setWaitForExit(saved.wait_for_exit);
+      setPresetName(saved.preset_name ?? "");
       setNotice({
         kind: "success",
         message: nextArmed
           ? mode === "full_session"
-            ? `Kami enregistrera automatiquement la prochaine session de ${selectedGame?.name ?? "ce jeu"} dès son lancement.`
-            : `Raccourcis armés pour ${selectedGame?.name ?? "ce jeu"}.`
+            ? `Kami enregistrera automatiquement la prochaine session de ${selectedGame?.name ?? "ce jeu"} avec le preset « ${saved.preset_name || "non renseigné"} » dès son lancement.`
+            : `Raccourcis armés pour ${selectedGame?.name ?? "ce jeu"} avec le preset « ${saved.preset_name || "non renseigné"} ».`
           : "L'enregistrement de la prochaine session a été désarmé.",
       });
     } catch (error) {
@@ -462,14 +462,15 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   };
 
   const toggleCompareRecord = (recordId: string) => {
-    setSelectedCompareIds((current) => {
-      if (current.includes(recordId)) return current.filter((id) => id !== recordId);
-      if (current.length >= 5) {
-        setNotice({ kind: "info", message: "Tu peux comparer jusqu'à cinq presets à la fois." });
-        return current;
-      }
-      return [...current, recordId];
-    });
+    if (selectedCompareIds.includes(recordId)) {
+      setSelectedCompareIds((current) => current.filter((id) => id !== recordId));
+      return;
+    }
+    if (selectedCompareIds.length >= 5) {
+      setNotice({ kind: "info", message: "Tu peux comparer jusqu'à cinq presets à la fois." });
+      return;
+    }
+    setSelectedCompareIds((current) => [...current, recordId]);
   };
 
   const deleteRecord = async (record: FpsBenchmarkRecord) => {
@@ -500,7 +501,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/45">Sessions</span>
           </div>
           <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-white/50">
-            Enregistre les FPS moyens, minimums et maximums, les 1% et 0,1% lows, ainsi que l'évolution des FPS au fil de tes vraies sessions de jeu. Les résultats restent stockés localement, par jeu.
+            Compare tes presets avec les FPS moyens, minimums et maximums, les 1% et 0,1% lows, le frametime moyen et P99, ainsi que les courbes FPS et frametime. Les résultats restent stockés localement, par jeu.
           </p>
           <p className="mt-1 text-[10px] text-white/30">PresentMon · © Intel Corporation 2017–2024 · Licence MIT</p>
         </div>
@@ -692,6 +693,14 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.one_tenth_percent_low_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+            <div className="text-[10px] text-white/40">Frametime moyen</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{latest.average_frame_time_ms.toFixed(2)} ms</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+            <div className="text-[10px] text-white/40">99e percentile frametime</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{latest.p99_frame_time_ms.toFixed(2)} ms</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">Durée de la dernière session</div>
             <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatDuration(latest.duration_secs)}</div>
           </div>
@@ -793,6 +802,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <span>Max {formatFps(record.max_fps)}</span>
                     <span>1% {formatFps(record.one_percent_low_fps)}</span>
                     <span>0,1% {formatFps(record.one_tenth_percent_low_fps)}</span>
+                    <span>FT moy. {record.average_frame_time_ms.toFixed(2)} ms</span>
+                    <span>P99 {record.p99_frame_time_ms.toFixed(2)} ms</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
