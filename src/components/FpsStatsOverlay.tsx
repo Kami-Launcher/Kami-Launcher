@@ -290,26 +290,28 @@ export function FpsStatsOverlay() {
           visibleModuleCount > 0 ? (
             <div className="flex min-h-0 flex-1 flex-col gap-1.5">
               {layout.map((row, rowIndex) => {
-                const modules = row.flatMap((moduleId) => {
-                  const value = moduleValues[moduleId];
-                  return value ? [{ id: moduleId, ...value }] : [];
-                });
-                if (modules.length === 0) return null;
+                const hasVisibleModules = row.some((moduleId) => Boolean(moduleId && moduleValues[moduleId]));
+                if (!hasVisibleModules) return null;
                 return (
                   <div
                     key={rowIndex}
                     className="grid min-w-0 gap-1.5"
                     style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
                   >
-                    {modules.map((module) => (
-                      <OverlayStat
-                        key={module.id}
-                        label={module.label}
-                        value={module.value}
-                        accent={module.accent}
-                        textOpacity={textOpacity}
-                      />
-                    ))}
+                    {row.map((moduleId, columnIndex) => {
+                      const module = moduleValues[moduleId];
+                      return module ? (
+                        <OverlayStat
+                          key={moduleId}
+                          label={module.label}
+                          value={module.value}
+                          accent={module.accent}
+                          textOpacity={textOpacity}
+                        />
+                      ) : (
+                        <div key={`empty-${rowIndex}-${columnIndex}`} aria-hidden="true" />
+                      );
+                    })}
                   </div>
                 );
               })}
