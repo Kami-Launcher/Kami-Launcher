@@ -444,243 +444,256 @@ export function FpsOverlayOptions({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-sm font-medium text-white">Afficher lorsqu'une capture FPS est en cours</div>
-          <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Affiche automatiquement l’overlay pendant qu’une mesure FPS est active et le masque lorsque cette mesure s’arrête.
-          </p>
-        </div>
-        <CorbelSwitch
-          on={draft.autoGame}
-          onChange={(value) => updateDraft({ autoGame: value })}
-          label="Afficher l’overlay lorsqu'une capture FPS est en cours"
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
-          <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Démarre PresentMon pour afficher les FPS sans conserver de session : les fichiers temporaires sont supprimés à la fermeture du jeu, sans entrée dans l'historique. Si « Enregistrer la prochaine session » est armé, la vraie capture prend le relais et son CSV est conservé. PresentMon doit être installé.
-          </p>
-        </div>
-        <CorbelSwitch
-          on={draft.showOnGameLaunch}
-          onChange={(value) => updateDraft({ showOnGameLaunch: value })}
-          label="Afficher temporairement l'overlay au lancement d'un jeu sans enregistrer de session"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <label className="min-w-0">
-          <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
-            <strong>Opacité du fond</strong>
-            <span className="tabular-nums text-white">{Math.round(draft.backgroundOpacity * 100)} %</span>
-          </span>
-          <input
-            type="range"
-            min="10"
-            max="100"
-            step="1"
-            value={Math.round(draft.backgroundOpacity * 100)}
-            onChange={(event) => updateDraft({ backgroundOpacity: Number(event.target.value) / 100 })}
-            className="mt-3 w-full cursor-pointer accent-white"
-            aria-label="Opacité du fond de l’overlay"
-          />
-          <span className="mt-1 block text-[11px] text-white/40">Règle la transparence du panneau sans modifier le texte.</span>
-        </label>
-
-        <label className="min-w-0">
-          <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
-            <strong>Opacité du texte</strong>
-            <span className="tabular-nums text-white">{Math.round(draft.textOpacity * 100)} %</span>
-          </span>
-          <input
-            type="range"
-            min="10"
-            max="100"
-            step="1"
-            value={Math.round(draft.textOpacity * 100)}
-            onChange={(event) => updateDraft({ textOpacity: Number(event.target.value) / 100 })}
-            className="mt-3 w-full cursor-pointer accent-white"
-            aria-label="Opacité du texte de l’overlay"
-          />
-          <span className="mt-1 block text-[11px] text-white/40">Règle la lisibilité des chiffres et libellés indépendamment du fond.</span>
-        </label>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <details className="group rounded-xl border border-white/[0.08] bg-black/10 p-3 sm:p-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 py-1 [&::-webkit-details-marker]:hidden">
           <div>
-            <div className="text-sm font-semibold text-white">Disposition des modules</div>
-            <p className="mt-0.5 text-xs text-white/40">Dépose un module sur une cellule pour le déplacer ou l’échanger.</p>
+            <div className="text-sm font-semibold text-white">Paramètres de l’overlay</div>
+            <p className="mt-0.5 text-xs text-white/40">Afficher, personnaliser et organiser les informations de l’overlay pour ce jeu.</p>
           </div>
-          <button
-            type="button"
-            onClick={addRow}
-            disabled={draft.layout.length >= 8}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 text-xs font-semibold text-white/80 transition hover:bg-white/[0.12] disabled:opacity-35"
-          >
-            <Plus className="h-3.5 w-3.5" /> Ajouter une ligne
-          </button>
+          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
+            <ChevronDown className="h-4 w-4" />
+          </span>
+        </summary>
+        <div className="mt-4 flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-white">Afficher lorsqu'une capture FPS est en cours</div>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              Affiche automatiquement l’overlay pendant qu’une mesure FPS est active et le masque lorsque cette mesure s’arrête.
+            </p>
+          </div>
+          <CorbelSwitch
+            on={draft.autoGame}
+            onChange={(value) => updateDraft({ autoGame: value })}
+            label="Afficher l’overlay lorsqu'une capture FPS est en cours"
+          />
         </div>
-
-        <div
-          className="overflow-hidden rounded-xl border p-3 sm:p-4"
-          style={{
-            backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(draft.backgroundOpacity * 100)}%, transparent)`,
-            borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
-          }}
-        >
-          <div className="mb-3 flex min-w-0 items-center justify-between gap-2 pl-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="relative flex h-2 w-2 flex-none">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
-              </span>
-              <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
-                Kami performance
-              </span>
-              <span className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.1))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
-                APERÇU
+  
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              Démarre PresentMon pour afficher les FPS sans conserver de session : les fichiers temporaires sont supprimés à la fermeture du jeu, sans entrée dans l'historique. Si « Enregistrer la prochaine session » est armé, la vraie capture prend le relais et son CSV est conservé. PresentMon doit être installé.
+            </p>
+          </div>
+          <CorbelSwitch
+            on={draft.showOnGameLaunch}
+            onChange={(value) => updateDraft({ showOnGameLaunch: value })}
+            label="Afficher temporairement l'overlay au lancement d'un jeu sans enregistrer de session"
+          />
+        </div>
+  
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <label className="min-w-0">
+            <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+              <strong>Opacité du fond</strong>
+              <span className="tabular-nums text-white">{Math.round(draft.backgroundOpacity * 100)} %</span>
+            </span>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="1"
+              value={Math.round(draft.backgroundOpacity * 100)}
+              onChange={(event) => updateDraft({ backgroundOpacity: Number(event.target.value) / 100 })}
+              className="mt-3 w-full cursor-pointer accent-white"
+              aria-label="Opacité du fond de l’overlay"
+            />
+            <span className="mt-1 block text-[11px] text-white/40">Règle la transparence du panneau sans modifier le texte.</span>
+          </label>
+  
+          <label className="min-w-0">
+            <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+              <strong>Opacité du texte</strong>
+              <span className="tabular-nums text-white">{Math.round(draft.textOpacity * 100)} %</span>
+            </span>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="1"
+              value={Math.round(draft.textOpacity * 100)}
+              onChange={(event) => updateDraft({ textOpacity: Number(event.target.value) / 100 })}
+              className="mt-3 w-full cursor-pointer accent-white"
+              aria-label="Opacité du texte de l’overlay"
+            />
+            <span className="mt-1 block text-[11px] text-white/40">Règle la lisibilité des chiffres et libellés indépendamment du fond.</span>
+          </label>
+        </div>
+  
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-white">Disposition des modules</div>
+              <p className="mt-0.5 text-xs text-white/40">Dépose un module sur une cellule pour le déplacer ou l’échanger.</p>
+            </div>
+            <button
+              type="button"
+              onClick={addRow}
+              disabled={draft.layout.length >= 8}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 text-xs font-semibold text-white/80 transition hover:bg-white/[0.12] disabled:opacity-35"
+            >
+              <Plus className="h-3.5 w-3.5" /> Ajouter une ligne
+            </button>
+          </div>
+  
+          <div
+            className="overflow-hidden rounded-xl border p-3 sm:p-4"
+            style={{
+              backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(draft.backgroundOpacity * 100)}%, transparent)`,
+              borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
+            }}
+          >
+            <div className="mb-3 flex min-w-0 items-center justify-between gap-2 pl-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="relative flex h-2 w-2 flex-none">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
+                </span>
+                <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                  Kami performance
+                </span>
+                <span className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.1))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                  APERÇU
+                </span>
+              </div>
+              <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.5)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                Cyberpunk 2077
               </span>
             </div>
-            <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.5)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
-              Cyberpunk 2077
-            </span>
+            <div className="flex flex-col gap-1.5">
+              {draft.layout.map((row, rowIndex) => {
+                if (!row.some(Boolean)) return null;
+                return (
+                  <div key={`preview-${rowIndex}`} className="grid w-max max-w-full gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
+                    {row.map((moduleId, columnIndex) => {
+                      if (!moduleId) return <div key={`preview-empty-${rowIndex}-${columnIndex}`} aria-hidden="true" />;
+                      const demoValues: Record<string, string> = {
+                        current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
+                        min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
+                        gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
+                        cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
+                        cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
+                      };
+                      const label = moduleLabel.get(moduleId) ?? moduleId;
+                      const value = demoValues[moduleId] ?? "Exemple";
+                      const accent = moduleId === "current_fps";
+                      return (
+                        <div key={moduleId} className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.08))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)" }}>
+                          <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                          <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-[10px] text-white/35">Aperçu indicatif : les valeurs sont fictives. Le rendu reprend la structure, les tailles, les espacements et les couleurs de l’overlay en jeu.</p>
           </div>
-          <div className="flex flex-col gap-1.5">
-            {draft.layout.map((row, rowIndex) => {
-              if (!row.some(Boolean)) return null;
+  
+          <div className="flex flex-col gap-3">
+            {draft.layout.map((row, rowIndex) => (
+              <div key={rowIndex} className="rounded-xl border border-white/[0.08] bg-black/10 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Ligne {rowIndex + 1} · {row.length} colonne(s)</span>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => addColumn(rowIndex)} disabled={row.length >= 8} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
+                      <Plus className="h-3 w-3" /> Colonne
+                    </button>
+                    <button type="button" onClick={() => removeColumn(rowIndex)} disabled={row.length <= 1} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
+                      <X className="h-3 w-3" /> Colonne
+                    </button>
+                    <button type="button" onClick={() => removeRow(rowIndex)} disabled={draft.layout.length <= 1} title="Supprimer cette ligne" className="inline-flex h-7 items-center gap-1 rounded-md bg-rose-400/10 px-2 text-[10px] font-medium text-rose-200/75 hover:bg-rose-400/20 disabled:opacity-35">
+                      <X className="h-3 w-3" /> Ligne
+                    </button>
+                  </div>
+                </div>
+  
+                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
+                  {row.map((moduleId, columnIndex) => (
+                    <div
+                      key={columnIndex}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={(event) => handleModuleDrop(event, rowIndex, columnIndex)}
+                      className="group relative flex min-h-[62px] min-w-0 items-center rounded-lg border border-dashed border-white/15 bg-white/[0.025] p-2 transition hover:border-white/35 hover:bg-white/[0.06]"
+                    >
+                      {moduleId ? (
+                        <div
+                          draggable
+                          onDragStart={(event) => startModuleDrag(event, moduleId)}
+                          className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
+                          title="Glisser pour déplacer ce module"
+                        >
+                          <GripVertical className="h-4 w-4 flex-none text-white/30" />
+                          <span className="min-w-0 break-words text-[11px] font-medium text-white/85">{moduleLabel.get(moduleId) ?? moduleId}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeModule(rowIndex, columnIndex)}
+                            title="Retirer ce module"
+                            aria-label={`Retirer ${moduleLabel.get(moduleId) ?? moduleId}`}
+                            className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/35 transition hover:bg-rose-400/15 hover:text-rose-200"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="w-full text-center text-[10px] text-white/25">Déposer un module</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+  
+        <details className="group border-t border-white/[0.08] pt-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 transition hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
+            <div>
+              <div className="text-sm font-semibold text-white">Modules disponibles</div>
+              <p className="mt-0.5 text-xs text-white/40">{usedModules.size} module(s) affiché(s) sur {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)}. Déplie pour ajouter ou glisser des modules dans la grille.</p>
+            </div>
+            <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
+              <ChevronDown className="h-4 w-4" />
+            </span>
+          </summary>
+  
+          <div className="mt-3 flex flex-col gap-3">
+            {FPS_OVERLAY_MODULE_GROUPS.map((group) => {
+              const available = group.modules.filter(([id]) => !usedModules.has(id));
+              if (available.length === 0) return null;
               return (
-                <div key={`preview-${rowIndex}`} className="grid w-max max-w-full gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
-                  {row.map((moduleId, columnIndex) => {
-                    if (!moduleId) return <div key={`preview-empty-${rowIndex}-${columnIndex}`} aria-hidden="true" />;
-                    const demoValues: Record<string, string> = {
-                      current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
-                      min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
-                      gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
-                      cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
-                      cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
-                    };
-                    const label = moduleLabel.get(moduleId) ?? moduleId;
-                    const value = demoValues[moduleId] ?? "Exemple";
-                    const accent = moduleId === "current_fps";
-                    return (
-                      <div key={moduleId} className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.08))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)" }}>
-                        <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
-                        <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
-                      </div>
-                    );
-                  })}
+                <div key={group.label} className="flex flex-col gap-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
+                  <div className="flex flex-wrap gap-2">
+                    {available.map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        draggable
+                        onDragStart={(event) => startModuleDrag(event, id)}
+                        onClick={() => addModule(id)}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+                        title="Cliquer pour ajouter ou glisser dans une cellule"
+                      >
+                        <Plus className="h-3 w-3 text-white/35" /> {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })}
           </div>
-          <p className="mt-3 text-[10px] text-white/35">Aperçu indicatif : les valeurs sont fictives. Le rendu reprend la structure, les tailles, les espacements et les couleurs de l’overlay en jeu.</p>
+        </details>
+  
+        <div className="flex min-h-4 items-center justify-end text-[10px]">
+          {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
+            : dirty ? <span className="text-white/35">Enregistrement…</span>
+            : <span className="text-white/25">Paramètres enregistrés</span>}
         </div>
-
-        <div className="flex flex-col gap-3">
-          {draft.layout.map((row, rowIndex) => (
-            <div key={rowIndex} className="rounded-xl border border-white/[0.08] bg-black/10 p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Ligne {rowIndex + 1} · {row.length} colonne(s)</span>
-                <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => addColumn(rowIndex)} disabled={row.length >= 8} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
-                    <Plus className="h-3 w-3" /> Colonne
-                  </button>
-                  <button type="button" onClick={() => removeColumn(rowIndex)} disabled={row.length <= 1} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
-                    <X className="h-3 w-3" /> Colonne
-                  </button>
-                  <button type="button" onClick={() => removeRow(rowIndex)} disabled={draft.layout.length <= 1} title="Supprimer cette ligne" className="inline-flex h-7 items-center gap-1 rounded-md bg-rose-400/10 px-2 text-[10px] font-medium text-rose-200/75 hover:bg-rose-400/20 disabled:opacity-35">
-                    <X className="h-3 w-3" /> Ligne
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
-                {row.map((moduleId, columnIndex) => (
-                  <div
-                    key={columnIndex}
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => handleModuleDrop(event, rowIndex, columnIndex)}
-                    className="group relative flex min-h-[62px] min-w-0 items-center rounded-lg border border-dashed border-white/15 bg-white/[0.025] p-2 transition hover:border-white/35 hover:bg-white/[0.06]"
-                  >
-                    {moduleId ? (
-                      <div
-                        draggable
-                        onDragStart={(event) => startModuleDrag(event, moduleId)}
-                        className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
-                        title="Glisser pour déplacer ce module"
-                      >
-                        <GripVertical className="h-4 w-4 flex-none text-white/30" />
-                        <span className="min-w-0 break-words text-[11px] font-medium text-white/85">{moduleLabel.get(moduleId) ?? moduleId}</span>
-                        <button
-                          type="button"
-                          onClick={() => removeModule(rowIndex, columnIndex)}
-                          title="Retirer ce module"
-                          aria-label={`Retirer ${moduleLabel.get(moduleId) ?? moduleId}`}
-                          className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/35 transition hover:bg-rose-400/15 hover:text-rose-200"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="w-full text-center text-[10px] text-white/25">Déposer un module</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <details className="group border-t border-white/[0.08] pt-4">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 transition hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
-          <div>
-            <div className="text-sm font-semibold text-white">Modules disponibles</div>
-            <p className="mt-0.5 text-xs text-white/40">{usedModules.size} module(s) affiché(s) sur {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)}. Déplie pour ajouter ou glisser des modules dans la grille.</p>
-          </div>
-          <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
-            <ChevronDown className="h-4 w-4" />
-          </span>
-        </summary>
-
-        <div className="mt-3 flex flex-col gap-3">
-          {FPS_OVERLAY_MODULE_GROUPS.map((group) => {
-            const available = group.modules.filter(([id]) => !usedModules.has(id));
-            if (available.length === 0) return null;
-            return (
-              <div key={group.label} className="flex flex-col gap-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
-                <div className="flex flex-wrap gap-2">
-                  {available.map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      draggable
-                      onDragStart={(event) => startModuleDrag(event, id)}
-                      onClick={() => addModule(id)}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
-                      title="Cliquer pour ajouter ou glisser dans une cellule"
-                    >
-                      <Plus className="h-3 w-3 text-white/35" /> {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
         </div>
       </details>
-
-      <div className="flex min-h-4 items-center justify-end text-[10px]">
-        {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
-          : dirty ? <span className="text-white/35">Enregistrement…</span>
-          : <span className="text-white/25">Paramètres enregistrés</span>}
-      </div>
     </section>
   );
 }
