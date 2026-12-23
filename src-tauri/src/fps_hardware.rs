@@ -71,6 +71,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
 
     let mut system = System::new_all();
     system.refresh_cpu_usage();
+    system.refresh_cpu_frequency();
     system.refresh_memory();
 
     #[cfg(target_os = "windows")]
@@ -83,6 +84,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
         }
 
         system.refresh_cpu_usage();
+        system.refresh_cpu_frequency();
         system.refresh_memory();
 
         let cpu_usage = {
