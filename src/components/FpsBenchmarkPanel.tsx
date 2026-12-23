@@ -170,41 +170,21 @@ function ResultMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5"><div className="text-[10px] text-white/40">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums text-white">{value}</div></div>;
 }
 
-type ResultChartItem = { id: string; label: string; min: number; average: number; max: number; unit: string };
-function ResultMetricCharts({ items }: { items: ResultChartItem[] }) {
-  const groups = [
-    { unit: "ms", title: "Latences et temps de traitement", suffix: " ms" },
-    { unit: "%", title: "Utilisation et charge", suffix: " %" },
-    { unit: "MHz", title: "Fréquences", suffix: " MHz" },
-    { unit: "W", title: "Puissance", suffix: " W" },
-    { unit: "GB", title: "Mémoire utilisée", suffix: " GB" },
-    { unit: "°C", title: "Températures", suffix: " °C" },
-    { unit: "RPM", title: "Ventilation", suffix: " RPM" },
-  ];
-  const available = groups.map((group) => ({ ...group, items: items.filter((item) => item.unit === group.unit && [item.min, item.average, item.max].every(Number.isFinite)) })).filter((group) => group.items.length > 0);
-  if (!available.length) return null;
-  return <div className="flex flex-col gap-3">
-    {available.map((group) => <div key={group.unit} className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-      <div className="mb-3 text-[11px] font-semibold text-white/75">{group.title}</div>
-      <div className="flex flex-col gap-3">
-        {group.items.map((item) => {
-          const low = Math.min(item.min, item.max), high = Math.max(item.min, item.max);
-          const span = Math.max(0.0001, high - low);
-          const avgPosition = Math.max(0, Math.min(100, (item.average - low) / span * 100));
-          return <div key={item.id} className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2"><span className="truncate text-[9px] text-white/55">{item.label}</span><span className="text-[9px] tabular-nums text-white/75">Moy. {item.average.toLocaleString("fr-FR",{maximumFractionDigits:2})}{group.suffix}</span></div>
-            <div className="relative h-2 rounded-full bg-white/[0.07]">
-              <div className="absolute top-0 h-full rounded-full bg-sky-300/35" style={{left:"0%",width:"100%"}} />
-              <div className="absolute top-0 h-full rounded-full bg-sky-300/80" style={{left:`${avgPosition}%`,width:"3px"}} />
-            </div>
-            <div className="flex justify-between text-[9px] tabular-nums text-white/35"><span>Min. {item.min.toLocaleString("fr-FR",{maximumFractionDigits:2})}{group.suffix}</span><span>Max. {item.max.toLocaleString("fr-FR",{maximumFractionDigits:2})}{group.suffix}</span></div>
-          </div>;
-        })}
+type ResultMetricItem = { id: string; label: string; min: number; average: number; max: number; unit: string };
+function ResultMetricStats({ items }: { items: ResultMetricItem[] }) {
+  if (!items.length) return null;
+  const format = (value: number, unit: string) => `${value.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}${unit}`;
+  return <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+    {items.map((item) => <div key={item.id} className="rounded-xl border border-white/[0.07] bg-black/20 p-3">
+      <div className="mb-2 truncate text-[10px] font-semibold text-white/65" title={item.label}>{item.label}</div>
+      <div className="grid grid-cols-3 gap-2">
+        <div><div className="text-[9px] text-white/35">Minimum</div><div className="mt-0.5 text-xs font-semibold tabular-nums text-white">{format(item.min, item.unit)}</div></div>
+        <div><div className="text-[9px] text-white/35">Moyenne</div><div className="mt-0.5 text-xs font-semibold tabular-nums text-sky-100">{format(item.average, item.unit)}</div></div>
+        <div><div className="text-[9px] text-white/35">Maximum</div><div className="mt-0.5 text-xs font-semibold tabular-nums text-white">{format(item.max, item.unit)}</div></div>
       </div>
     </div>)}
   </div>;
 }
-
 
 function FpsTimelineChart({
   series,
@@ -396,7 +376,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         durationSecs: record.duration_secs,
       }));
   const liveHardwareTelemetry = active?.live_hardware_telemetry ?? displayedRecord?.hardware_telemetry ?? null;
-  const resultChartItems: ResultChartItem[] = displayedRecord ? FPS_RESULT_MODULE_GROUPS
+  const resultMetricItems: ResultMetricItem[] = displayedRecord ? FPS_RESULT_MODULE_GROUPS
     .flatMap((group) => group.modules)
     .filter(([id]) => resultModules.includes(id))
     .flatMap(([id, label]) => {
@@ -1092,11 +1072,11 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           {resultModules.includes("average_frame_time") && <ResultMetric label="Frametime moyen" value={`${displayedRecord.average_frame_time_ms.toFixed(2)} ms`} />}
           {resultModules.includes("p99_frame_time") && <ResultMetric label="99e percentile frametime" value={`${displayedRecord.p99_frame_time_ms.toFixed(2)} ms`} />}
           {resultModules.includes("duration") && <ResultMetric label="Durée de la session" value={formatDuration(displayedRecord.duration_secs)} />}
-          {/* Les métriques complémentaires sont visualisées en min/moyenne/max ci-dessous. */}
+          
         </div>
       )}
 
-      {resultChartItems.length > 0 && <ResultMetricCharts items={resultChartItems} />}
+      {resultMetricItems.length > 0 && <ResultMetricStats items={resultMetricItems} />}
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold text-white">Historique des presets · {selectedGame?.name ?? "Jeu"}</div>
@@ -1117,6 +1097,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
             <button type="button" onClick={() => setChartMetric("frametime")} aria-pressed={chartMetric === "frametime"} className={"rounded-md px-2.5 py-1.5 text-[9px] font-semibold " + (chartMetric === "frametime" ? "bg-white text-zinc-950" : "text-white/45 hover:text-white")}>Frametime</button>
           </div>
         </div>
+        <div className="text-[10px] font-semibold text-white/50">Évolution pendant la session</div>
         <FpsTimelineChart series={chartSeries} metric={chartMetric} />
         {compareRecords.length >= 2 && baselineRecord && (
           <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-black/20">
