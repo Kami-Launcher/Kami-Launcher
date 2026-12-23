@@ -251,7 +251,7 @@ function FpsOverlayOptions({
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <label className="min-w-0">
           <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
-            **Opacité du fond**
+            <strong>Opacité du fond</strong>
             <span className="tabular-nums text-white">{Math.round(draft.backgroundOpacity * 100)} %</span>
           </span>
           <input
@@ -269,7 +269,7 @@ function FpsOverlayOptions({
 
         <label className="min-w-0">
           <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
-            **Opacité du texte**
+            <strong>Opacité du texte</strong>
             <span className="tabular-nums text-white">{Math.round(draft.textOpacity * 100)} %</span>
           </span>
           <input
