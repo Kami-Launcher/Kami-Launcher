@@ -12,6 +12,7 @@ mod windows_capture;
 mod macos_capture;
 mod commands;
 mod fps_benchmark;
+mod fps_hardware;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
