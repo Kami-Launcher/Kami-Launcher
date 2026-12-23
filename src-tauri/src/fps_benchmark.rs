@@ -21,6 +21,17 @@ const MAX_CAPTURE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_HISTORY_RECORDS: usize = 250;
 const MAX_CHART_SAMPLES: usize = 900;
 
+macro_rules! fps_log {
+    ($event:expr, $($arg:tt)*) => {
+        eprintln!(
+            "[KAMI-FPS][{}][{}] {}",
+            now_ms(),
+            $event,
+            format_args!($($arg)*)
+        );
+    };
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct FpsBenchmarkEnvironment {
     pub supported: bool,
@@ -133,6 +144,76 @@ fn now_ms() -> u64 {
 
 fn new_id() -> String {
     format!("fps-{}-{}", now_ms(), std::process::id())
+}
+
+fn log_diagnostics_file(path: &Path, context: &str) {
+    match fs::read(path) {
+        Ok(bytes) => {
+            let text = decode_presentmon_output(&bytes);
+            if text.trim().is_empty() {
+                fps_log!("presentmon.output", "{context}: fichier présent mais vide ({})", path.display());
+            } else {
+                fps_log!("presentmon.output", "===== début sortie PresentMon ({context}) =====");
+                let truncated: String = text.chars().take(30_000).collect();
+                for line in truncated.lines() {
+                    fps_log!("presentmon.output", "{line}");
+                }
+                if text.chars().count() > 30_000 {
+                    fps_log!("presentmon.output", "Sortie tronquée à 30000 caractères.");
+                }
+                fps_log!("presentmon.output", "===== fin sortie PresentMon ({context}) =====");
+            }
+        }
+        Err(error) => {
+            fps_log!("presentmon.output", "Impossible de lire {} : {error}", path.display());
+        }
+    }
+}
+
+fn log_raw_directory(path: &Path, context: &str) {
+    fps_log!("filesystem", "Inventaire dossier raw ({context}): {}", path.display());
+    match fs::read_dir(path) {
+        Ok(entries) => {
+            for entry in entries.flatten().take(100) {
+                let entry_path = entry.path();
+                match entry.metadata() {
+                    Ok(metadata) => fps_log!(
+                        "filesystem",
+                        "  {} | {} octets | fichier={} | modifié={:?}",
+                        entry_path.display(),
+                        metadata.len(),
+                        metadata.is_file(),
+                        metadata.modified().ok()
+                    ),
+                    Err(error) => fps_log!("filesystem", "  {} | metadata error: {error}", entry_path.display()),
+                }
+            }
+        }
+        Err(error) => fps_log!("filesystem", "read_dir {} impossible: {error}", path.display()),
+    }
+}
+
+fn log_capture_file_state(csv_path: &Path, diagnostics_path: &Path, context: &str) {
+    fps_log!("filesystem", "État fichiers capture ({context})");
+    for path in [csv_path, diagnostics_path] {
+        match fs::metadata(path) {
+            Ok(metadata) => fps_log!(
+                "filesystem",
+                "  {} | exists=true | {} octets | fichier={} | modifié={:?}",
+                path.display(),
+                metadata.len(),
+                metadata.is_file(),
+                metadata.modified().ok()
+            ),
+            Err(error) => fps_log!(
+                "filesystem",
+                "  {} | exists=false | kind={:?} | raw_os_error={:?} | {error}",
+                path.display(),
+                error.kind(),
+                error.raw_os_error()
+            ),
+        }
+    }
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
