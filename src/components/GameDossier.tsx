@@ -69,6 +69,7 @@ interface GameDossierProps {
   onCustomizeRpc: (game: Game) => void;
   discordRpcEnabled: boolean;
   onNavigateDiscordRpc: () => void;
+  onOpenPerformanceSettings: () => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcGameCoverUrl?: string;
   rpcMode: GameDiscordRpcMode;
@@ -205,6 +206,7 @@ export function GameDossier({
   onCustomizeRpc,
   discordRpcEnabled,
   onNavigateDiscordRpc,
+  onOpenPerformanceSettings,
   rpcProfile,
   rpcGameCoverUrl,
   rpcMode,
@@ -2396,7 +2398,7 @@ export function GameDossier({
         </div>
         {game && (
           <div className="mt-6 border-t border-white/[0.08] pt-6">
-            <FpsBenchmarkPanel key={game.id} games={[game]} scope="game" showOverlayControls={false} />
+            <FpsBenchmarkPanel key={game.id} games={[game]} scope="game" showOverlayControls={false} onOpenPerformanceSettings={onOpenPerformanceSettings} />
           </div>
         )}
       </div>
