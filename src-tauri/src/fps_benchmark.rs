@@ -2401,8 +2401,7 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
     }
 
     let select_swapchain = |by_swapchain: HashMap<String, Vec<f64>>, all: Vec<f64>| {
-        by_swapchain.into_values().max_by_key(Vec::len)
-            .filter(|values| values.len() >= 30).unwrap_or(all)
+        by_swapchain.into_values().max_by_key(Vec::len).unwrap_or(all)
     };
     let display_frames = select_swapchain(display_by_swapchain, all_display);
     let present_frames = select_swapchain(present_by_swapchain, all_present);
