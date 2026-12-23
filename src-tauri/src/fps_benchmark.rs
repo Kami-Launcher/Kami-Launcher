@@ -1907,7 +1907,20 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
                 let _ = app.emit("fps-recording-started", active);
             }
             Err(error) => {
-                // Keep the one-shot armed; the process may become visible on a later watcher tick.
+                // A full-session start is a one-shot operation. Do not retry on
+                // every watcher tick: the helper launch can display a UAC prompt,
+                // and retrying after a denial/cancel would spam elevation dialogs.
+                if let Err(disarm_error) = disarm_recording(app) {
+                    fps_log!(
+                        "watch.auto_start",
+                        "Échec du désarmement après erreur de démarrage ({error}): {disarm_error}"
+                    );
+                } else {
+                    fps_log!(
+                        "watch.auto_start",
+                        "Tentative automatique consommée et désarmée après échec; nouvelle demande uniquement après réarmement manuel. Erreur: {error}"
+                    );
+                }
                 let _ = app.emit("fps-recording-error", error);
             }
         }
