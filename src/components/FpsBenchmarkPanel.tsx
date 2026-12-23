@@ -136,6 +136,19 @@ type FpsChartSeries = {
 };
 
 const FPS_CHART_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d"];
+const FPS_RESULT_MODULE_GROUPS = [
+  { label: "Performances FPS", modules: [
+    ["average_fps", "FPS moyen"], ["min_fps", "FPS minimum"], ["max_fps", "FPS maximum"],
+    ["one_percent_low", "1 % low"], ["one_tenth_percent_low", "0,1 % low"],
+    ["average_frame_time", "Frametime moyen"], ["p99_frame_time", "Frametime P99"],
+  ] },
+  { label: "Session", modules: [["duration", "Durée de la session"]] },
+] as const;
+const FPS_RESULT_DEFAULT_MODULES = FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules.map(([id]) => id));
+function ResultMetric({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5"><div className="text-[10px] text-white/40">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums text-white">{value}</div></div>;
+}
+
 
 function FpsTimelineChart({
   series,
@@ -288,6 +301,9 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
   const [now, setNow] = useState(Date.now());
   const [gameOverrides, setGameOverrides] = useLocalPref<Record<string, Partial<FpsRecordingConfig>>>("fps-benchmark-game-overrides", {});
   const [benchmarkDefaults, setBenchmarkDefaults] = useLocalPref<Partial<FpsRecordingConfig> | null>("fps-benchmark-defaults", null);
+  const [resultModules, setResultModules] = useLocalPref<string[]>("fps-benchmark-results-modules", [...FPS_RESULT_DEFAULT_MODULES]);
+  const toggleResultModule = (moduleId: string) => setResultModules(resultModules.includes(moduleId) ? resultModules.filter((id) => id !== moduleId) : [...resultModules, moduleId]);
+
   const isGameOverride = scope === "game" && games.length === 1;
   const overrideGameId = isGameOverride ? games[0].id : "";
   const hasGameOverride = Boolean(overrideGameId && gameOverrides[overrideGameId]);
@@ -837,6 +853,21 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           <button type="button" onClick={() => setNotice(null)} className="ml-auto flex-none"><X className="h-3 w-3" /></button>
         </div>
       )}
+        <details className="group rounded-xl border border-white/[0.07] bg-black/15 p-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+            <div><div className="text-[11px] font-semibold text-white">Modules disponibles</div><p className="mt-0.5 text-[10px] text-white/40">{resultModules.length} donnée(s) affichée(s) sur {FPS_RESULT_DEFAULT_MODULES.length}. Déplie pour choisir les statistiques visibles.</p></div>
+            <ChevronDown className="h-4 w-4 text-white/45 transition group-open:rotate-180" />
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            {FPS_RESULT_MODULE_GROUPS.map((group) => <div key={group.label}>
+              <div className="mb-2 text-[9px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
+              <div className="flex flex-wrap gap-2">{group.modules.map(([id, label]) => {
+                const enabled = resultModules.includes(id);
+                return <button key={id} type="button" aria-pressed={enabled} onClick={() => toggleResultModule(id)} className={"rounded-lg border px-2.5 py-1.5 text-[10px] font-medium transition " + (enabled ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.025] text-white/45 hover:text-white")}>{enabled ? "✓ " : "+ "}{label}</button>;
+              })}</div>
+            </div>)}
+          </div>
+        </details>
         <div className="pt-1 text-[11px] font-semibold text-white/50">Mesures en direct et télémétrie</div>
         {active && (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -966,40 +997,16 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         <div className="h-px bg-white/[0.07]" />
         {displayedRecord && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">FPS moyen</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.average_fps)}</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">FPS minimum</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.min_fps)}</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">FPS maximum</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.max_fps)}</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">1% low</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.one_percent_low_fps)}</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">0,1% low</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.one_tenth_percent_low_fps)}</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">Frametime moyen</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{displayedRecord.average_frame_time_ms.toFixed(2)} ms</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">99e percentile frametime</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{displayedRecord.p99_frame_time_ms.toFixed(2)} ms</div>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
-            <div className="text-[10px] text-white/40">Durée de la session</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatDuration(displayedRecord.duration_secs)}</div>
-          </div>
+          {resultModules.includes("average_fps") && <ResultMetric label="FPS moyen" value={formatFps(displayedRecord.average_fps)} />}
+          {resultModules.includes("min_fps") && <ResultMetric label="FPS minimum" value={formatFps(displayedRecord.min_fps)} />}
+          {resultModules.includes("max_fps") && <ResultMetric label="FPS maximum" value={formatFps(displayedRecord.max_fps)} />}
+          {resultModules.includes("one_percent_low") && <ResultMetric label="1% low" value={formatFps(displayedRecord.one_percent_low_fps)} />}
+          {resultModules.includes("one_tenth_percent_low") && <ResultMetric label="0,1% low" value={formatFps(displayedRecord.one_tenth_percent_low_fps)} />}
+          {resultModules.includes("average_frame_time") && <ResultMetric label="Frametime moyen" value={`${displayedRecord.average_frame_time_ms.toFixed(2)} ms`} />}
+          {resultModules.includes("p99_frame_time") && <ResultMetric label="99e percentile frametime" value={`${displayedRecord.p99_frame_time_ms.toFixed(2)} ms`} />}
+          {resultModules.includes("duration") && <ResultMetric label="Durée de la session" value={formatDuration(displayedRecord.duration_secs)} />}
         </div>
-      )}
+      )}}
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
