@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
 import { SgdbKeyCard } from "./SgdbKeyCard";
@@ -335,14 +335,11 @@ function FpsOverlayOptions({
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
       if (!next[targetRow] || targetColumn < 0 || targetColumn >= next[targetRow].length) return next;
-      let source: { row: number; column: number } | null = null;
-      next.forEach((row, rowIndex) => {
-        const columnIndex = row.indexOf(moduleId);
-        if (columnIndex >= 0) source = { row: rowIndex, column: columnIndex };
-      });
-      if (source && source.row === targetRow && source.column === targetColumn) return next;
+      const sourceRow = next.findIndex((row) => row.includes(moduleId));
+      const sourceColumn = sourceRow >= 0 ? next[sourceRow].indexOf(moduleId) : -1;
+      if (sourceRow === targetRow && sourceColumn === targetColumn) return next;
       const displaced = next[targetRow][targetColumn] || "";
-      if (source) next[source.row][source.column] = displaced;
+      if (sourceRow >= 0 && sourceColumn >= 0) next[sourceRow][sourceColumn] = displaced;
       next[targetRow][targetColumn] = moduleId;
       return next;
     });
@@ -372,13 +369,13 @@ function FpsOverlayOptions({
     layout.map((row, index) => index === rowIndex && row.length > 1 ? row.slice(0, -1) : row)
   ));
 
-  const startModuleDrag = (event: React.DragEvent, moduleId: string) => {
+  const startModuleDrag = (event: ReactDragEvent, moduleId: string) => {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("application/x-kami-fps-module", moduleId);
     event.dataTransfer.setData("text/plain", moduleId);
   };
 
-  const handleModuleDrop = (event: React.DragEvent, rowIndex: number, columnIndex: number) => {
+  const handleModuleDrop = (event: ReactDragEvent, rowIndex: number, columnIndex: number) => {
     event.preventDefault();
     const moduleId = event.dataTransfer.getData("application/x-kami-fps-module")
       || event.dataTransfer.getData("text/plain");
