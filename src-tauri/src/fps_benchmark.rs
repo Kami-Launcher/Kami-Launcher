@@ -2,6 +2,8 @@
 //! Measurements and history are kept in app-local storage and are not cloud-synced.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sysinfo::System;
 #[cfg(target_os = "windows")]
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -90,6 +92,36 @@ pub struct FpsBenchmarkProcess {
     pub executable_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FpsBenchmarkGpuInfo {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub driver_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FpsBenchmarkSystemInfo {
+    #[serde(default)]
+    pub os_name: Option<String>,
+    #[serde(default)]
+    pub os_version: Option<String>,
+    #[serde(default)]
+    pub os_build: Option<String>,
+    #[serde(default)]
+    pub cpu_name: Option<String>,
+    #[serde(default)]
+    pub total_ram_bytes: Option<u64>,
+    #[serde(default)]
+    pub gpus: Vec<FpsBenchmarkGpuInfo>,
+    #[serde(default)]
+    pub motherboard: Option<String>,
+    #[serde(default)]
+    pub resolution: Option<String>,
+    #[serde(default)]
+    pub battery_percentage: Option<u8>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FpsBenchmarkRecord {
     pub id: String,
@@ -104,6 +136,8 @@ pub struct FpsBenchmarkRecord {
     pub warmup_secs: u32,
     pub process_id: u32,
     pub process_name: String,
+    #[serde(default)]
+    pub system_info: FpsBenchmarkSystemInfo,
     pub sample_count: usize,
     pub average_fps: f64,
     pub one_percent_low_fps: f64,
@@ -131,6 +165,7 @@ pub struct FpsBenchmarkActive {
     pub phase: String,
     pub process_id: u32,
     pub process_name: String,
+    pub system_info: FpsBenchmarkSystemInfo,
     pub started_at_ms: u64,
     pub duration_secs: u32,
     pub warmup_secs: u32,
@@ -168,6 +203,104 @@ struct ActiveCapture {
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
+
+fn collect_system_info() -> FpsBenchmarkSystemInfo {
+    let system = System::new_all();
+    let cpu_name = system.cpus().first()
+        .map(|cpu| cpu.brand().trim().to_string())
+        .filter(|value| !value.is_empty());
+    let mut info = FpsBenchmarkSystemInfo {
+        os_name: System::long_os_version(),
+        os_version: System::os_version(),
+        os_build: System::kernel_version(),
+        cpu_name,
+        total_ram_bytes: Some(system.total_memory()),
+        ..FpsBenchmarkSystemInfo::default()
+    };
+
+    #[cfg(target_os = "windows")]
+    enrich_windows_system_info(&mut info);
+
+    info
+}
+
+#[cfg(target_os = "windows")]
+fn enrich_windows_system_info(info: &mut FpsBenchmarkSystemInfo) {
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object {
+    [pscustomobject]@{
+        name = [string]$_.Name
+        driver_version = [string]$_.DriverVersion
+    }
+})
+$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$os = Get-CimInstance Win32_OperatingSystem | Select-Object -First 1
+$battery = Get-CimInstance Win32_Battery | Select-Object -First 1
+$resolution = $null
+try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $resolution = "$($bounds.Width)x$($bounds.Height)"
+} catch {}
+[pscustomobject]@{
+    gpus = $gpus
+    motherboard = if ($board) { "$($board.Manufacturer) $($board.Product)".Trim() } else { $null }
+    os_name = if ($os) { [string]$os.Caption } else { $null }
+    os_version = if ($os) { [string]$os.Version } else { $null }
+    os_build = if ($os) { [string]$os.BuildNumber } else { $null }
+    resolution = $resolution
+    battery_percentage = if ($battery -and $null -ne $battery.EstimatedChargeRemaining) { [int]$battery.EstimatedChargeRemaining } else { $null }
+} | ConvertTo-Json -Compress -Depth 4
+"#;
+    let output = quiet_command(Path::new("powershell.exe"))
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
+        .output();
+
+    let Ok(output) = output else { return; };
+    if !output.status.success() {
+        return;
+    }
+    let raw = decode_presentmon_output(&output.stdout);
+    let Ok(value) = serde_json::from_str::<Value>(raw.trim()) else { return; };
+
+    let string_value = |key: &str| {
+        value.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    info.os_name = string_value("os_name").or_else(|| info.os_name.clone());
+    info.os_version = string_value("os_version").or_else(|| info.os_version.clone());
+    info.os_build = string_value("os_build").or_else(|| info.os_build.clone());
+    info.motherboard = string_value("motherboard");
+    info.resolution = string_value("resolution");
+    info.battery_percentage = value.get("battery_percentage")
+        .and_then(Value::as_u64)
+        .and_then(|value| u8::try_from(value).ok());
+
+    info.gpus = value.get("gpus")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|gpu| FpsBenchmarkGpuInfo {
+            name: gpu.get("name").and_then(Value::as_str)
+                .map(str::trim).filter(|value| !value.is_empty()).map(str::to_string),
+            driver_version: gpu.get("driver_version").and_then(Value::as_str)
+                .map(str::trim).filter(|value| !value.is_empty()).map(str::to_string),
+        })
+        .filter(|gpu| gpu.name.is_some())
+        .collect();
+}
 
 fn active_slot() -> &'static Mutex<Option<ActiveCapture>> {
     ACTIVE.get_or_init(|| Mutex::new(None))
@@ -410,14 +543,30 @@ fn write_history(app: &AppHandle, history: &FpsBenchmarkHistory) -> Result<(), S
     Ok(())
 }
 
+fn raw_csv_path_for_record(app: &AppHandle, record_id: &str) -> Result<PathBuf, String> {
+    if record_id.is_empty() || !record_id.chars().all(|character| {
+        character.is_ascii_alphanumeric() || character == '-' || character == '_'
+    }) {
+        return Err("Identifiant de capture invalide.".to_string());
+    }
+    Ok(data_dir(app)?.join("raw").join(format!("{record_id}.csv")))
+}
+
 fn append_record(app: &AppHandle, record: FpsBenchmarkRecord) -> Result<(), String> {
     let mut history = read_history(app)?;
     history.records.push(record);
+    let mut removed_ids = Vec::new();
     if history.records.len() > MAX_HISTORY_RECORDS {
         let remove = history.records.len() - MAX_HISTORY_RECORDS;
-        history.records.drain(0..remove);
+        removed_ids.extend(history.records.drain(0..remove).map(|record| record.id));
     }
-    write_history(app, &history)
+    write_history(app, &history)?;
+    for record_id in removed_ids {
+        if let Ok(path) = raw_csv_path_for_record(app, &record_id) {
+            let _ = fs::remove_file(path);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -872,6 +1021,7 @@ fn spawn_capture(
         phase,
         process_id: process.pid,
         process_name: process.name.clone(),
+        system_info: collect_system_info(),
         started_at_ms: now_ms(),
         duration_secs,
         warmup_secs,
@@ -1347,6 +1497,8 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
         "--terminate_on_proc_exit".to_string(),
         "--no_console_stats".to_string(),
         "--exclude_dropped".to_string(),
+        "--track_pc_latency".to_string(),
+        "--track_hw_measurements".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
 
@@ -1701,7 +1853,6 @@ pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkR
                 fps_log!("stop.session", "Le wrapper s'est terminé malgré l'avertissement: {error}");
             }
             let result = build_record(&capture.active, &capture.csv_path);
-            let _ = fs::remove_file(&capture.csv_path);
             let _ = fs::remove_file(&capture.diagnostics_path);
             disarm_recording(&app)?;
             match result {
@@ -1820,7 +1971,6 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
                 Ok(()) => {
                     fps_log!("stop.history", "Historique sauvegardé record_id={}", record.id);
                     let _ = app.emit("fps-recording-finished", record);
-                    let _ = fs::remove_file(&capture.csv_path);
                     let _ = fs::remove_file(&capture.diagnostics_path);
                 }
                 Err(error) => {
@@ -2101,7 +2251,6 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
                 if let Some(record) = partial {
                     append_record(app, record.clone())?;
                     let _ = app.emit("fps-recording-finished", record);
-                    let _ = fs::remove_file(&capture.csv_path);
                     let _ = fs::remove_file(&capture.diagnostics_path);
                     return Ok(());
                 }
@@ -2203,8 +2352,10 @@ pub fn stop_active_capture(app: &AppHandle) {
                 config.recording.armed = false;
                 let _ = write_config(app, &config);
             }
-            let _ = fs::remove_file(capture.csv_path);
             let _ = fs::remove_file(capture.diagnostics_path);
+            if capture.active.phase != "session" {
+                let _ = fs::remove_file(capture.csv_path);
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -2248,8 +2399,308 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
     if history.records.len() == previous {
         return Err("Mesure introuvable.".to_string());
     }
-    write_history(&app, &history)
+    write_history(&app, &history)?;
+    if let Ok(path) = raw_csv_path_for_record(&app, &record_id) {
+        let _ = fs::remove_file(path);
+    }
+    Ok(())
 }
+
+
+
+#[derive(Debug, Clone)]
+struct NumericColumnStatistics {
+    name: String,
+    count: usize,
+    min: f64,
+    median: f64,
+    mean: f64,
+    p95: f64,
+    max: f64,
+}
+
+fn percentile(sorted: &[f64], fraction: f64) -> Option<f64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    let position = fraction.clamp(0.0, 1.0) * (sorted.len() - 1) as f64;
+    let lower = position.floor() as usize;
+    let upper = position.ceil() as usize;
+    if lower == upper {
+        Some(sorted[lower])
+    } else {
+        let weight = position - lower as f64;
+        Some(sorted[lower] + (sorted[upper] - sorted[lower]) * weight)
+    }
+}
+
+fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, String> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let header = lines.next().ok_or("Le CSV PresentMon est vide.")?
+        .trim_start_matches('\u{feff}');
+    let columns = parse_csv_line(header);
+    if columns.is_empty() {
+        return Err("Le CSV PresentMon ne contient pas d'en-tête exploitable.".to_string());
+    }
+
+    let ignored = [
+        "processid", "threadid", "syncinterval", "presentflags",
+        "frameid", "appframeid", "pclframeid", "swapchainaddress",
+    ];
+    let mut values_by_column = vec![Vec::<f64>::new(); columns.len()];
+    for line in lines {
+        let fields = parse_csv_line(line);
+        for (index, column_values) in values_by_column.iter_mut().enumerate() {
+            if ignored.iter().any(|name| columns[index].eq_ignore_ascii_case(name)) {
+                continue;
+            }
+            let Some(raw) = fields.get(index) else { continue; };
+            let Ok(value) = raw.parse::<f64>() else { continue; };
+            if value.is_finite() {
+                column_values.push(value);
+            }
+        }
+    }
+
+    let mut statistics = Vec::new();
+    for (name, mut values) in columns.into_iter().zip(values_by_column) {
+        if values.is_empty() {
+            continue;
+        }
+        values.sort_by(f64::total_cmp);
+        let count = values.len();
+        let mean = values.iter().sum::<f64>() / count as f64;
+        let Some(median) = percentile(&values, 0.5) else { continue; };
+        let Some(p95) = percentile(&values, 0.95) else { continue; };
+        statistics.push(NumericColumnStatistics {
+            name,
+            count,
+            min: values[0],
+            median,
+            mean,
+            p95,
+            max: values[count - 1],
+        });
+    }
+    Ok(statistics)
+}
+
+fn numeric_column_values(csv: &str, requested_name: &str) -> Vec<f64> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let Some(header) = lines.next() else { return Vec::new(); };
+    let columns = parse_csv_line(header.trim_start_matches('\u{feff}'));
+    let Some(index) = columns.iter().position(|name| name.eq_ignore_ascii_case(requested_name)) else {
+        return Vec::new();
+    };
+    lines.filter_map(|line| {
+        let fields = parse_csv_line(line);
+        fields.get(index)?.parse::<f64>().ok()
+    }).filter(|value| value.is_finite() && *value > 0.0 && *value <= 10_000.0).collect()
+}
+
+fn find_numeric_stat<'a>(
+    statistics: &'a [NumericColumnStatistics],
+    names: &[&str],
+) -> Option<&'a NumericColumnStatistics> {
+    names.iter().find_map(|name| statistics.iter()
+        .find(|statistic| statistic.name.eq_ignore_ascii_case(name)))
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn append_csv_row(output: &mut String, values: &[String]) {
+    output.push_str(&values.iter().map(|value| csv_escape(value)).collect::<Vec<_>>().join(","));
+    output.push('\n');
+}
+
+fn report_number(value: Option<f64>) -> String {
+    value.filter(|value| value.is_finite())
+        .map(|value| format!("{value:.6}"))
+        .unwrap_or_else(|| "NaN".to_string())
+}
+
+fn report_text(value: Option<&str>) -> String {
+    value.map(str::trim).filter(|value| !value.is_empty())
+        .map(str::to_string).unwrap_or_else(|| "NaN".to_string())
+}
+
+fn export_timestamp(timestamp_ms: u64) -> String {
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(timestamp_ms as i64)
+        .map(|timestamp| timestamp.format("%Y-%m-%dT%H%M%S").to_string())
+        .unwrap_or_else(|| timestamp_ms.to_string())
+}
+
+fn most_common_csv_value(csv: &str, requested_name: &str) -> Option<String> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let header = lines.next()?.trim_start_matches('\u{feff}');
+    let columns = parse_csv_line(header);
+    let index = columns.iter().position(|name| name.eq_ignore_ascii_case(requested_name))?;
+    let mut counts = HashMap::<String, usize>::new();
+    for line in lines {
+        let fields = parse_csv_line(line);
+        let Some(value) = fields.get(index).map(|value| value.trim()).filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        *counts.entry(value.to_string()).or_default() += 1;
+    }
+    counts.into_iter().max_by_key(|(_, count)| *count).map(|(value, _)| value)
+}
+
+fn build_fps_report_csv(
+    record: &FpsBenchmarkRecord,
+    raw_csv: Option<&str>,
+    frames_file_name: &str,
+) -> Result<String, String> {
+    let statistics = raw_csv.map(numeric_column_statistics).transpose()?.unwrap_or_default();
+    let between_presents = raw_csv.map(|csv| numeric_column_values(csv, "MsBetweenPresents")).unwrap_or_default();
+    let present_metrics = calculate_metrics(&between_presents).ok();
+    let pclatency = find_numeric_stat(&statistics, &["MsPCLatency", "PCLatency"]);
+    let render_latency = find_numeric_stat(&statistics, &["MsRenderPresentLatency"]);
+    let cpu_busy = find_numeric_stat(&statistics, &["MsCPUBusy", "CPUBusy"]);
+    let gpu_busy = find_numeric_stat(&statistics, &["MsGPUBusy", "GPUBusy"]);
+    let system = &record.system_info;
+    let gpu0 = system.gpus.first();
+    let gpu1 = system.gpus.get(1);
+    let ram = system.total_ram_bytes.map(|bytes| format!("{:.1} GB", bytes as f64 / 1_073_741_824.0));
+    let os = match (&system.os_name, &system.os_version, &system.os_build) {
+        (Some(name), Some(version), Some(build)) => Some(format!("{name} {version} (build {build})")),
+        (Some(name), Some(version), None) => Some(format!("{name} {version}")),
+        (Some(name), None, Some(build)) => Some(format!("{name} (build {build})")),
+        (Some(name), None, None) => Some(name.clone()),
+        _ => None,
+    };
+    let runtime = raw_csv.and_then(|csv| most_common_csv_value(csv, "PresentRuntime"));
+
+    let mut output = String::new();
+    append_csv_row(&mut output, &["Summary row".to_string()]);
+    let summary = vec![
+        ("TimeStamp", export_timestamp(record.created_at_ms)),
+        ("Application", record.process_name.clone()),
+        ("Log Name", frames_file_name.to_string()),
+        ("GPU0", report_text(gpu0.and_then(|gpu| gpu.name.as_deref()))),
+        ("GPU1", report_text(gpu1.and_then(|gpu| gpu.name.as_deref()))),
+        ("CPU", report_text(system.cpu_name.as_deref())),
+        ("Resolution", report_text(system.resolution.as_deref())),
+        ("Runtime", report_text(runtime.as_deref())),
+        ("Avg FPS", report_number(Some(record.average_fps))),
+        ("1% Low", report_number(Some(record.one_percent_low_fps))),
+        ("AvgPCLatency (ms)", report_number(pclatency.map(|value| value.mean))),
+        ("Min FPS", report_number(record.min_fps)),
+        ("Max FPS", report_number(record.max_fps)),
+        ("0.1% Low FPS", report_number(record.one_tenth_percent_low_fps)),
+        ("Time (sec)", record.duration_secs.to_string()),
+        ("MinPCLatency (ms)", report_number(pclatency.map(|value| value.min))),
+        ("MaxPCLatency (ms)", report_number(pclatency.map(|value| value.max))),
+        ("RenderPresentLatency (ms)", report_number(render_latency.map(|value| value.mean))),
+        ("Min Present FPS", report_number(present_metrics.map(|value| value.min_fps))),
+        ("Max Present FPS", report_number(present_metrics.map(|value| value.max_fps))),
+        ("1% Low Present FPS", report_number(present_metrics.map(|value| value.one_percent_low_fps))),
+        ("0.1% Low Present FPS", report_number(present_metrics.and_then(|value| value.one_tenth_percent_low_fps))),
+        ("GPU0 Base Driver", report_text(gpu0.and_then(|gpu| gpu.driver_version.as_deref()))),
+        ("GPU1 Base Driver", report_text(gpu1.and_then(|gpu| gpu.driver_version.as_deref()))),
+        ("GPU0 Util%", "NaN".to_string()),
+        ("GPU0 Temp (C)", "NaN".to_string()),
+        ("GPU1 Util%", "NaN".to_string()),
+        ("GPU1 Temp (C)", "NaN".to_string()),
+        ("Perf/Watt (F/J) (PCAT)", "NaN".to_string()),
+        ("PCAT Power (Watts)", "NaN".to_string()),
+        ("GPU NV Power (Watts) (API)", "NaN".to_string()),
+        ("CPU Util %", "NaN".to_string()),
+        ("CPU Temp (C)", "NaN".to_string()),
+        ("CPU Package Power(Watts)", "NaN".to_string()),
+        ("E-Core Power(Watts)", "NaN".to_string()),
+        ("P-Core Power(Watts)", "NaN".to_string()),
+        ("E-Core Clk(MHz)", "NaN".to_string()),
+        ("P-Core Clk(MHz)", "NaN".to_string()),
+        ("Battery Percentage", system.battery_percentage.map(|value| value.to_string()).unwrap_or_else(|| "NaN".to_string())),
+        ("Battery Drain Rate(W)", "NaN".to_string()),
+        ("Battery Charge Rate(W)", "NaN".to_string()),
+        ("OS", report_text(os.as_deref())),
+        ("GPU Driver Package", report_text(gpu0.and_then(|gpu| gpu.driver_version.as_deref()))),
+        ("System RAM", report_text(ram.as_deref())),
+        ("Motherboard", report_text(system.motherboard.as_deref())),
+        ("Avg CPU Busy (ms/frame)", report_number(cpu_busy.map(|value| value.mean))),
+        ("Avg GPU Busy (ms/frame)", report_number(gpu_busy.map(|value| value.mean))),
+        ("Frame count", record.sample_count.to_string()),
+        ("Preset", report_text(Some(&record.preset_name))),
+    ];
+    for (name, value) in summary {
+        append_csv_row(&mut output, &[name.to_string(), value]);
+    }
+
+    output.push('\n');
+    append_csv_row(&mut output, &["Numerical stats".to_string()]);
+    append_csv_row(&mut output, &[
+        "Metric".to_string(), "n".to_string(), "min".to_string(),
+        "median".to_string(), "mean".to_string(), "p95".to_string(), "max".to_string(),
+    ]);
+    for statistic in statistics {
+        append_csv_row(&mut output, &[
+            statistic.name,
+            statistic.count.to_string(),
+            report_number(Some(statistic.min)),
+            report_number(Some(statistic.median)),
+            report_number(Some(statistic.mean)),
+            report_number(Some(statistic.p95)),
+            report_number(Some(statistic.max)),
+        ]);
+    }
+
+    Ok(output)
+}
+
+#[tauri::command]
+pub fn export_fps_benchmark_csv(
+    app: AppHandle,
+    record_id: String,
+    output_path: String,
+) -> Result<String, String> {
+    let history = read_history(&app)?;
+    let record = history.records.iter()
+        .find(|record| record.id == record_id)
+        .ok_or("Mesure FPS introuvable.")?;
+    let output_path = PathBuf::from(output_path.trim().trim_matches('"'));
+    if output_path.extension().is_none_or(|extension| !extension.eq_ignore_ascii_case("csv")) {
+        return Err("Choisis un fichier de destination avec l'extension .csv.".to_string());
+    }
+    let parent = output_path.parent().ok_or("Dossier d'export invalide.")?;
+    fs::create_dir_all(parent).map_err(|error| format!("Création du dossier d'export impossible : {error}"))?;
+    let stem = output_path.file_stem().and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty()).ok_or("Nom de fichier d'export invalide.")?;
+    let frames_file_name = format!("{stem}_frames.csv");
+    let frames_path = parent.join(&frames_file_name);
+    let raw_path = raw_csv_path_for_record(&app, &record.id)?;
+    let raw_csv = if raw_path.is_file() {
+        Some(fs::read_to_string(&raw_path)
+            .map_err(|error| format!("Lecture des données brutes impossible : {error}"))?)
+    } else {
+        None
+    };
+    let report = build_fps_report_csv(record, raw_csv.as_deref(), &frames_file_name)?;
+    fs::write(&output_path, report)
+        .map_err(|error| format!("Écriture du rapport CSV impossible : {error}"))?;
+    if raw_csv.is_some() {
+        fs::copy(&raw_path, &frames_path)
+            .map_err(|error| format!("Copie du CSV frame par frame impossible : {error}"))?;
+        Ok(format!(
+            "Rapport : {}\nDonnées frame par frame : {}",
+            output_path.display(),
+            frames_path.display()
+        ))
+    } else {
+        Ok(format!(
+            "Rapport exporté : {}. Cette ancienne session ne possède pas de CSV brut archivé ; le bloc Numerical stats est donc vide.",
+            output_path.display()
+        ))
+    }
+}
+
 
 #[derive(Debug, Clone, Copy)]
 struct FrameRateMetrics {
@@ -2424,6 +2875,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         warmup_secs: active.warmup_secs,
         process_id: active.process_id,
         process_name: active.process_name.clone(),
+        system_info: active.system_info.clone(),
         sample_count: frame_times.len(),
         average_fps: metrics.average_fps,
         one_percent_low_fps: metrics.one_percent_low_fps,
@@ -2540,6 +2992,30 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+
+    #[test]
+    fn numerical_csv_stats_skip_missing_and_non_finite_values() {
+        let csv = "Application,TimeInSeconds,MsBetweenPresents,ProcessID\nGame.exe,1,16,100\nGame.exe,2,NA,100\nGame.exe,3,20,100\n";
+        let statistics = numeric_column_statistics(csv).unwrap();
+        let time = statistics.iter().find(|value| value.name == "TimeInSeconds").unwrap();
+        assert_eq!(time.count, 3);
+        assert_eq!(time.min, 1.0);
+        assert_eq!(time.median, 2.0);
+        assert_eq!(time.max, 3.0);
+        let presents = statistics.iter().find(|value| value.name == "MsBetweenPresents").unwrap();
+        assert_eq!(presents.count, 2);
+        assert_eq!(presents.mean, 18.0);
+        assert!(!statistics.iter().any(|value| value.name == "ProcessID"));
+    }
+
+    #[test]
+    fn report_csv_escapes_values_with_commas_and_quotes() {
+        assert_eq!(csv_escape("Adapter, Inc."), "\"Adapter, Inc.\"");
+        assert_eq!(csv_escape("A \"quoted\" value"), "\"A \"\"quoted\"\" value\"");
+    }
+
 
     #[test]
     fn presentmon_help_signature_is_valid_even_when_help_returns_nonzero() {
