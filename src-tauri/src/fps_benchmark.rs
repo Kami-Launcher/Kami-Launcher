@@ -117,6 +117,8 @@ pub struct FpsBenchmarkRecord {
     pub average_frame_time_ms: f64,
     pub frame_time_source: String,
     pub frame_times_ms: Vec<f64>,
+    #[serde(default)]
+    pub frame_time_bucket_durations_ms: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -139,6 +141,7 @@ pub struct FpsBenchmarkActive {
     pub live_min_fps: Option<f64>,
     pub live_max_fps: Option<f64>,
     pub live_frame_times_ms: Vec<f64>,
+    pub live_frame_time_bucket_durations_ms: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -746,7 +749,9 @@ fn refresh_live_metrics(capture: &mut ActiveCapture) {
         capture.active.live_one_tenth_percent_low_fps = Some(metrics.one_tenth_percent_low_fps);
         capture.active.live_min_fps = Some(metrics.min_fps);
         capture.active.live_max_fps = Some(metrics.max_fps);
-        capture.active.live_frame_times_ms = downsample(&frames, MAX_CHART_SAMPLES);
+        let (frame_times, bucket_durations) = downsample_frame_times(&frames, MAX_CHART_SAMPLES);
+        capture.active.live_frame_times_ms = frame_times;
+        capture.active.live_frame_time_bucket_durations_ms = bucket_durations;
     }
 }
 
@@ -877,6 +882,7 @@ fn spawn_capture(
         live_min_fps: None,
         live_max_fps: None,
         live_frame_times_ms: Vec::new(),
+        live_frame_time_bucket_durations_ms: Vec::new(),
     };
     fps_log!(
         "capture.spawn",
@@ -2425,18 +2431,28 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         p99_frame_time_ms: metrics.p99_frame_time_ms,
         average_frame_time_ms: metrics.average_frame_time_ms,
         frame_time_source: source,
-        frame_times_ms: downsample(&frame_times, MAX_CHART_SAMPLES),
+        frame_times_ms: downsample_frame_times(&frame_times, MAX_CHART_SAMPLES).0,
+        frame_time_bucket_durations_ms: downsample_frame_times(&frame_times, MAX_CHART_SAMPLES).1,
     })
 }
 
-fn downsample(values: &[f64], max: usize) -> Vec<f64> {
-    if values.len() <= max { return values.to_vec(); }
+fn downsample_frame_times(values: &[f64], max: usize) -> (Vec<f64>, Vec<f64>) {
+    if values.len() <= max {
+        return (values.to_vec(), values.to_vec());
+    }
     let step = values.len() as f64 / max as f64;
-    (0..max).map(|index| {
+    let mut averages = Vec::with_capacity(max);
+    let mut bucket_durations = Vec::with_capacity(max);
+    for index in 0..max {
         let start = (index as f64 * step).floor() as usize;
-        let end = (((index + 1) as f64 * step).floor() as usize).max(start + 1).min(values.len());
-        values[start..end].iter().sum::<f64>() / (end - start) as f64
-    }).collect()
+        let end = (((index + 1) as f64 * step).floor() as usize)
+            .max(start + 1)
+            .min(values.len());
+        let duration = values[start..end].iter().sum::<f64>();
+        averages.push(duration / (end - start) as f64);
+        bucket_durations.push(duration);
+    }
+    (averages, bucket_durations)
 }
 
 fn parse_csv_line(line: &str) -> Vec<String> {
