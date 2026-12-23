@@ -102,6 +102,12 @@ pub struct FpsBenchmarkRecord {
     pub sample_count: usize,
     pub average_fps: f64,
     pub one_percent_low_fps: f64,
+    #[serde(default)]
+    pub one_tenth_percent_low_fps: Option<f64>,
+    #[serde(default)]
+    pub min_fps: Option<f64>,
+    #[serde(default)]
+    pub max_fps: Option<f64>,
     pub p99_frame_time_ms: f64,
     pub average_frame_time_ms: f64,
     pub frame_time_source: String,
@@ -123,6 +129,9 @@ pub struct FpsBenchmarkActive {
     pub live_sample_count: usize,
     pub live_average_fps: Option<f64>,
     pub live_one_percent_low_fps: Option<f64>,
+    pub live_one_tenth_percent_low_fps: Option<f64>,
+    pub live_min_fps: Option<f64>,
+    pub live_max_fps: Option<f64>,
     pub live_frame_times_ms: Vec<f64>,
 }
 
@@ -722,10 +731,13 @@ fn refresh_live_metrics(capture: &mut ActiveCapture) {
     if frames.len() < 30 {
         return;
     }
-    if let Ok((average, one_percent_low, _, _)) = calculate_metrics(&frames) {
+    if let Ok(metrics) = calculate_metrics(&frames) {
         capture.active.live_sample_count = frames.len();
-        capture.active.live_average_fps = Some(average);
-        capture.active.live_one_percent_low_fps = Some(one_percent_low);
+        capture.active.live_average_fps = Some(metrics.average_fps);
+        capture.active.live_one_percent_low_fps = Some(metrics.one_percent_low_fps);
+        capture.active.live_one_tenth_percent_low_fps = Some(metrics.one_tenth_percent_low_fps);
+        capture.active.live_min_fps = Some(metrics.min_fps);
+        capture.active.live_max_fps = Some(metrics.max_fps);
         capture.active.live_frame_times_ms = downsample(&frames, MAX_CHART_SAMPLES);
     }
 }
@@ -851,6 +863,9 @@ fn spawn_capture(
         live_sample_count: 0,
         live_average_fps: None,
         live_one_percent_low_fps: None,
+        live_one_tenth_percent_low_fps: None,
+        live_min_fps: None,
+        live_max_fps: None,
         live_frame_times_ms: Vec::new(),
     };
     fps_log!(
@@ -2215,22 +2230,54 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
     write_history(&app, &history)
 }
 
-fn calculate_metrics(frame_times: &[f64]) -> Result<(f64, f64, f64, f64), String> {
+#[derive(Debug, Clone, Copy)]
+struct FrameRateMetrics {
+    average_fps: f64,
+    one_percent_low_fps: f64,
+    one_tenth_percent_low_fps: f64,
+    min_fps: f64,
+    max_fps: f64,
+    p99_frame_time_ms: f64,
+    average_frame_time_ms: f64,
+}
+
+fn calculate_metrics(frame_times: &[f64]) -> Result<FrameRateMetrics, String> {
     if frame_times.is_empty() || frame_times.iter().any(|value| !value.is_finite() || *value <= 0.0) {
         return Err("Échantillon de frametimes vide ou invalide.".to_string());
     }
+
     let average_frame_time_ms = frame_times.iter().sum::<f64>() / frame_times.len() as f64;
     let average_fps = 1000.0 / average_frame_time_ms;
+    let min_frame_time_ms = frame_times.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_frame_time_ms = frame_times.iter().copied().fold(0.0_f64, f64::max);
+    let min_fps = 1000.0 / max_frame_time_ms;
+    let max_fps = 1000.0 / min_frame_time_ms;
+
+    // Low-percentile FPS averages the slowest frame intervals, matching the
+    // established 1% low definition while adding the more selective 0.1% low.
     let mut slowest = frame_times.to_vec();
     slowest.sort_by(|left, right| right.total_cmp(left));
-    let slow_count = ((slowest.len() as f64 * 0.01).ceil() as usize).max(1);
-    let slowest_average = slowest.iter().take(slow_count).sum::<f64>() / slow_count as f64;
-    let one_percent_low_fps = 1000.0 / slowest_average;
+    let low_average = |fraction: f64| {
+        let count = ((slowest.len() as f64 * fraction).ceil() as usize).max(1);
+        slowest.iter().take(count).sum::<f64>() / count as f64
+    };
+    let one_percent_low_fps = 1000.0 / low_average(0.01);
+    let one_tenth_percent_low_fps = 1000.0 / low_average(0.001);
+
     let mut ascending = frame_times.to_vec();
     ascending.sort_by(|left, right| left.total_cmp(right));
     let p99_index = ((ascending.len() as f64 * 0.99).ceil() as usize)
         .saturating_sub(1).min(ascending.len() - 1);
-    Ok((average_fps, one_percent_low_fps, ascending[p99_index], average_frame_time_ms))
+
+    Ok(FrameRateMetrics {
+        average_fps,
+        one_percent_low_fps,
+        one_tenth_percent_low_fps,
+        min_fps,
+        max_fps,
+        p99_frame_time_ms: ascending[p99_index],
+        average_frame_time_ms,
+    })
 }
 
 fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
@@ -2324,14 +2371,20 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
     if active.phase != "session" && measured_duration_secs < minimum_duration_secs {
         return Err(format!("Capture interrompue après {:.1} s sur {} s prévues. Le jeu a pu se fermer ou PresentMon a perdu la session.", measured_duration_secs, active.duration_secs));
     }
-    let (average_fps, one_percent_low_fps, p99_frame_time_ms, average_frame_time_ms) =
-        calculate_metrics(&frame_times).map_err(|error| {
-            fps_log!("record.build", "ERREUR calcul metrics: {error}");
-            error
-        })?;
+    let metrics = calculate_metrics(&frame_times).map_err(|error| {
+        fps_log!("record.build", "ERREUR calcul metrics: {error}");
+        error
+    })?;
     fps_log!(
         "record.build",
-        "Metrics OK avg_fps={average_fps:.2} 1%low={one_percent_low_fps:.2} p99_ms={p99_frame_time_ms:.3} avg_frame_ms={average_frame_time_ms:.3}"
+        "Metrics OK avg_fps={:.2} min_fps={:.2} max_fps={:.2} 1%low={:.2} 0.1%low={:.2} p99_ms={:.3} avg_frame_ms={:.3}",
+        metrics.average_fps,
+        metrics.min_fps,
+        metrics.max_fps,
+        metrics.one_percent_low_fps,
+        metrics.one_tenth_percent_low_fps,
+        metrics.p99_frame_time_ms,
+        metrics.average_frame_time_ms
     );
     Ok(FpsBenchmarkRecord {
         id: active.id.clone(),
@@ -2345,10 +2398,13 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         process_id: active.process_id,
         process_name: active.process_name.clone(),
         sample_count: frame_times.len(),
-        average_fps,
-        one_percent_low_fps,
-        p99_frame_time_ms,
-        average_frame_time_ms,
+        average_fps: metrics.average_fps,
+        one_percent_low_fps: metrics.one_percent_low_fps,
+        one_tenth_percent_low_fps: Some(metrics.one_tenth_percent_low_fps),
+        min_fps: Some(metrics.min_fps),
+        max_fps: Some(metrics.max_fps),
+        p99_frame_time_ms: metrics.p99_frame_time_ms,
+        average_frame_time_ms: metrics.average_frame_time_ms,
         frame_time_source: source,
         frame_times_ms: downsample(&frame_times, MAX_CHART_SAMPLES),
     })
@@ -2360,7 +2416,7 @@ fn downsample(values: &[f64], max: usize) -> Vec<f64> {
     (0..max).map(|index| {
         let start = (index as f64 * step).floor() as usize;
         let end = (((index + 1) as f64 * step).floor() as usize).max(start + 1).min(values.len());
-        values[start..end].iter().copied().fold(0.0_f64, f64::max)
+        values[start..end].iter().sum::<f64>() / (end - start) as f64
     }).collect()
 }
 
@@ -2504,11 +2560,14 @@ mod tests {
     fn metrics_calculate_average_and_slowest_one_percent() {
         let mut frame_times = vec![10.0; 990];
         frame_times.extend(vec![20.0; 10]);
-        let (average, low, p99, average_frame_time) = calculate_metrics(&frame_times).unwrap();
-        assert!((average - (1000.0 / 10.1)).abs() < 0.001);
-        assert!((low - 50.0).abs() < 0.001);
-        assert!((p99 - 10.0).abs() < 0.001);
-        assert!((average_frame_time - 10.1).abs() < 0.001);
+        let metrics = calculate_metrics(&frame_times).unwrap();
+        assert!((metrics.average_fps - (1000.0 / 10.1)).abs() < 0.001);
+        assert!((metrics.one_percent_low_fps - 50.0).abs() < 0.001);
+        assert!((metrics.one_tenth_percent_low_fps - 50.0).abs() < 0.001);
+        assert!((metrics.min_fps - 50.0).abs() < 0.001);
+        assert!((metrics.max_fps - 100.0).abs() < 0.001);
+        assert!((metrics.p99_frame_time_ms - 10.0).abs() < 0.001);
+        assert!((metrics.average_frame_time_ms - 10.1).abs() < 0.001);
     }
 
     #[test]
