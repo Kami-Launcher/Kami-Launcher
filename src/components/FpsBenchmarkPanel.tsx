@@ -939,6 +939,27 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <span>FT moy. {record.average_frame_time_ms.toFixed(2)} ms</span>
                     <span>P99 {record.p99_frame_time_ms.toFixed(2)} ms</span>
                   </div>
+                  {record.hardware_telemetry && (
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] tabular-nums text-sky-100/65">
+                      {record.hardware_telemetry.cpu_usage_percent && (
+                        <span>CPU {formatHardwareMetric(record.hardware_telemetry.cpu_usage_percent.average, 1, "%")}</span>
+                      )}
+                      {record.hardware_telemetry.cpu_temperature_celsius && (
+                        <span>CPU {formatHardwareMetric(record.hardware_telemetry.cpu_temperature_celsius.average, 1, " °C")}</span>
+                      )}
+                      {record.hardware_telemetry.ram_used_bytes && (
+                        <span>RAM {formatHardwareGb(record.hardware_telemetry.ram_used_bytes.average)} / {formatHardwareGb(record.hardware_telemetry.ram_total_bytes)}</span>
+                      )}
+                      {record.hardware_telemetry.gpus.map((gpu) => (
+                        <span key={gpu.index}>
+                          {gpu.name || `GPU ${gpu.index}`}
+                          {gpu.usage_percent ? ` · ${formatHardwareMetric(gpu.usage_percent.average, 1, "%")}` : ""}
+                          {gpu.temperature_celsius ? ` · ${formatHardwareMetric(gpu.temperature_celsius.average, 1, " °C")}` : ""}
+                          {gpu.power_watts ? ` · ${formatHardwareMetric(gpu.power_watts.average, 1, " W")}` : ""}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -958,7 +979,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                       type="button"
                       onClick={() => void exportRecord(record)}
                       disabled={exportingId !== null}
-                      title="Exporter le rapport CSV et les données frame par frame"
+                      title="Exporter le rapport, les données frame par frame et la télémétrie matérielle"
                       className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[9px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
                     >
                       {exportingId === record.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
