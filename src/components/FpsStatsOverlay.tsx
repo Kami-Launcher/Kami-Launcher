@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import type {
   FpsBenchmarkActive,
   FpsHardwareGpuSummary,
@@ -210,6 +211,8 @@ function OverlayStat({
 export function FpsStatsOverlay() {
   const [active, setActive] = useState<FpsBenchmarkActive | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [overlayScale, setOverlayScale] = useState(1);
+  const initialScaleLoadedRef = useRef(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -227,6 +230,10 @@ export function FpsStatsOverlay() {
         if (alive) {
           setActive(status);
           setSettings(appSettings);
+          if (!initialScaleLoadedRef.current) {
+            setOverlayScale(Math.min(2, Math.max(0.5, appSettings.fps_overlay_scale ?? 1)));
+            initialScaleLoadedRef.current = true;
+          }
           setRefreshError(null);
         }
       } catch (error) {
@@ -241,6 +248,17 @@ export function FpsStatsOverlay() {
     return () => {
       alive = false;
       window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const unlisten = listen<number>("fps-overlay-scale-preview", (event) => {
+      if (alive) setOverlayScale(Math.min(2, Math.max(0.5, event.payload)));
+    });
+    return () => {
+      alive = false;
+      void unlisten.then((fn) => fn());
     };
   }, []);
 
@@ -279,9 +297,8 @@ export function FpsStatsOverlay() {
   const panelRef = useRef<HTMLElement | null>(null);
   const lastRequestedSizeRef = useRef<string>("");
 
-  // Measure the actual rendered panel instead of estimating its size from
-  // row/column counts. ResizeObserver also catches value changes that alter
-  // the natural width or height while the capture is running.
+  // Measure unscaled content dimensions. The native window receives the
+  // scaled size while the WebView transforms the complete UI uniformly.
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || typeof ResizeObserver === "undefined") return;
@@ -293,15 +310,14 @@ export function FpsStatsOverlay() {
       window.cancelAnimationFrame(animationFrame);
       animationFrame = window.requestAnimationFrame(() => {
         if (disposed) return;
-        const bounds = panel.getBoundingClientRect();
-        // The panel is wrapped by the 8px transparent margin on every side.
-        const width = Math.ceil(bounds.width + 16);
-        const height = Math.ceil(bounds.height + 16);
-        const signature = `${width}x${height}`;
+        // offsetWidth/offsetHeight are unaffected by the CSS scale transform.
+        const width = Math.ceil(panel.offsetWidth + 16);
+        const height = Math.ceil(panel.offsetHeight + 16);
+        const signature = `${width}x${height}@${overlayScale.toFixed(3)}`;
         if (width <= 0 || height <= 0 || signature === lastRequestedSizeRef.current) return;
 
         lastRequestedSizeRef.current = signature;
-        void api.resizeFpsStatsOverlay(width, height).catch((error) => {
+        void api.resizeFpsStatsOverlay(width, height, overlayScale).catch((error) => {
           if (lastRequestedSizeRef.current === signature) {
             lastRequestedSizeRef.current = "";
             setRefreshError((current) => current ?? String(error));
@@ -319,7 +335,7 @@ export function FpsStatsOverlay() {
       observer.disconnect();
       window.cancelAnimationFrame(animationFrame);
     };
-  }, []);
+  }, [overlayScale]);
 
   const backgroundOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_background_opacity ?? 0.88));
   const textOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_text_opacity ?? 0.88));
@@ -329,7 +345,13 @@ export function FpsStatsOverlay() {
   return (
     <main
       className="fps-stats-overlay-root w-max max-w-none select-none p-2"
-      style={{ color: "var(--gl-text-primary, #ffffff)", backgroundColor: "transparent", width: "max-content" }}
+      style={{
+        color: "var(--gl-text-primary, #ffffff)",
+        backgroundColor: "transparent",
+        width: "max-content",
+        transform: `scale(${overlayScale})`,
+        transformOrigin: "top left",
+      }}
     >
       <section
         ref={panelRef}
@@ -339,7 +361,7 @@ export function FpsStatsOverlay() {
           borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
         }}
       >
-        <header className="mb-2 flex min-w-0 flex-none items-center justify-between gap-2">
+        <header className="mb-2 flex min-w-0 flex-none items-center justify-between gap-2 pl-[52px]">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-2 w-2 flex-none">
               {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
