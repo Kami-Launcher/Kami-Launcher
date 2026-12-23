@@ -282,6 +282,8 @@ export const api = {
     invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
   toggleFpsStatsOverlay: () => invoke<boolean>("toggle_fps_stats_overlay"),
   isFpsStatsOverlayVisible: () => invoke<boolean>("is_fps_stats_overlay_visible"),
+  resizeFpsStatsOverlay: (width: number, height: number) =>
+    invoke<void>("resize_fps_stats_overlay", { width, height }),
   installFpsBenchmarkTool: () =>
     invoke<string>("install_fps_benchmark_tool"),
   setFpsBenchmarkToolPath: (path: string) =>
