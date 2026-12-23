@@ -1445,8 +1445,9 @@ pub fn stop_game(
 fn sanitize_fps_overlay_layout(layout: Vec<Vec<String>>) -> Vec<Vec<String>> {
     const ALLOWED_MODULES: &[&str] = &[
         "current_fps", "average_fps", "one_percent_low", "one_tenth_percent_low",
-        "min_fps", "max_fps", "average_frame_time", "p99_frame_time", "frame_samples",
-        "capture_phase", "capture_preset", "capture_duration", "game_name", "game_id",
+        "min_fps", "max_fps", "average_frame_time", "p99_frame_time", "frame_time_range",
+        "frame_time_buckets", "frame_samples", "capture_phase", "capture_preset",
+        "capture_duration", "capture_started_at", "game_name", "game_id",
         "process_name", "process_id", "comparison_id", "capture_id", "target_duration",
         "warmup_duration", "frame_time_samples", "cpu_model", "cpu_usage",
         "cpu_frequency", "cpu_temperature", "ram_usage", "ram_total", "gpu_name",
