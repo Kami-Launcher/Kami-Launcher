@@ -2564,6 +2564,29 @@ fn build_fps_report_csv(
     let render_latency = find_numeric_stat(&statistics, &["MsRenderPresentLatency"]);
     let cpu_busy = find_numeric_stat(&statistics, &["MsCPUBusy", "CPUBusy"]);
     let gpu_busy = find_numeric_stat(&statistics, &["MsGPUBusy", "GPUBusy"]);
+    let gpu0_util = find_numeric_stat(&statistics, &["GPU0 Util%", "GPU0Utilization", "GPUUtilization", "GPU Util %"]);
+    let gpu0_temp = find_numeric_stat(&statistics, &["GPU0 Temp (C)", "GPU0Temperature", "GPUTemperature"]);
+    let gpu0_clock = find_numeric_stat(&statistics, &["GPU0Clk(MHz)", "GPU0ClockMHz", "GPUClockMHz"]);
+    let gpu0_mem_clock = find_numeric_stat(&statistics, &["GPU0MemClk(MHz)", "GPU0MemoryClockMHz"]);
+    let gpu1_util = find_numeric_stat(&statistics, &["GPU1 Util%", "GPU1Utilization"]);
+    let gpu1_temp = find_numeric_stat(&statistics, &["GPU1 Temp (C)", "GPU1Temperature"]);
+    let gpu1_clock = find_numeric_stat(&statistics, &["GPU1Clk(MHz)", "GPU1ClockMHz"]);
+    let gpu1_mem_clock = find_numeric_stat(&statistics, &["GPU1MemClk(MHz)", "GPU1MemoryClockMHz"]);
+    let pcat_power = find_numeric_stat(&statistics, &["PCAT Power (Watts)", "PCATPower", "PCATPowerWatts"]);
+    let perf_per_watt = find_numeric_stat(&statistics, &["Perf/Watt (F/J) (PCAT)", "PerfPerWatt"]);
+    let gpu_nv_power = find_numeric_stat(&statistics, &["GPU NV Power (Watts) (API)", "GPUPower", "GPU0Power"]);
+    let cpu_util = find_numeric_stat(&statistics, &["CPU Util %", "CPUUtilization", "CPUUtilizationPercent"]);
+    let cpu_temp = find_numeric_stat(&statistics, &["CPU Temp (C)", "CPUTemperature"]);
+    let cpu_package_power = find_numeric_stat(&statistics, &["CPU Package Power(Watts)", "CPUPackagePower"]);
+    let e_core_power = find_numeric_stat(&statistics, &["E-Core Power(Watts)", "ECorePower"]);
+    let p_core_power = find_numeric_stat(&statistics, &["P-Core Power(Watts)", "PCorePower"]);
+    let cpu_clock = find_numeric_stat(&statistics, &["CPUClk(MHz)", "CPUClockMHz"]);
+    let e_core_clock = find_numeric_stat(&statistics, &["E-Core Clk(MHz)", "ECoreClockMHz"]);
+    let p_core_clock = find_numeric_stat(&statistics, &["P-Core Clk(MHz)", "PCoreClockMHz"]);
+    let current_battery = find_numeric_stat(&statistics, &["Current Battery Capacity(Wh)", "CurrentBatteryCapacityWh"]);
+    let total_battery = find_numeric_stat(&statistics, &["Total Battery Capacity(Wh)", "TotalBatteryCapacityWh"]);
+    let battery_drain = find_numeric_stat(&statistics, &["Battery Drain Rate(W)", "BatteryDrainRate"]);
+    let battery_charge = find_numeric_stat(&statistics, &["Battery Charge Rate(W)", "BatteryChargeRate"]);
     let system = &record.system_info;
     let gpu0 = system.gpus.first();
     let gpu1 = system.gpus.get(1);
@@ -2604,23 +2627,30 @@ fn build_fps_report_csv(
         ("0.1% Low Present FPS", report_number(present_metrics.and_then(|value| value.one_tenth_percent_low_fps))),
         ("GPU0 Base Driver", report_text(gpu0.and_then(|gpu| gpu.driver_version.as_deref()))),
         ("GPU1 Base Driver", report_text(gpu1.and_then(|gpu| gpu.driver_version.as_deref()))),
-        ("GPU0 Util%", "NaN".to_string()),
-        ("GPU0 Temp (C)", "NaN".to_string()),
-        ("GPU1 Util%", "NaN".to_string()),
-        ("GPU1 Temp (C)", "NaN".to_string()),
-        ("Perf/Watt (F/J) (PCAT)", "NaN".to_string()),
-        ("PCAT Power (Watts)", "NaN".to_string()),
-        ("GPU NV Power (Watts) (API)", "NaN".to_string()),
-        ("CPU Util %", "NaN".to_string()),
-        ("CPU Temp (C)", "NaN".to_string()),
-        ("CPU Package Power(Watts)", "NaN".to_string()),
-        ("E-Core Power(Watts)", "NaN".to_string()),
-        ("P-Core Power(Watts)", "NaN".to_string()),
-        ("E-Core Clk(MHz)", "NaN".to_string()),
-        ("P-Core Clk(MHz)", "NaN".to_string()),
+        ("GPU0Clk(MHz)", report_number(gpu0_clock.map(|value| value.mean))),
+        ("GPU0MemClk(MHz)", report_number(gpu0_mem_clock.map(|value| value.mean))),
+        ("GPU0 Util%", report_number(gpu0_util.map(|value| value.mean))),
+        ("GPU0 Temp (C)", report_number(gpu0_temp.map(|value| value.mean))),
+        ("GPU1Clk(MHz)", report_number(gpu1_clock.map(|value| value.mean))),
+        ("GPU1MemClk(MHz)", report_number(gpu1_mem_clock.map(|value| value.mean))),
+        ("GPU1 Util%", report_number(gpu1_util.map(|value| value.mean))),
+        ("GPU1 Temp (C)", report_number(gpu1_temp.map(|value| value.mean))),
+        ("Perf/Watt (F/J) (PCAT)", report_number(perf_per_watt.map(|value| value.mean))),
+        ("PCAT Power (Watts)", report_number(pcat_power.map(|value| value.mean))),
+        ("GPU NV Power (Watts) (API)", report_number(gpu_nv_power.map(|value| value.mean))),
+        ("CPUClk(MHz)", report_number(cpu_clock.map(|value| value.mean))),
+        ("CPU Util %", report_number(cpu_util.map(|value| value.mean))),
+        ("CPU Temp (C)", report_number(cpu_temp.map(|value| value.mean))),
+        ("CPU Package Power(Watts)", report_number(cpu_package_power.map(|value| value.mean))),
+        ("E-Core Power(Watts)", report_number(e_core_power.map(|value| value.mean))),
+        ("P-Core Power(Watts)", report_number(p_core_power.map(|value| value.mean))),
+        ("E-Core Clk(MHz)", report_number(e_core_clock.map(|value| value.mean))),
+        ("P-Core Clk(MHz)", report_number(p_core_clock.map(|value| value.mean))),
+        ("Current Battery Capacity(Wh)", report_number(current_battery.map(|value| value.mean))),
+        ("Total Battery Capacity(Wh)", report_number(total_battery.map(|value| value.mean))),
         ("Battery Percentage", system.battery_percentage.map(|value| value.to_string()).unwrap_or_else(|| "NaN".to_string())),
-        ("Battery Drain Rate(W)", "NaN".to_string()),
-        ("Battery Charge Rate(W)", "NaN".to_string()),
+        ("Battery Drain Rate(W)", report_number(battery_drain.map(|value| value.mean))),
+        ("Battery Charge Rate(W)", report_number(battery_charge.map(|value| value.mean))),
         ("OS", report_text(os.as_deref())),
         ("GPU Driver Package", report_text(gpu0.and_then(|gpu| gpu.driver_version.as_deref()))),
         ("System RAM", report_text(ram.as_deref())),
