@@ -2203,6 +2203,7 @@ export default function App() {
               onCustomizeRpc={setRpcEditorGame}
               discordRpcEnabled={settings.discord_rpc_enabled ?? false}
               onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
+              onOpenPerformanceSettings={() => openSettings("boost")}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
