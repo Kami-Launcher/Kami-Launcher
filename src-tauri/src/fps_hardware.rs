@@ -118,7 +118,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
         if gpus.is_empty() {
             let _ = writeln!(
                 writer,
-                "{timestamp_ms},{},{},{ram_used},{ram_total},,,,,,,,,,",
+                "{timestamp_ms},{},{},{ram_used},{ram_total},,,,,,,,,,,",
                 optional_number(cpu_usage),
                 optional_number(cpu_frequency),
             );
@@ -179,8 +179,8 @@ fn read_nvidia_gpus(nvml: &Nvml) -> Vec<GpuSample> {
                 power_watts: device.power_usage().ok().map(|value| value as f64 / 1000.0),
                 core_clock_mhz: device.clock_info(Clock::Graphics).ok().map(|value| value as f64),
                 memory_clock_mhz: device.clock_info(Clock::Memory).ok().map(|value| value as f64),
-                memory_used_bytes: memory.map(|value| value.used),
-                memory_total_bytes: memory.map(|value| value.total),
+                memory_used_bytes: memory.as_ref().map(|value| value.used),
+                memory_total_bytes: memory.as_ref().map(|value| value.total),
                 fan_percent: device.fan_speed(0).ok().map(|value| value as f64),
             })
         })
