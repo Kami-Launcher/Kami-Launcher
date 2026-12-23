@@ -1073,7 +1073,6 @@ pub async fn get_fps_benchmark_processes(
     }
 }
 
-#[cfg(target_os = "windows")]
 fn live_current_fps(frame_times_ms: &[f64]) -> Option<f64> {
     frame_times_ms.last().copied()
         .filter(|frame_time| frame_time.is_finite() && *frame_time > 0.0)
