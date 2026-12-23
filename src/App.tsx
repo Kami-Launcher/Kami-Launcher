@@ -151,6 +151,10 @@ export default function App() {
     fps_overlay_auto_game: true,
     fps_overlay_background_opacity: 0.88,
     fps_overlay_text_opacity: 0.88,
+    fps_overlay_layout: [
+      ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+      ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+    ],
     process_poll_secs: 3,
     language: detectSystemLanguage(),
     custom_heroes: {},
@@ -1199,6 +1203,11 @@ export default function App() {
         patch.fps_overlay_background_opacity ?? settings.fps_overlay_background_opacity ?? 0.88,
       fps_overlay_text_opacity:
         patch.fps_overlay_text_opacity ?? settings.fps_overlay_text_opacity ?? 0.88,
+      fps_overlay_layout:
+        patch.fps_overlay_layout ?? settings.fps_overlay_layout ?? [
+          ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+          ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+        ],
       process_poll_secs: patch.process_poll_secs ?? settings.process_poll_secs ?? 3,
       // Keep the first-run language prompt pending until the visitor explicitly chooses.
       language: patch.language ?? settings.language,
