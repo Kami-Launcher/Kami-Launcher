@@ -292,6 +292,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
   const overrideGameId = isGameOverride ? games[0].id : "";
   const hasGameOverride = Boolean(overrideGameId && gameOverrides[overrideGameId]);
 
+  const firstGameId = games[0]?.id ?? "";
   const selectedGame = games.find((game) => game.id === gameId) ?? null;
   const history = useMemo(
     () => records.filter((record) => record.phase === "session").sort((a, b) => b.created_at_ms - a.created_at_ms),
@@ -374,7 +375,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [games, isGameOverride, gameOverrides, benchmarkDefaults]);
+  }, [firstGameId, isGameOverride, gameOverrides, benchmarkDefaults]);
 
   useEffect(() => {
     setSelectedRecordId(null);
