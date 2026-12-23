@@ -117,83 +117,103 @@ function formatChartTime(seconds: number) {
   return `${minutes}:${String(remaining).padStart(2, "0")}`;
 }
 
-function FpsTimelineChart({
-  record,
-  liveMode = false,
-  liveValues = [],
-  durationSecs = 0,
-}: {
-  record: FpsBenchmarkRecord | null;
-  liveMode?: boolean;
-  liveValues?: number[];
-  durationSecs?: number;
-}) {
-  const frameTimes = liveMode ? liveValues : record?.frame_times_ms ?? [];
-  const fpsValues = frameTimes
-    .filter((value) => Number.isFinite(value) && value > 0)
-    .map((frameTime) => 1000 / frameTime);
+type FpsChartSeries = {
+  id: string;
+  label: string;
+  frameTimesMs: number[];
+  durationSecs: number;
+};
 
-  if (fpsValues.length < 2) {
+const FPS_CHART_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d"];
+
+function FpsTimelineChart({
+  series,
+  metric,
+}: {
+  series: FpsChartSeries[];
+  metric: "fps" | "frametime";
+}) {
+  const usable = series
+    .map((item) => ({
+      ...item,
+      values: item.frameTimesMs
+        .filter((value) => Number.isFinite(value) && value > 0)
+        .map((value) => metric === "fps" ? 1000 / value : value),
+    }))
+    .filter((item) => item.values.length >= 2);
+
+  if (usable.length === 0) {
     return (
       <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-white/35">
-        {liveMode ? "En attente des premières frames…" : "La courbe FPS apparaîtra après la première session enregistrée."}
+        Sélectionne une session enregistrée pour afficher son graphique.
       </div>
     );
   }
 
-  const maxObservedFps = Math.max(...fpsValues);
-  const axisMax = Math.max(60, Math.ceil(maxObservedFps / 30) * 30);
-  const left = 42;
+  const maxObserved = Math.max(...usable.flatMap((item) => item.values));
+  const axisMax = metric === "fps"
+    ? Math.max(60, Math.ceil(maxObserved / 30) * 30)
+    : Math.max(10, Math.ceil(maxObserved / 5) * 5);
+  const left = 44;
   const right = 748;
   const top = 12;
   const bottom = 126;
   const width = right - left;
   const height = bottom - top;
-  const points = fpsValues.map((value, index) => {
-    const x = left + (index / (fpsValues.length - 1)) * width;
-    const y = bottom - (Math.min(axisMax, value) / axisMax) * height;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(" ");
-
-  const totalDuration = durationSecs || record?.duration_secs || 0;
+  const duration = Math.max(1, ...usable.map((item) => item.durationSecs));
   const timeTicks = [0, 1, 2, 3].map((tick) => ({
     x: left + (tick / 3) * width,
-    label: formatChartTime(totalDuration * tick / 3),
+    label: formatChartTime(duration * tick / 3),
   }));
 
   return (
     <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-        <span className="font-semibold text-white/75">FPS au fil du temps</span>
+        <span className="font-semibold text-white/75">
+          {metric === "fps" ? "FPS au fil du temps" : "Frametime au fil du temps"}
+        </span>
         <span className="text-white/40">
-          {liveMode ? "En direct" : "Dernière session"} · {fpsValues.length.toLocaleString()} points
+          {usable.length} preset{usable.length > 1 ? "s" : ""} · {usable.reduce((sum, item) => sum + item.values.length, 0).toLocaleString()} points
         </span>
       </div>
       <svg
         viewBox="0 0 760 166"
         className="h-44 w-full"
         role="img"
-        aria-label={liveMode ? "Courbe des FPS en direct au fil du temps" : "Courbe des FPS de la dernière session au fil du temps"}
+        aria-label={metric === "fps" ? "Comparaison des FPS au fil du temps" : "Comparaison des frametimes au fil du temps"}
       >
         {[0, 1, 2, 3].map((tick) => {
           const y = top + (tick / 3) * height;
-          const value = Math.round(axisMax * (1 - tick / 3));
+          const value = axisMax * (1 - tick / 3);
           return (
             <g key={tick}>
               <line x1={left} x2={right} y1={y} y2={y} stroke="rgba(255,255,255,0.10)" strokeDasharray="3 5" />
-              <text x="34" y={y + 3.5} textAnchor="end" fill="rgba(255,255,255,0.38)" fontSize="9">{value}</text>
+              <text x="36" y={y + 3.5} textAnchor="end" fill="rgba(255,255,255,0.38)" fontSize="9">
+                {Math.round(value)}
+              </text>
             </g>
           );
         })}
-        <polyline
-          points={points}
-          fill="none"
-          stroke="#7dd3fc"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
+        {usable.map((item, index) => {
+          const color = FPS_CHART_COLORS[index % FPS_CHART_COLORS.length];
+          const points = item.values.map((value, pointIndex) => {
+            const x = left + (pointIndex / (item.values.length - 1)) * width;
+            const y = bottom - (Math.min(axisMax, Math.max(0, value)) / axisMax) * height;
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join(" ");
+          return (
+            <polyline
+              key={item.id}
+              points={points}
+              fill="none"
+              stroke={color}
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        })}
         {timeTicks.map((tick, index) => (
           <text
             key={index}
@@ -208,6 +228,14 @@ function FpsTimelineChart({
         ))}
         <text x="395" y="164" textAnchor="middle" fill="rgba(255,255,255,0.28)" fontSize="8">Temps écoulé</text>
       </svg>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        {usable.map((item, index) => (
+          <div key={item.id} className="flex items-center gap-1.5 text-[9px] text-white/55">
+            <span className="h-1.5 w-3 rounded-full" style={{ backgroundColor: FPS_CHART_COLORS[index % FPS_CHART_COLORS.length] }} />
+            {item.label}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -218,6 +246,9 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const [mode, setMode] = useState<FpsRecordingConfig["mode"]>("full_session");
   const [startHotkey, setStartHotkey] = useState("CTRL+SHIFT+F9");
   const [stopHotkey, setStopHotkey] = useState("CTRL+SHIFT+F10");
+  const [presetName, setPresetName] = useState("");
+  const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
+  const [chartMetric, setChartMetric] = useState<"fps" | "frametime">("fps");
   const [armed, setArmed] = useState(false);
   const [waitForExit, setWaitForExit] = useState(false);
   const [environment, setEnvironment] = useState<FpsBenchmarkEnvironment | null>(null);
@@ -237,6 +268,26 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     [records],
   );
   const latest = history[0] ?? null;
+  const compareRecords = useMemo(
+    () => selectedCompareIds
+      .map((id) => history.find((record) => record.id === id))
+      .filter((record): record is FpsBenchmarkRecord => !!record),
+    [history, selectedCompareIds],
+  );
+  const baselineRecord = compareRecords[0] ?? null;
+  const chartSeries: FpsChartSeries[] = active
+    ? [{
+        id: active.id,
+        label: active.preset_name || presetName || "Session en cours",
+        frameTimesMs: active.live_frame_times_ms,
+        durationSecs: Math.max(1, Math.floor((now - active.started_at_ms) / 1000)),
+      }]
+    : (compareRecords.length > 0 ? compareRecords : latest ? [latest] : []).map((record) => ({
+        id: record.id,
+        label: record.preset_name || "Preset non renseigné",
+        frameTimesMs: record.frame_times_ms,
+        durationSecs: record.duration_secs,
+      }));
   const isSessionActive = active?.phase === "session";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
 
@@ -263,6 +314,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         setMode(config.mode);
         setStartHotkey(config.start_hotkey);
         setStopHotkey(config.stop_hotkey);
+        setPresetName(config.preset_name ?? "");
         setArmed(config.armed);
         setWaitForExit(config.wait_for_exit);
         setActive(status ?? null);
@@ -310,6 +362,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
           setActive(status ?? null);
           setArmed(config.armed);
           setWaitForExit(config.wait_for_exit);
+          setPresetName(config.preset_name ?? "");
           if (!status) void refreshHistory().catch(() => {});
         })
         .catch((error) => setNotice({ kind: "error", message: String(error) }));
@@ -332,6 +385,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       mode,
       start_hotkey: startHotkey,
       stop_hotkey: stopHotkey,
+      preset_name: presetName.trim(),
       armed: nextArmed,
       wait_for_exit: false,
     };
