@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Activity,
   CheckCircle2,
@@ -267,6 +267,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const [records, setRecords] = useState<FpsBenchmarkRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [selectingPath, setSelectingPath] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -493,6 +494,26 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       await refreshHistory();
     } catch (error) {
       setNotice({ kind: "error", message: String(error) });
+    }
+  };
+
+  const exportRecord = async (record: FpsBenchmarkRecord) => {
+    const safeGameName = (record.game_name || "FPS").replace(/[<>:"/\\|?*]/g, "_").trim();
+    const timestamp = new Date(record.created_at_ms).toISOString().replace(/[:.]/g, "-");
+    const outputPath = await save({
+      defaultPath: `${safeGameName}_${timestamp}.csv`,
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    if (!outputPath) return;
+    setExportingId(record.id);
+    setNotice(null);
+    try {
+      const result = await api.exportFpsBenchmarkCsv(record.id, outputPath);
+      setNotice({ kind: "success", message: result });
+    } catch (error) {
+      setNotice({ kind: "error", message: String(error) });
+    } finally {
+      setExportingId(null);
     }
   };
 
@@ -829,13 +850,23 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                   >
                     {selectedCompareIds.includes(record.id) ? "Sélectionné" : "Comparer"}
                   </button>
-                  <div className="flex items-center gap-3">
-                  <div className="text-right text-[10px] tabular-nums">
-                    <div className="font-semibold text-white/80">{formatFps(record.average_fps)} FPS</div>
-                  </div>
-                  <button type="button" onClick={() => void deleteRecord(record)} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <div className="text-right text-[10px] tabular-nums">
+                      <div className="font-semibold text-white/80">{formatFps(record.average_fps)} FPS</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void exportRecord(record)}
+                      disabled={exportingId !== null}
+                      title="Exporter le rapport CSV et les données frame par frame"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[9px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+                    >
+                      {exportingId === record.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                      CSV
+                    </button>
+                    <button type="button" onClick={() => void deleteRecord(record)} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
