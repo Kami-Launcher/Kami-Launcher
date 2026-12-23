@@ -40,7 +40,7 @@ const renderRoot = () => {
   );
 };
 
-if (isOverlay || isFpsOverlay) {
+if (isOverlay || isFpsOverlay || isFpsOverlayDragHandle || isFpsOverlayResizeHandle) {
   renderRoot();
 } else {
   const platformInfo = preloadPlatformInfo();
