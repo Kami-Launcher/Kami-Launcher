@@ -55,6 +55,8 @@ pub struct FpsRecordingConfig {
     pub mode: String,
     pub start_hotkey: String,
     pub stop_hotkey: String,
+    #[serde(default)]
+    pub preset_name: String,
     pub armed: bool,
     #[serde(default)]
     pub wait_for_exit: bool,
@@ -67,6 +69,7 @@ impl Default for FpsRecordingConfig {
             mode: "full_session".to_string(),
             start_hotkey: "CTRL+SHIFT+F9".to_string(),
             stop_hotkey: "CTRL+SHIFT+F10".to_string(),
+            preset_name: String::new(),
             armed: false,
             wait_for_exit: false,
         }
@@ -93,6 +96,8 @@ pub struct FpsBenchmarkRecord {
     pub comparison_id: String,
     pub game_id: String,
     pub game_name: String,
+    #[serde(default)]
+    pub preset_name: String,
     pub phase: String,
     pub created_at_ms: u64,
     pub duration_secs: u32,
@@ -120,6 +125,7 @@ pub struct FpsBenchmarkActive {
     pub comparison_id: String,
     pub game_id: String,
     pub game_name: String,
+    pub preset_name: String,
     pub phase: String,
     pub process_id: u32,
     pub process_name: String,
@@ -358,6 +364,7 @@ pub fn save_fps_recording_config(
         }
     }
     let mut next = config;
+    next.preset_name = next.preset_name.trim().chars().take(48).collect();
     if next.armed {
         let (running_ids, _) = crate::commands::collect_running_games_and_pids(&app);
         next.wait_for_exit = running_ids.iter().any(|id| id == &next.game_id);
@@ -790,6 +797,7 @@ fn spawn_capture(
     process: &FpsBenchmarkProcess,
     phase: String,
     comparison_id: String,
+    preset_name: String,
     duration_secs: u32,
     warmup_secs: u32,
 ) -> Result<FpsBenchmarkActive, String> {
@@ -854,6 +862,7 @@ fn spawn_capture(
         comparison_id,
         game_id: game.id.clone(),
         game_name: game.name.clone(),
+        preset_name: preset_name.trim().chars().take(48).collect(),
         phase,
         process_id: process.pid,
         process_name: process.name.clone(),
@@ -902,6 +911,7 @@ pub async fn start_fps_benchmark(
     process_id: u32,
     phase: String,
     comparison_id: String,
+    preset_name: Option<String>,
     duration_secs: u32,
     warmup_secs: u32,
 ) -> Result<FpsBenchmarkActive, String> {
@@ -922,11 +932,14 @@ pub async fn start_fps_benchmark(
         let (game, processes) = matching_processes_for_game(&app, &game_id).await?;
         let process = processes.into_iter().find(|process| process.pid == process_id)
             .ok_or_else(|| "Ce processus ne correspond plus au jeu sélectionné. Actualise la liste des processus.".to_string())?;
-        spawn_capture(&app, &game, &process, phase, comparison_id, duration_secs, warmup_secs)
+        spawn_capture(
+            &app, &game, &process, phase, comparison_id,
+            preset_name.unwrap_or_default(), duration_secs, warmup_secs
+        )
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, game_id, process_id, phase, comparison_id, duration_secs, warmup_secs);
+        let _ = (app, game_id, process_id, phase, comparison_id, preset_name, duration_secs, warmup_secs);
         Err("La mesure FPS native est actuellement disponible sur Windows uniquement.".to_string())
     }
 }
@@ -948,6 +961,7 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
         &process,
         "session".to_string(),
         new_id(),
+        config.preset_name.clone(),
         0,
         0,
     )
@@ -2391,6 +2405,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         comparison_id: active.comparison_id.clone(),
         game_id: active.game_id.clone(),
         game_name: active.game_name.clone(),
+        preset_name: active.preset_name.clone(),
         phase: active.phase.clone(),
         created_at_ms: now_ms(),
         duration_secs: measured_duration_secs.round() as u32,
