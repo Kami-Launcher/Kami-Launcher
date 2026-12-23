@@ -165,7 +165,7 @@ function OverlayStat({
 }) {
   return (
     <div
-      className="flex min-h-[52px] min-w-0 flex-col justify-center rounded-lg border px-2.5 py-2"
+      className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2"
       style={{
         borderColor: "var(--gl-border, rgba(255,255,255,0.08))",
         backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)",
