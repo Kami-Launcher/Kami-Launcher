@@ -149,7 +149,7 @@ function IconAction({ label, onClick, children, confirm = false }: { label: stri
       }}
       className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.035] transition hover:border-white/20 hover:bg-white/10 ${done ? "text-emerald-300" : "text-white/50 hover:text-white"}`}>
       {done
-        ? <motion.span key="done" initial={{ scale: 0.2, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 520, damping: 18 }} className="grid place-items-center"><Check size={15} strokeWidth={3} /></motion.span>
+        ? <motion.span key="done" initial={{ scale: 0.2, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 520, damping: 18 }} className="grid place-items-center"><Check size={12} strokeWidth={3} /></motion.span>
         : children}
     </button>
   );
@@ -331,8 +331,8 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
           {PRESETS.map(p => <ProfileCard key={p.id} p={p} active={active === p.id} onSelect={() => applyPreset(p)}
             title={presetDescriptions[p.id] || tr("Applique cette palette au launcher. Cliquer pour l’appliquer.")}
             actions={<>
-              <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
-              <IconAction confirm label={`Dupliquer ${p.name} dans mes profils`} onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
+              <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={12} /></IconAction>
+              <IconAction confirm label={`Dupliquer ${p.name} dans mes profils`} onClick={() => duplicateProfile(p)}><Copy size={12} /></IconAction>
             </>} />)}
         </div>
         {profiles.some(p => !isPreset(p.id)) && <>
@@ -341,9 +341,9 @@ export function AppearanceStudio({ games, analytics }: { games: Game[]; analytic
             <ProfileCard key={p.id} p={p} custom active={active === p.id} onSelect={() => setActive(p.id)} title={tr("Active ce profil dans le launcher.")}
               actions={<>
                 <IconAction label={tr("Modifier ce profil")} onClick={() => begin(p)}><Pencil size={14} /></IconAction>
-                <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={14} /></IconAction>
-                <IconAction confirm label={tr("Dupliquer ce profil")} onClick={() => duplicateProfile(p)}><Copy size={14} /></IconAction>
-                <IconAction label={tr("Supprimer ce profil")} onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }}><Trash2 size={14} /></IconAction>
+                <IconAction confirm label={`Exporter ${p.name} en fichier JSON`} onClick={() => exportProfile(p)}><Download size={12} /></IconAction>
+                <IconAction confirm label={tr("Dupliquer ce profil")} onClick={() => duplicateProfile(p)}><Copy size={12} /></IconAction>
+                <IconAction label={tr("Supprimer ce profil")} onClick={() => { const rest = profiles.filter(x => x.id !== p.id); setProfiles(rest); if (active === p.id) setActive(base.id); }}><Trash2 size={12} /></IconAction>
               </>} />)}</div>
         </>}
       </> : <>
