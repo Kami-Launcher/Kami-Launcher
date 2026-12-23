@@ -636,8 +636,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       {environment?.supported && environment?.presentmon_installed && (
         <>
           <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Configuration et contrôle de l’enregistrement</div>
-            apture</div>
+                        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Configuration et contrôle de l’enregistrement</div>
             <div className="grid gap-3 md:grid-cols-2">
                 <label className="min-w-0 text-[11px] font-medium text-white/50">
                   Jeu à enregistrer
@@ -669,8 +668,6 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </span>
               </label>
             <div className="pt-1 text-[11px] font-semibold text-white/50">Mode et démarrage</div>
-            -5">
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Mode et démarrage</div>
             {mode === "full_session" ? (
                 <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
                   <div className="flex items-start gap-2.5">
@@ -691,7 +688,6 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
               )}
             <div className="pt-1 text-[11px] font-semibold text-white/50">État de l’enregistrement</div>
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">État de l’enregistrement</div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.035] p-3.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   {armed ? <span className="h-2 w-2 flex-none animate-pulse rounded-full bg-sky-300" /> : <span className="h-2 w-2 flex-none rounded-full bg-white/25" />}
@@ -727,10 +723,9 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
           </section>
 
           <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
+                <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
         <div className="pt-1 text-[11px] font-semibold text-white/50">Mesures en direct et télémétrie</div>
-        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Mesures en direct et télémétrie</div>
-            {active && (
+        {active && (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
                     <div className="text-[10px] text-white/45">FPS moyen récent</div>
@@ -1062,7 +1057,6 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         Les mesures sont locales. Pour comparer plusieurs sessions, conserve les mêmes réglages graphiques et des conditions similaires (résolution, V-Sync, limite FPS et température).
       </p>
       </section>
-
     </div>
   );
 }
