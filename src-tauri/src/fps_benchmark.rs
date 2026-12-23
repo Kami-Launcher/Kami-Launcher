@@ -3225,9 +3225,21 @@ fn build_record(
     hardware_sampler: &mut crate::fps_hardware::HardwareSamplerHandle,
 ) -> Result<FpsBenchmarkRecord, String> {
     hardware_sampler.stop_and_join();
+    // Prefer the complete CSV summary, but retain the last summary already
+    // exposed by the live status command if the final CSV cannot be parsed.
+    // The sampler is stopped and joined before reading, so the file is flushed.
     let hardware_telemetry = fs::read_to_string(hardware_csv_path)
         .ok()
-        .and_then(|csv| parse_hardware_telemetry_summary(&csv));
+        .and_then(|csv| parse_hardware_telemetry_summary(&csv))
+        .or_else(|| active.live_hardware_telemetry.clone());
+    fps_log!(
+        "record.build",
+        "Télémétrie matérielle finalisée: capture={} samples={} gpus={} source={}",
+        active.id,
+        hardware_telemetry.as_ref().map_or(0, |summary| summary.sample_count),
+        hardware_telemetry.as_ref().map_or(0, |summary| summary.gpus.len()),
+        if hardware_telemetry.is_some() { "CSV ou dernier état live" } else { "indisponible" }
+    );
     fps_log!(
         "record.build",
         "Début build_record id={} game={:?} game_id={} phase={} target_pid={} csv={}",
