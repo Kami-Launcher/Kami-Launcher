@@ -187,6 +187,20 @@ const FPS_OVERLAY_MODULE_GROUPS = [
     ],
   },
   {
+    label: "Session et capture",
+    modules: [
+      ["game_name", "Nom du jeu"],
+      ["game_id", "Identifiant du jeu"],
+      ["process_name", "Nom du processus"],
+      ["process_id", "Identifiant du processus"],
+      ["comparison_id", "Identifiant de comparaison"],
+      ["capture_id", "Identifiant de capture"],
+      ["target_duration", "Durée cible"],
+      ["warmup_duration", "Durée de préchauffage"],
+      ["frame_time_samples", "Échantillons frametime"],
+    ],
+  },
+  {
     label: "Processeur et mémoire",
     modules: [
       ["cpu_model", "Modèle du processeur"],
