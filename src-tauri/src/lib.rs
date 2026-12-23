@@ -12,6 +12,7 @@ mod windows_capture;
 mod macos_capture;
 mod commands;
 mod fps_benchmark;
+mod fps_overlay;
 mod fps_hardware;
 mod ffmpeg;
 mod diagnostics;
@@ -629,6 +630,8 @@ pub fn run() {
             launch_game,
             get_running_games,
             get_fps_benchmark_environment,
+            fps_overlay::toggle_fps_stats_overlay,
+            fps_overlay::is_fps_stats_overlay_visible,
             install_fps_benchmark_tool,
             set_fps_benchmark_tool_path,
             get_fps_recording_config,
