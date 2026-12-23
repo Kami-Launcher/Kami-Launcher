@@ -32,7 +32,10 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     // Use WebView2's DirectComposition path for transparent overlay windows.
     // This avoids the opaque/black redirection surface seen on some Windows builds.
     #[cfg(target_os = "windows")]
-    let builder = builder.no_redirection_bitmap(true);
+    let builder = builder
+        .no_redirection_bitmap(true)
+        // WebView2 must receive an alpha-zero background for real transparency.
+        .background_color(tauri::window::Color(0, 0, 0, 0));
 
     let window = builder
         .always_on_top(true)
