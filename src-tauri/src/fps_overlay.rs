@@ -24,8 +24,6 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     )
     .title("Kami FPS Overlay")
     .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
-    .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
-    .max_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
     .decorations(false)
     .transparent(true);
 
