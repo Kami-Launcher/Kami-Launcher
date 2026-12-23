@@ -41,6 +41,8 @@ fn default_sort() -> String {
 
 fn default_fps_overlay_opacity() -> f64 { 0.88 }
 
+fn default_fps_overlay_scale() -> f64 { 1.0 }
+
 fn default_fps_overlay_layout() -> Vec<Vec<String>> {
     vec![
         vec![
@@ -430,6 +432,12 @@ pub struct AppSettings {
     pub fps_overlay_text_opacity: f64,
     #[serde(default = "default_fps_overlay_layout")]
     pub fps_overlay_layout: Vec<Vec<String>>,
+    #[serde(default = "default_fps_overlay_scale")]
+    pub fps_overlay_scale: f64,
+    #[serde(default)]
+    pub fps_overlay_position_x: Option<i32>,
+    #[serde(default)]
+    pub fps_overlay_position_y: Option<i32>,
     #[serde(default = "default_poll_secs")]
     pub process_poll_secs: u32,
     #[serde(default)]
@@ -531,6 +539,9 @@ impl Default for AppSettings {
             fps_overlay_background_opacity: default_fps_overlay_opacity(),
             fps_overlay_text_opacity: default_fps_overlay_opacity(),
             fps_overlay_layout: default_fps_overlay_layout(),
+            fps_overlay_scale: default_fps_overlay_scale(),
+            fps_overlay_position_x: None,
+            fps_overlay_position_y: None,
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
             custom_covers: HashMap::new(),
