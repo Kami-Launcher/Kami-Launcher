@@ -233,6 +233,16 @@ export interface FpsRecordingConfig {
   wait_for_exit: boolean;
 }
 
+export interface FpsPresentMonMetric {
+  name: string;
+  count: number;
+  min: number;
+  median: number;
+  mean: number;
+  p95: number;
+  max: number;
+}
+
 export interface FpsBenchmarkRecord {
   id: string;
   comparison_id: string;
@@ -247,6 +257,7 @@ export interface FpsBenchmarkRecord {
   process_name: string;
   system_info: FpsBenchmarkSystemInfo;
   hardware_telemetry: FpsHardwareTelemetrySummary | null;
+  presentmon_metrics: FpsPresentMonMetric[];
   sample_count: number;
   average_fps: number;
   one_percent_low_fps: number;
