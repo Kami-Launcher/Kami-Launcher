@@ -1006,7 +1006,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           {resultModules.includes("p99_frame_time") && <ResultMetric label="99e percentile frametime" value={`${displayedRecord.p99_frame_time_ms.toFixed(2)} ms`} />}
           {resultModules.includes("duration") && <ResultMetric label="Durée de la session" value={formatDuration(displayedRecord.duration_secs)} />}
         </div>
-      )}}
+      )}
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
