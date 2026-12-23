@@ -28,7 +28,7 @@ macro_rules! fps_log {
             now_ms(),
             $event,
             format_args!($($arg)*)
-        );
+        )
     };
 }
 
