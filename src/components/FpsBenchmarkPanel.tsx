@@ -4,6 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Activity,
   CheckCircle2,
+  ChevronDown,
   Download,
   FolderOpen,
   Gauge,
@@ -651,8 +652,22 @@ export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; o
 
       {environment?.supported && environment?.presentmon_installed && (
         <>
-          <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Configuration et contrôle de l’enregistrement</div>
+          <section className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/65">Enregistrement benchmark</div>
+                  <p className="mt-1 text-[11px] text-white/40">Configuration, raccourcis et contrôle des sessions FPS.</p>
+                  <p className="mt-1 text-[10px] font-medium text-white/45">
+                    {isSessionActive ? "Enregistrement en cours" : isTemporaryOverlayActive ? "Overlay temporaire en cours" : armed ? "Prêt pour la prochaine session" : "Aucun enregistrement actif"}
+                  </p>
+                </div>
+                <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
+                  <ChevronDown className="h-4 w-4" />
+                </span>
+              </summary>
+              <div className="mt-4 flex flex-col gap-4">
+
             <div className="grid gap-3 md:grid-cols-2">
                 <label className="min-w-0 text-[11px] font-medium text-white/50">
                   Jeu à enregistrer
@@ -751,6 +766,9 @@ export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; o
                   )}
                 </div>
               </div>
+
+              </div>
+            </details>
           </section>
 
 
