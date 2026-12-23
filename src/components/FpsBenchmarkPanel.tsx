@@ -287,6 +287,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
   const [notice, setNotice] = useState<{ kind: "success" | "error" | "info"; message: string } | null>(null);
   const [now, setNow] = useState(Date.now());
   const [gameOverrides, setGameOverrides] = useLocalPref<Record<string, Partial<FpsRecordingConfig>>>("fps-benchmark-game-overrides", {});
+  const [benchmarkDefaults, setBenchmarkDefaults] = useLocalPref<Partial<FpsRecordingConfig> | null>("fps-benchmark-defaults", null);
   const isGameOverride = scope === "game" && games.length === 1;
   const overrideGameId = isGameOverride ? games[0].id : "";
   const hasGameOverride = Boolean(overrideGameId && gameOverrides[overrideGameId]);
@@ -353,7 +354,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
       .then(async ([env, config, status]) => {
         if (!alive) return;
         setEnvironment(env);
-        const defaults = config;
+        const defaults = benchmarkDefaults ?? config;
         const override = isGameOverride ? gameOverrides[games[0].id] : undefined;
         setGameId(isGameOverride ? games[0].id : (config.game_id || games[0]?.id || ""));
         setMode(override?.mode ?? defaults.mode);
@@ -373,7 +374,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [games, isGameOverride, gameOverrides]);
+  }, [games, isGameOverride, gameOverrides, benchmarkDefaults]);
 
   useEffect(() => {
     setSelectedRecordId(null);
@@ -430,12 +431,14 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
     }
     setSaving(true);
     setNotice(null);
+    const preferenceValues = { mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim() };
     if (isGameOverride) {
       setGameOverrides({
         ...gameOverrides,
         [gameId]: { mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim() },
       });
     }
+    if (!isGameOverride) setBenchmarkDefaults(preferenceValues);
     const config: FpsRecordingConfig = {
       game_id: gameId,
       mode,
@@ -689,11 +692,12 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
                       const next = { ...gameOverrides };
                       delete next[overrideGameId];
                       setGameOverrides(next);
-                      void api.getFpsRecordingConfig().then((defaults) => {
-                        setMode(defaults.mode);
-                        setStartHotkey(defaults.start_hotkey);
-                        setStopHotkey(defaults.stop_hotkey);
-                        setPresetName(defaults.preset_name ?? "");
+                      void api.getFpsRecordingConfig().then((config) => {
+                        const defaults = benchmarkDefaults ?? config;
+                        setMode(defaults.mode ?? config.mode);
+                        setStartHotkey(defaults.start_hotkey ?? config.start_hotkey);
+                        setStopHotkey(defaults.stop_hotkey ?? config.stop_hotkey);
+                        setPresetName(defaults.preset_name ?? config.preset_name ?? "");
                       }).catch((error) => setNotice({ kind: "error", message: String(error) }));
                     }} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/60 transition hover:bg-white/[0.06]">Réinitialiser sur les valeurs par défaut</button>
                   )}
