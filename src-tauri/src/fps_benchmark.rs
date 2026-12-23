@@ -723,7 +723,7 @@ fn spawn_capture(
         "--exclude_dropped".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
-    let args = command.args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    let args = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
     fps_log!(
         "capture.spawn",
         "Lancement: program={} args={args:?}",
