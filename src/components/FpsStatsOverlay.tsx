@@ -20,7 +20,9 @@ function formatMetric(value: number | null | undefined, digits = 0, suffix = "")
 }
 
 function formatStats(stats: FpsHardwareMetricStats | null | undefined, digits = 0, suffix = "") {
-  return stats ? formatMetric(stats.average, digits, suffix) : "—";
+  return stats
+    ? `${formatMetric(stats.average, digits, suffix)} (${formatMetric(stats.min, digits, suffix)}–${formatMetric(stats.max, digits, suffix)})`
+    : "—";
 }
 
 function formatGb(value: number | null | undefined) {
@@ -67,9 +69,12 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
   const p99FrameTime = sortedFrameTimes.length
     ? sortedFrameTimes[Math.min(sortedFrameTimes.length - 1, Math.floor((sortedFrameTimes.length - 1) * 0.99))]
     : null;
-  const ramUsed = hardware?.ram_used_bytes?.average;
+  const ramStats = hardware?.ram_used_bytes;
+  const ramUsed = ramStats?.average;
   const ramTotal = hardware?.ram_total_bytes ?? active.system_info.total_ram_bytes;
-  const ramUsedValue = ramUsed == null ? "—" : formatGb(ramUsed);
+  const ramUsedValue = ramStats
+    ? `${formatGb(ramStats.average)} (${formatGb(ramStats.min)}–${formatGb(ramStats.max)})`
+    : "—";
   const ramValue = ramUsed == null
     ? "—"
     : ramTotal == null
@@ -77,7 +82,8 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
       : `${ramUsedValue} / ${formatGb(ramTotal)}`;
   const gpuVramEntries = gpus.flatMap((gpu) => {
     if (!gpu.memory_used_bytes) return [];
-    const used = formatGb(gpu.memory_used_bytes.average);
+    const memory = gpu.memory_used_bytes;
+    const used = `${formatGb(memory.average)} (${formatGb(memory.min)}–${formatGb(memory.max)})`;
     return [`GPU ${gpu.index}: ${used}${gpu.memory_total_bytes == null ? "" : ` / ${formatGb(gpu.memory_total_bytes)}`}`];
   });
   const gpuDriver = active.system_info.gpus.flatMap((gpu, index) => (
@@ -105,6 +111,15 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
     capture_duration: { label: "Durée de capture", value: formatDuration(elapsedSecs) },
     capture_phase: { label: "Phase du benchmark", value: phaseLabel },
     capture_preset: { label: "Préréglage", value: active.preset_name || "—" },
+    game_name: { label: "Nom du jeu", value: active.game_name || "—" },
+    game_id: { label: "Identifiant du jeu", value: active.game_id || "—" },
+    process_name: { label: "Processus", value: active.process_name || "—" },
+    process_id: { label: "PID du processus", value: formatMetric(active.process_id) },
+    comparison_id: { label: "Comparaison", value: active.comparison_id || "—" },
+    capture_id: { label: "Capture", value: active.id || "—" },
+    target_duration: { label: "Durée cible", value: formatDuration(active.duration_secs) },
+    warmup_duration: { label: "Préchauffage", value: formatDuration(active.warmup_secs) },
+    frame_time_samples: { label: "Échantillons frametime", value: frameTimes.length.toLocaleString("fr-FR") },
     cpu_model: { label: "Processeur", value: active.system_info.cpu_name || "—" },
     cpu_usage: { label: "Charge CPU", value: formatStats(hardware?.cpu_usage_percent, 0, "%") },
     cpu_frequency: { label: "Fréquence CPU", value: formatStats(hardware?.cpu_frequency_mhz, 0, " MHz") },
