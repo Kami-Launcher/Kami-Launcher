@@ -491,6 +491,15 @@ fn active_slot() -> &'static Mutex<Option<ActiveCapture>> {
     ACTIVE.get_or_init(|| Mutex::new(None))
 }
 
+/// Returns whether a PresentMon FPS capture/benchmark is currently running.
+/// This deliberately avoids refreshing or parsing telemetry from the watcher thread.
+pub fn has_active_capture() -> bool {
+    active_slot()
+        .lock()
+        .map(|slot| slot.is_some())
+        .unwrap_or(false)
+}
+
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
