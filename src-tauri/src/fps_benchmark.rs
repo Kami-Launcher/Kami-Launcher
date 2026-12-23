@@ -1567,6 +1567,77 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
 }
 
 #[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkRecord>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let capture = {
+            let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+            match slot.take() {
+                Some(capture) if capture.active.phase == "session" => Some(capture),
+                Some(capture) => {
+                    *slot = Some(capture);
+                    return Err("Une mesure comparative est en cours ; elle ne peut pas être arrêtée par ce raccourci.".to_string());
+                }
+                None => return Ok(None),
+            }
+        };
+
+        if let Some(mut capture) = capture {
+            if let Err(error) = stop_presentmon_process(&mut capture) {
+                if capture.helper_exit_code.is_none() {
+                    fps_log!("stop.session", "Capture conservée active: {error}");
+                    *active_slot().lock().map_err(|_| "État benchmark verrouillé")? = Some(capture);
+                    return Err(error);
+                }
+            }
+
+            let result = build_record(&capture.active, &capture.csv_path);
+            disarm_recording(&app)?;
+            match result {
+                Ok(record) => {
+                    append_record(&app, record.clone())?;
+                    let _ = app.emit("fps-recording-finished", record.clone());
+                    let _ = fs::remove_file(&capture.csv_path);
+                    let _ = fs::remove_file(&capture.diagnostics_path);
+                    return Ok(Some(record));
+                }
+                Err(error) => {
+                    log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "échec sauvegarde raccourci");
+                    log_diagnostics_file(&capture.diagnostics_path, "échec sauvegarde raccourci");
+                    let _ = app.emit("fps-recording-error", error.clone());
+                    return Err(error);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = app; }
+    Ok(None)
+}
+
+pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if start {
+            let config = read_config(&app).recording;
+            if !config.armed || config.mode != "hotkeys" {
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let result = tauri::async_runtime::block_on(start_armed_session(&app, &config));
+                match result {
+                    Ok(active) => { let _ = app.emit("fps-recording-started", active); }
+                    Err(error) => { let _ = app.emit("fps-recording-error", error); }
+                }
+            }
+        } else if let Err(error) = stop_fps_session_recording(app.clone()) {
+            let _ = app.emit("fps-recording-error", error);
+        }
+    });
+}
+
 #[cfg(target_os = "windows")]
 fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     fps_log!("stop.begin", "========== ARRÊT CAPTURE DEMANDÉ capture_id={capture_id} ==========");
