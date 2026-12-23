@@ -507,6 +507,61 @@ function FpsOverlayOptions({
           </button>
         </div>
 
+        <div
+          className="overflow-hidden rounded-xl border p-3 sm:p-4"
+          style={{
+            backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(draft.backgroundOpacity * 100)}%, transparent)`,
+            borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
+          }}
+        >
+          <div className="mb-3 flex min-w-0 items-center justify-between gap-2 pl-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="relative flex h-2 w-2 flex-none">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
+              </span>
+              <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                Kami performance
+              </span>
+              <span className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.1))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                APERÇU
+              </span>
+            </div>
+            <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.5)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+              Cyberpunk 2077
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {draft.layout.map((row, rowIndex) => {
+              if (!row.some(Boolean)) return null;
+              return (
+                <div key={`preview-${rowIndex}`} className="grid w-max max-w-full gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
+                  {row.map((moduleId, columnIndex) => {
+                    if (!moduleId) return <div key={`preview-empty-${rowIndex}-${columnIndex}`} aria-hidden="true" />;
+                    const demoValues: Record<string, string> = {
+                      current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
+                      min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
+                      gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
+                      cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
+                      cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
+                    };
+                    const label = moduleLabel.get(moduleId) ?? moduleId;
+                    const value = demoValues[moduleId] ?? "Exemple";
+                    const accent = moduleId === "current_fps";
+                    return (
+                      <div key={moduleId} className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.08))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)" }}>
+                        <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                        <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-[10px] text-white/35">Aperçu indicatif : les valeurs sont fictives. Le rendu reprend la structure, les tailles, les espacements et les couleurs de l’overlay en jeu.</p>
+        </div>
+
         <div className="flex flex-col gap-3">
           {draft.layout.map((row, rowIndex) => (
             <div key={rowIndex} className="rounded-xl border border-white/[0.08] bg-black/10 p-3">
