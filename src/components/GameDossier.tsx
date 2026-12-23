@@ -2383,6 +2383,7 @@ export function GameDossier({
           />
           <div className="mt-6 border-t border-white/[0.08] pt-6">
             <FpsOverlayOptions
+              key={game?.id ?? "no-game"}
               settings={fpsOverlaySettings}
               onUpdatePreferences={onUpdateFpsOverlayPreferences}
               title="Overlay FPS pour ce jeu"
