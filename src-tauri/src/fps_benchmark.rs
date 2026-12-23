@@ -2083,6 +2083,11 @@ pub fn stop_active_capture(app: &AppHandle) {
             if let Err(error) = stop_presentmon_process(&mut capture) {
                 fps_log!("stop.shutdown", "Arrêt PresentMon avec avertissement: {error}");
                 if capture.helper_exit_code.is_none() {
+                    if capture.active.phase == "session" {
+                        if let Err(disarm_error) = disarm_recording(app) {
+                            fps_log!("stop.shutdown", "Désarmement de l'enregistrement impossible: {disarm_error}");
+                        }
+                    }
                     fps_log!("stop.shutdown", "Les fichiers CSV/log sont conservés; le helper arrêtera sa capture à la fermeture du canal IPC.");
                     return;
                 }
