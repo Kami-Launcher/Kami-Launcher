@@ -1112,7 +1112,7 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
         }
 
         while let Some(newline) = command_buffer.iter().position(|byte| *byte == b'\n') {
-            let command = String::from_utf8_lossy(&command_buffer[..newline]);
+            let command = String::from_utf8_lossy(&command_buffer[..newline]).into_owned();
             command_buffer.drain(..=newline);
             if command.trim().eq_ignore_ascii_case("STOP") {
                 stop_requested = true;
