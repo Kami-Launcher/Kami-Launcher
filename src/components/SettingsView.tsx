@@ -247,6 +247,7 @@ const FPS_OVERLAY_MODULE_GROUPS = [
 type FpsOverlayModuleId = string;
 type FpsOverlayDraft = {
   autoGame: boolean;
+  showOnGameLaunch: boolean;
   backgroundOpacity: number;
   textOpacity: number;
   layout: FpsOverlayModuleId[][];
@@ -269,6 +270,7 @@ function FpsOverlayOptions({
 }) {
   const [draft, setDraft] = useState<FpsOverlayDraft>(() => ({
     autoGame: settings.fps_overlay_auto_game ?? true,
+    showOnGameLaunch: settings.fps_overlay_show_on_game_launch ?? false,
     backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
     textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
     layout: cloneFpsOverlayLayout(settings.fps_overlay_layout),
@@ -286,6 +288,7 @@ function FpsOverlayOptions({
     if (dirty) return;
     setDraft({
       autoGame: settings.fps_overlay_auto_game ?? true,
+      showOnGameLaunch: settings.fps_overlay_show_on_game_launch ?? false,
       backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
       textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
       layout: cloneFpsOverlayLayout(settings.fps_overlay_layout),
@@ -293,6 +296,7 @@ function FpsOverlayOptions({
   }, [
     dirty,
     settings.fps_overlay_auto_game,
+    settings.fps_overlay_show_on_game_launch,
     settings.fps_overlay_background_opacity,
     settings.fps_overlay_text_opacity,
     settings.fps_overlay_layout,
@@ -304,6 +308,7 @@ function FpsOverlayOptions({
       const revision = draftRevisionRef.current;
       void updatePreferencesRef.current({
         fps_overlay_auto_game: draft.autoGame,
+        fps_overlay_show_on_game_launch: draft.showOnGameLaunch,
         fps_overlay_background_opacity: draft.backgroundOpacity,
         fps_overlay_text_opacity: draft.textOpacity,
         fps_overlay_layout: draft.layout,
@@ -421,15 +426,29 @@ function FpsOverlayOptions({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-white">Afficher et masquer automatiquement</div>
+          <div className="text-sm font-medium text-white">Afficher lorsqu'une capture FPS est en cours</div>
           <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Affiche l’overlay lorsqu’une capture FPS est active dans un jeu et le masque à la fin de la capture.
+            Affiche automatiquement l’overlay pendant un enregistrement FPS ou un benchmark, puis le masque à la fin.
           </p>
         </div>
         <CorbelSwitch
           on={draft.autoGame}
           onChange={(value) => updateDraft({ autoGame: value })}
-          label="Afficher l’overlay FPS automatiquement pendant une capture active"
+          label="Afficher l’overlay lorsqu'une capture FPS est en cours"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
+          <p className="mt-1 text-xs leading-relaxed text-white/45">
+            Démarre une mesure temporaire pour alimenter l'overlay. Les données temporaires sont supprimées à la fermeture du jeu et aucun CSV n'est ajouté à l'historique. Cette option est mise de côté lorsqu'une prochaine session FPS est armée.
+          </p>
+        </div>
+        <CorbelSwitch
+          on={draft.showOnGameLaunch}
+          onChange={(value) => updateDraft({ showOnGameLaunch: value })}
+          label="Afficher temporairement l'overlay au lancement d'un jeu sans enregistrer de session"
         />
       </div>
 
