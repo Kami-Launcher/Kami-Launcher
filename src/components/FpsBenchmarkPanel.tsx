@@ -1066,6 +1066,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         Les mesures sont locales. Pour comparer plusieurs sessions, conserve les mêmes réglages graphiques et des conditions similaires (résolution, V-Sync, limite FPS et température).
       </p>
       </section>
+        </>
+      )}
     </div>
   );
 }
