@@ -288,6 +288,9 @@ export interface LauncherPreferences {
   default_sort: LibrarySortMode;
   hide_unplayed_quick: boolean;
   minimize_on_launch: boolean;
+  fps_overlay_auto_game: boolean;
+  fps_overlay_background_opacity: number;
+  fps_overlay_text_opacity: number;
   process_poll_secs: number;
   language?: AppLanguage;
   hero_shuffle_images: Record<string, string[]>;
@@ -348,6 +351,9 @@ export interface AppSettings {
   default_sort: LibrarySortMode;
   hide_unplayed_quick: boolean;
   minimize_on_launch: boolean;
+  fps_overlay_auto_game: boolean;
+  fps_overlay_background_opacity: number;
+  fps_overlay_text_opacity: number;
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;
