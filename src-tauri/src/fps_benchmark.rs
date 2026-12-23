@@ -900,14 +900,30 @@ pub fn handle_recording_hotkey(app: &AppHandle, start: bool) {
 #[cfg(target_os = "windows")]
 fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec<u32> {
     let session_key = session_name.to_ascii_lowercase();
-    let mut pids: Vec<u32> = crate::proc_scan::ProcSnapshot::capture()
-        .entries
+    fps_log!(
+        "process.find",
+        "Recherche instance élevée PresentMon session={session_name:?} wrapper_pid={wrapper_pid}"
+    );
+    let snapshot = crate::proc_scan::ProcSnapshot::capture();
+    fps_log!("process.find", "Snapshot process_scan = {} processus", snapshot.entries.len());
+    for entry in snapshot.entries.iter().filter(|entry| entry.name.contains("presentmon")) {
+        fps_log!(
+            "process.find",
+            "Candidat PresentMon pid={} name={:?} haystacks={:?} exact_session_match={}",
+            entry.pid,
+            entry.name,
+            entry.haystacks,
+            entry.haystacks.iter().any(|value| value.contains(&session_key))
+        );
+    }
+    let mut pids: Vec<u32> = snapshot.entries
         .into_iter()
         .filter(|entry| entry.pid != wrapper_pid)
         .filter(|entry| entry.name.contains("presentmon"))
         .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
         .map(|entry| entry.pid)
         .collect();
+    fps_log!("process.find", "PIDs trouvés via sysinfo={pids:?}");
 
     // sysinfo may be unable to read the command line of the elevated worker.
     // Use WMI as a second, read-only lookup, constrained by our unique session.
@@ -916,28 +932,40 @@ fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec
             r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; $session = '{}'; Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match '(?i)presentmon' -and $_.CommandLine -and $_.CommandLine.IndexOf($session, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }} | ForEach-Object {{ [Console]::WriteLine([string]$_.ProcessId) }}"#,
             session_key
         );
-        if let Ok(output) = quiet_command(Path::new("powershell.exe"))
+        fps_log!("process.find", "Fallback WMI lancé avec PowerShell");
+        match quiet_command(Path::new("powershell.exe"))
             .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
             .output()
         {
-            if output.status.success() {
-                pids.extend(
-                    String::from_utf8_lossy(&output.stdout)
-                        .lines()
-                        .filter_map(|line| line.trim().parse::<u32>().ok())
-                        .filter(|pid| *pid != wrapper_pid)
+            Ok(output) => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                fps_log!(
+                    "process.find",
+                    "WMI exit={:?} success={} stdout={:?} stderr={:?}",
+                    output.status.code(), output.status.success(), stdout, stderr
                 );
+                if output.status.success() {
+                    pids.extend(
+                        stdout.lines()
+                            .filter_map(|line| line.trim().parse::<u32>().ok())
+                            .filter(|pid| *pid != wrapper_pid)
+                    );
+                }
             }
+            Err(error) => fps_log!("process.find", "ERREUR lancement PowerShell/WMI: {error:?}"),
         }
     }
 
     pids.sort_unstable();
     pids.dedup();
+    fps_log!("process.find", "PIDs PresentMon retenus pour session={session_name}: {pids:?}");
     pids
 }
 
 #[cfg(target_os = "windows")]
 fn send_ctrl_break_to_console(process_id: u32) -> Result<(), String> {
+    fps_log!("stop.ctrl_break", "Tentative Ctrl+Break pour PID PresentMon élevé={process_id}");
     // PresentMon's own Ctrl handler stops recording, posts WM_QUIT, flushes
     // the CSV, closes ETW and exits the elevated console process cleanly.
     let script = format!(
@@ -972,7 +1000,17 @@ exit 0
     let output = quiet_command(Path::new("powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
         .output()
-        .map_err(|error| format!("Impossible d'envoyer Ctrl+Break à PresentMon : {error}"))?;
+        .map_err(|error| {
+            fps_log!("stop.ctrl_break", "ERREUR lancement powershell: {error:?}");
+            format!("Impossible d'envoyer Ctrl+Break à PresentMon : {error}")
+        })?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    fps_log!(
+        "stop.ctrl_break",
+        "Ctrl+Break PowerShell PID={process_id}: exit={:?} success={} stdout={:?} stderr={:?}",
+        output.status.code(), output.status.success(), stdout, stderr
+    );
     if output.status.success() {
         Ok(())
     } else {
@@ -981,6 +1019,7 @@ exit 0
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+        fps_log!("stop.ctrl_break", "ÉCHEC Ctrl+Break PID={process_id}: {}", details.trim());
         Err(format!(
             "Ctrl+Break vers PresentMon (PID {process_id}) a échoué : {}",
             details.trim()
