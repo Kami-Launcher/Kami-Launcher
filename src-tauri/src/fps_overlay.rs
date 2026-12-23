@@ -27,6 +27,7 @@ static BASE_CONTENT_SIZE: Mutex<(f64, f64)> =
     Mutex::new((INITIAL_OVERLAY_WIDTH, INITIAL_OVERLAY_HEIGHT));
 static CURRENT_OVERLAY_SCALE: Mutex<f64> = Mutex::new(1.0);
 static USER_POSITIONED_THIS_RUN: Mutex<bool> = Mutex::new(false);
+static DRAG_HANDLE_ACTIVE: Mutex<bool> = Mutex::new(false);
 static RESIZE_DRAG_ACTIVE: Mutex<bool> = Mutex::new(false);
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +66,19 @@ fn was_user_positioned_this_run() -> bool {
     USER_POSITIONED_THIS_RUN
         .lock()
         .map(|positioned| *positioned)
+        .unwrap_or(false)
+}
+
+fn set_drag_handle_active(value: bool) {
+    if let Ok(mut active) = DRAG_HANDLE_ACTIVE.lock() {
+        *active = value;
+    }
+}
+
+fn is_drag_handle_active() -> bool {
+    DRAG_HANDLE_ACTIVE
+        .lock()
+        .map(|active| *active)
         .unwrap_or(false)
 }
 
@@ -187,7 +201,7 @@ fn ensure_control_windows(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
+fn sync_resize_handle_position(app: &AppHandle, overlay: &WebviewWindow) {
     let Ok(position) = overlay.outer_position() else {
         return;
     };
@@ -195,10 +209,6 @@ fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
     let (base_width, base_height) = base_content_size();
     let width_px = (base_width * current_scale() * scale_factor).round() as i32;
     let height_px = (base_height * current_scale() * scale_factor).round() as i32;
-
-    if let Some(handle) = app.get_webview_window(DRAG_HANDLE_LABEL) {
-        set_physical_position(&handle, position.x, position.y);
-    }
 
     if let Some(handle) = app.get_webview_window(RESIZE_HANDLE_LABEL) {
         let handle_size = handle.outer_size().ok();
@@ -212,6 +222,22 @@ fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
         let y = position.y + height_px - handle_height;
         set_physical_position(&handle, x, y);
     }
+}
+
+fn sync_control_window_positions(app: &AppHandle, overlay: &WebviewWindow) {
+    let Ok(position) = overlay.outer_position() else {
+        return;
+    };
+
+    // Never reposition the window currently being dragged by the OS. Doing so
+    // feeds its own Moved event back into startDragging and causes snapping/jitter.
+    if !is_drag_handle_active() {
+        if let Some(handle) = app.get_webview_window(DRAG_HANDLE_LABEL) {
+            set_physical_position(&handle, position.x, position.y);
+        }
+    }
+
+    sync_resize_handle_position(app, overlay);
 }
 
 fn show_control_windows(app: &AppHandle) {
@@ -246,6 +272,12 @@ fn ensure_overlay_control_z_order_monitor(app: &AppHandle) {
 
                 if !overlay.is_visible().unwrap_or(false) {
                     hide_control_windows(&callback_app);
+                    return;
+                }
+
+                // Do not touch the native handles during an active gesture:
+                // even an identical z-order update can interrupt native dragging.
+                if is_drag_handle_active() || is_resize_drag_active() {
                     return;
                 }
 
@@ -356,6 +388,7 @@ fn set_fps_stats_overlay_visible_on_main(app: &AppHandle, visible: bool) -> Resu
                 .map_err(|error| format!("Masquage de l’overlay FPS impossible : {error}"))?;
         }
         hide_control_windows(app);
+        set_drag_handle_active(false);
         set_resize_drag_active(false);
         return Ok(false);
     }
@@ -439,14 +472,17 @@ pub fn move_fps_stats_overlay_from_drag_handle(
     y: i32,
 ) -> Result<(), String> {
     set_user_positioned_this_run(true);
+    set_drag_handle_active(true);
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
         let result = if let Some(window) = callback_app.get_webview_window(WINDOW_LABEL) {
+            // Move the stats window and its opposite resize grip, but never move
+            // the drag grip itself while Windows is natively dragging that grip.
             window
                 .set_position(tauri::Position::Physical(PhysicalPosition::new(x, y)))
                 .map_err(|error| format!("Déplacement de l’overlay FPS impossible : {error}"))
-                .map(|_| sync_control_window_positions(&callback_app, &window))
+                .map(|_| sync_resize_handle_position(&callback_app, &window))
         } else {
             Ok(())
         };
@@ -496,7 +532,12 @@ pub fn save_fps_stats_overlay_position(app: AppHandle) -> Result<(), String> {
     let mut settings = crate::storage::load_settings(&app);
     settings.fps_overlay_position_x = Some(position.x);
     settings.fps_overlay_position_y = Some(position.y);
-    crate::storage::save_settings_to_disk(&app, &settings)
+    crate::storage::save_settings_to_disk(&app, &settings)?;
+
+    // The native drag has ended. Re-lock both grips exactly on their corners.
+    set_drag_handle_active(false);
+    sync_control_window_positions(&app, &window);
+    Ok(())
 }
 
 #[tauri::command]
