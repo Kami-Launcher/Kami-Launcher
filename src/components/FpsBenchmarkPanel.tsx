@@ -356,6 +356,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         if (!alive) return;
         setEnvironment(env);
         const defaults = benchmarkDefaults ?? config;
+        if (!benchmarkDefaults) setBenchmarkDefaults({ mode: config.mode, start_hotkey: config.start_hotkey, stop_hotkey: config.stop_hotkey, preset_name: config.preset_name ?? "" });
         const override = isGameOverride ? gameOverrides[games[0].id] : undefined;
         setGameId(isGameOverride ? games[0].id : (config.game_id || games[0]?.id || ""));
         setMode(override?.mode ?? defaults.mode);
