@@ -2312,7 +2312,6 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
                 if capture.active.phase == "session" {
                     let _ = app.emit("fps-recording-finished", record);
                 }
-                let _ = fs::remove_file(&capture.csv_path);
                 let _ = fs::remove_file(&capture.diagnostics_path);
             }
             Err(error) => {
