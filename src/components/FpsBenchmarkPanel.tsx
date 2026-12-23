@@ -267,6 +267,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const [stopHotkey, setStopHotkey] = useState("CTRL+SHIFT+F10");
   const [presetName, setPresetName] = useState("");
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [chartMetric, setChartMetric] = useState<"fps" | "frametime">("fps");
   const [armed, setArmed] = useState(false);
   const [waitForExit, setWaitForExit] = useState(false);
@@ -288,6 +289,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     [records],
   );
   const latest = history[0] ?? null;
+  const selectedRecord = history.find((record) => record.id === selectedRecordId) ?? null;
+  const displayedRecord = selectedRecord ?? latest;
   const compareRecords = useMemo(
     () => selectedCompareIds
       .map((id) => history.find((record) => record.id === id))
@@ -303,14 +306,14 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         elapsedPerPointMs: active.live_frame_time_bucket_durations_ms,
         durationSecs: Math.max(1, Math.floor((now - active.started_at_ms) / 1000)),
       }]
-    : (compareRecords.length > 0 ? compareRecords : latest ? [latest] : []).map((record) => ({
+    : (compareRecords.length > 0 ? compareRecords : displayedRecord ? [displayedRecord] : []).map((record) => ({
         id: record.id,
         label: record.preset_name || "Preset non renseigné",
         frameTimesMs: record.frame_times_ms,
         elapsedPerPointMs: record.frame_time_bucket_durations_ms,
         durationSecs: record.duration_secs,
       }));
-  const liveHardwareTelemetry = active?.live_hardware_telemetry ?? null;
+  const liveHardwareTelemetry = active?.live_hardware_telemetry ?? selectedRecord?.hardware_telemetry ?? null;
   const isSessionActive = active?.phase === "session";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
 
@@ -354,6 +357,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   }, [games]);
 
   useEffect(() => {
+    setSelectedRecordId(null);
     if (!gameId) return;
     let alive = true;
     void refreshHistory(gameId).catch((error) => {
@@ -500,6 +504,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     if (!window.confirm("Supprimer définitivement cet enregistrement FPS ?")) return;
     try {
       await api.deleteFpsBenchmarkRecord(record.id);
+      if (selectedRecordId === record.id) setSelectedRecordId(null);
       await refreshHistory();
     } catch (error) {
       setNotice({ kind: "error", message: String(error) });
@@ -805,39 +810,39 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         </div>
       )}
 
-      {latest && (
+      {displayedRecord && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">FPS moyen</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.average_fps)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.average_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">FPS minimum</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.min_fps)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.min_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">FPS maximum</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.max_fps)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.max_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">1% low</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.one_percent_low_fps)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.one_percent_low_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">0,1% low</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(latest.one_tenth_percent_low_fps)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(displayedRecord.one_tenth_percent_low_fps)}</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">Frametime moyen</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{latest.average_frame_time_ms.toFixed(2)} ms</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{displayedRecord.average_frame_time_ms.toFixed(2)} ms</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">99e percentile frametime</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{latest.p99_frame_time_ms.toFixed(2)} ms</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{displayedRecord.p99_frame_time_ms.toFixed(2)} ms</div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">Durée de la dernière session</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatDuration(latest.duration_secs)}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatDuration(displayedRecord.duration_secs)}</div>
           </div>
         </div>
       )}
@@ -853,7 +858,9 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
           <div className="text-[10px] text-white/40">
             {compareRecords.length > 0
               ? `${compareRecords.length} preset(s) sélectionné(s) pour comparaison`
-              : "Courbe de la dernière session"}
+              : selectedRecord
+                ? `Session sélectionnée · ${dateLabel(selectedRecord.created_at_ms)}`
+                : "Courbe de la dernière session"}
           </div>
           <div className="flex gap-1 rounded-lg border border-white/[0.07] bg-black/20 p-1">
             <button type="button" onClick={() => setChartMetric("fps")} aria-pressed={chartMetric === "fps"} className={"rounded-md px-2.5 py-1.5 text-[9px] font-semibold " + (chartMetric === "fps" ? "bg-white text-zinc-950" : "text-white/45 hover:text-white")}>FPS</button>
@@ -921,7 +928,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         ) : (
           <div className="flex flex-col gap-2">
             {history.slice(0, 12).map((record) => (
-              <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-black/15 px-3.5 py-3">
+              <div key={record.id} role="button" tabIndex={0} onClick={() => setSelectedRecordId(record.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedRecordId(record.id); } }} aria-pressed={selectedRecordId === record.id} className={"flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition " + (selectedRecordId === record.id ? "border-sky-200/30 bg-sky-200/[0.07] ring-1 ring-sky-200/15" : "border-white/[0.07] bg-black/15 hover:border-white/15 hover:bg-white/[0.035]")}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="text-[11px] font-medium text-white/80">{dateLabel(record.created_at_ms)}</div>
@@ -974,7 +981,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => toggleCompareRecord(record.id)}
+                    onClick={(event) => { event.stopPropagation(); toggleCompareRecord(record.id); }}
                     aria-pressed={selectedCompareIds.includes(record.id)}
                     disabled={!!active}
                     className={"rounded-lg border px-2.5 py-2 text-[9px] font-semibold transition disabled:opacity-40 " + (selectedCompareIds.includes(record.id) ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.03] text-white/45 hover:text-white")}
@@ -987,7 +994,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => void exportRecord(record)}
+                      onClick={(event) => { event.stopPropagation(); void exportRecord(record); }}
                       disabled={exportingId !== null}
                       title="Exporter le rapport, les données frame par frame et la télémétrie matérielle"
                       className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[9px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
@@ -995,7 +1002,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                       {exportingId === record.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
                       CSV
                     </button>
-                    <button type="button" onClick={() => void deleteRecord(record)} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void deleteRecord(record); }} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
