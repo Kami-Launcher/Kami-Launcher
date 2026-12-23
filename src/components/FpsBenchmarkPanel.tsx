@@ -268,6 +268,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   const [presetName, setPresetName] = useState("");
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [fpsOverlayVisible, setFpsOverlayVisible] = useState(false);
+  const [fpsOverlayBusy, setFpsOverlayBusy] = useState(false);
   const [chartMetric, setChartMetric] = useState<"fps" | "frametime">("fps");
   const [armed, setArmed] = useState(false);
   const [waitForExit, setWaitForExit] = useState(false);
@@ -325,6 +327,14 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     const result = await api.getFpsBenchmarkHistory(id);
     setRecords(result);
   };
+
+  useEffect(() => {
+    let alive = true;
+    void api.isFpsStatsOverlayVisible()
+      .then((visible) => { if (alive) setFpsOverlayVisible(visible); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -432,6 +442,24 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       setNotice({ kind: "error", message: String(error) });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleFpsOverlay = async () => {
+    setFpsOverlayBusy(true);
+    try {
+      const visible = await api.toggleFpsStatsOverlay();
+      setFpsOverlayVisible(visible);
+      setNotice({
+        kind: "success",
+        message: visible
+          ? "Overlay FPS affiché au-dessus du jeu. Raccourcis la fenêtre Kami sans le fermer."
+          : "Overlay FPS masqué.",
+      });
+    } catch (error) {
+      setNotice({ kind: "error", message: String(error) });
+    } finally {
+      setFpsOverlayBusy(false);
     }
   };
 
@@ -553,10 +581,23 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
           </p>
           <p className="mt-1 text-[10px] text-white/30">PresentMon · © Intel Corporation 2017–2024 · Licence MIT</p>
         </div>
-        <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold " + (environment?.presentmon_installed ? "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200" : "border-amber-300/15 bg-amber-300/[0.05] text-amber-200")}>
-          <span className={"h-1.5 w-1.5 rounded-full " + (environment?.presentmon_installed ? "bg-emerald-300" : "bg-amber-300")} />
-          {environment?.presentmon_version ?? "PresentMon non configuré"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void toggleFpsOverlay()}
+            disabled={fpsOverlayBusy}
+            aria-pressed={fpsOverlayVisible}
+            className={"inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold transition disabled:opacity-50 " + (fpsOverlayVisible ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white")}
+            title="Afficher les statistiques FPS par-dessus le jeu"
+          >
+            {fpsOverlayBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Monitor className="h-3 w-3" />}
+            {fpsOverlayVisible ? "Masquer l’overlay" : "Overlay en jeu"}
+          </button>
+          <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold " + (environment?.presentmon_installed ? "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200" : "border-amber-300/15 bg-amber-300/[0.05] text-amber-200")}>
+            <span className={"h-1.5 w-1.5 rounded-full " + (environment?.presentmon_installed ? "bg-emerald-300" : "bg-amber-300")} />
+            {environment?.presentmon_version ?? "PresentMon non configuré"}
+          </span>
+        </div>
       </div>
 
       {!environment?.supported ? (
