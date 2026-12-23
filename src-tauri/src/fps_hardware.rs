@@ -254,8 +254,13 @@ fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
     let mut samples = Vec::new();
     for position in 0..gpus.size() {
         let Ok(gpu) = gpus.at(position) else { continue; };
-        // PCI vendor ID 0x1002 identifies AMD display adapters.
-        if gpu.vendor_id().ok() != Some(0x1002) {
+        // ADLX exposes VendorId as a string (not a numeric PCI ID).
+        // AMD drivers commonly report "Advanced Micro Devices, Inc.".
+        let is_amd = gpu.vendor_id().ok().is_some_and(|vendor| {
+            let vendor = vendor.to_ascii_lowercase();
+            vendor.contains("amd") || vendor.contains("advanced micro devices")
+        });
+        if !is_amd {
             continue;
         }
         let Ok(metrics) = performance.current_gpu_metrics(&gpu) else { continue; };
@@ -286,8 +291,8 @@ fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
             .flatten();
 
         samples.push(GpuSample {
-            index: index_offset + position,
-            name: gpu.name().unwrap_or_else(|_| format!("AMD GPU {}", position)),
+            index: index_offset + position as u32,
+            name: gpu.name().map(str::to_string).unwrap_or_else(|_| format!("AMD GPU {}", position)),
             provider: "AMD ADLX".to_string(),
             usage_percent,
             temperature_celsius,
