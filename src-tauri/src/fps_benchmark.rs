@@ -575,10 +575,20 @@ async fn matching_processes_for_game(
     app: &AppHandle,
     game_id: &str,
 ) -> Result<(crate::models::Game, Vec<FpsBenchmarkProcess>), String> {
+    fps_log!("process.match", "Recherche processus jeu game_id={game_id}");
     let games = crate::commands::get_games(app.clone()).await?;
     let game = games.into_iter().find(|game| game.id == game_id)
-        .ok_or_else(|| "Ce jeu n'existe plus dans la bibliothèque.".to_string())?;
+        .ok_or_else(|| {
+            fps_log!("process.match", "ERREUR: jeu game_id={game_id} absent de get_games()");
+            "Ce jeu n'existe plus dans la bibliothèque.".to_string()
+        })?;
+    fps_log!(
+        "process.match",
+        "Jeu trouvé: name={:?} id={:?} source={:?} exe={:?} install_dir={:?}",
+        game.name, game.id, game.source, game.exe_path, game.install_dir
+    );
     let snapshot = crate::proc_scan::ProcSnapshot::capture();
+    fps_log!("process.match", "Snapshot système contient {} processus", snapshot.entries.len());
     let mut pids = Vec::new();
     if crate::plugins::is_plugin_source(&game.source) {
         pids.extend(crate::plugins::plugin_game_pids(&game, &snapshot));
@@ -603,13 +613,19 @@ async fn matching_processes_for_game(
     }
     pids.sort_unstable();
     pids.dedup();
+    fps_log!("process.match", "PIDs de jeu retenus game_id={game_id}: {pids:?}");
     let processes = pids.into_iter().filter_map(|pid| {
         snapshot.entries.iter().find(|entry| entry.pid == pid).map(|entry| FpsBenchmarkProcess {
             pid,
             name: entry.name.clone(),
             executable_path: entry.haystacks.first().cloned(),
         })
-    }).collect();
+    }).collect::<Vec<_>>();
+    fps_log!(
+        "process.match",
+        "Processus FPS candidats: {:?}",
+        processes.iter().map(|p| (p.pid, p.name.as_str(), p.executable_path.as_deref())).collect::<Vec<_>>()
+    );
     Ok((game, processes))
 }
 
@@ -639,19 +655,52 @@ fn spawn_capture(
     duration_secs: u32,
     warmup_secs: u32,
 ) -> Result<FpsBenchmarkActive, String> {
-    let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+    fps_log!(
+        "capture.start",
+        "Demande capture game={:?} game_id={:?} source={:?} phase={phase:?} pid={} process={:?} exe={:?} duration={} warmup={} comparison_id={:?}",
+        game.name, game.id, game.source, process.pid, process.name, process.executable_path,
+        duration_secs, warmup_secs, comparison_id
+    );
+    let mut slot = active_slot().lock().map_err(|error| {
+        fps_log!("capture.start", "ERREUR verrouillage active_slot: {error}");
+        "État benchmark verrouillé"
+    })?;
     if slot.is_some() {
+        fps_log!("capture.start", "REFUS: une capture est déjà active");
         return Err("Un enregistrement ou benchmark FPS est déjà en cours.".to_string());
     }
     let executable = presentmon_path(app)
-        .ok_or_else(|| "PresentMon n'est pas installé. Installe-le ou indique son chemin dans Performance.".to_string())?;
+        .ok_or_else(|| {
+            fps_log!("capture.start", "ERREUR: présentmon introuvable/invalide dans presentmon_path()");
+            "PresentMon n'est pas installé. Installe-le ou indique son chemin dans Performance.".to_string()
+        })?;
+    fps_log!(
+        "capture.start",
+        "PresentMon executable={} exists={} current_dir={:?}",
+        executable.display(), executable.is_file(), std::env::current_dir().ok()
+    );
     let capture_id = new_id();
     let output_dir = data_dir(app)?.join("raw");
-    fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
+    fps_log!("capture.start", "capture_id={capture_id} raw_dir={}", output_dir.display());
+    fs::create_dir_all(&output_dir).map_err(|error| {
+        fps_log!("capture.start", "ERREUR create_dir_all {}: {error}", output_dir.display());
+        error.to_string()
+    })?;
     let csv_path = output_dir.join(format!("{capture_id}.csv"));
     let diagnostics_path = output_dir.join(format!("{capture_id}.presentmon.log"));
-    let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| error.to_string())?;
-    let stdout_file = diagnostics_file.try_clone().map_err(|error| error.to_string())?;
+    fps_log!(
+        "capture.start",
+        "Fichiers prévus: CSV={} diagnostics={}",
+        csv_path.display(), diagnostics_path.display()
+    );
+    let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| {
+        fps_log!("capture.start", "ERREUR création log {}: {error}", diagnostics_path.display());
+        error.to_string()
+    })?;
+    let stdout_file = diagnostics_file.try_clone().map_err(|error| {
+        fps_log!("capture.start", "ERREUR duplication handle log: {error}");
+        error.to_string()
+    })?;
     let session_name = format!("KamiFPS-{}-{}", now_ms(), process.pid);
     let mut command = quiet_command(&executable);
     command.args([
@@ -674,14 +723,26 @@ fn spawn_capture(
         "--exclude_dropped".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
+    let args = command.args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    fps_log!(
+        "capture.spawn",
+        "Lancement: program={} args={args:?}",
+        command.get_program().to_string_lossy()
+    );
     let child = match command.spawn() {
-        Ok(child) => child,
+        Ok(child) => {
+            fps_log!("capture.spawn", "PresentMon wrapper démarré PID={} session={session_name}", child.id());
+            child
+        }
         Err(error) => {
+            fps_log!("capture.spawn", "ERREUR spawn PresentMon: {error:?}");
             let _ = fs::remove_file(&csv_path);
             let _ = fs::remove_file(&diagnostics_path);
             return Err(format!("Démarrage de PresentMon impossible : {error}"));
         }
     };
+    log_capture_file_state(&csv_path, &diagnostics_path, "juste après spawn");
+    log_diagnostics_file(&diagnostics_path, "juste après spawn");
     let active = FpsBenchmarkActive {
         id: capture_id,
         comparison_id,
@@ -694,6 +755,12 @@ fn spawn_capture(
         duration_secs,
         warmup_secs,
     };
+    fps_log!(
+        "capture.spawn",
+        "Capture active id={} game={:?} game_id={} pid={} process={:?} wrapper_pid={} session={} csv={}",
+        active.id, active.game_name, active.game_id, active.process_id, active.process_name,
+        child.id(), session_name, csv_path.display()
+    );
     *slot = Some(ActiveCapture {
         active: active.clone(),
         child,
@@ -704,6 +771,7 @@ fn spawn_capture(
         game_missing_since: None,
     });
     drop(slot);
+    fps_log!("capture.spawn", "ActiveCapture stocké en mémoire id={}", active.id);
     Ok(active)
 }
 
