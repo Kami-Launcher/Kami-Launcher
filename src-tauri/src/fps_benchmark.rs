@@ -1685,40 +1685,44 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
             fps_log!("finalize", "ERREUR verrouillage active_slot: {error}");
             "État benchmark verrouillé"
         })?;
-        let status = match slot.as_mut() {
+        let exit_code = match slot.as_mut() {
             Some(capture) => {
-                match capture.child.try_wait() {
-                    Ok(status) => status,
-                    Err(error) => {
-                        fps_log!(
-                            "finalize",
-                            "try_wait erreur pour capture={} wrapper_pid={} csv={}: {error:?}",
-                            capture.active.id, capture.child.id(), capture.csv_path.display()
-                        );
-                        return Err(error.to_string());
-                    }
+                poll_helper_messages(capture);
+                if capture.helper_exit_code.is_none()
+                    && capture.helper_disconnected_since.is_some_and(|since| since.elapsed() >= Duration::from_secs(5))
+                {
+                    capture.helper_exit_code = Some(-1);
+                    capture.helper_error.get_or_insert_with(|| {
+                        "Le helper FPS a perdu sa connexion avant de confirmer l'arrêt de PresentMon.".to_string()
+                    });
                 }
+                capture.helper_exit_code
             }
             None => None,
         };
-        let Some(status) = status else { return Ok(()); };
-        let capture = slot.take().expect("status checked above");
+        let Some(exit_code) = exit_code else { return Ok(()); };
+        let capture = slot.take().expect("exit status checked above");
         drop(slot);
 
+        let success = exit_code == 0;
         fps_log!(
             "finalize",
-            "Processus PresentMon terminé: capture={} code={:?} success={} game={:?} pid={} phase={}",
-            capture.active.id, status.code(), status.success(),
+            "Helper PresentMon terminé: capture={} code={} success={} game={:?} pid={} phase={}",
+            capture.active.id, exit_code, success,
             capture.active.game_name, capture.active.process_id, capture.active.phase
         );
         log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize_if_finished après sortie");
         log_diagnostics_file(&capture.diagnostics_path, "finalize_if_finished");
 
-        if !status.success() {
+        if !success {
             let details = fs::read(&capture.diagnostics_path)
                 .map(|bytes| decode_presentmon_output(&bytes))
-                .unwrap_or_default();
-            let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
+                .unwrap_or_else(|_| capture.helper_error.clone().unwrap_or_default());
+            let details = if details.trim().is_empty() {
+                capture.helper_error.clone().unwrap_or_default()
+            } else {
+                details
+            };
             fps_log!("finalize", "PresentMon code non nul={exit_code}, diagnostic={details:?}");
             if capture.active.phase == "session" {
                 let partial = if capture.csv_path.exists() {
@@ -1752,12 +1756,12 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
                 || lower_details.contains("requires either administrative privileges")
             {
                 return Err(format!(
-                    "PresentMon n'a pas pu démarrer la capture ETW faute de privilèges. Accepte la demande UAC de PresentMon, ou ajoute ton compte Windows au groupe « Performance Log Users », puis reconnecte-toi. Diagnostic : {}",
+                    "PresentMon n'a pas pu démarrer la capture ETW malgré l'élévation. Vérifie que la demande UAC a été acceptée et que ton compte dispose des droits administrateur ou du groupe « Performance Log Users ». Diagnostic : {}",
                     details.chars().take(1800).collect::<String>()
                 ));
             }
             return Err(if details.trim().is_empty() {
-                format!("PresentMon s'est arrêté (code {exit_code}). Vérifie que la demande UAC a été acceptée. Journal: {}", capture.diagnostics_path.display())
+                format!("Le helper PresentMon s'est arrêté (code {exit_code}) sans diagnostic. Fichier log: {}", capture.diagnostics_path.display())
             } else {
                 format!("PresentMon s'est arrêté (code {exit_code}) : {}", details.chars().take(1800).collect::<String>())
             });
@@ -1836,8 +1840,8 @@ pub fn stop_active_capture(app: &AppHandle) {
         if let Some(mut capture) = capture {
             if let Err(error) = stop_presentmon_process(&mut capture) {
                 fps_log!("stop.shutdown", "Arrêt PresentMon avec avertissement: {error}");
-                if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
-                    fps_log!("stop.shutdown", "Le worker élevé peut s'arrêter seul lorsque le jeu se ferme.");
+                if capture.helper_exit_code.is_none() {
+                    fps_log!("stop.shutdown", "Les fichiers CSV/log sont conservés; le helper arrêtera sa capture à la fermeture du canal IPC.");
                     return;
                 }
             }
@@ -1860,8 +1864,14 @@ pub fn stop_active_capture(app: &AppHandle) {
 #[tauri::command]
 pub fn get_fps_benchmark_status(app: AppHandle) -> Result<Option<FpsBenchmarkActive>, String> {
     finalize_if_finished(&app)?;
-    let active = active_slot().lock().map_err(|_| "État benchmark verrouillé")?
-        .as_ref().map(|capture| capture.active.clone());
+    let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
+    let active = match slot.as_mut() {
+        Some(capture) => {
+            refresh_live_metrics(capture);
+            Some(capture.active.clone())
+        }
+        None => None,
+    };
     Ok(active)
 }
 
@@ -1930,9 +1940,10 @@ fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
 
     let mut last_error = None;
     for attempt in 0..50 {
-        match fs::read_to_string(path) {
-            Ok(csv) => {
-                fps_log!("csv.read", "Lecture réussie: path={} bytes={} tentative={}", path.display(), csv.len(), attempt + 1);
+        match fs::read(path) {
+            Ok(bytes) => {
+                let csv = decode_presentmon_output(&bytes);
+                fps_log!("csv.read", "Lecture réussie: path={} bytes={} tentative={}", path.display(), bytes.len(), attempt + 1);
                 return Ok(csv);
             }
             Err(error) if error.raw_os_error() == Some(32) || error.raw_os_error() == Some(33) => {
@@ -2065,6 +2076,8 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
     let (frame_index, source) = if let Some(index) = find_column("MsBetweenDisplayChange") {
         (index, "display".to_string())
     } else if let Some(index) = find_column("MsBetweenPresents") {
+        (index, "present".to_string())
+    } else if let Some(index) = find_column("FrameTime") {
         (index, "present".to_string())
     } else {
         return Err("PresentMon n'a pas fourni de colonne de temps entre les frames.".to_string());
