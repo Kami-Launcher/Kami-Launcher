@@ -27,6 +27,7 @@ static BASE_CONTENT_SIZE: Mutex<(f64, f64)> =
     Mutex::new((INITIAL_OVERLAY_WIDTH, INITIAL_OVERLAY_HEIGHT));
 static CURRENT_OVERLAY_SCALE: Mutex<f64> = Mutex::new(1.0);
 static USER_POSITIONED_THIS_RUN: Mutex<bool> = Mutex::new(false);
+static RESIZE_DRAG_ACTIVE: Mutex<bool> = Mutex::new(false);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FpsOverlayGeometry {
@@ -64,6 +65,19 @@ fn was_user_positioned_this_run() -> bool {
     USER_POSITIONED_THIS_RUN
         .lock()
         .map(|positioned| *positioned)
+        .unwrap_or(false)
+}
+
+fn set_resize_drag_active(value: bool) {
+    if let Ok(mut active) = RESIZE_DRAG_ACTIVE.lock() {
+        *active = value;
+    }
+}
+
+fn is_resize_drag_active() -> bool {
+    RESIZE_DRAG_ACTIVE
+        .lock()
+        .map(|active| *active)
         .unwrap_or(false)
 }
 
@@ -235,7 +249,7 @@ fn apply_overlay_size_on_main(app: &AppHandle, sync_handles: bool) -> Result<(),
             // Keep the default top-right anchor while content dimensions change.
             place_overlay(app, &window, width);
         }
-        if sync_handles {
+        if sync_handles && !is_resize_drag_active() {
             sync_control_window_positions(app, &window);
         }
     }
@@ -296,6 +310,7 @@ fn set_fps_stats_overlay_visible_on_main(app: &AppHandle, visible: bool) -> Resu
                 .map_err(|error| format!("Masquage de l’overlay FPS impossible : {error}"))?;
         }
         hide_control_windows(app);
+        set_resize_drag_active(false);
         return Ok(false);
     }
 
@@ -403,6 +418,7 @@ pub fn preview_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(),
     // When the user grabs the corner, preserve the current top-left position
     // while the window grows or shrinks around it.
     set_user_positioned_this_run(true);
+    set_resize_drag_active(true);
     set_current_scale(scale);
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
@@ -444,6 +460,7 @@ pub fn save_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(), St
     settings.fps_overlay_scale = scale;
     crate::storage::save_settings_to_disk(&app, &settings)?;
     set_current_scale(scale);
+    set_resize_drag_active(false);
 
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
