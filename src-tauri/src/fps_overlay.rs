@@ -48,7 +48,7 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(window)
 }
 
-pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<bool, String> {
+fn set_fps_stats_overlay_visible_on_main(app: &AppHandle, visible: bool) -> Result<bool, String> {
     if !visible {
         if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
             window
@@ -76,12 +76,33 @@ pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<b
     Ok(true)
 }
 
+/// Queue an automatic visibility change from the background game watcher.
+pub fn schedule_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let app = app.clone();
+    app.run_on_main_thread(move || {
+        if let Err(error) = set_fps_stats_overlay_visible_on_main(&app, visible) {
+            eprintln!("[FPS Overlay] Visibility change failed: {error}");
+        }
+    })
+    .map_err(|error| format!("Planification de l’overlay FPS impossible : {error}"))
+}
+
 #[tauri::command]
 pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
-    let visible = app.get_webview_window(WINDOW_LABEL)
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(false);
-    set_fps_stats_overlay_visible(&app, !visible)
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let callback_app = app.clone();
+    app.run_on_main_thread(move || {
+        let visible = callback_app.get_webview_window(WINDOW_LABEL)
+            .and_then(|window| window.is_visible().ok())
+            .unwrap_or(false);
+        let result = set_fps_stats_overlay_visible_on_main(&callback_app, !visible);
+        let _ = sender.send(result);
+    })
+    .map_err(|error| format!("Planification de l’overlay FPS impossible : {error}"))?;
+
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(8))
+        .map_err(|error| format!("Aucune réponse du thread principal pour l’overlay FPS : {error}"))?
 }
 
 #[tauri::command]
