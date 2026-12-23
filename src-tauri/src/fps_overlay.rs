@@ -49,7 +49,7 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
 }
 
 #[tauri::command]
-pub fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
+pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let visible = window
             .is_visible()
