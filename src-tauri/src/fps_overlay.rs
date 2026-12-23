@@ -17,7 +17,7 @@ fn place_overlay(app: &AppHandle, window: &WebviewWindow) {
 }
 
 fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         WINDOW_LABEL,
         WebviewUrl::App("index.html?fps-overlay=1".into()),
@@ -27,15 +27,22 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
     .max_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
     .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .focused(false)
-    .shadow(false)
-    .visible(false)
-    .build()
-    .map_err(|error| format!("Création de l’overlay FPS impossible : {error}"))?;
+    .transparent(true);
+
+    // Use WebView2's DirectComposition path for transparent overlay windows.
+    // This avoids the opaque/black redirection surface seen on some Windows builds.
+    #[cfg(target_os = "windows")]
+    let builder = builder.no_redirection_bitmap(true);
+
+    let window = builder
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .shadow(false)
+        .visible(false)
+        .build()
+        .map_err(|error| format!("Création de l’overlay FPS impossible : {error}"))?;
 
     // The overlay must never steal mouse clicks from the game underneath it.
     window
