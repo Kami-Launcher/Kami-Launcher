@@ -319,6 +319,21 @@ fn read_windows_gpu_counters(reason: &str) -> Vec<GpuSample> {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
+
+    let unavailable = |detail: &str| vec![GpuSample {
+        index: 0,
+        name: "GPU (Windows — capteurs indisponibles)".to_string(),
+        provider: format!("Fallback Windows indisponible — {reason}: {detail}"),
+        usage_percent: None,
+        temperature_celsius: None,
+        power_watts: None,
+        core_clock_mhz: None,
+        memory_clock_mhz: None,
+        memory_used_bytes: None,
+        memory_total_bytes: None,
+        fan_percent: None,
+    }];
+
     // Get-Counter exposes the same GPU Engine and GPU Adapter Memory counters
     // used by Windows Task Manager. Query wildcard instances and aggregate
     // engine utilization / dedicated-memory segments by adapter LUID.
@@ -330,9 +345,9 @@ $usage = Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage' -ErrorActi
 if ($usage) {
   foreach ($sample in $usage.CounterSamples) {
     $path = [string]$sample.Path
-    if ($path -match 'luid_([0-9a-fA-F]+_[0-9a-fA-F]+)_phys_(\d+)') {
-      $key = "$($Matches[1])_$($Matches[2])"
-      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid=$Matches[1]; Phys=[int]$Matches[2]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+    if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
+      $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
       if ($sample.CookedValue -ge 0) {
         $items[$key].Usage += [double]$sample.CookedValue
         $items[$key].HasUsage = $true
@@ -344,9 +359,9 @@ $memory = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAc
 if ($memory) {
   foreach ($sample in $memory.CounterSamples) {
     $path = [string]$sample.Path
-    if ($path -match 'luid_([0-9a-fA-F]+_[0-9a-fA-F]+)_phys_(\d+)') {
-      $key = "$($Matches[1])_$($Matches[2])"
-      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid=$Matches[1]; Phys=[int]$Matches[2]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+    if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
+      $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
       if ($sample.CookedValue -ge 0) {
         $items[$key].Memory += [double]$sample.CookedValue
         $items[$key].HasMemory = $true
@@ -373,7 +388,7 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
 
     let Ok(output) = output else {
         eprintln!("[KAMI-FPS][hardware] Fallback Windows impossible à lancer: {output:?}");
-        return Vec::new();
+        return unavailable("impossible de lancer PowerShell");
     };
     if !output.status.success() {
         eprintln!(
@@ -381,14 +396,14 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
             output.status.code(),
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        return Vec::new();
+        return unavailable("PowerShell a retourné une erreur");
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let parsed: serde_json::Value = match serde_json::from_str(stdout.trim()) {
         Ok(value) => value,
         Err(error) => {
             eprintln!("[KAMI-FPS][hardware] Réponse fallback Windows illisible: {error}; sortie={}", stdout.trim());
-            return Vec::new();
+            return unavailable("réponse PowerShell illisible");
         }
     };
     let rows = parsed.as_array().cloned().or_else(|| {
@@ -398,9 +413,6 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
     let samples = rows.into_iter().filter_map(|row| {
         let usage_percent = row.get("usage_percent").and_then(serde_json::Value::as_f64);
         let memory_used_bytes = row.get("memory_used_bytes").and_then(serde_json::Value::as_u64);
-        if usage_percent.is_none() && memory_used_bytes.is_none() {
-            return None;
-        }
         let physical_index = row.get("physical_index").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
         Some(GpuSample {
             index: physical_index,
@@ -419,6 +431,7 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
 
     if samples.is_empty() {
         eprintln!("[KAMI-FPS][hardware] Fallback Windows tenté ({reason}), mais aucun compteur GPU exploitable n'est exposé par ce système/pilote.");
+        return unavailable("aucun compteur GPU exposé par Windows ou le pilote");
     } else {
         eprintln!("[KAMI-FPS][hardware] Fallback Windows actif ({reason}): {} adaptateur(s) avec compteurs GPU disponibles.", samples.len());
     }
