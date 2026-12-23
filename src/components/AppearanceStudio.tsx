@@ -147,7 +147,7 @@ function IconAction({ label, onClick, children, confirm = false }: { label: stri
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setDone(false), 1600);
       }}
-      className={`grid h-7 w-7 place-items-center rounded-lg transition hover:bg-white/10 ${done ? "text-emerald-300" : "text-white/50 hover:text-white"}`}>
+      className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.035] transition hover:border-white/20 hover:bg-white/10 ${done ? "text-emerald-300" : "text-white/50 hover:text-white"}`}>
       {done
         ? <motion.span key="done" initial={{ scale: 0.2, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 520, damping: 18 }} className="grid place-items-center"><Check size={15} strokeWidth={3} /></motion.span>
         : children}
@@ -160,7 +160,7 @@ function ProfileCard({ p, active, custom = false, onSelect, title, actions }: { 
   return (
     <div className="relative min-w-0">
       <button type="button" title={title} onClick={onSelect} aria-pressed={active}
-        className={`flex w-full min-w-0 items-center gap-4 rounded-2xl p-4 pr-[84px] text-left transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
+        className={`flex w-full min-w-0 items-center gap-4 rounded-2xl p-4 pr-[68px] text-left transition ${active ? "bg-white/15 ring-1 ring-white/70 text-white" : "bg-white/[0.05] text-white/70 hover:bg-white/10"}`}>
         <ProfileSwatch p={p} withSelection={custom} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
@@ -170,7 +170,7 @@ function ProfileCard({ p, active, custom = false, onSelect, title, actions }: { 
           <ThemePalette p={p} className="mt-2" />
         </span>
       </button>
-      <div className="absolute right-3 top-1/2 grid -translate-y-1/2 grid-cols-2 place-items-center gap-0.5">{actions}</div>
+      <div className="absolute right-2 top-2 grid grid-cols-2 place-items-center gap-1">{actions}</div>
     </div>
   );
 }
