@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { ChevronDown, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
 import { SgdbKeyCard } from "./SgdbKeyCard";
@@ -562,39 +562,44 @@ function FpsOverlayOptions({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-white/[0.08] pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <details className="group border-t border-white/[0.08] pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 transition hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
           <div>
             <div className="text-sm font-semibold text-white">Modules disponibles</div>
-            <p className="mt-0.5 text-xs text-white/40">{usedModules.size} module(s) affiché(s) sur {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)}. Clique sur Ajouter ou glisse un module dans la grille.</p>
+            <p className="mt-0.5 text-xs text-white/40">{usedModules.size} module(s) affiché(s) sur {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)}. Déplie pour ajouter ou glisser des modules dans la grille.</p>
           </div>
-        </div>
+          <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
+            <ChevronDown className="h-4 w-4" />
+          </span>
+        </summary>
 
-        {FPS_OVERLAY_MODULE_GROUPS.map((group) => {
-          const available = group.modules.filter(([id]) => !usedModules.has(id));
-          if (available.length === 0) return null;
-          return (
-            <div key={group.label} className="flex flex-col gap-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
-              <div className="flex flex-wrap gap-2">
-                {available.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    draggable
-                    onDragStart={(event) => startModuleDrag(event, id)}
-                    onClick={() => addModule(id)}
-                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
-                    title="Cliquer pour ajouter ou glisser dans une cellule"
-                  >
-                    <Plus className="h-3 w-3 text-white/35" /> {label}
-                  </button>
-                ))}
+        <div className="mt-3 flex flex-col gap-3">
+          {FPS_OVERLAY_MODULE_GROUPS.map((group) => {
+            const available = group.modules.filter(([id]) => !usedModules.has(id));
+            if (available.length === 0) return null;
+            return (
+              <div key={group.label} className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
+                <div className="flex flex-wrap gap-2">
+                  {available.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      draggable
+                      onDragStart={(event) => startModuleDrag(event, id)}
+                      onClick={() => addModule(id)}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+                      title="Cliquer pour ajouter ou glisser dans une cellule"
+                    >
+                      <Plus className="h-3 w-3 text-white/35" /> {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </details>
 
       <div className="flex min-h-4 items-center justify-end text-[10px]">
         {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
