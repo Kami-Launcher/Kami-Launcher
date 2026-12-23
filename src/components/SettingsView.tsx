@@ -4506,7 +4506,10 @@ export function SettingsView({
                   </div>
 )}
                 </div>
-                <div className="border-t border-white/[0.08] pt-5">
+                <div
+                  id="fps-benchmark-settings-target"
+                  className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
+                >
                   <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
                 </div>
               </div>
