@@ -145,15 +145,35 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
             // Adapter Memory performance counters only when vendor APIs did
             // not return any adapter. The provider is written into the CSV so
             // the UI/history explicitly identifies fallback measurements.
-            if detected.is_empty() {
+            // Some drivers initialize NVML/ADLX and enumerate the adapter but
+            // expose no usable utilization or VRAM counters. In that case the
+            // Windows fallback must still run instead of accepting an empty card.
+            let needs_windows_fallback = detected.is_empty()
+                || detected.iter().all(|gpu| gpu.usage_percent.is_none() && gpu.memory_used_bytes.is_none());
+            if needs_windows_fallback {
                 let reason = match (nvml.is_some(), adlx.is_some()) {
                     (false, false) => "NVML et ADLX non initialisés",
-                    (false, true) => "NVML indisponible et ADLX sans GPU exploitable",
-                    (true, false) => "ADLX indisponible et NVML sans GPU exploitable",
-                    (true, true) => "NVML et ADLX sans GPU exploitable",
+                    (false, true) => "NVML sans capteurs exploitables",
+                    (true, false) => "ADLX sans capteurs exploitables",
+                    (true, true) => "NVML et ADLX sans compteurs charge/VRAM",
                 };
-                eprintln!("[KAMI-FPS][hardware] APIs GPU fabricant indisponibles ({reason}); tentative du fallback Windows Performance Counters.");
-                read_windows_gpu_counters(reason)
+                eprintln!("[KAMI-FPS][hardware] Aucun compteur charge/VRAM exploitable via NVML/ADLX ({reason}); tentative du fallback Windows Performance Counters.");
+                let fallback = read_windows_gpu_counters(reason);
+                let fallback_has_metrics = fallback.iter().any(|gpu| gpu.usage_percent.is_some() || gpu.memory_used_bytes.is_some());
+                if detected.is_empty() || !fallback_has_metrics {
+                    if detected.is_empty() { fallback } else { detected.into_iter().chain(fallback).collect() }
+                } else {
+                    for fallback_gpu in fallback {
+                        if let Some(existing) = detected.iter_mut().find(|gpu| gpu.index == fallback_gpu.index) {
+                            existing.usage_percent = existing.usage_percent.or(fallback_gpu.usage_percent);
+                            existing.memory_used_bytes = existing.memory_used_bytes.or(fallback_gpu.memory_used_bytes);
+                            existing.provider = format!("{} + Windows fallback", existing.provider);
+                        } else {
+                            detected.push(fallback_gpu);
+                        }
+                    }
+                    detected
+                }
             } else {
                 detected
             }
