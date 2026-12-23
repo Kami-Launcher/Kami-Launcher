@@ -759,7 +759,39 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(target_os = "windows")]
 fn powershell_quote(value: &str) -> String {
-    format!("'{}'", value.replace(''', "''"))
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(
+        algorithm: *mut std::ffi::c_void,
+        buffer: *mut u8,
+        buffer_length: u32,
+        flags: u32,
+    ) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn secure_helper_token() -> Result<String, String> {
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    let mut random = [0u8; 32];
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            random.as_mut_ptr(),
+            random.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    if status < 0 {
+        return Err(format!(
+            "BCryptGenRandom a échoué (NTSTATUS 0x{:08X}).",
+            status as u32
+        ));
+    }
+    Ok(hex_encode(&random))
 }
 
 #[cfg(target_os = "windows")]
@@ -1164,16 +1196,7 @@ fn start_elevated_presentmon_helper(
         .map_err(|error| error.to_string())?
         .port();
 
-    let entropy = format!(
-        "{}:{}:{}:{}:{}:{}",
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos(),
-        now_ms(),
-        std::process::id(),
-        process_id,
-        session_name,
-        executable.display()
-    );
-    let token = hex_encode(&Sha256::digest(entropy.as_bytes()));
+    let token = secure_helper_token()?;
     let config = FpsCaptureHelperConfig {
         port,
         token: token.clone(),
