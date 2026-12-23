@@ -2381,18 +2381,18 @@ export function GameDossier({
             smallImageTheme={rpcSmallImageTheme}
             fallbackApplicationId={rpcFallbackApplicationId}
           />
-          <div className="mt-6 border-t border-white/[0.08] pt-6">
-            <FpsOverlayOptions
-              key={game?.id ?? "no-game"}
-              settings={fpsOverlaySettings}
-              onUpdatePreferences={onUpdateFpsOverlayPreferences}
-              title="Overlay FPS pour ce jeu"
-              scopeLabel={fpsOverlayHasOverride ? "Personnalisation du jeu" : "Hérite des valeurs par défaut"}
-              onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
-            />
-          </div>
         </div>
         </fieldset>
+        <div className="mt-6 border-t border-white/[0.08] pt-6">
+          <FpsOverlayOptions
+            key={game?.id ?? "no-game"}
+            settings={fpsOverlaySettings}
+            onUpdatePreferences={onUpdateFpsOverlayPreferences}
+            title="Overlay FPS pour ce jeu"
+            scopeLabel={fpsOverlayHasOverride ? "Personnalisation du jeu" : "Hérite des valeurs par défaut"}
+            onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
+          />
+        </div>
       </div>
     </section>
   );
