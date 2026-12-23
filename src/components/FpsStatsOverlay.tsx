@@ -91,8 +91,9 @@ export function FpsStatsOverlay() {
 
         {active ? (
           <>
-            <div className="grid grid-cols-3 gap-1.5">
-              <OverlayStat label="FPS moy." value={formatMetric(active.live_average_fps, 0)} accent />
+            <div className="grid grid-cols-4 gap-1.5">
+              <OverlayStat label="FPS actuel" value={formatMetric(active.live_current_fps, 0)} accent />
+              <OverlayStat label="FPS moy." value={formatMetric(active.live_average_fps, 0)} />
               <OverlayStat label="1% low" value={formatMetric(active.live_one_percent_low_fps, 0)} />
               <OverlayStat label="Temp GPU" value={formatMetric(gpu?.temperature_celsius?.average, 0, " °C")} />
               <OverlayStat label="Charge GPU" value={formatMetric(gpu?.usage_percent?.average, 0, "%")} />
