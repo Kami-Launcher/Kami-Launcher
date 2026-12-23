@@ -245,27 +245,27 @@ fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
         let Ok(metrics) = performance.current_gpu_metrics(&gpu) else { continue; };
         let support = performance.supported_gpu_metrics(&gpu).ok();
 
-        let supported = |check: fn(&adlx_lite::gpu_metrics::GpuMetricsSupport) -> adlx_lite::result::Result<bool>| {
-            support.as_ref().and_then(|value| check(value).ok()).unwrap_or(false)
-        };
-        let usage_percent = supported(|s| s.is_supported_gpu_usage())
-            .then(|| metrics.usage().ok()).flatten();
-        let core_clock_mhz = supported(|s| s.is_supported_gpu_clock_speed())
-            .then(|| metrics.clock_speed().ok().map(|value| value as f64)).flatten();
-        let memory_clock_mhz = supported(|s| s.is_supported_gpu_vram_clock_speed())
-            .then(|| metrics.vram_clock_speed().ok().map(|value| value as f64)).flatten();
-        let temperature_celsius = supported(|s| s.is_supported_gpu_temperature())
-            .then(|| metrics.temperature().ok()).flatten();
-        let power_watts = if supported(|s| s.is_supported_gpu_total_board_power()) {
+        let usage_supported = support.as_ref().and_then(|s| s.is_supported_gpu_usage().ok()).unwrap_or(false);
+        let core_clock_supported = support.as_ref().and_then(|s| s.is_supported_gpu_clock_speed().ok()).unwrap_or(false);
+        let memory_clock_supported = support.as_ref().and_then(|s| s.is_supported_gpu_vram_clock_speed().ok()).unwrap_or(false);
+        let temperature_supported = support.as_ref().and_then(|s| s.is_supported_gpu_temperature().ok()).unwrap_or(false);
+        let board_power_supported = support.as_ref().and_then(|s| s.is_supported_gpu_total_board_power().ok()).unwrap_or(false);
+        let power_supported = support.as_ref().and_then(|s| s.is_supported_gpu_power().ok()).unwrap_or(false);
+        let vram_supported = support.as_ref().and_then(|s| s.is_supported_gpu_vram().ok()).unwrap_or(false);
+        let usage_percent = usage_supported.then(|| metrics.usage().ok()).flatten();
+        let core_clock_mhz = core_clock_supported.then(|| metrics.clock_speed().ok().map(|value| value as f64)).flatten();
+        let memory_clock_mhz = memory_clock_supported.then(|| metrics.vram_clock_speed().ok().map(|value| value as f64)).flatten();
+        let temperature_celsius = temperature_supported.then(|| metrics.temperature().ok()).flatten();
+        let power_watts = if board_power_supported {
             metrics.total_board_power().ok()
-        } else if supported(|s| s.is_supported_gpu_power()) {
+        } else if power_supported {
             metrics.power().ok()
         } else {
             None
         };
         // ADLX reports VRAM use in MB. Store bytes to keep the CSV schema
         // consistent with the NVIDIA NVML provider.
-        let memory_used_bytes = supported(|s| s.is_supported_gpu_vram())
+        let memory_used_bytes = vram_supported
             .then(|| metrics.vram().ok().filter(|value| *value >= 0).map(|value| value as u64 * 1024 * 1024))
             .flatten();
 
