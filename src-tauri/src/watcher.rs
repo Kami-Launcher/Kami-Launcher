@@ -1165,15 +1165,28 @@ pub fn start_background_watcher(app: AppHandle) {
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
+            let fps_capture_active = crate::fps_benchmark::has_active_capture();
 
-            // The overlay follows game lifecycle only on state transitions.
-            // Remember whether this watcher queued its display so it can hide
-            // the same overlay when the game session ends.
-            if settings.fps_overlay_auto_game && any_game_running && !fps_overlay_auto_shown_for_game {
+            // Automatic game visibility is meaningful only while an FPS capture
+            // is actually running. An armed configuration alone must not show it.
+            if settings.fps_overlay_auto_game
+                && any_game_running
+                && fps_capture_active
+                && !fps_overlay_auto_shown_for_game
+            {
                 match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
                     Ok(true) => fps_overlay_auto_shown_for_game = true,
                     Ok(false) => {}
                     Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
+                }
+            } else if fps_overlay_auto_shown_for_game
+                && (!settings.fps_overlay_auto_game || !any_game_running || !fps_capture_active)
+            {
+                // Also hide when the FPS capture ends before the game closes.
+                // Keep retrying on later watcher ticks if the native hide fails.
+                match crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
+                    Ok(_) => fps_overlay_auto_shown_for_game = false,
+                    Err(error) => eprintln!("[FPS Overlay] Auto-hide failed; will retry: {error}"),
                 }
             }
 
@@ -1314,12 +1327,6 @@ pub fn start_background_watcher(app: AppHandle) {
             }
 
             if !any_game_running {
-                if fps_overlay_auto_shown_for_game {
-                    match crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
-                        Ok(_) => fps_overlay_auto_shown_for_game = false,
-                        Err(error) => eprintln!("[FPS Overlay] Auto-hide failed; will retry: {error}"),
-                    }
-                }
                 if was_game_running {
                     // The real-time loop re-boosts on its own if another fullscreen game is up.
                     let _ = optimizer::restore_after_game();
