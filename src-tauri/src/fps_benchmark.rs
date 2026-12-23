@@ -532,13 +532,6 @@ pub fn has_active_capture() -> bool {
         .unwrap_or(false)
 }
 
-/// True only for the non-persistent capture used to populate the overlay.
-pub fn has_temporary_overlay_capture() -> bool {
-    active_slot()
-        .lock()
-        .map(|slot| slot.as_ref().is_some_and(|capture| capture.active.phase == "overlay"))
-        .unwrap_or(false)
-}
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
