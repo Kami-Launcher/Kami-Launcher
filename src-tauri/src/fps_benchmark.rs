@@ -2,6 +2,7 @@
 //! Measurements and history are kept in app-local storage and are not cloud-synced.
 
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "windows")]
 use serde_json::Value;
 use sysinfo::System;
 #[cfg(target_os = "windows")]
@@ -2665,10 +2666,12 @@ pub fn export_fps_benchmark_csv(
         .find(|record| record.id == record_id)
         .ok_or("Mesure FPS introuvable.")?;
     let output_path = PathBuf::from(output_path.trim().trim_matches('"'));
-    if output_path.extension().is_none_or(|extension| !extension.eq_ignore_ascii_case("csv")) {
+    if output_path.extension().is_none_or(|extension| !extension.to_string_lossy().eq_ignore_ascii_case("csv")) {
         return Err("Choisis un fichier de destination avec l'extension .csv.".to_string());
     }
-    let parent = output_path.parent().ok_or("Dossier d'export invalide.")?;
+    let parent = output_path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|error| format!("Création du dossier d'export impossible : {error}"))?;
     let stem = output_path.file_stem().and_then(|value| value.to_str())
         .filter(|value| !value.is_empty()).ok_or("Nom de fichier d'export invalide.")?;
