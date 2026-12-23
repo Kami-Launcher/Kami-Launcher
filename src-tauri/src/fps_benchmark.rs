@@ -982,6 +982,10 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             helper_send_line(&mut stream, &format!("EXIT|{}", status.code().unwrap_or(-1)));
             return Ok(status.code().unwrap_or(0));
         }
+
+        // Avoid busy-spinning while the parent is idle; check the elevated child
+        // frequently enough to report natural PresentMon exits promptly.
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
