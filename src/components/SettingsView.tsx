@@ -162,6 +162,139 @@ export function CorbelSwitch({
   );
 }
 
+type FpsOverlayDraft = {
+  autoGame: boolean;
+  backgroundOpacity: number;
+  textOpacity: number;
+};
+
+function FpsOverlayOptions({
+  settings,
+  onUpdatePreferences,
+}: {
+  settings: AppSettings;
+  onUpdatePreferences: (patch: Partial<LauncherPreferences>) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<FpsOverlayDraft>(() => ({
+    autoGame: settings.fps_overlay_auto_game ?? true,
+    backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
+    textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
+  }));
+  const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (dirty) return;
+    setDraft({
+      autoGame: settings.fps_overlay_auto_game ?? true,
+      backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
+      textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
+    });
+  }, [
+    dirty,
+    settings.fps_overlay_auto_game,
+    settings.fps_overlay_background_opacity,
+    settings.fps_overlay_text_opacity,
+  ]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const timeout = window.setTimeout(() => {
+      void onUpdatePreferences({
+        fps_overlay_auto_game: draft.autoGame,
+        fps_overlay_background_opacity: draft.backgroundOpacity,
+        fps_overlay_text_opacity: draft.textOpacity,
+      }).then(() => {
+        setDirty(false);
+        setSaveError(null);
+      }).catch((error: unknown) => {
+        setSaveError(String(error));
+      });
+    }, 450);
+    return () => window.clearTimeout(timeout);
+  }, [dirty, draft, onUpdatePreferences]);
+
+  const updateDraft = (patch: Partial<FpsOverlayDraft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  return (
+    <section className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-white">Paramètres de l’overlay FPS</div>
+          <p className="mt-1 text-xs text-white/45">
+            L’apparence de l’overlay suit automatiquement le thème actif dans Apparence.
+          </p>
+        </div>
+        <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/55">
+          Thème du launcher
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-white">Afficher et masquer automatiquement</div>
+          <p className="mt-1 text-xs leading-relaxed text-white/45">
+            Affiche l’overlay au démarrage d’un jeu et le masque lorsque tous les jeux sont fermés.
+          </p>
+        </div>
+        <CorbelSwitch
+          on={draft.autoGame}
+          onChange={(value) => updateDraft({ autoGame: value })}
+          label="Afficher l’overlay FPS automatiquement au lancement d’un jeu"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <label className="min-w-0">
+          <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+            **Opacité du fond**
+            <span className="tabular-nums text-white">{Math.round(draft.backgroundOpacity * 100)} %</span>
+          </span>
+          <input
+            type="range"
+            min="10"
+            max="100"
+            step="1"
+            value={Math.round(draft.backgroundOpacity * 100)}
+            onChange={(event) => updateDraft({ backgroundOpacity: Number(event.target.value) / 100 })}
+            className="mt-3 w-full cursor-pointer accent-white"
+            aria-label="Opacité du fond de l’overlay"
+          />
+          <span className="mt-1 block text-[11px] text-white/40">Règle la transparence du panneau sans modifier le texte.</span>
+        </label>
+
+        <label className="min-w-0">
+          <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+            **Opacité du texte**
+            <span className="tabular-nums text-white">{Math.round(draft.textOpacity * 100)} %</span>
+          </span>
+          <input
+            type="range"
+            min="10"
+            max="100"
+            step="1"
+            value={Math.round(draft.textOpacity * 100)}
+            onChange={(event) => updateDraft({ textOpacity: Number(event.target.value) / 100 })}
+            className="mt-3 w-full cursor-pointer accent-white"
+            aria-label="Opacité du texte de l’overlay"
+          />
+          <span className="mt-1 block text-[11px] text-white/40">Règle la lisibilité des chiffres et libellés indépendamment du fond.</span>
+        </label>
+      </div>
+
+      <div className="flex min-h-4 items-center justify-end text-[10px]">
+        {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
+          : dirty ? <span className="text-white/35">Enregistrement…</span>
+          : <span className="text-white/25">Paramètres enregistrés</span>}
+      </div>
+    </section>
+  );
+}
+
 function formatKeyEventToShortcut(e: KeyboardEvent): string | null {
   const ignored = new Set(["Control", "Shift", "Alt", "Meta", "OS"]);
   if (ignored.has(e.key)) return null;
@@ -3244,6 +3377,7 @@ export function SettingsView({
             {tab === "boost" && (
               <div className="flex flex-col gap-5 pb-6">
                 <FpsBenchmarkPanel games={games} />
+                <FpsOverlayOptions settings={settings} onUpdatePreferences={onUpdatePreferences} />
                 {/* Single Editorial Hero Surface */}
                 <div className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-6 flex flex-col gap-6">
                   {/* Top Row: Score Ring + Title + Preset Switcher */}
