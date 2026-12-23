@@ -367,7 +367,7 @@ if ($usage) {
     $path = [string]$sample.Path
     if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
       $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
-      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; MemoryTotal=0.0; HasUsage=$false; HasMemory=$false; HasMemoryTotal=$false } }
       if ($sample.CookedValue -ge 0) {
         $items[$key].Usage += [double]$sample.CookedValue
         $items[$key].HasUsage = $true
@@ -383,11 +383,16 @@ if ($memoryRows) {
     $path = [string]$sample.Name
     if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
       $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
-      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; MemoryTotal=0.0; HasUsage=$false; HasMemory=$false; HasMemoryTotal=$false } }
       $dedicated = $sample.DedicatedUsage
       if ($null -ne $dedicated -and [double]$dedicated -ge 0) {
         $items[$key].Memory += [double]$dedicated
         $items[$key].HasMemory = $true
+      }
+      $dedicatedLimit = $sample.DedicatedLimit
+      if ($null -ne $dedicatedLimit -and [double]$dedicatedLimit -gt 0) {
+        $items[$key].MemoryTotal = [double]$dedicatedLimit
+        $items[$key].HasMemoryTotal = $true
       }
     }
   }
@@ -402,7 +407,7 @@ if (-not ($items.Values | Where-Object { $_.HasMemory })) {
       $path = [string]$sample.Path
       if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
         $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
-        if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+        if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; MemoryTotal=0.0; HasUsage=$false; HasMemory=$false; HasMemoryTotal=$false } }
         if ($sample.CookedValue -ge 0) {
           $items[$key].Memory += [double]$sample.CookedValue
           $items[$key].HasMemory = $true
@@ -418,6 +423,7 @@ $result = @($items.Values | ForEach-Object {
     physical_index = $_.Phys
     usage_percent = if ($_.HasUsage) { [Math]::Min(100.0, $_.Usage) } else { $null }
     memory_used_bytes = if ($_.HasMemory) { [UInt64][Math]::Max(0, $_.Memory) } else { $null }
+    memory_total_bytes = if ($_.HasMemoryTotal) { [UInt64][Math]::Max(0, $_.MemoryTotal) } else { $null }
   }
 })
 ConvertTo-Json -InputObject $result -Compress -Depth 3
@@ -455,6 +461,7 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
     let samples = rows.into_iter().filter_map(|row| {
         let usage_percent = row.get("usage_percent").and_then(serde_json::Value::as_f64);
         let memory_used_bytes = row.get("memory_used_bytes").and_then(serde_json::Value::as_u64);
+        let memory_total_bytes = row.get("memory_total_bytes").and_then(serde_json::Value::as_u64);
         let physical_index = row.get("physical_index").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
         Some(GpuSample {
             index: physical_index,
@@ -466,7 +473,7 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
             core_clock_mhz: None,
             memory_clock_mhz: None,
             memory_used_bytes,
-            memory_total_bytes: None,
+            memory_total_bytes,
             fan_percent: None,
         })
     }).collect::<Vec<_>>();
