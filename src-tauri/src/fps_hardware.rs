@@ -1,8 +1,8 @@
 //! Low-overhead, one-second hardware telemetry sampling for FPS captures.
 //!
 //! CPU and system memory are collected through sysinfo. NVIDIA GPU sensors are
-//! read through NVML when the NVIDIA driver exposes nvml.dll. Unsupported
-//! sensors remain blank rather than being estimated.
+//! read through NVML and AMD GPU sensors through the AMD ADLX runtime when the
+//! corresponding driver exposes it. Unsupported sensors remain blank.
 
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
@@ -20,6 +20,8 @@ const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 #[cfg(target_os = "windows")]
 use nvml_wrapper::Nvml;
+#[cfg(target_os = "windows")]
+use adlx_lite::helper::AdlxHelper;
 
 pub struct HardwareSamplerHandle {
     stop: Arc<AtomicBool>,
@@ -77,6 +79,10 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
 
     #[cfg(target_os = "windows")]
     let nvml = Nvml::init().ok();
+    // ADLX is installed with supported AMD display drivers. Keep one helper
+    // alive for the sampler lifetime instead of reinitializing it per sample.
+    #[cfg(target_os = "windows")]
+    let adlx = AdlxHelper::new().ok();
 
     while !stop.load(Ordering::Relaxed) {
         thread::sleep(SAMPLE_INTERVAL);
@@ -128,7 +134,14 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
             .as_millis() as u64;
 
         #[cfg(target_os = "windows")]
-        let gpus = nvml.as_ref().map(read_nvidia_gpus).unwrap_or_default();
+        let gpus = {
+            let mut detected = nvml.as_ref().map(read_nvidia_gpus).unwrap_or_default();
+            let amd_index_offset = detected.len() as u32;
+            if let Some(helper) = adlx.as_ref() {
+                detected.extend(read_amd_gpus(helper, amd_index_offset));
+            }
+            detected
+        };
         #[cfg(not(target_os = "windows"))]
         let gpus: Vec<GpuSample> = Vec::new();
 
@@ -150,7 +163,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
                     optional_number(cpu_temperature),
                     gpu.index,
                     csv_escape(&gpu.name),
-                    "NVIDIA NVML",
+                    gpu.provider.as_str(),
                     optional_number(gpu.usage_percent),
                     optional_number(gpu.temperature_celsius),
                     optional_number(gpu.power_watts),
@@ -170,6 +183,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
 struct GpuSample {
     index: u32,
     name: String,
+    provider: String,
     usage_percent: Option<f64>,
     temperature_celsius: Option<f64>,
     power_watts: Option<f64>,
@@ -193,6 +207,7 @@ fn read_nvidia_gpus(nvml: &Nvml) -> Vec<GpuSample> {
             Some(GpuSample {
                 index,
                 name: device.name().unwrap_or_else(|_| format!("NVIDIA GPU {index}")),
+                provider: "NVIDIA NVML".to_string(),
                 usage_percent: utilization.map(|value| value.gpu as f64),
                 temperature_celsius: device.temperature(TemperatureSensor::Gpu).ok().map(|value| value as f64),
                 power_watts: device.power_usage().ok().map(|value| value as f64 / 1000.0),
@@ -204,6 +219,74 @@ fn read_nvidia_gpus(nvml: &Nvml) -> Vec<GpuSample> {
             })
         })
         .collect()
+}
+
+
+/// Read AMD GPU telemetry through the ADLX runtime shipped with AMD display
+/// drivers. Every optional metric is queried only when the driver reports it
+/// as supported; unsupported values stay empty in the CSV.
+#[cfg(target_os = "windows")]
+fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
+    let system = helper.system();
+    let Ok(gpus) = system.gpus() else {
+        return Vec::new();
+    };
+    let Ok(performance) = system.performance_monitoring_services() else {
+        return Vec::new();
+    };
+
+    let mut samples = Vec::new();
+    for position in 0..gpus.size() {
+        let Ok(gpu) = gpus.at(position) else { continue; };
+        // PCI vendor ID 0x1002 identifies AMD display adapters.
+        if gpu.vendor_id().ok() != Some(0x1002) {
+            continue;
+        }
+        let Ok(metrics) = performance.current_gpu_metrics(&gpu) else { continue; };
+        let support = performance.supported_gpu_metrics(&gpu).ok();
+
+        let supported = |check: fn(&adlx_lite::gpu_metrics::GpuMetricsSupport) -> adlx_lite::result::Result<bool>| {
+            support.as_ref().and_then(|value| check(value).ok()).unwrap_or(false)
+        };
+        let usage_percent = supported(|s| s.is_supported_gpu_usage())
+            .then(|| metrics.usage().ok()).flatten();
+        let core_clock_mhz = supported(|s| s.is_supported_gpu_clock_speed())
+            .then(|| metrics.clock_speed().ok().map(|value| value as f64)).flatten();
+        let memory_clock_mhz = supported(|s| s.is_supported_gpu_vram_clock_speed())
+            .then(|| metrics.vram_clock_speed().ok().map(|value| value as f64)).flatten();
+        let temperature_celsius = supported(|s| s.is_supported_gpu_temperature())
+            .then(|| metrics.temperature().ok()).flatten();
+        let power_watts = if supported(|s| s.is_supported_gpu_total_board_power()) {
+            metrics.total_board_power().ok()
+        } else if supported(|s| s.is_supported_gpu_power()) {
+            metrics.power().ok()
+        } else {
+            None
+        };
+        // ADLX reports VRAM use in MB. Store bytes to keep the CSV schema
+        // consistent with the NVIDIA NVML provider.
+        let memory_used_bytes = supported(|s| s.is_supported_gpu_vram())
+            .then(|| metrics.vram().ok().filter(|value| *value >= 0).map(|value| value as u64 * 1024 * 1024))
+            .flatten();
+
+        samples.push(GpuSample {
+            index: index_offset + position,
+            name: gpu.name().unwrap_or_else(|_| format!("AMD GPU {}", position)),
+            provider: "AMD ADLX".to_string(),
+            usage_percent,
+            temperature_celsius,
+            power_watts,
+            core_clock_mhz,
+            memory_clock_mhz,
+            memory_used_bytes,
+            // ADLX's metrics interface exposes VRAM use, but the total VRAM
+            // capacity is intentionally left blank until its units are verified.
+            memory_total_bytes: None,
+            // ADLX fan speed is reported in RPM, not percent; don't mislabel it.
+            fan_percent: None,
+        });
+    }
+    samples
 }
 
 fn optional_number(value: Option<f64>) -> String {
