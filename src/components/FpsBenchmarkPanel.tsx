@@ -787,7 +787,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     </div>
                   ) : (
                     <div className="mt-3 rounded-lg border border-dashed border-white/[0.08] px-3 py-2 text-[9px] leading-relaxed text-white/40">
-                      Aucun capteur GPU compatible n'a renvoyé de données. Les capteurs NVIDIA NVML sont pris en charge ; AMD et Intel nécessitent encore un fournisseur dédié.
+                      Aucun capteur GPU compatible n'a renvoyé de données. Les capteurs NVIDIA NVML et AMD ADLX sont pris en charge. Les autres fabricants ne sont pas encore pris en charge.
                     </div>
                   )}
                 </div>
