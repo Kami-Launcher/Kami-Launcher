@@ -2843,14 +2843,14 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct NumericColumnStatistics {
-    name: String,
-    count: usize,
-    min: f64,
-    median: f64,
-    mean: f64,
-    p95: f64,
-    max: f64,
+pub struct NumericColumnStatistics {
+    pub name: String,
+    pub count: usize,
+    pub min: f64,
+    pub median: f64,
+    pub mean: f64,
+    pub p95: f64,
+    pub max: f64,
 }
 
 fn percentile(sorted: &[f64], fraction: f64) -> Option<f64> {
