@@ -62,6 +62,7 @@ import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
 import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
+import { FpsBenchmarkPanel } from "./FpsBenchmarkPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
@@ -4505,7 +4506,9 @@ export function SettingsView({
                   </div>
 )}
                 </div>
-                
+                <div className="border-t border-white/[0.08] pt-5">
+                  <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
+                </div>
               </div>
             )}
 
