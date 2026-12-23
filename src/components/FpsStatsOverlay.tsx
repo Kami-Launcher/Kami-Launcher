@@ -181,7 +181,7 @@ function OverlayStat({
         className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums"
         style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(textOpacity * 100)}%, transparent)` }}
       >
-        {value.split(/(\\s*\\([^)]*\\))/g).filter(Boolean).map((part, index) => (
+        {value.split(/(\s*\([^)]*\))/g).filter(Boolean).map((part, index) => (
           part.trimStart().startsWith("(")
             ? <span key={index} className="text-[10px] font-medium opacity-80">{part}</span>
             : <span key={index}>{part}</span>
