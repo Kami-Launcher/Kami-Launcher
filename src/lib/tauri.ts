@@ -279,6 +279,8 @@ export const api = {
     invoke<string[]>("toggle_tray_favorite_pin", { gameId }),
   getFpsBenchmarkEnvironment: () =>
     invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
+  toggleFpsStatsOverlay: () => invoke<boolean>("toggle_fps_stats_overlay"),
+  isFpsStatsOverlayVisible: () => invoke<boolean>("is_fps_stats_overlay_visible"),
   installFpsBenchmarkTool: () =>
     invoke<string>("install_fps_benchmark_tool"),
   setFpsBenchmarkToolPath: (path: string) =>
