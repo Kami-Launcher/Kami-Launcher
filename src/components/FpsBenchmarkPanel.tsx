@@ -186,6 +186,32 @@ function ResultMetricStats({ items }: { items: ResultMetricItem[] }) {
   </div>;
 }
 
+function TelemetryTimelineCharts({ items }: { items: { id: string; label: string; unit: string; points: { elapsed_ms: number; value: number }[] }[] }) {
+  const usable = items.filter((item) => item.points.length >= 2);
+  if (!usable.length) return null;
+  return <div className="grid gap-3 lg:grid-cols-2">
+    {usable.map((item, index) => {
+      const points = item.points.filter((point) => Number.isFinite(point.elapsed_ms) && Number.isFinite(point.value));
+      if (points.length < 2) return null;
+      const minTime = Math.min(...points.map((point) => point.elapsed_ms));
+      const maxTime = Math.max(...points.map((point) => point.elapsed_ms));
+      const minValue = Math.min(...points.map((point) => point.value));
+      const maxValue = Math.max(...points.map((point) => point.value));
+      const range = Math.max(0.001, maxValue - minValue);
+      const polyline = points.map((point) => { const x = 8 + ((point.elapsed_ms - minTime) / Math.max(1, maxTime - minTime)) * 684; const y = 104 - ((point.value - minValue) / range) * 88; return x.toFixed(1) + "," + y.toFixed(1); }).join(" ");
+      const color = FPS_CHART_COLORS[index % FPS_CHART_COLORS.length];
+      return <div key={item.id} className="rounded-xl border border-white/[0.07] bg-black/20 p-3">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[10px]"><span className="font-semibold text-white/75">{item.label}</span><span className="text-white/35">{points.length} points · {item.unit}</span></div>
+        <svg viewBox="0 0 700 132" className="h-32 w-full" role="img" aria-label={item.label + " au fil du temps"}>
+          {[0, 1, 2].map((tick) => <line key={tick} x1="8" x2="692" y1={16 + tick * 44} y2={16 + tick * 44} stroke="rgba(255,255,255,0.10)" strokeDasharray="3 5" />)}
+          <polyline points={polyline} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <text x="8" y="126" fill="rgba(255,255,255,0.35)" fontSize="9">0:00</text><text x="692" y="126" textAnchor="end" fill="rgba(255,255,255,0.35)" fontSize="9">{formatChartTime(maxTime / 1000)}</text>
+          <text x="8" y="11" fill="rgba(255,255,255,0.35)" fontSize="9">{maxValue.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}{item.unit}</text><text x="692" y="11" textAnchor="end" fill="rgba(255,255,255,0.35)" fontSize="9">{minValue.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}{item.unit}</text>
+        </svg>
+      </div>;
+    })}
+  </div>;
+}
 function FpsTimelineChart({
   series,
   metric,
@@ -407,6 +433,21 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
       return metric ? [{ id, label, min: metric.min, average: metric.mean, max: metric.max, unit: "ms" }] : [];
     }) : [];
 
+  const telemetryChartItems = displayedRecord ? resultModules.flatMap((id) => {
+    const mapping: Record<string, { source: string; unit: string }> = {
+      hw_cpu_usage: { source: "cpu_usage_percent", unit: "%" }, hw_cpu_frequency: { source: "cpu_frequency_mhz", unit: "MHz" },
+      hw_cpu_temperature: { source: "cpu_temperature_celsius", unit: "°C" }, hw_ram_used: { source: "ram_used_bytes", unit: "GB" },
+      hw_gpu_usage: { source: "gpu_usage_percent", unit: "%" }, hw_gpu_temperature: { source: "gpu_temperature_celsius", unit: "°C" },
+      hw_gpu_power: { source: "gpu_power_watts", unit: "W" }, hw_gpu_core_clock: { source: "gpu_core_clock_mhz", unit: "MHz" },
+      hw_gpu_memory_clock: { source: "gpu_memory_clock_mhz", unit: "MHz" }, hw_gpu_vram: { source: "gpu_memory_used_bytes", unit: "GB" }, hw_gpu_fan: { source: "gpu_fan_percent", unit: "%" },
+    };
+    const hardware = mapping[id];
+    const series = hardware ? displayedRecord.telemetry_series?.find((item) => item.name === hardware.source) : displayedRecord.telemetry_series?.find((item) => item.name.toLowerCase() === id.toLowerCase());
+    if (!series) return [];
+    const divisor = id === "hw_ram_used" || id === "hw_gpu_vram" ? 1024 ** 3 : 1;
+    const label = FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules).find(([moduleId]) => moduleId === id)?.[1] ?? id;
+    return [{ id, label, unit: hardware?.unit ?? "ms", points: series.points.map((point) => ({ elapsed_ms: point.elapsed_ms, value: point.value / divisor })) }];
+  }) : [];
   const isSessionActive = active?.phase === "session";
   const isTemporaryOverlayActive = active?.phase === "overlay";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
@@ -1077,6 +1118,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
       )}
 
       {resultMetricItems.length > 0 && <ResultMetricStats items={resultMetricItems} />}
+      {telemetryChartItems.length > 0 && <TelemetryTimelineCharts items={telemetryChartItems} />}
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold text-white">Historique des presets · {selectedGame?.name ?? "Jeu"}</div>
