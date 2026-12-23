@@ -2404,7 +2404,7 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
 
     let config = read_config(app).recording;
     let settings = crate::storage::load_settings(app);
-    let temporary_overlay_enabled = settings.fps_overlay_show_on_game_launch;
+
     prune_overlay_capture_attempts(running_ids);
     let active_snapshot = active_slot()
         .lock()
@@ -2499,15 +2499,20 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
         }
     }
     if !config.armed {
-        if !temporary_overlay_enabled || running_ids.is_empty() || has_active_capture() {
+        if running_ids.is_empty() || has_active_capture() {
             return;
         }
 
-        // Try each running library game once per launch. Failed elevation/process
-        // matches do not repeatedly prompt UAC every watcher tick.
+        // Each game's launch overlay setting overrides the global default.
+        // Games without an override continue to inherit Performance settings.
         #[cfg(target_os = "windows")]
         for game_id in running_ids {
-            if overlay_capture_was_attempted(game_id) {
+            let temporary_overlay_enabled = settings
+                .fps_overlay_game_overrides
+                .get(game_id)
+                .map(|preferences| preferences.fps_overlay_show_on_game_launch)
+                .unwrap_or(settings.fps_overlay_show_on_game_launch);
+            if !temporary_overlay_enabled || overlay_capture_was_attempted(game_id) {
                 continue;
             }
             mark_overlay_capture_attempted(game_id);
