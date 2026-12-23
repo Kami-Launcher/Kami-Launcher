@@ -2571,6 +2571,19 @@ mod tests {
     }
 
     #[test]
+    fn metrics_calculate_min_max_and_point_one_percent_low() {
+        let mut frame_times = vec![10.0; 9_990];
+        frame_times.extend(vec![20.0; 10]);
+        let metrics = calculate_metrics(&frame_times).unwrap();
+
+        assert!((metrics.average_fps - (1000.0 / 10.01)).abs() < 0.001);
+        assert!((metrics.one_percent_low_fps - (1000.0 / 10.1)).abs() < 0.001);
+        assert!((metrics.one_tenth_percent_low_fps - 50.0).abs() < 0.001);
+        assert!((metrics.min_fps - 50.0).abs() < 0.001);
+        assert!((metrics.max_fps - 100.0).abs() < 0.001);
+    }
+
+    #[test]
     fn metrics_reject_empty_or_invalid_frame_times() {
         assert!(calculate_metrics(&[]).is_err());
         assert!(calculate_metrics(&[16.0, f64::NAN]).is_err());
