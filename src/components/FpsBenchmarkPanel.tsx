@@ -626,7 +626,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
             <button type="button" onClick={onOpenPerformanceSettings} className="mt-3 text-[11px] font-semibold text-sky-200 underline underline-offset-4 hover:text-sky-100">Ouvrir Paramètres → Performance → Installer PresentMon</button>
           </div>
         ) : (
-          <div className="rounded-xl border border-white/[0.08] bg-black/20 p-3.5">
+          <div id="fps-presentmon-installation-target" className="rounded-xl border border-white/[0.08] bg-black/20 p-3.5 transition-all duration-500">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-white"><Download className="h-3.5 w-3.5 text-white/60" />Installation de PresentMon</div>
               <span className="text-[10px] text-white/35">{environment?.presentmon_installed ? "Exécutable vérifié" : "Installation requise"}</span>
