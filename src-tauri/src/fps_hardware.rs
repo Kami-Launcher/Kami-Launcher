@@ -140,7 +140,23 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
             if let Some(helper) = adlx.as_ref() {
                 detected.extend(read_amd_gpus(helper, amd_index_offset));
             }
-            detected
+
+            // Last-resort Windows fallback: query the OS GPU Engine and GPU
+            // Adapter Memory performance counters only when vendor APIs did
+            // not return any adapter. The provider is written into the CSV so
+            // the UI/history explicitly identifies fallback measurements.
+            if detected.is_empty() {
+                let reason = match (nvml.is_some(), adlx.is_some()) {
+                    (false, false) => "NVML et ADLX non initialisés",
+                    (false, true) => "NVML indisponible et ADLX sans GPU exploitable",
+                    (true, false) => "ADLX indisponible et NVML sans GPU exploitable",
+                    (true, true) => "NVML et ADLX sans GPU exploitable",
+                };
+                eprintln!("[KAMI-FPS][hardware] APIs GPU fabricant indisponibles ({reason}); tentative du fallback Windows Performance Counters.");
+                read_windows_gpu_counters(reason)
+            } else {
+                detected
+            }
         };
         #[cfg(not(target_os = "windows"))]
         let gpus: Vec<GpuSample> = Vec::new();
@@ -285,6 +301,120 @@ fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
             // ADLX fan speed is reported in RPM, not percent; don't mislabel it.
             fan_percent: None,
         });
+    }
+    samples
+}
+
+
+/// Last-resort GPU telemetry using Windows' built-in performance counters.
+/// This fallback is deliberately limited to utilization and dedicated memory:
+/// Windows does not expose reliable generic temperature/power/clock/fan values.
+#[cfg(target_os = "windows")]
+fn read_windows_gpu_counters(reason: &str) -> Vec<GpuSample> {
+    use std::process::Command;
+
+    // Get-Counter exposes the same GPU Engine and GPU Adapter Memory counters
+    // used by Windows Task Manager. Query wildcard instances and aggregate
+    // engine utilization / dedicated-memory segments by adapter LUID.
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$Error.Clear()
+$items = @{}
+$usage = Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage' -ErrorAction SilentlyContinue
+if ($usage) {
+  foreach ($sample in $usage.CounterSamples) {
+    $path = [string]$sample.Path
+    if ($path -match 'luid_([0-9a-fA-F]+_[0-9a-fA-F]+)_phys_(\d+)') {
+      $key = "$($Matches[1])_$($Matches[2])"
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid=$Matches[1]; Phys=[int]$Matches[2]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+      if ($sample.CookedValue -ge 0) {
+        $items[$key].Usage += [double]$sample.CookedValue
+        $items[$key].HasUsage = $true
+      }
+    }
+  }
+}
+$memory = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue
+if ($memory) {
+  foreach ($sample in $memory.CounterSamples) {
+    $path = [string]$sample.Path
+    if ($path -match 'luid_([0-9a-fA-F]+_[0-9a-fA-F]+)_phys_(\d+)') {
+      $key = "$($Matches[1])_$($Matches[2])"
+      if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid=$Matches[1]; Phys=[int]$Matches[2]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+      if ($sample.CookedValue -ge 0) {
+        $items[$key].Memory += [double]$sample.CookedValue
+        $items[$key].HasMemory = $true
+      }
+    }
+  }
+}
+$result = @($items.Values | ForEach-Object {
+  [PSCustomObject]@{
+    name = "GPU $($_.Phys) (Windows)"
+    luid = $_.Luid
+    physical_index = $_.Phys
+    usage_percent = if ($_.HasUsage) { [Math]::Min(100.0, $_.Usage) } else { $null }
+    memory_used_bytes = if ($_.HasMemory) { [UInt64][Math]::Max(0, $_.Memory) } else { $null }
+  }
+})
+ConvertTo-Json -InputObject $result -Compress -Depth 3
+"#;
+
+    let output = Command::new("powershell.exe")
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .output();
+
+    let Ok(output) = output else {
+        eprintln!("[KAMI-FPS][hardware] Fallback Windows impossible à lancer: {output:?}");
+        return Vec::new();
+    };
+    if !output.status.success() {
+        eprintln!(
+            "[KAMI-FPS][hardware] Fallback Windows en erreur (code {:?}): {}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        return Vec::new();
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed: serde_json::Value = match serde_json::from_str(stdout.trim()) {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("[KAMI-FPS][hardware] Réponse fallback Windows illisible: {error}; sortie={}", stdout.trim());
+            return Vec::new();
+        }
+    };
+    let rows = parsed.as_array().cloned().or_else(|| {
+        (!parsed.is_null()).then_some(vec![parsed])
+    }).unwrap_or_default();
+
+    let samples = rows.into_iter().filter_map(|row| {
+        let usage_percent = row.get("usage_percent").and_then(serde_json::Value::as_f64);
+        let memory_used_bytes = row.get("memory_used_bytes").and_then(serde_json::Value::as_u64);
+        if usage_percent.is_none() && memory_used_bytes.is_none() {
+            return None;
+        }
+        let physical_index = row.get("physical_index").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+        Some(GpuSample {
+            index: physical_index,
+            name: row.get("name").and_then(serde_json::Value::as_str).unwrap_or("GPU (Windows)").to_string(),
+            provider: format!("Windows Performance Counters — fallback ({reason})"),
+            usage_percent,
+            temperature_celsius: None,
+            power_watts: None,
+            core_clock_mhz: None,
+            memory_clock_mhz: None,
+            memory_used_bytes,
+            memory_total_bytes: None,
+            fan_percent: None,
+        })
+    }).collect::<Vec<_>>();
+
+    if samples.is_empty() {
+        eprintln!("[KAMI-FPS][hardware] Fallback Windows tenté ({reason}), mais aucun compteur GPU exploitable n'est exposé par ce système/pilote.");
+    } else {
+        eprintln!("[KAMI-FPS][hardware] Fallback Windows actif ({reason}): {} adaptateur(s) avec compteurs GPU disponibles.", samples.len());
     }
     samples
 }
