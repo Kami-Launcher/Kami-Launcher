@@ -170,6 +170,7 @@ export interface FpsHardwareTelemetrySummary {
   sample_count: number;
   cpu_usage_percent: FpsHardwareMetricStats | null;
   cpu_frequency_mhz: FpsHardwareMetricStats | null;
+  cpu_temperature_celsius: FpsHardwareMetricStats | null;
   ram_used_bytes: FpsHardwareMetricStats | null;
   ram_total_bytes: number | null;
   gpus: FpsHardwareGpuSummary[];
