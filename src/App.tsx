@@ -2203,7 +2203,27 @@ export default function App() {
               onCustomizeRpc={setRpcEditorGame}
               discordRpcEnabled={settings.discord_rpc_enabled ?? false}
               onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
-              onOpenPerformanceSettings={() => openSettings("boost")}
+              onOpenPerformanceSettings={() => {
+                 openSettings("boost");
+                 window.setTimeout(() => {
+                   window.requestAnimationFrame(() => {
+                     window.requestAnimationFrame(() => {
+                       const target = document.getElementById("fps-benchmark-settings-target");
+                       target?.scrollIntoView({ behavior: "smooth", block: "center" });
+                       if (!target) return;
+                       const highlightClasses = [
+                         "border-indigo-300/80",
+                         "bg-indigo-400/15",
+                         "shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)]",
+                         "ring-2",
+                         "ring-indigo-300/40",
+                       ];
+                       target.classList.add(...highlightClasses);
+                       window.setTimeout(() => target.classList.remove(...highlightClasses), 3500);
+                     });
+                   });
+                 }, 650);
+               }}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
