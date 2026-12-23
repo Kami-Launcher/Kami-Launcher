@@ -133,6 +133,7 @@ export interface FpsBenchmarkActive {
   comparison_id: string;
   game_id: string;
   game_name: string;
+  preset_name: string;
   phase: "before" | "after" | "session";
   process_id: number;
   process_name: string;
@@ -163,6 +164,7 @@ export interface FpsRecordingConfig {
   mode: "full_session" | "hotkeys";
   start_hotkey: string;
   stop_hotkey: string;
+  preset_name: string;
   armed: boolean;
   wait_for_exit: boolean;
 }
@@ -172,6 +174,7 @@ export interface FpsBenchmarkRecord {
   comparison_id: string;
   game_id: string;
   game_name: string;
+  preset_name: string;
   phase: "before" | "after" | "session";
   created_at_ms: number;
   duration_secs: number;
@@ -238,6 +241,7 @@ export const api = {
     processId: number;
     phase: "before" | "after";
     comparisonId: string;
+    presetName?: string;
     durationSecs: number;
     warmupSecs: number;
   }) => invoke<FpsBenchmarkActive>("start_fps_benchmark", {
@@ -245,6 +249,7 @@ export const api = {
     processId: input.processId,
     phase: input.phase,
     comparisonId: input.comparisonId,
+    presetName: input.presetName ?? null,
     durationSecs: input.durationSecs,
     warmupSecs: input.warmupSecs,
   }),
