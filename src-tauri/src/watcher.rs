@@ -1174,10 +1174,13 @@ pub fn start_background_watcher(app: AppHandle) {
                 && fps_capture_active
                 && !fps_overlay_auto_shown_for_game
             {
-                match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
-                    Ok(true) => fps_overlay_auto_shown_for_game = true,
-                    Ok(false) => {}
-                    Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
+                // Do not take ownership of an overlay the user already opened manually.
+                if !crate::fps_overlay::is_fps_stats_overlay_visible(app.clone()) {
+                    match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
+                        Ok(true) => fps_overlay_auto_shown_for_game = true,
+                        Ok(false) => {}
+                        Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
+                    }
                 }
             } else if fps_overlay_auto_shown_for_game
                 && (!settings.fps_overlay_auto_game || !any_game_running || !fps_capture_active)
