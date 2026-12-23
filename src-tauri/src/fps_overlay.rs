@@ -466,6 +466,11 @@ pub fn resize_fps_stats_overlay(
 }
 
 #[tauri::command]
+pub fn begin_fps_stats_overlay_drag() {
+    set_drag_handle_active(true);
+}
+
+#[tauri::command]
 pub fn move_fps_stats_overlay_from_drag_handle(
     app: AppHandle,
     x: i32,
@@ -523,6 +528,7 @@ pub fn preview_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(),
 pub fn save_fps_stats_overlay_position(app: AppHandle) -> Result<(), String> {
     set_user_positioned_this_run(true);
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+        set_drag_handle_active(false);
         return Ok(());
     };
     let position = window
@@ -534,9 +540,9 @@ pub fn save_fps_stats_overlay_position(app: AppHandle) -> Result<(), String> {
     settings.fps_overlay_position_y = Some(position.y);
     crate::storage::save_settings_to_disk(&app, &settings)?;
 
-    // The native drag has ended. Re-lock both grips exactly on their corners.
+    // The native handle is already at the overlay's new top-left position.
+    // Do not move it again here: a final SetPosition would cause a visible snap.
     set_drag_handle_active(false);
-    sync_control_window_positions(&app, &window);
     Ok(())
 }
 
