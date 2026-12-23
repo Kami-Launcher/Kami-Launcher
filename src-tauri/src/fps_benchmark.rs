@@ -2458,6 +2458,11 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
                         running_pids,
                     );
                     let previous_missing_secs = capture.game_missing_since.map(|since| since.elapsed().as_secs_f64());
+                    let temporary_overlay_enabled = settings
+                        .fps_overlay_game_overrides
+                        .get(&capture.active.game_id)
+                        .map(|preferences| preferences.fps_overlay_show_on_game_launch)
+                        .unwrap_or(settings.fps_overlay_show_on_game_launch);
                     let should_override_temporary = capture.active.phase == "overlay"
                         && (config.armed || !temporary_overlay_enabled);
                     let should_stop = should_override_temporary
