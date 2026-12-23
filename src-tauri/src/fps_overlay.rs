@@ -48,34 +48,40 @@ fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(window)
 }
 
-#[tauri::command]
-pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
-    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        let visible = window
-            .is_visible()
-            .map_err(|error| format!("État de l’overlay FPS indisponible : {error}"))?;
-        if visible {
+pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<bool, String> {
+    if !visible {
+        if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
             window
                 .hide()
                 .map_err(|error| format!("Masquage de l’overlay FPS impossible : {error}"))?;
-            return Ok(false);
         }
+        return Ok(false);
+    }
 
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         window
             .set_always_on_top(true)
             .map_err(|error| format!("Activation du mode toujours au premier plan impossible : {error}"))?;
         window
             .set_ignore_cursor_events(true)
             .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
-        place_overlay(&app, &window);
+        place_overlay(app, &window);
         window
             .show()
             .map_err(|error| format!("Affichage de l’overlay FPS impossible : {error}"))?;
         return Ok(true);
     }
 
-    create_overlay(&app)?;
+    create_overlay(app)?;
     Ok(true)
+}
+
+#[tauri::command]
+pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
+    let visible = app.get_webview_window(WINDOW_LABEL)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    set_fps_stats_overlay_visible(&app, !visible)
 }
 
 #[tauri::command]
