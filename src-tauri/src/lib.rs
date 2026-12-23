@@ -633,6 +633,7 @@ pub fn run() {
             fps_overlay::toggle_fps_stats_overlay,
             fps_overlay::is_fps_stats_overlay_visible,
             fps_overlay::resize_fps_stats_overlay,
+            fps_overlay::begin_fps_stats_overlay_drag,
             fps_overlay::move_fps_stats_overlay_from_drag_handle,
             fps_overlay::preview_fps_stats_overlay_scale,
             fps_overlay::save_fps_stats_overlay_position,
