@@ -351,6 +351,7 @@ pub struct FpsBenchmarkActive {
     pub duration_secs: u32,
     pub warmup_secs: u32,
     pub live_sample_count: usize,
+    pub live_current_fps: Option<f64>,
     pub live_average_fps: Option<f64>,
     pub live_one_percent_low_fps: Option<f64>,
     pub live_one_tenth_percent_low_fps: Option<f64>,
@@ -382,6 +383,7 @@ struct ActiveCapture {
     executable_path: PathBuf,
     session_name: String,
     diagnostics_chars_logged: usize,
+    last_live_metrics_diagnostic_ms: u64,
     game_missing_since: Option<Instant>,
 }
 
@@ -1072,21 +1074,56 @@ pub async fn get_fps_benchmark_processes(
 }
 
 #[cfg(target_os = "windows")]
+fn live_current_fps(frame_times_ms: &[f64]) -> Option<f64> {
+    frame_times_ms.last().copied()
+        .filter(|frame_time| frame_time.is_finite() && *frame_time > 0.0)
+        .map(|frame_time| 1_000.0 / frame_time)
+}
+
+#[cfg(target_os = "windows")]
 fn refresh_live_metrics(capture: &mut ActiveCapture) {
-    let Ok(csv) = read_presentmon_csv_tail(&capture.csv_path, 8 * 1024 * 1024) else {
-        return;
+    // Prefer the small tail for normal polling. If the file is temporarily
+    // truncated mid-write or its tail cannot be decoded, retry against the
+    // complete byte stream before giving up on live metrics.
+    let parsed = read_presentmon_csv_tail(&capture.csv_path, 8 * 1024 * 1024)
+        .and_then(|csv| parse_presentmon_csv(&csv));
+
+    let (frames, _source) = match parsed {
+        Ok(parsed) => parsed,
+        Err(tail_error) => match fs::read(&capture.csv_path) {
+            Ok(bytes) => {
+                let full_csv = decode_presentmon_output(&bytes);
+                match parse_presentmon_csv(&full_csv) {
+                    Ok(parsed) => {
+                        fps_log!("live.metrics", "Lecture complète de secours utilisée après erreur du tail CSV: {tail_error}");
+                        parsed
+                    }
+                    Err(full_error) => {
+                        let now = now_ms();
+                        if now.saturating_sub(capture.last_live_metrics_diagnostic_ms) >= 5_000 {
+                            fps_log!("live.metrics", "CSV PresentMon pas encore exploitable: tail={tail_error}; lecture complète={full_error}");
+                            capture.last_live_metrics_diagnostic_ms = now;
+                        }
+                        return;
+                    }
+                }
+            }
+            Err(full_error) => {
+                let now = now_ms();
+                if now.saturating_sub(capture.last_live_metrics_diagnostic_ms) >= 5_000 {
+                    fps_log!("live.metrics", "Impossible de lire le flux CSV PresentMon: tail={tail_error}; lecture complète={full_error}");
+                    capture.last_live_metrics_diagnostic_ms = now;
+                }
+                return;
+            }
+        },
     };
-    let Ok((frames, _source)) = parse_presentmon_csv(&csv) else {
-        return;
-    };
-    // Publish provisional live metrics as soon as PresentMon has supplied
-    // valid frame intervals. Requiring 30 frames here left the overlay blank
-    // at startup and on low-FPS / short captures even though usable frames
-    // were already present. The 1% low naturally stabilizes as more frames
-    // accumulate because calculate_metrics uses the currently available set.
+
+    // Publish provisional metrics from the first valid frame intervals.
     if frames.is_empty() {
         return;
     }
+    capture.active.live_current_fps = live_current_fps(&frames);
     if let Ok(metrics) = calculate_metrics(&frames) {
         capture.active.live_sample_count = frames.len();
         capture.active.live_average_fps = Some(metrics.average_fps);
@@ -1223,6 +1260,7 @@ fn spawn_capture(
         duration_secs,
         warmup_secs,
         live_sample_count: 0,
+        live_current_fps: None,
         live_average_fps: None,
         live_one_percent_low_fps: None,
         live_one_tenth_percent_low_fps: None,
@@ -1255,6 +1293,7 @@ fn spawn_capture(
         executable_path: executable.clone(),
         session_name,
         diagnostics_chars_logged: 0,
+        last_live_metrics_diagnostic_ms: 0,
         game_missing_since: None,
     });
     drop(slot);
@@ -1629,6 +1668,17 @@ fn helper_stop_presentmon(
 }
 
 #[cfg(target_os = "windows")]
+fn join_presentmon_csv_writer(
+    writer: std::thread::JoinHandle<std::io::Result<()>>,
+) -> Result<(), String> {
+    match writer.join() {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(format!("Écriture du flux CSV PresentMon impossible : {error}")),
+        Err(_) => Err("Le thread de copie du flux CSV PresentMon s'est arrêté anormalement.".to_string()),
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     let config_bytes = hex_decode(encoded_config)?;
     let config: FpsCaptureHelperConfig = serde_json::from_slice(&config_bytes)
@@ -1678,12 +1728,12 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
 
     let diagnostics_file = fs::File::create(&diagnostics_path)
         .map_err(|error| format!("Création du journal PresentMon impossible : {error}"))?;
-    let stdout_file = diagnostics_file.try_clone()
-        .map_err(|error| format!("Duplication du journal PresentMon impossible : {error}"))?;
+    let csv_output_file = fs::File::create(&csv_path)
+        .map_err(|error| format!("Création du flux CSV PresentMon impossible : {error}"))?;
     let mut command = Command::new(&executable);
     command.args([
         "--process_id".to_string(), config.process_id.to_string(),
-        "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
+        "--output_stdout".to_string(),
         "--session_name".to_string(), config.session_name.clone(),
         "--stop_existing_session".to_string(),
     ]);
@@ -1706,7 +1756,9 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
         "--track_hybrid_present".to_string(),
         "--write_display_metadata".to_string(),
     ]);
-    command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
+    // PresentMon flushes stdout after each CSV row. Stream it into the shared
+    // capture file so the UI can read fresh frame intervals while the game runs.
+    command.stdout(Stdio::piped()).stderr(Stdio::from(diagnostics_file));
 
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -1716,6 +1768,22 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             return Ok(2);
         }
     };
+    let mut presentmon_stdout = child.stdout.take()
+        .ok_or_else(|| "Le flux CSV stdout de PresentMon est indisponible.".to_string())?;
+    let csv_writer = std::thread::spawn(move || -> std::io::Result<()> {
+        let mut output = csv_output_file;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let count = presentmon_stdout.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            output.write_all(&buffer[..count])?;
+            output.flush()?;
+        }
+        Ok(())
+    });
+
     // A closed Job Object terminates its assigned PresentMon process. This
     // mirrors CapFrameX's KILL_ON_JOB_CLOSE protection against orphan captures.
     let _presentmon_job = match attach_presentmon_child_job(&child) {
@@ -1734,6 +1802,7 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     for _ in 0..20 {
         match child.try_wait() {
             Ok(Some(status)) => {
+                let _ = join_presentmon_csv_writer(csv_writer);
                 let details = fs::read(&diagnostics_path)
                     .map(|bytes| decode_presentmon_output(&bytes))
                     .unwrap_or_default();
@@ -1747,6 +1816,9 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = join_presentmon_csv_writer(csv_writer);
                 let message = format!("Surveillance du démarrage PresentMon impossible : {error}");
                 helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
                 return Ok(2);
@@ -1762,11 +1834,18 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
+                if let Err(error) = join_presentmon_csv_writer(csv_writer) {
+                    helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(error.as_bytes())));
+                    return Err(error);
+                }
                 helper_send_line(&mut stream, &format!("EXIT|{}", status.code().unwrap_or(-1)));
                 return Ok(status.code().unwrap_or(0));
             }
             Ok(None) => {}
             Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = join_presentmon_csv_writer(csv_writer);
                 helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(
                     format!("Surveillance PresentMon impossible : {error}").as_bytes()
                 )));
@@ -1804,11 +1883,23 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
         }
 
         if stop_requested {
-            let status = helper_stop_presentmon(
+            let status = match helper_stop_presentmon(
                 &mut child,
                 &executable,
                 &config.session_name,
-            )?;
+            ) {
+                Ok(status) => status,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = join_presentmon_csv_writer(csv_writer);
+                    return Err(error);
+                }
+            };
+            if let Err(error) = join_presentmon_csv_writer(csv_writer) {
+                helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(error.as_bytes())));
+                return Err(error);
+            }
             helper_send_line(&mut stream, &format!("EXIT|{}", status.code().unwrap_or(-1)));
             return Ok(status.code().unwrap_or(0));
         }
@@ -3414,7 +3505,20 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn live_current_fps_uses_the_most_recent_valid_frame_interval() {
+        assert_eq!(live_current_fps(&[16.0, 20.0, 10.0]), Some(100.0));
+        assert_eq!(live_current_fps(&[]), None);
+        assert_eq!(live_current_fps(&[0.0]), None);
+    }
 
+    #[test]
+    fn presentmon_v2_csv_uses_the_frame_time_column() {
+        let csv = "SwapChainAddress,FrameTime\n0x1,16.0\n0x1,20.0\n0x1,10.0\n";
+        let (values, source) = parse_presentmon_csv(csv).unwrap();
+        assert_eq!(source, "present");
+        assert_eq!(values, vec![16.0, 20.0, 10.0]);
+    }
 
     #[test]
     fn numerical_csv_stats_skip_missing_and_non_finite_values() {
