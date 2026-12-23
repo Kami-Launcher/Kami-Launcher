@@ -685,6 +685,14 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
                   <ChevronDown className="h-4 w-4" />
                 </span>
               </summary>
+              {!isGameOverride && (
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-[10px] text-white/40">Ces réglages servent de base aux jeux sans personnalisation.</span>
+                  <button type="button" onClick={() => setBenchmarkDefaults({
+                    mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim(),
+                  })} className="rounded-lg border border-sky-200/20 bg-sky-200/[0.06] px-2.5 py-1.5 text-[10px] font-semibold text-sky-100 transition hover:bg-sky-200/[0.12]">Enregistrer les valeurs par défaut</button>
+                </div>
+              )}
               {isGameOverride && (
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <span className="text-[10px] text-white/40">{hasGameOverride ? "Personnalisation enregistrée pour ce jeu" : "Hérite des valeurs par défaut"}</span>
