@@ -2451,7 +2451,7 @@ fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, 
     let ignored = [
         "processid", "threadid", "syncinterval", "presentflags",
         "frameid", "appframeid", "pclframeid", "presentid",
-        "vidpnsourc e id", "vidpnsourceid", "layerindex", "swapchainaddress",
+        "vidpnsourceid", "layerindex", "swapchainaddress",
     ];
     let mut values_by_column = vec![Vec::<f64>::new(); columns.len()];
     for line in lines {
