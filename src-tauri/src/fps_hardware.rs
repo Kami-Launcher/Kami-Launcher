@@ -311,6 +311,7 @@ fn read_amd_gpus(helper: &AdlxHelper, index_offset: u32) -> Vec<GpuSample> {
 /// Windows does not expose reliable generic temperature/power/clock/fan values.
 #[cfg(target_os = "windows")]
 fn read_windows_gpu_counters(reason: &str) -> Vec<GpuSample> {
+    use std::os::windows::process::CommandExt;
     use std::process::Command;
 
     // Get-Counter exposes the same GPU Engine and GPU Adapter Memory counters
