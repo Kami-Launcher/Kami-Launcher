@@ -940,27 +940,36 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <span>FT moy. {record.average_frame_time_ms.toFixed(2)} ms</span>
                     <span>P99 {record.p99_frame_time_ms.toFixed(2)} ms</span>
                   </div>
-                  {record.hardware_telemetry && (
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] tabular-nums text-sky-100/65">
-                      {record.hardware_telemetry.cpu_usage_percent && (
-                        <span>CPU {formatHardwareMetric(record.hardware_telemetry.cpu_usage_percent.average, 1, "%")}</span>
+                  <div className="mt-2 rounded-lg border border-sky-200/[0.10] bg-sky-200/[0.035] px-3 py-2">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[9px] font-semibold uppercase tracking-wide text-sky-100/65">
+                      <span>Télémétrie matérielle</span>
+                      {record.hardware_telemetry && (
+                        <span>{record.hardware_telemetry.sample_count} échantillons</span>
                       )}
-                      {record.hardware_telemetry.cpu_temperature_celsius && (
-                        <span>CPU {formatHardwareMetric(record.hardware_telemetry.cpu_temperature_celsius.average, 1, " °C")}</span>
-                      )}
-                      {record.hardware_telemetry.ram_used_bytes && (
-                        <span>RAM {formatHardwareGb(record.hardware_telemetry.ram_used_bytes.average)} / {formatHardwareGb(record.hardware_telemetry.ram_total_bytes)}</span>
-                      )}
-                      {record.hardware_telemetry.gpus.map((gpu) => (
-                        <span key={gpu.index}>
-                          {gpu.name || `GPU ${gpu.index}`}
-                          {gpu.usage_percent ? ` · ${formatHardwareMetric(gpu.usage_percent.average, 1, "%")}` : ""}
-                          {gpu.temperature_celsius ? ` · ${formatHardwareMetric(gpu.temperature_celsius.average, 1, " °C")}` : ""}
-                          {gpu.power_watts ? ` · ${formatHardwareMetric(gpu.power_watts.average, 1, " W")}` : ""}
-                        </span>
-                      ))}
                     </div>
-                  )}
+                    {record.hardware_telemetry ? (
+                      <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[10px] tabular-nums text-sky-100/75">
+                        <span>CPU {formatHardwareMetric(record.hardware_telemetry.cpu_usage_percent?.average, 1, "%")}</span>
+                        <span>Temp. CPU {formatHardwareMetric(record.hardware_telemetry.cpu_temperature_celsius?.average, 1, " °C")}</span>
+                        <span>Fréq. CPU {formatHardwareMetric(record.hardware_telemetry.cpu_frequency_mhz?.average, 0, " MHz")}</span>
+                        <span>RAM {formatHardwareGb(record.hardware_telemetry.ram_used_bytes?.average)} / {formatHardwareGb(record.hardware_telemetry.ram_total_bytes)}</span>
+                        {record.hardware_telemetry.gpus.map((gpu) => (
+                          <span key={gpu.index}>
+                            {gpu.name || `GPU ${gpu.index}`}
+                            { ` · ${formatHardwareMetric(gpu.usage_percent?.average, 1, "%")}` }
+                            { ` · ${formatHardwareMetric(gpu.temperature_celsius?.average, 1, " °C")}` }
+                            { ` · ${formatHardwareMetric(gpu.power_watts?.average, 1, " W")}` }
+                            { ` · VRAM ${formatHardwareGb(gpu.memory_used_bytes?.average)} / ${formatHardwareGb(gpu.memory_total_bytes)}` }
+                            { ` · Vent. ${formatHardwareMetric(gpu.fan_percent?.average, 0, "%")}` }
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-white/35">
+                        Données matérielles indisponibles pour cette session.
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
