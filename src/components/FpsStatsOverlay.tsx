@@ -125,7 +125,7 @@ export function FpsStatsOverlay() {
   return (
     <main className="fps-stats-overlay-root h-full w-full select-none p-2" style={{ color: "var(--gl-text-primary, #ffffff)", backgroundColor: "transparent" }}>
       <section
-        className="h-full overflow-hidden rounded-xl border px-3 py-2.5 shadow-[0_12px_42px_rgba(0,0,0,0.55)]"
+        className="h-full overflow-hidden rounded-xl border px-3 py-2.5"
         style={{
           backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(backgroundOpacity * 100)}%, transparent)`,
           borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
