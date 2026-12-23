@@ -2210,7 +2210,8 @@ export default function App() {
                      window.requestAnimationFrame(() => {
                        const target = document.getElementById("fps-benchmark-settings-target");
                        target?.scrollIntoView({ behavior: "smooth", block: "center" });
-                       if (!target) return;
+                       const highlightTarget = document.getElementById("fps-presentmon-installation-target");
+                       if (!highlightTarget) return;
                        const highlightClasses = [
                          "border-indigo-300/80",
                          "bg-indigo-400/15",
@@ -2218,8 +2219,8 @@ export default function App() {
                          "ring-2",
                          "ring-indigo-300/40",
                        ];
-                       target.classList.add(...highlightClasses);
-                       window.setTimeout(() => target.classList.remove(...highlightClasses), 3500);
+                       highlightTarget.classList.add(...highlightClasses);
+                       window.setTimeout(() => highlightTarget.classList.remove(...highlightClasses), 3500);
                      });
                    });
                  }, 650);
