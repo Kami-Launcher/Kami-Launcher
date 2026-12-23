@@ -1146,6 +1146,7 @@ pub fn start_background_watcher(app: AppHandle) {
         let mut lol_active_player: Option<String> = None;
         let mut auto_started_replay = false;
         let mut was_game_running = false;
+        let mut fps_overlay_auto_shown_for_game = false;
         let mut cached_games: Vec<Game> = Vec::new();
         let mut cached_games_at: Option<Instant> = None;
         let mut last_cloud_sync = Instant::now() - Duration::from_secs(60);
@@ -1164,6 +1165,19 @@ pub fn start_background_watcher(app: AppHandle) {
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
+
+            // The overlay follows game lifecycle only on state transitions.
+            // Remember whether this watcher opened it so a manual overlay that
+            // predates the game session is not forcibly hidden when auto mode
+            // is disabled or the game closes.
+            if settings.fps_overlay_auto_game && any_game_running && !was_game_running {
+                match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
+                    Ok(true) => fps_overlay_auto_shown_for_game = true,
+                    Ok(false) => {}
+                    Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
+                }
+            }
+
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the
@@ -1302,6 +1316,12 @@ pub fn start_background_watcher(app: AppHandle) {
 
             if !any_game_running {
                 if was_game_running {
+                    if fps_overlay_auto_shown_for_game {
+                        if let Err(error) = crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
+                            eprintln!("[FPS Overlay] Auto-hide failed: {error}");
+                        }
+                        fps_overlay_auto_shown_for_game = false;
+                    }
                     // The real-time loop re-boosts on its own if another fullscreen game is up.
                     let _ = optimizer::restore_after_game();
                     was_game_running = false;
