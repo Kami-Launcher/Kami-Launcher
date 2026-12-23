@@ -3686,7 +3686,6 @@ export function SettingsView({
 
             {tab === "boost" && (
               <div className="flex flex-col gap-5 pb-6">
-                <FpsOverlayOptions settings={settings} onUpdatePreferences={onUpdatePreferences} />
                 {/* Single Editorial Hero Surface */}
                 <div className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-6 flex flex-col gap-6">
                   {/* Top Row: Score Ring + Title + Preset Switcher */}
@@ -4414,7 +4413,7 @@ export function SettingsView({
                   </div>
 )}
                 </div>
-                <FpsBenchmarkPanel games={games} />
+                <FpsBenchmarkPanel games={games} overlaySettings={<FpsOverlayOptions settings={settings} onUpdatePreferences={onUpdatePreferences} />} />
               </div>
             )}
 
