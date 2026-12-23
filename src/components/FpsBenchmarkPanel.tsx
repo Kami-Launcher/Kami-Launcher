@@ -40,6 +40,14 @@ function formatFps(value: number | null | undefined) {
   return value == null || !Number.isFinite(value) ? "—" : Math.round(value).toLocaleString();
 }
 
+function formatHardwareMetric(value: number | null | undefined, digits = 1, suffix = "") {
+  return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(digits)}${suffix}`;
+}
+
+function formatHardwareGb(value: number | null | undefined) {
+  return value == null || !Number.isFinite(value) ? "—" : `${(value / 1024 ** 3).toFixed(1)} GB`;
+}
+
 function formatDuration(seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0) return "—";
   const hours = Math.floor(seconds / 3600);
@@ -684,6 +692,92 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <div className="text-[10px] text-white/45">Frames analysées · fenêtre récente</div>
                     <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{active.live_sample_count.toLocaleString()}</div>
                   </div>
+                </div>
+              )}
+
+              {active.live_hardware_telemetry && (
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold text-white">Télémétrie matérielle</div>
+                    <div className="text-[9px] text-white/35">
+                      {active.live_hardware_telemetry.sample_count} échantillon(s) · 1 s
+                      {active.live_hardware_telemetry.providers.length > 0
+                        ? ` · ${active.live_hardware_telemetry.providers.join(", ")}`
+                        : " · CPU / mémoire système"}
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                    <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+                      <div className="text-[9px] text-white/40">Utilisation CPU moyenne</div>
+                      <div className="mt-1 text-lg font-semibold tabular-nums text-white">
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_usage_percent?.average, 1, "%")}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+                      <div className="text-[9px] text-white/40">Fréquence CPU moyenne</div>
+                      <div className="mt-1 text-lg font-semibold tabular-nums text-white">
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_frequency_mhz?.average, 0, " MHz")}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+                      <div className="text-[9px] text-white/40">RAM utilisée / totale</div>
+                      <div className="mt-1 text-lg font-semibold tabular-nums text-white">
+                        {formatHardwareGb(active.live_hardware_telemetry.ram_used_bytes?.average)}
+                        <span className="text-xs font-normal text-white/35"> / {formatHardwareGb(active.live_hardware_telemetry.ram_total_bytes)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  {active.live_hardware_telemetry.gpus.length > 0 ? (
+                    <div className="mt-3 grid gap-2 lg:grid-cols-2">
+                      {active.live_hardware_telemetry.gpus.map((gpu) => (
+                        <div key={gpu.index} className="rounded-lg border border-sky-200/10 bg-sky-200/[0.025] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-[10px] font-semibold text-white/85">
+                              GPU {gpu.index} · {gpu.name || "Carte graphique"}
+                            </div>
+                            <div className="text-[9px] text-white/35">{gpu.provider || "Capteur GPU"}</div>
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
+                            <div>
+                              <div className="text-[9px] text-white/35">Charge</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.usage_percent?.average, 1, "%")}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">Température</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.temperature_celsius?.average, 1, " °C")}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">Puissance</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.power_watts?.average, 1, " W")}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">Fréquence GPU</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.core_clock_mhz?.average, 0, " MHz")}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">Fréquence mémoire</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.memory_clock_mhz?.average, 0, " MHz")}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">VRAM utilisée / totale</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">
+                                {formatHardwareGb(gpu.memory_used_bytes?.average)}
+                                <span className="font-normal text-white/35"> / {formatHardwareGb(gpu.memory_total_bytes)}</span>
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-white/35">Ventilateur</div>
+                              <div className="text-xs font-semibold tabular-nums text-white">{formatHardwareMetric(gpu.fan_percent?.average, 0, "%")}</div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-lg border border-dashed border-white/[0.08] px-3 py-2 text-[9px] leading-relaxed text-white/40">
+                      Aucun capteur GPU compatible n'a renvoyé de données. Les capteurs NVIDIA NVML sont pris en charge ; AMD et Intel nécessitent encore un fournisseur dédié.
+                    </div>
+                  )}
                 </div>
               )}
 
