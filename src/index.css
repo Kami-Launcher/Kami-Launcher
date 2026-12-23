@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+.fps-stats-overlay-root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 html,
 body,
 #root {
@@ -9,7 +14,8 @@ body,
   width: 100%;
   margin: 0;
   padding: 0;
-  background: transparent;
+  background: transparent !important;
+  background-color: transparent !important;
   overflow: hidden;
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
