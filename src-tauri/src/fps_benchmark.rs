@@ -840,7 +840,7 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             if count == 0 {
                 return Err("Le launcher a fermé le canal IPC pendant le démarrage du helper.".to_string());
             }
-            if byte[0] == b'\\n' {
+            if byte[0] == b'\n' {
                 break;
             }
             if byte[0] != b'\\r' {
@@ -965,7 +965,7 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             }
         }
 
-        while let Some(newline) = command_buffer.iter().position(|byte| *byte == b'\\n') {
+        while let Some(newline) = command_buffer.iter().position(|byte| *byte == b'\n') {
             let command = String::from_utf8_lossy(&command_buffer[..newline]);
             command_buffer.drain(..=newline);
             if command.trim().eq_ignore_ascii_case("STOP") {
