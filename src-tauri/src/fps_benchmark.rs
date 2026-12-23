@@ -7,7 +7,7 @@ use serde_json::Value;
 use sysinfo::System;
 #[cfg(target_os = "windows")]
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(target_os = "windows")]
@@ -123,6 +123,178 @@ pub struct FpsBenchmarkSystemInfo {
     pub battery_percentage: Option<u8>,
 }
 
+/// Min/average/max summary for a hardware metric sampled once per second.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FpsHardwareMetricStats {
+    pub sample_count: usize,
+    pub min: f64,
+    pub average: f64,
+    pub max: f64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FpsHardwareGpuSummary {
+    pub index: u32,
+    pub name: Option<String>,
+    pub provider: Option<String>,
+    pub usage_percent: Option<FpsHardwareMetricStats>,
+    pub temperature_celsius: Option<FpsHardwareMetricStats>,
+    pub power_watts: Option<FpsHardwareMetricStats>,
+    pub core_clock_mhz: Option<FpsHardwareMetricStats>,
+    pub memory_clock_mhz: Option<FpsHardwareMetricStats>,
+    pub memory_used_bytes: Option<FpsHardwareMetricStats>,
+    pub memory_total_bytes: Option<u64>,
+    pub fan_percent: Option<FpsHardwareMetricStats>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FpsHardwareTelemetrySummary {
+    pub sample_count: usize,
+    pub cpu_usage_percent: Option<FpsHardwareMetricStats>,
+    pub cpu_frequency_mhz: Option<FpsHardwareMetricStats>,
+    pub ram_used_bytes: Option<FpsHardwareMetricStats>,
+    pub ram_total_bytes: Option<u64>,
+    pub gpus: Vec<FpsHardwareGpuSummary>,
+    pub providers: Vec<String>,
+}
+
+#[derive(Default)]
+struct HardwareGpuSamples {
+    name: Option<String>,
+    provider: Option<String>,
+    usage_percent: Vec<f64>,
+    temperature_celsius: Vec<f64>,
+    power_watts: Vec<f64>,
+    core_clock_mhz: Vec<f64>,
+    memory_clock_mhz: Vec<f64>,
+    memory_used_bytes: Vec<f64>,
+    memory_total_bytes: Option<u64>,
+    fan_percent: Vec<f64>,
+}
+
+fn hardware_metric_stats(mut values: Vec<f64>) -> Option<FpsHardwareMetricStats> {
+    values.retain(|value| value.is_finite());
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    Some(FpsHardwareMetricStats {
+        sample_count: values.len(),
+        min: values[0],
+        average: values.iter().sum::<f64>() / values.len() as f64,
+        max: values[values.len() - 1],
+    })
+}
+
+fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySummary> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let header = lines.next()?.trim_start_matches('\u{feff}');
+    let columns = parse_csv_line(header);
+    let index_of = |name: &str| columns.iter().position(|column| column.eq_ignore_ascii_case(name));
+    let timestamp_index = index_of("timestamp_ms")?;
+    let cpu_usage_index = index_of("cpu_usage_percent");
+    let cpu_frequency_index = index_of("cpu_frequency_mhz");
+    let ram_used_index = index_of("ram_used_bytes");
+    let ram_total_index = index_of("ram_total_bytes");
+    let gpu_index = index_of("gpu_index");
+    let gpu_name_index = index_of("gpu_name");
+    let gpu_provider_index = index_of("gpu_provider");
+    let gpu_usage_index = index_of("gpu_usage_percent");
+    let gpu_temperature_index = index_of("gpu_temperature_celsius");
+    let gpu_power_index = index_of("gpu_power_watts");
+    let gpu_core_clock_index = index_of("gpu_core_clock_mhz");
+    let gpu_memory_clock_index = index_of("gpu_memory_clock_mhz");
+    let gpu_memory_used_index = index_of("gpu_memory_used_bytes");
+    let gpu_memory_total_index = index_of("gpu_memory_total_bytes");
+    let gpu_fan_index = index_of("gpu_fan_percent");
+
+    let read_number = |fields: &[String], index: Option<usize>| {
+        index.and_then(|column| fields.get(column))
+            .and_then(|value| value.trim().parse::<f64>().ok())
+            .filter(|value| value.is_finite())
+    };
+    let read_text = |fields: &[String], index: Option<usize>| {
+        index.and_then(|column| fields.get(column))
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+
+    let mut seen_timestamps = HashSet::<u64>::new();
+    let mut cpu_usage = Vec::new();
+    let mut cpu_frequency = Vec::new();
+    let mut ram_used = Vec::new();
+    let mut ram_total = None;
+    let mut gpu_samples = HashMap::<u32, HardwareGpuSamples>::new();
+    let mut providers = HashSet::<String>::new();
+
+    for line in lines {
+        let fields = parse_csv_line(line);
+        let Some(timestamp) = read_number(&fields, Some(timestamp_index))
+            .and_then(|value| (value >= 0.0 && value <= u64::MAX as f64).then_some(value as u64))
+        else { continue; };
+
+        if seen_timestamps.insert(timestamp) {
+            if let Some(value) = read_number(&fields, cpu_usage_index) { cpu_usage.push(value); }
+            if let Some(value) = read_number(&fields, cpu_frequency_index) { cpu_frequency.push(value); }
+            if let Some(value) = read_number(&fields, ram_used_index) { ram_used.push(value); }
+            if let Some(value) = read_number(&fields, ram_total_index) {
+                if value >= 0.0 && value <= u64::MAX as f64 { ram_total = Some(value as u64); }
+            }
+        }
+
+        let Some(index) = read_number(&fields, gpu_index)
+            .and_then(|value| (value >= 0.0 && value <= u32::MAX as f64).then_some(value as u32))
+        else { continue; };
+        let gpu = gpu_samples.entry(index).or_default();
+        gpu.name = read_text(&fields, gpu_name_index).or(gpu.name.take());
+        gpu.provider = read_text(&fields, gpu_provider_index).or(gpu.provider.take());
+        if let Some(value) = read_number(&fields, gpu_usage_index) { gpu.usage_percent.push(value); }
+        if let Some(value) = read_number(&fields, gpu_temperature_index) { gpu.temperature_celsius.push(value); }
+        if let Some(value) = read_number(&fields, gpu_power_index) { gpu.power_watts.push(value); }
+        if let Some(value) = read_number(&fields, gpu_core_clock_index) { gpu.core_clock_mhz.push(value); }
+        if let Some(value) = read_number(&fields, gpu_memory_clock_index) { gpu.memory_clock_mhz.push(value); }
+        if let Some(value) = read_number(&fields, gpu_memory_used_index) { gpu.memory_used_bytes.push(value); }
+        if let Some(value) = read_number(&fields, gpu_memory_total_index) {
+            if value >= 0.0 && value <= u64::MAX as f64 { gpu.memory_total_bytes = Some(value as u64); }
+        }
+        if let Some(value) = read_number(&fields, gpu_fan_index) { gpu.fan_percent.push(value); }
+        if let Some(provider) = gpu.provider.as_ref() { providers.insert(provider.clone()); }
+    }
+
+    if seen_timestamps.is_empty() {
+        return None;
+    }
+    let mut gpus = gpu_samples.into_iter().map(|(index, values)| FpsHardwareGpuSummary {
+        index,
+        name: values.name,
+        provider: values.provider,
+        usage_percent: hardware_metric_stats(values.usage_percent),
+        temperature_celsius: hardware_metric_stats(values.temperature_celsius),
+        power_watts: hardware_metric_stats(values.power_watts),
+        core_clock_mhz: hardware_metric_stats(values.core_clock_mhz),
+        memory_clock_mhz: hardware_metric_stats(values.memory_clock_mhz),
+        memory_used_bytes: hardware_metric_stats(values.memory_used_bytes),
+        memory_total_bytes: values.memory_total_bytes,
+        fan_percent: hardware_metric_stats(values.fan_percent),
+    }).collect::<Vec<_>>();
+    gpus.sort_by_key(|gpu| gpu.index);
+
+    Some(FpsHardwareTelemetrySummary {
+        sample_count: seen_timestamps.len(),
+        cpu_usage_percent: hardware_metric_stats(cpu_usage),
+        cpu_frequency_mhz: hardware_metric_stats(cpu_frequency),
+        ram_used_bytes: hardware_metric_stats(ram_used),
+        ram_total_bytes: ram_total,
+        gpus,
+        providers: {
+            let mut list = providers.into_iter().collect::<Vec<_>>();
+            list.sort();
+            list
+        },
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FpsBenchmarkRecord {
     pub id: String,
@@ -139,6 +311,8 @@ pub struct FpsBenchmarkRecord {
     pub process_name: String,
     #[serde(default)]
     pub system_info: FpsBenchmarkSystemInfo,
+    #[serde(default)]
+    pub hardware_telemetry: Option<FpsHardwareTelemetrySummary>,
     pub sample_count: usize,
     pub average_fps: f64,
     pub one_percent_low_fps: f64,
@@ -167,6 +341,7 @@ pub struct FpsBenchmarkActive {
     pub process_id: u32,
     pub process_name: String,
     pub system_info: FpsBenchmarkSystemInfo,
+    pub live_hardware_telemetry: Option<FpsHardwareTelemetrySummary>,
     pub started_at_ms: u64,
     pub duration_secs: u32,
     pub warmup_secs: u32,
@@ -196,6 +371,8 @@ struct ActiveCapture {
     helper_disconnected_since: Option<Instant>,
     helper_stop_requested: bool,
     csv_path: PathBuf,
+    hardware_csv_path: PathBuf,
+    hardware_sampler: crate::fps_hardware::HardwareSamplerHandle,
     diagnostics_path: PathBuf,
     executable_path: PathBuf,
     session_name: String,
@@ -553,6 +730,11 @@ fn raw_csv_path_for_record(app: &AppHandle, record_id: &str) -> Result<PathBuf, 
     Ok(data_dir(app)?.join("raw").join(format!("{record_id}.csv")))
 }
 
+fn raw_hardware_csv_path_for_record(app: &AppHandle, record_id: &str) -> Result<PathBuf, String> {
+    let raw_path = raw_csv_path_for_record(app, record_id)?;
+    Ok(raw_path.with_file_name(format!("{record_id}_hardware.csv")))
+}
+
 fn append_record(app: &AppHandle, record: FpsBenchmarkRecord) -> Result<(), String> {
     let mut history = read_history(app)?;
     history.records.push(record);
@@ -564,6 +746,9 @@ fn append_record(app: &AppHandle, record: FpsBenchmarkRecord) -> Result<(), Stri
     write_history(app, &history)?;
     for record_id in removed_ids {
         if let Ok(path) = raw_csv_path_for_record(app, &record_id) {
+            let _ = fs::remove_file(path);
+        }
+        if let Ok(path) = raw_hardware_csv_path_for_record(app, &record_id) {
             let _ = fs::remove_file(path);
         }
     }
@@ -1023,6 +1208,7 @@ fn spawn_capture(
         process_id: process.pid,
         process_name: process.name.clone(),
         system_info: collect_system_info(),
+        live_hardware_telemetry: None,
         started_at_ms: now_ms(),
         duration_secs,
         warmup_secs,
@@ -1041,6 +1227,8 @@ fn spawn_capture(
         active.id, active.game_name, active.game_id, active.process_id, active.process_name,
         session_name, csv_path.display()
     );
+    let hardware_csv_path = output_dir.join(format!("{capture_id}_hardware.csv"));
+    let hardware_sampler = crate::fps_hardware::start_hardware_sampler(hardware_csv_path.clone());
     *slot = Some(ActiveCapture {
         active: active.clone(),
         helper_stream,
@@ -1051,6 +1239,8 @@ fn spawn_capture(
         helper_disconnected_since: None,
         helper_stop_requested: false,
         csv_path,
+        hardware_csv_path,
+        hardware_sampler,
         diagnostics_path,
         executable_path: executable.clone(),
         session_name,
@@ -1858,7 +2048,7 @@ pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkR
                 }
                 fps_log!("stop.session", "Le wrapper s'est terminé malgré l'avertissement: {error}");
             }
-            let result = build_record(&capture.active, &capture.csv_path);
+            let result = build_record(&capture.active, &capture.csv_path, &capture.hardware_csv_path, &mut capture.hardware_sampler);
             let _ = fs::remove_file(&capture.diagnostics_path);
             disarm_recording(&app)?;
             match result {
@@ -2219,7 +2409,7 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
             None => None,
         };
         let Some(exit_code) = exit_code else { return Ok(()); };
-        let capture = slot.take().expect("exit code checked above");
+        let mut capture = slot.take().expect("exit code checked above");
         drop(slot);
 
         let success = exit_code == 0;
@@ -2360,6 +2550,8 @@ pub fn stop_active_capture(app: &AppHandle) {
             let _ = fs::remove_file(capture.diagnostics_path);
             if capture.active.phase != "session" {
                 let _ = fs::remove_file(capture.csv_path);
+                capture.hardware_sampler.stop_and_join();
+                let _ = fs::remove_file(capture.hardware_csv_path);
             }
         }
     }
@@ -2406,6 +2598,9 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
     }
     write_history(&app, &history)?;
     if let Ok(path) = raw_csv_path_for_record(&app, &record_id) {
+        let _ = fs::remove_file(path);
+    }
+    if let Ok(path) = raw_hardware_csv_path_for_record(&app, &record_id) {
         let _ = fs::remove_file(path);
     }
     Ok(())
@@ -2910,7 +3105,16 @@ fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
     ))
 }
 
-fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBenchmarkRecord, String> {
+fn build_record(
+    active: &FpsBenchmarkActive,
+    csv_path: &Path,
+    hardware_csv_path: &Path,
+    hardware_sampler: &mut crate::fps_hardware::HardwareSamplerHandle,
+) -> Result<FpsBenchmarkRecord, String> {
+    hardware_sampler.stop_and_join();
+    let hardware_telemetry = fs::read_to_string(hardware_csv_path)
+        .ok()
+        .and_then(|csv| parse_hardware_telemetry_summary(&csv));
     fps_log!(
         "record.build",
         "Début build_record id={} game={:?} game_id={} phase={} target_pid={} csv={}",
@@ -2962,6 +3166,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         process_id: active.process_id,
         process_name: active.process_name.clone(),
         system_info: active.system_info.clone(),
+        hardware_telemetry,
         sample_count: frame_times.len(),
         average_fps: metrics.average_fps,
         one_percent_low_fps: metrics.one_percent_low_fps,
