@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   FpsBenchmarkActive,
   FpsHardwareGpuSummary,
@@ -256,16 +256,50 @@ export function FpsStatsOverlay() {
       ? source.slice(0, 8).map((row) => Array.isArray(row) && row.length > 0 ? row.slice(0, 8) : [""])
       : DEFAULT_LAYOUT;
   }, [settings?.fps_overlay_layout]);
-  const layoutSignature = layout.map((row) => row.join(",")).join(";");
-  const columnCount = Math.max(1, ...layout.map((row) => row.length));
-  const requestedWidth = Math.max(432, Math.min(920, 56 + columnCount * 94));
-  const requestedHeight = Math.max(188, Math.min(700, 64 + layout.length * 62));
+  const panelRef = useRef<HTMLElement | null>(null);
+  const lastRequestedSizeRef = useRef<string>("");
 
+  // Measure the actual rendered panel instead of estimating its size from
+  // row/column counts. ResizeObserver also catches value changes that alter
+  // the natural width or height while the capture is running.
   useEffect(() => {
-    void api.resizeFpsStatsOverlay(requestedWidth, requestedHeight).catch((error) => {
-      setRefreshError((current) => current ?? String(error));
-    });
-  }, [layoutSignature, requestedWidth, requestedHeight]);
+    const panel = panelRef.current;
+    if (!panel || typeof ResizeObserver === "undefined") return;
+
+    let animationFrame = 0;
+    let disposed = false;
+
+    const requestNativeResize = () => {
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        if (disposed) return;
+        const bounds = panel.getBoundingClientRect();
+        // The panel is wrapped by the 8px transparent margin on every side.
+        const width = Math.ceil(bounds.width + 16);
+        const height = Math.ceil(bounds.height + 16);
+        const signature = `${width}x${height}`;
+        if (width <= 0 || height <= 0 || signature === lastRequestedSizeRef.current) return;
+
+        lastRequestedSizeRef.current = signature;
+        void api.resizeFpsStatsOverlay(width, height).catch((error) => {
+          if (lastRequestedSizeRef.current === signature) {
+            lastRequestedSizeRef.current = "";
+            setRefreshError((current) => current ?? String(error));
+          }
+        });
+      });
+    };
+
+    const observer = new ResizeObserver(requestNativeResize);
+    observer.observe(panel);
+    requestNativeResize();
+
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, []);
 
   const backgroundOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_background_opacity ?? 0.88));
   const textOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_text_opacity ?? 0.88));
@@ -273,9 +307,13 @@ export function FpsStatsOverlay() {
   const visibleModuleCount = layout.reduce((count, row) => count + row.filter((id) => Boolean(id && moduleValues[id])).length, 0);
 
   return (
-    <main className="fps-stats-overlay-root h-full w-full select-none p-2" style={{ color: "var(--gl-text-primary, #ffffff)", backgroundColor: "transparent" }}>
+    <main
+      className="fps-stats-overlay-root w-max max-w-none select-none p-2"
+      style={{ color: "var(--gl-text-primary, #ffffff)", backgroundColor: "transparent", width: "max-content" }}
+    >
       <section
-        className="flex h-full flex-col overflow-hidden rounded-xl border px-3 py-2.5"
+        ref={panelRef}
+        className="flex w-max max-w-none flex-col overflow-hidden rounded-xl border px-3 py-2.5"
         style={{
           backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(backgroundOpacity * 100)}%, transparent)`,
           borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
@@ -308,15 +346,15 @@ export function FpsStatsOverlay() {
 
         {active ? (
           visibleModuleCount > 0 ? (
-            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5">
               {layout.map((row, rowIndex) => {
                 const hasVisibleModules = row.some((moduleId) => Boolean(moduleId && moduleValues[moduleId]));
                 if (!hasVisibleModules) return null;
                 return (
                   <div
                     key={rowIndex}
-                    className="grid min-w-0 gap-1.5"
-                    style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
+                    className="grid w-max gap-1.5"
+                    style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}
                   >
                     {row.map((moduleId, columnIndex) => {
                       const module = moduleValues[moduleId];
@@ -337,12 +375,12 @@ export function FpsStatsOverlay() {
               })}
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center text-center text-[11px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)` }}>
+            <div className="flex items-center justify-center py-8 text-center text-[11px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)` }}>
               Aucun module affiché. Ajoute des statistiques dans Paramètres → Performance.
             </div>
           )
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center">
+          <div className="flex max-w-[340px] flex-col items-center justify-center px-4 py-8 text-center">
             <div className="text-[12px] font-semibold" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(textOpacity * 100)}%, transparent)` }}>
               Aucune capture FPS active
             </div>
