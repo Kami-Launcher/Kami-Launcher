@@ -39,6 +39,8 @@ fn default_sort() -> String {
     "recent".to_string()
 }
 
+fn default_fps_overlay_opacity() -> f64 { 0.88 }
+
 fn default_poll_secs() -> u32 {
     3
 }
@@ -403,6 +405,12 @@ pub struct AppSettings {
     pub hide_unplayed_quick: bool,
     #[serde(default)]
     pub minimize_on_launch: bool,
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
     #[serde(default = "default_poll_secs")]
     pub process_poll_secs: u32,
     #[serde(default)]
@@ -500,6 +508,9 @@ impl Default for AppSettings {
             language: default_language(),
             hide_unplayed_quick: false,
             minimize_on_launch: false,
+            fps_overlay_auto_game: true,
+            fps_overlay_background_opacity: default_fps_overlay_opacity(),
+            fps_overlay_text_opacity: default_fps_overlay_opacity(),
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
             custom_covers: HashMap::new(),
@@ -539,6 +550,12 @@ pub struct PreferencesPayload {
     pub default_sort: String,
     pub hide_unplayed_quick: bool,
     pub minimize_on_launch: bool,
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
     pub process_poll_secs: u32,
     #[serde(default = "default_language")]
     pub language: String,
