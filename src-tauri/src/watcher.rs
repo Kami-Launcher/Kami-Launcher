@@ -1314,13 +1314,13 @@ pub fn start_background_watcher(app: AppHandle) {
             }
 
             if !any_game_running {
-                if was_game_running {
-                    if fps_overlay_auto_shown_for_game {
-                        if let Err(error) = crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
-                            eprintln!("[FPS Overlay] Auto-hide failed: {error}");
-                        }
-                        fps_overlay_auto_shown_for_game = false;
+                if fps_overlay_auto_shown_for_game {
+                    match crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
+                        Ok(_) => fps_overlay_auto_shown_for_game = false,
+                        Err(error) => eprintln!("[FPS Overlay] Auto-hide failed; will retry: {error}"),
                     }
+                }
+                if was_game_running {
                     // The real-time loop re-boosts on its own if another fullscreen game is up.
                     let _ = optimizer::restore_after_game();
                     was_game_running = false;
