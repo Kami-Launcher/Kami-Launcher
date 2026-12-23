@@ -673,7 +673,8 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
       {environment?.supported && environment?.presentmon_installed && (
         <>
           <section className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-            <details className="group">
+            <details open={!isGameOverride} className="group">
+              {isGameOverride && (
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/65">{isGameOverride ? "Enregistrement benchmark — réglages du jeu" : "Enregistrement benchmark — valeurs par défaut"}</div>
@@ -686,6 +687,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
                   <ChevronDown className="h-4 w-4" />
                 </span>
               </summary>
+              )}
               {!isGameOverride && (
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <span className="text-[10px] text-white/40">Ces réglages servent de base aux jeux sans personnalisation.</span>
