@@ -2788,9 +2788,12 @@ fn most_common_csv_value(csv: &str, requested_name: &str) -> Option<String> {
 fn build_fps_report_csv(
     record: &FpsBenchmarkRecord,
     raw_csv: Option<&str>,
+    hardware_csv: Option<&str>,
     frames_file_name: &str,
 ) -> Result<String, String> {
     let statistics = raw_csv.map(numeric_column_statistics).transpose()?.unwrap_or_default();
+    let hardware = hardware_csv.and_then(parse_hardware_telemetry_summary)
+        .or_else(|| record.hardware_telemetry.clone());
     let between_presents = raw_csv.map(|csv| numeric_column_values(csv, "MsBetweenPresents")).unwrap_or_default();
     let present_metrics = calculate_metrics(&between_presents).ok();
     let pclatency = find_numeric_stat(&statistics, &["MsPCLatency", "PCLatency"]);
@@ -2852,6 +2855,9 @@ fn build_fps_report_csv(
         ("GPU0", report_text(gpu0.and_then(|gpu| gpu.name.as_deref()))),
         ("GPU1", report_text(gpu1.and_then(|gpu| gpu.name.as_deref()))),
         ("CPU", report_text(system.cpu_name.as_deref())),
+        ("Avg CPU usage (%)", report_number(hardware.as_ref().and_then(|value| value.cpu_usage_percent.as_ref()).map(|value| value.average))),
+        ("Avg CPU frequency (MHz)", report_number(hardware.as_ref().and_then(|value| value.cpu_frequency_mhz.as_ref()).map(|value| value.average))),
+        ("Avg RAM used (GB)", report_number(hardware.as_ref().and_then(|value| value.ram_used_bytes.as_ref()).map(|value| value.average / 1_073_741_824.0))),
         ("Resolution", report_text(system.resolution.as_deref())),
         ("Runtime", report_text(runtime.as_deref())),
         ("Avg FPS", report_number(Some(record.average_fps))),
@@ -2938,6 +2944,75 @@ fn build_fps_report_csv(
         ]);
     }
 
+    output.push('\n');
+    append_csv_row(&mut output, &["Hardware telemetry".to_string()]);
+    append_csv_row(&mut output, &[
+        "Metric".to_string(), "samples".to_string(), "min".to_string(),
+        "average".to_string(), "max".to_string(), "unit".to_string(),
+    ]);
+    if let Some(hardware) = hardware.as_ref() {
+        let mut append_hardware_stat = |name: String, stats: Option<&FpsHardwareMetricStats>, unit: &str| {
+            if let Some(stats) = stats {
+                append_csv_row(&mut output, &[
+                    name,
+                    stats.sample_count.to_string(),
+                    report_number(Some(stats.min)),
+                    report_number(Some(stats.average)),
+                    report_number(Some(stats.max)),
+                    unit.to_string(),
+                ]);
+            }
+        };
+        append_hardware_stat("CPU usage".to_string(), hardware.cpu_usage_percent.as_ref(), "%");
+        append_hardware_stat("CPU frequency".to_string(), hardware.cpu_frequency_mhz.as_ref(), "MHz");
+        append_hardware_stat("RAM used".to_string(), hardware.ram_used_bytes.as_ref().map(|stats| {
+            // Converted below into a temporary summary to keep the CSV unit explicit.
+            stats
+        }), "bytes");
+        if let Some(total) = hardware.ram_total_bytes {
+            append_csv_row(&mut output, &[
+                "RAM total".to_string(), String::new(), String::new(),
+                report_number(Some(total as f64)), String::new(), "bytes".to_string(),
+            ]);
+        }
+        for gpu in &hardware.gpus {
+            let prefix = format!("GPU{} {}", gpu.index, gpu.name.as_deref().unwrap_or("GPU"));
+            append_hardware_stat(format!("{prefix} utilization"), gpu.usage_percent.as_ref(), "%");
+            append_hardware_stat(format!("{prefix} temperature"), gpu.temperature_celsius.as_ref(), "°C");
+            append_hardware_stat(format!("{prefix} power"), gpu.power_watts.as_ref(), "W");
+            append_hardware_stat(format!("{prefix} core clock"), gpu.core_clock_mhz.as_ref(), "MHz");
+            append_hardware_stat(format!("{prefix} memory clock"), gpu.memory_clock_mhz.as_ref(), "MHz");
+            append_hardware_stat(format!("{prefix} VRAM used"), gpu.memory_used_bytes.as_ref(), "bytes");
+            if let Some(total) = gpu.memory_total_bytes {
+                append_csv_row(&mut output, &[
+                    format!("{prefix} VRAM total"), String::new(), String::new(),
+                    report_number(Some(total as f64)), String::new(), "bytes".to_string(),
+                ]);
+            }
+            append_hardware_stat(format!("{prefix} fan"), gpu.fan_percent.as_ref(), "%");
+            if let Some(provider) = gpu.provider.as_deref() {
+                append_csv_row(&mut output, &[
+                    format!("{prefix} sensor provider"), String::new(), String::new(),
+                    provider.to_string(), String::new(), String::new(),
+                ]);
+            }
+        }
+        append_csv_row(&mut output, &[
+            "Hardware samples".to_string(), hardware.sample_count.to_string(),
+            String::new(), String::new(), String::new(), "samples".to_string(),
+        ]);
+        append_csv_row(&mut output, &[
+            "Hardware providers".to_string(), String::new(), String::new(),
+            if hardware.providers.is_empty() { "CPU/system only".to_string() } else { hardware.providers.join("; ") },
+            String::new(), String::new(),
+        ]);
+    } else {
+        append_csv_row(&mut output, &[
+            "No hardware telemetry captured".to_string(), String::new(),
+            String::new(), String::new(), String::new(), String::new(),
+        ]);
+    }
+
     Ok(output)
 }
 
@@ -2970,22 +3045,43 @@ pub fn export_fps_benchmark_csv(
     } else {
         None
     };
-    let report = build_fps_report_csv(record, raw_csv.as_deref(), &frames_file_name)?;
+    let hardware_path = raw_hardware_csv_path_for_record(&app, &record.id)?;
+    let hardware_csv = if hardware_path.is_file() {
+        Some(fs::read_to_string(&hardware_path)
+            .map_err(|error| format!("Lecture de la télémétrie matérielle impossible : {error}"))?)
+    } else {
+        None
+    };
+    let hardware_file_name = format!("{stem}_hardware.csv");
+    let hardware_export_path = parent.join(&hardware_file_name);
+    let report = build_fps_report_csv(record, raw_csv.as_deref(), hardware_csv.as_deref(), &frames_file_name)?;
     fs::write(&output_path, report)
         .map_err(|error| format!("Écriture du rapport CSV impossible : {error}"))?;
+    if let Some(hardware_csv) = hardware_csv.as_ref() {
+        fs::copy(&hardware_path, &hardware_export_path)
+            .map_err(|error| format!("Copie de la télémétrie matérielle impossible : {error}"))?;
+    }
     if raw_csv.is_some() {
         fs::copy(&raw_path, &frames_path)
             .map_err(|error| format!("Copie du CSV frame par frame impossible : {error}"))?;
-        Ok(format!(
+        let mut paths = format!(
             "Rapport : {}\nDonnées frame par frame : {}",
             output_path.display(),
             frames_path.display()
-        ))
+        );
+        if hardware_csv.is_some() {
+            paths.push_str(&format!("\nTélémétrie matérielle : {}", hardware_export_path.display()));
+        }
+        Ok(paths)
     } else {
-        Ok(format!(
-            "Rapport exporté : {}. Cette ancienne session ne possède pas de CSV brut archivé ; le bloc Numerical stats est donc vide.",
+        let mut message = format!(
+            "Rapport exporté : {}. Cette ancienne session ne possède pas de CSV brut PresentMon archivé ; le bloc Numerical stats est donc vide.",
             output_path.display()
-        ))
+        );
+        if hardware_csv.is_some() {
+            message.push_str(&format!("\nTélémétrie matérielle : {}", hardware_export_path.display()));
+        }
+        Ok(message)
     }
 }
 
