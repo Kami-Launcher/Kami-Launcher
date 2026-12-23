@@ -3413,6 +3413,28 @@ mod tests {
     }
 
     #[test]
+    fn hardware_telemetry_deduplicates_system_samples_and_groups_gpus() {
+        let csv = concat!(
+            "timestamp_ms,cpu_usage_percent,cpu_frequency_mhz,ram_used_bytes,ram_total_bytes,gpu_index,gpu_name,gpu_provider,gpu_usage_percent,gpu_temperature_celsius,gpu_power_watts,gpu_core_clock_mhz,gpu_memory_clock_mhz,gpu_memory_used_bytes,gpu_memory_total_bytes,gpu_fan_percent\n",
+            "1000,20,3000,400,1000,0,\"GeForce, RTX\",NVIDIA NVML,50,60,100,1800,7000,500,1000,40\n",
+            "1000,20,3000,400,1000,1,Secondary,NVIDIA NVML,10,40,20,600,3000,100,500,30\n",
+            "2000,60,4000,600,1000,0,\"GeForce, RTX\",NVIDIA NVML,70,70,120,1900,7000,600,1000,45\n",
+        );
+        let summary = parse_hardware_telemetry_summary(csv).unwrap();
+
+        assert_eq!(summary.sample_count, 2);
+        let cpu = summary.cpu_usage_percent.unwrap();
+        assert_eq!(cpu.sample_count, 2);
+        assert_eq!(cpu.average, 40.0);
+        let ram = summary.ram_used_bytes.unwrap();
+        assert_eq!(ram.average, 500.0);
+        assert_eq!(summary.gpus.len(), 2);
+        assert_eq!(summary.gpus[0].name.as_deref(), Some("GeForce, RTX"));
+        assert_eq!(summary.gpus[0].usage_percent.as_ref().unwrap().average, 60.0);
+        assert_eq!(summary.gpus[1].usage_percent.as_ref().unwrap().sample_count, 1);
+    }
+
+    #[test]
     fn report_csv_escapes_values_with_commas_and_quotes() {
         assert_eq!(csv_escape("Adapter, Inc."), "\"Adapter, Inc.\"");
         assert_eq!(csv_escape("A \"quoted\" value"), "\"A \"\"quoted\"\" value\"");
