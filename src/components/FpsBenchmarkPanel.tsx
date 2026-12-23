@@ -261,7 +261,7 @@ function FpsTimelineChart({
   );
 }
 
-export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls = true, scope = "defaults" }: { games: Game[]; overlaySettings?: ReactNode; showOverlayControls?: boolean; scope?: "defaults" | "game" }) {
+export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls = true, scope = "defaults", onOpenPerformanceSettings }: { games: Game[]; overlaySettings?: ReactNode; showOverlayControls?: boolean; scope?: "defaults" | "game"; onOpenPerformanceSettings?: () => void }) {
   const { pick } = useI18n();
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
   const [mode, setMode] = useState<FpsRecordingConfig["mode"]>("full_session");
@@ -619,15 +619,19 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           <div className="mb-1 flex items-center gap-2 font-semibold text-white"><Monitor className="h-4 w-4" />Windows uniquement</div>
           {environment?.message ?? "La capture native des frametimes est actuellement disponible uniquement sur Windows."}
         </div>
+        ) : isGameOverride ? (
+          <div className="rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3.5">
+            <div className="text-xs font-semibold text-white">PresentMon n’est pas installé</div>
+            <p className="mt-1 text-[11px] leading-relaxed text-white/50">Pour enregistrer les performances de ce jeu, installe PresentMon depuis Paramètres → Performance.</p>
+            <button type="button" onClick={onOpenPerformanceSettings} className="mt-3 text-[11px] font-semibold text-sky-200 underline underline-offset-4 hover:text-sky-100">Ouvrir Paramètres → Performance → Installer PresentMon</button>
+          </div>
         ) : (
           <div className="rounded-xl border border-white/[0.08] bg-black/20 p-3.5">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-white"><Download className="h-3.5 w-3.5 text-white/60" />Installation de PresentMon</div>
               <span className="text-[10px] text-white/35">{environment?.presentmon_installed ? "Exécutable vérifié" : "Installation requise"}</span>
             </div>
-            <div className="break-all rounded-lg border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-[10px] text-white/50">
-              {environment?.presentmon_path ?? "Aucun chemin sélectionné"}
-            </div>
+            <div className="break-all rounded-lg border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-[10px] text-white/50">{environment?.presentmon_path ?? "Aucun chemin sélectionné"}</div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" onClick={() => void install()} disabled={installing || selectingPath} className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-3.5 text-[10px] font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50">
                 {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
