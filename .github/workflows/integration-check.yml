@@ -5,6 +5,7 @@ on:
     branches:
       - integration/kuro-1.8-upstream-full
       - feature/universal-plugin-manager
+      - feature/fps-complete-csv-report
   pull_request:
     branches:
       - integration/kuro-1.8-upstream-full
