@@ -538,12 +538,12 @@ pub fn save_fps_stats_overlay_position(app: AppHandle) -> Result<(), String> {
     let mut settings = crate::storage::load_settings(&app);
     settings.fps_overlay_position_x = Some(position.x);
     settings.fps_overlay_position_y = Some(position.y);
-    crate::storage::save_settings_to_disk(&app, &settings)?;
+    let save_result = crate::storage::save_settings_to_disk(&app, &settings);
 
     // The native handle is already at the overlay's new top-left position.
     // Do not move it again here: a final SetPosition would cause a visible snap.
     set_drag_handle_active(false);
-    Ok(())
+    save_result
 }
 
 #[tauri::command]
