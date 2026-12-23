@@ -129,6 +129,7 @@ struct ActiveCapture {
     diagnostics_path: PathBuf,
     executable_path: PathBuf,
     session_name: String,
+    diagnostics_chars_logged: usize,
     game_missing_since: Option<Instant>,
 }
 
@@ -190,6 +191,45 @@ fn log_raw_directory(path: &Path, context: &str) {
             }
         }
         Err(error) => fps_log!("filesystem", "read_dir {} impossible: {error}", path.display()),
+    }
+}
+
+fn log_new_presentmon_diagnostics(capture: &mut ActiveCapture) {
+    let bytes = match fs::read(&capture.diagnostics_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            fps_log!(
+                "presentmon.live",
+                "Lecture live du journal impossible {}: {error}",
+                capture.diagnostics_path.display()
+            );
+            return;
+        }
+    };
+    let text = decode_presentmon_output(&bytes);
+    let total_chars = text.chars().count();
+    if total_chars <= capture.diagnostics_chars_logged {
+        return;
+    }
+    let new_text: String = text
+        .chars()
+        .skip(capture.diagnostics_chars_logged)
+        .take(20_000)
+        .collect();
+    capture.diagnostics_chars_logged = total_chars;
+    fps_log!(
+        "presentmon.live",
+        "Nouvelles sorties PresentMon pour capture={} session={} ({} caractères au total):",
+        capture.active.id,
+        capture.session_name,
+        total_chars
+    );
+    for line in new_text.lines() {
+        fps_log!("presentmon.live", "{line}");
+    }
+    if new_text.is_empty() {
+        fps_log!("presentmon.live", "(sortie ajoutée sans saut de ligne)");
     }
 }
 
@@ -768,6 +808,7 @@ fn spawn_capture(
         diagnostics_path,
         executable_path: executable.clone(),
         session_name,
+        diagnostics_chars_logged: 0,
         game_missing_since: None,
     });
     drop(slot);
@@ -1427,6 +1468,7 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
             };
             match slot.as_mut() {
                 Some(capture) if capture.active.phase == "session" => {
+                    log_new_presentmon_diagnostics(capture);
                     let id_running = running_ids.iter().any(|id| id == &capture.active.game_id);
                     let pid_running = running_pids.contains(&capture.active.process_id);
                     let is_running = launcher_reports_capture_target_running(
@@ -1457,6 +1499,7 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
                     }
                 }
                 Some(capture) => {
+                    log_new_presentmon_diagnostics(capture);
                     fps_log!(
                         "watch.presence",
                         "Capture active phase={} id={} : le watcher running_ids n'arrête que les phases session",
