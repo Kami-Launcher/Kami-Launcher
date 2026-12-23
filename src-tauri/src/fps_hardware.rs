@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sysinfo::System;
+use sysinfo::{Components, System};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -63,13 +63,14 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
     let mut writer = BufWriter::new(file);
     if writeln!(
         writer,
-        "timestamp_ms,cpu_usage_percent,cpu_frequency_mhz,ram_used_bytes,ram_total_bytes,gpu_index,gpu_name,gpu_provider,gpu_usage_percent,gpu_temperature_celsius,gpu_power_watts,gpu_core_clock_mhz,gpu_memory_clock_mhz,gpu_memory_used_bytes,gpu_memory_total_bytes,gpu_fan_percent"
+        "timestamp_ms,cpu_usage_percent,cpu_frequency_mhz,cpu_temperature_celsius,ram_used_bytes,ram_total_bytes,gpu_index,gpu_name,gpu_provider,gpu_usage_percent,gpu_temperature_celsius,gpu_power_watts,gpu_core_clock_mhz,gpu_memory_clock_mhz,gpu_memory_used_bytes,gpu_memory_total_bytes,gpu_fan_percent"
     ).is_err() {
         return;
     }
     let _ = writer.flush();
 
     let mut system = System::new_all();
+    let mut components = Components::new_with_refreshed_list();
     system.refresh_cpu_usage();
     system.refresh_cpu_frequency();
     system.refresh_memory();
@@ -86,6 +87,7 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
         system.refresh_cpu_usage();
         system.refresh_cpu_frequency();
         system.refresh_memory();
+        components.refresh(false);
 
         let cpu_usage = {
             let cpus = system.cpus();
@@ -105,6 +107,19 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
                 (average > 0.0).then_some(average)
             }
         };
+        let cpu_temperature = components.iter()
+            .filter(|component| {
+                let label = component.label().to_ascii_lowercase();
+                label.contains("cpu")
+                    || label.contains("package")
+                    || label.contains("processor")
+                    || label.contains("tctl")
+                    || label.contains("tdie")
+                    || label.contains("coretemp")
+            })
+            .filter_map(|component| component.temperature().map(|value| value as f64))
+            .filter(|value| value.is_finite())
+            .max_by(f64::total_cmp);
         let ram_used = system.used_memory();
         let ram_total = system.total_memory();
         let timestamp_ms = SystemTime::now()
@@ -120,17 +135,19 @@ fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
         if gpus.is_empty() {
             let _ = writeln!(
                 writer,
-                "{timestamp_ms},{},{},{ram_used},{ram_total},,,,,,,,,,,",
+                "{timestamp_ms},{},{},{},{ram_used},{ram_total},,,,,,,,,,,",
                 optional_number(cpu_usage),
                 optional_number(cpu_frequency),
+                optional_number(cpu_temperature),
             );
         } else {
             for gpu in gpus {
                 let _ = writeln!(
                     writer,
-                    "{timestamp_ms},{},{},{ram_used},{ram_total},{},{},{},{},{},{},{},{},{},{},{}",
+                    "{timestamp_ms},{},{},{},{ram_used},{ram_total},{},{},{},{},{},{},{},{},{},{},{}",
                     optional_number(cpu_usage),
                     optional_number(cpu_frequency),
+                    optional_number(cpu_temperature),
                     gpu.index,
                     csv_escape(&gpu.name),
                     "NVIDIA NVML",
