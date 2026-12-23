@@ -289,6 +289,7 @@ export interface LauncherPreferences {
   hide_unplayed_quick: boolean;
   minimize_on_launch: boolean;
   fps_overlay_auto_game: boolean;
+  fps_overlay_show_on_game_launch: boolean;
   fps_overlay_background_opacity: number;
   fps_overlay_text_opacity: number;
   fps_overlay_layout: string[][];
