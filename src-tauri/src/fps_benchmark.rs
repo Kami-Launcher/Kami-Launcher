@@ -2410,6 +2410,8 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         metrics.p99_frame_time_ms,
         metrics.average_frame_time_ms
     );
+    let (frame_times_ms, frame_time_bucket_durations_ms) =
+        downsample_frame_times(&frame_times, MAX_CHART_SAMPLES);
     Ok(FpsBenchmarkRecord {
         id: active.id.clone(),
         comparison_id: active.comparison_id.clone(),
@@ -2431,8 +2433,8 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         p99_frame_time_ms: metrics.p99_frame_time_ms,
         average_frame_time_ms: metrics.average_frame_time_ms,
         frame_time_source: source,
-        frame_times_ms: downsample_frame_times(&frame_times, MAX_CHART_SAMPLES).0,
-        frame_time_bucket_durations_ms: downsample_frame_times(&frame_times, MAX_CHART_SAMPLES).1,
+        frame_times_ms,
+        frame_time_bucket_durations_ms,
     })
 }
 
@@ -2589,6 +2591,20 @@ mod tests {
             parse_csv_line(r#""Game, Inc","0x01","a ""quoted"" value",16.5"#),
             vec!["Game, Inc", "0x01", "a \"quoted\" value", "16.5"]
         );
+    }
+
+    #[test]
+    fn downsample_preserves_each_bucket_duration_and_total_elapsed_time() {
+        let values = (1..=1_800).map(|value| value as f64).collect::<Vec<_>>();
+        let (averages, durations) = downsample_frame_times(&values, 900);
+
+        assert_eq!(averages.len(), 900);
+        assert_eq!(durations.len(), 900);
+        assert!((durations.iter().sum::<f64>() - values.iter().sum::<f64>()).abs() < 0.001);
+        for (average, duration) in averages.iter().zip(durations.iter()) {
+            assert!((*average > 0.0) && (*duration > 0.0));
+            assert!(*duration >= *average);
+        }
     }
 
     #[test]
