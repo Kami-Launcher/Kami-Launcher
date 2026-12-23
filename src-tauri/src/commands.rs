@@ -1442,6 +1442,49 @@ pub fn stop_game(
     }
 }
 
+fn sanitize_fps_overlay_layout(layout: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    const ALLOWED_MODULES: &[&str] = &[
+        "current_fps", "average_fps", "one_percent_low", "one_tenth_percent_low",
+        "min_fps", "max_fps", "average_frame_time", "p99_frame_time", "frame_samples",
+        "capture_phase", "capture_preset", "capture_duration", "cpu_model", "cpu_usage",
+        "cpu_frequency", "cpu_temperature", "ram_usage", "ram_total", "gpu_name",
+        "gpu_driver", "gpu_provider", "gpu_usage", "gpu_temperature", "gpu_power",
+        "gpu_core_clock", "gpu_memory_clock", "gpu_vram", "gpu_fan", "gpu_samples",
+        "hardware_samples", "telemetry_providers", "os", "os_build", "resolution",
+        "motherboard", "battery",
+    ];
+
+    let mut seen: Vec<String> = Vec::new();
+    let mut sanitized: Vec<Vec<String>> = layout
+        .into_iter()
+        .take(8)
+        .map(|row| {
+            row.into_iter()
+                .take(8)
+                .map(|module| {
+                    let id = module.trim().to_string();
+                    if ALLOWED_MODULES.contains(&id.as_str()) && !seen.contains(&id) {
+                        seen.push(id.clone());
+                        id
+                    } else {
+                        String::new()
+                    }
+                })
+                .collect()
+        })
+        .collect();
+
+    if sanitized.is_empty() {
+        sanitized.push(vec![String::new(); 4]);
+    }
+    for row in &mut sanitized {
+        if row.is_empty() {
+            row.push(String::new());
+        }
+    }
+    sanitized
+}
+
 #[tauri::command]
 pub fn update_preferences(
     app: AppHandle,
@@ -1464,6 +1507,7 @@ pub fn update_preferences(
     settings.fps_overlay_auto_game = preferences.fps_overlay_auto_game;
     settings.fps_overlay_background_opacity = preferences.fps_overlay_background_opacity.clamp(0.10, 1.0);
     settings.fps_overlay_text_opacity = preferences.fps_overlay_text_opacity.clamp(0.10, 1.0);
+    settings.fps_overlay_layout = sanitize_fps_overlay_layout(preferences.fps_overlay_layout);
     settings.process_poll_secs = preferences.process_poll_secs.clamp(2, 15);
     settings.language = match preferences.language.trim().to_ascii_lowercase().as_str() {
         "en" | "es" | "de" | "fr" | "pl" => preferences.language.trim().to_ascii_lowercase(),
