@@ -636,7 +636,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       {environment?.supported && environment?.presentmon_installed && (
         <>
           <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Configuration de la capture</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Configuration et contrôle de l’enregistrement</div>
+            apture</div>
             <div className="grid gap-3 md:grid-cols-2">
                 <label className="min-w-0 text-[11px] font-medium text-white/50">
                   Jeu à enregistrer
@@ -667,9 +668,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                   Nomme le réglage avant d'armer la capture. Tu pourras ensuite comparer les sessions de ce jeu.
                 </span>
               </label>
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+            <div className="pt-1 text-[11px] font-semibold text-white/50">Mode et démarrage</div>
+            -5">
             <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Mode et démarrage</div>
             {mode === "full_session" ? (
                 <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
@@ -690,9 +690,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                   </p>
                 </div>
               )}
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+            <div className="pt-1 text-[11px] font-semibold text-white/50">État de l’enregistrement</div>
             <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">État de l’enregistrement</div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.035] p-3.5">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -728,8 +726,10 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
               </div>
           </section>
 
-          <section className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Mesures en direct et télémétrie</div>
+          <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
+        <div className="pt-1 text-[11px] font-semibold text-white/50">Mesures en direct et télémétrie</div>
+        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Mesures en direct et télémétrie</div>
             {active && (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
@@ -855,21 +855,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-none text-sky-200/70" />
                 <span>PresentMon utilise ETW. Kami demande son lancement avec les droits administrateur pour éviter les erreurs d'accès refusé. Si Windows bloque encore la capture, ton compte doit appartenir au groupe « Performance Log Users » ou disposer des droits administrateur.</span>
               </div>
-          </section>
-        </>
-      )}
-
-      {notice && (
-        <div className={"flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed " + (notice.kind === "error" ? "border-rose-300/15 bg-rose-300/[0.05] text-rose-200" : notice.kind === "success" ? "border-emerald-300/15 bg-emerald-300/[0.05] text-emerald-200" : "border-white/10 bg-white/[0.04] text-white/65")}>
-          {notice.kind === "success" ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-none" /> : <Activity className="mt-0.5 h-3.5 w-3.5 flex-none" />}
-          <span className="min-w-0 break-words">{notice.message}</span>
-          <button type="button" onClick={() => setNotice(null)} className="ml-auto flex-none"><X className="h-3 w-3" /></button>
-        </div>
-      )}
-
-      <section className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
-        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/45">Résultats et historique</div>
-      {displayedRecord && (
+        <div className="h-px bg-white/[0.07]" />
+        {displayedRecord && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
             <div className="text-[10px] text-white/40">FPS moyen</div>
@@ -985,8 +972,8 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             Aucune session FPS enregistrée pour ce jeu.
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
-            {history.slice(0, 12).map((record) => (
+          <div className="flex max-h-[40rem] flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
+            {history.map((record) => (
               <div key={record.id} role="button" tabIndex={0} onClick={() => setSelectedRecordId(record.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedRecordId(record.id); } }} aria-pressed={selectedRecordId === record.id} className={"flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition " + (selectedRecordId === record.id ? "border-sky-200/30 bg-sky-200/[0.07] ring-1 ring-sky-200/15" : "border-white/[0.07] bg-black/15 hover:border-white/15 hover:bg-white/[0.035]")}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1075,6 +1062,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         Les mesures sont locales. Pour comparer plusieurs sessions, conserve les mêmes réglages graphiques et des conditions similaires (résolution, V-Sync, limite FPS et température).
       </p>
       </section>
+
     </div>
   );
 }
