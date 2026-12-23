@@ -728,6 +728,7 @@ pub async fn get_fps_benchmark_processes(
     }
 }
 
+#[cfg(target_os = "windows")]
 fn refresh_live_metrics(capture: &mut ActiveCapture) {
     let Ok(csv) = read_presentmon_csv_tail(&capture.csv_path, 8 * 1024 * 1024) else {
         return;
