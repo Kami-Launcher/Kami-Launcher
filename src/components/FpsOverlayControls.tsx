@@ -45,6 +45,7 @@ function useOverlayControlTheme() {
 export function FpsOverlayDragHandle() {
   useOverlayControlTheme();
   const latestPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStartedRef = useRef(false);
   const moveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -72,8 +73,9 @@ export function FpsOverlayDragHandle() {
     };
 
     const persistPosition = () => {
-      if (!dragActive) return;
+      if (!dragActive && !dragStartedRef.current) return;
       dragActive = false;
+      dragStartedRef.current = false;
       flushPendingPosition();
       // Persist only after the last native move has reached the main overlay.
       moveQueueRef.current = moveQueueRef.current
@@ -117,7 +119,14 @@ export function FpsOverlayDragHandle() {
   const startDragging = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    void getCurrentWindow().startDragging().catch(() => undefined);
+    // Mark the handle as gesture-owned before native movement starts, so
+    // background z-order maintenance cannot interrupt the drag on game focus.
+    dragStartedRef.current = true;
+    void api.beginFpsStatsOverlayDrag().catch(() => undefined);
+    void getCurrentWindow().startDragging().catch(() => {
+      dragStartedRef.current = false;
+      void api.saveFpsStatsOverlayPosition().catch(() => undefined);
+    });
   };
 
   return (
@@ -156,6 +165,7 @@ export function FpsOverlayResizeHandle() {
   const sessionRef = useRef<ResizeSession | null>(null);
   const pendingPositionRef = useRef<{ x: number; y: number } | null>(null);
   const applyPositionRef = useRef<(position: { x: number; y: number }) => void>(() => undefined);
+  const resizeStartingRef = useRef(false);
   const scaleSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -166,7 +176,9 @@ export function FpsOverlayResizeHandle() {
     applyPositionRef.current = (position) => {
       const session = sessionRef.current;
       if (!session) {
-        pendingPositionRef.current = position;
+        // Only buffer native movement after the user has grabbed the corner.
+        // Programmatic corner alignment while the overlay moves must be ignored.
+        if (resizeStartingRef.current) pendingPositionRef.current = position;
         return;
       }
 
@@ -198,6 +210,7 @@ export function FpsOverlayResizeHandle() {
       const session = sessionRef.current;
       if (!session) return;
       sessionRef.current = null;
+      resizeStartingRef.current = false;
       pendingPositionRef.current = null;
       const scale = session.scale;
       scaleSaveQueueRef.current = scaleSaveQueueRef.current
@@ -224,8 +237,12 @@ export function FpsOverlayResizeHandle() {
     event.preventDefault();
 
     try {
-      // Start the native drag inside the original pointer gesture. Buffer any
-      // early movement events until the initial overlay geometry is available.
+      // Ignore stale position notifications from automatic corner alignment.
+      resizeStartingRef.current = true;
+      pendingPositionRef.current = null;
+
+      // Start the native drag inside the original pointer gesture. Buffer only
+      // early user movement until the initial overlay geometry is available.
       const dragPromise = getCurrentWindow().startDragging();
       const geometry = await api.getFpsStatsOverlayGeometry();
       sessionRef.current = {
@@ -237,12 +254,14 @@ export function FpsOverlayResizeHandle() {
         handleHeight: geometry.resize_handle_height_px,
         scale: clampScale(geometry.scale),
       };
+      resizeStartingRef.current = false;
       const pendingPosition = pendingPositionRef.current;
       pendingPositionRef.current = null;
       if (pendingPosition) applyPositionRef.current(pendingPosition);
       await dragPromise;
     } catch {
       sessionRef.current = null;
+      resizeStartingRef.current = false;
       pendingPositionRef.current = null;
     }
   };
