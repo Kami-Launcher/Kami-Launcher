@@ -10,7 +10,9 @@ use std::io::{Read, Seek, SeekFrom};
 #[cfg(target_os = "windows")]
 use std::io::Write;
 #[cfg(target_os = "windows")]
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::TcpStream;
+#[cfg(target_os = "windows")]
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -854,9 +856,9 @@ fn spawn_capture(
     };
     fps_log!(
         "capture.spawn",
-        "Capture active id={} game={:?} game_id={} pid={} process={:?} wrapper_pid={} session={} csv={}",
+        "Capture active id={} game={:?} game_id={} pid={} process={:?} helper=admin session={} csv={}",
         active.id, active.game_name, active.game_id, active.process_id, active.process_name,
-        child.id(), session_name, csv_path.display()
+        session_name, csv_path.display()
     );
     *slot = Some(ActiveCapture {
         active: active.clone(),
