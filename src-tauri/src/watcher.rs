@@ -1169,9 +1169,10 @@ pub fn start_background_watcher(app: AppHandle) {
             // The overlay follows game lifecycle only on state transitions.
             // Remember whether this watcher queued its display so it can hide
             // the same overlay when the game session ends.
-            if settings.fps_overlay_auto_game && any_game_running && !was_game_running {
-                match crate::fps_overlay::schedule_fps_stats_overlay_visible(&app, true) {
-                    Ok(()) => fps_overlay_auto_shown_for_game = true,
+            if settings.fps_overlay_auto_game && any_game_running && !fps_overlay_auto_shown_for_game {
+                match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
+                    Ok(true) => fps_overlay_auto_shown_for_game = true,
+                    Ok(false) => {}
                     Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
                 }
             }
@@ -1315,7 +1316,7 @@ pub fn start_background_watcher(app: AppHandle) {
             if !any_game_running {
                 if was_game_running {
                     if fps_overlay_auto_shown_for_game {
-                        if let Err(error) = crate::fps_overlay::schedule_fps_stats_overlay_visible(&app, false) {
+                        if let Err(error) = crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
                             eprintln!("[FPS Overlay] Auto-hide failed: {error}");
                         }
                         fps_overlay_auto_shown_for_game = false;
