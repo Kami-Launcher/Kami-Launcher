@@ -1029,143 +1029,335 @@ exit 0
 
 #[cfg(target_os = "windows")]
 fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
+    fps_log!("stop.begin", "========== ARRÊT CAPTURE DEMANDÉ capture_id={capture_id} ==========");
     let capture = {
-        let Ok(mut slot) = active_slot().lock() else { return; };
-        if !slot.as_ref().is_some_and(|capture| capture.active.id == capture_id) {
+        let Ok(mut slot) = active_slot().lock() else {
+            fps_log!("stop.begin", "ERREUR: active_slot verrouillé");
             return;
+        };
+        match slot.as_ref() {
+            Some(active) if active.active.id == capture_id => {
+                fps_log!(
+                    "stop.begin",
+                    "Capture trouvée: game={:?} game_id={} phase={} pid={} process={:?} session={} csv={} wrapper_pid={}",
+                    active.active.game_name, active.active.game_id, active.active.phase,
+                    active.active.process_id, active.active.process_name, active.session_name,
+                    active.csv_path.display(), active.child.id()
+                );
+            }
+            Some(active) => {
+                fps_log!(
+                    "stop.begin",
+                    "ABANDON: capture_id demandé différent: demandé={} active={}",
+                    capture_id, active.active.id
+                );
+                return;
+            }
+            None => {
+                fps_log!("stop.begin", "ABANDON: aucune capture dans active_slot");
+                return;
+            }
         }
         slot.take()
     };
-    let Some(mut capture) = capture else { return; };
+    let Some(mut capture) = capture else {
+        fps_log!("stop.begin", "ABANDON: capture a disparu avant extraction");
+        return;
+    };
 
     let wrapper_pid = capture.child.id();
+    fps_log!(
+        "stop.begin",
+        "Chemins: exe={} csv={} diagnostics={} session={}",
+        capture.executable_path.display(),
+        capture.csv_path.display(),
+        capture.diagnostics_path.display(),
+        capture.session_name
+    );
+    log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "à l'entrée stop");
+    log_diagnostics_file(&capture.diagnostics_path, "avant arrêt");
+    log_raw_directory(
+        capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+        "avant arrêt",
+    );
+
     let elevated_pids = find_presentmon_pids_for_session(&capture.session_name, wrapper_pid);
+    fps_log!(
+        "stop.process",
+        "Wrapper PID={} | PID PresentMon élevé(s) trouvé(s)={elevated_pids:?}",
+        wrapper_pid
+    );
 
     // First request a graceful shutdown through the console control handler.
-    // This is the only path that makes PresentMon leave its message loop and
-    // flush/close the CSV as it does on a normal Ctrl+Break.
     for pid in &elevated_pids {
-        if let Err(error) = send_ctrl_break_to_console(*pid) {
-            if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
-                use std::io::Write;
-                let _ = writeln!(log, "{error}");
+        fps_log!("stop.ctrl_break", "Envoi Ctrl+Break au PID={pid}");
+        match send_ctrl_break_to_console(*pid) {
+            Ok(()) => fps_log!("stop.ctrl_break", "Ctrl+Break envoyé avec succès au PID={pid}"),
+            Err(error) => {
+                fps_log!("stop.ctrl_break", "ÉCHEC PID={pid}: {error}");
+                if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
+                    use std::io::Write;
+                    let _ = writeln!(log, "{error}");
+                }
             }
         }
     }
+    if elevated_pids.is_empty() {
+        fps_log!(
+            "stop.ctrl_break",
+            "Aucun processus élevé associé à la session trouvé: impossible d'envoyer Ctrl+Break"
+        );
+    }
 
     let mut exited = false;
-    for _ in 0..50 {
+    for attempt in 0..50 {
         match capture.child.try_wait() {
-            Ok(Some(_)) => { exited = true; break; }
-            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-            Err(_) => break,
+            Ok(Some(status)) => {
+                exited = true;
+                fps_log!(
+                    "stop.wait_wrapper",
+                    "Wrapper terminé après {} ms: exit={:?} success={}",
+                    (attempt + 1) * 100, status.code(), status.success()
+                );
+                break;
+            }
+            Ok(None) => {
+                if attempt % 10 == 0 {
+                    fps_log!(
+                        "stop.wait_wrapper",
+                        "Wrapper PID={} toujours actif après {} ms",
+                        wrapper_pid, attempt * 100
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) => {
+                fps_log!("stop.wait_wrapper", "ERREUR try_wait wrapper PID={wrapper_pid}: {error:?}");
+                break;
+            }
         }
     }
 
     // If graceful console shutdown failed, stop the ETW session explicitly.
-    // PresentMon's CLI stop command closes ETW; the targeted process fallback
-    // below then removes only the worker associated with this session name.
     let stop_result = if !exited {
-        Some(
-            quiet_command(&capture.executable_path)
-                .args([
-                    "--session_name",
-                    capture.session_name.as_str(),
-                    "--terminate_existing_session",
-                ])
-                .output()
-        )
+        fps_log!(
+            "stop.etw",
+            "Le wrapper tourne encore. Tentative --terminate_existing_session exe={} session={}",
+            capture.executable_path.display(),
+            capture.session_name
+        );
+        let result = quiet_command(&capture.executable_path)
+            .args([
+                "--session_name",
+                capture.session_name.as_str(),
+                "--terminate_existing_session",
+            ])
+            .output();
+        match &result {
+            Ok(output) => {
+                fps_log!(
+                    "stop.etw",
+                    "Stop ETW command: exit={:?} success={} stdout={:?} stderr={:?}",
+                    output.status.code(),
+                    output.status.success(),
+                    decode_presentmon_output(&output.stdout),
+                    decode_presentmon_output(&output.stderr)
+                );
+            }
+            Err(error) => {
+                fps_log!("stop.etw", "ERREUR spawn commande terminate_existing_session: {error:?}");
+            }
+        }
+        Some(result)
     } else {
+        fps_log!("stop.etw", "Wrapper déjà terminé après Ctrl+Break; pas de commande ETW supplémentaire");
         None
     };
 
     if !exited {
-        for _ in 0..30 {
+        for attempt in 0..30 {
             match capture.child.try_wait() {
-                Ok(Some(_)) => { exited = true; break; }
-                Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-                Err(_) => break,
+                Ok(Some(status)) => {
+                    exited = true;
+                    fps_log!(
+                        "stop.wait_after_etw",
+                        "Wrapper terminé après commande ETW ({} ms): exit={:?} success={}",
+                        (attempt + 1) * 100, status.code(), status.success()
+                    );
+                    break;
+                }
+                Ok(None) => {
+                    if attempt % 10 == 0 {
+                        fps_log!("stop.wait_after_etw", "Wrapper toujours actif après {} ms", attempt * 100);
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => {
+                    fps_log!("stop.wait_after_etw", "ERREUR try_wait: {error:?}");
+                    break;
+                }
             }
         }
     }
 
     if !exited {
+        fps_log!(
+            "stop.taskkill",
+            "Graceful stop non terminé. Recherche à nouveau PresentMon pour la session {}",
+            capture.session_name
+        );
         let pids = if elevated_pids.is_empty() {
             find_presentmon_pids_for_session(&capture.session_name, wrapper_pid)
         } else {
-            elevated_pids
+            elevated_pids.clone()
         };
+        fps_log!("stop.taskkill", "PIDs ciblés taskkill={pids:?}");
         for pid in pids {
             let pid_arg = pid.to_string();
-            let result = quiet_command(Path::new("taskkill.exe"))
+            fps_log!("stop.taskkill", "taskkill /PID {pid} /T /F");
+            match quiet_command(Path::new("taskkill.exe"))
                 .args(["/PID", pid_arg.as_str(), "/T", "/F"])
-                .output();
-            if let Ok(output) = result {
-                if !output.status.success() {
-                    let details = format!(
-                        "{}{}",
-                        String::from_utf8_lossy(&output.stdout),
-                        String::from_utf8_lossy(&output.stderr)
-                    );
-                    if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
-                        use std::io::Write;
-                        let _ = writeln!(log, "taskkill PID {pid}: {}", details.trim());
-                    }
-                }
+                .output()
+            {
+                Ok(output) => fps_log!(
+                    "stop.taskkill",
+                    "taskkill PID={pid}: exit={:?} success={} stdout={:?} stderr={:?}",
+                    output.status.code(), output.status.success(),
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                ),
+                Err(error) => fps_log!("stop.taskkill", "ERREUR spawn taskkill PID={pid}: {error:?}"),
             }
         }
 
-        for _ in 0..50 {
+        for attempt in 0..50 {
             match capture.child.try_wait() {
-                Ok(Some(_)) => { exited = true; break; }
-                Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-                Err(_) => break,
+                Ok(Some(status)) => {
+                    exited = true;
+                    fps_log!(
+                        "stop.wait_after_taskkill",
+                        "Wrapper terminé après taskkill ({} ms): exit={:?} success={}",
+                        (attempt + 1) * 100, status.code(), status.success()
+                    );
+                    break;
+                }
+                Ok(None) => {
+                    if attempt % 10 == 0 {
+                        fps_log!("stop.wait_after_taskkill", "Wrapper toujours actif après {} ms", attempt * 100);
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => {
+                    fps_log!("stop.wait_after_taskkill", "ERREUR try_wait: {error:?}");
+                    break;
+                }
             }
         }
     }
 
     if !exited {
-        let _ = capture.child.kill();
+        fps_log!(
+            "stop.force_wrapper",
+            "ATTENTION: wrapper PID={wrapper_pid} ne s'est toujours pas arrêté; appel Child::kill()"
+        );
+        match capture.child.kill() {
+            Ok(()) => fps_log!("stop.force_wrapper", "Child::kill wrapper OK"),
+            Err(error) => fps_log!("stop.force_wrapper", "Child::kill wrapper ERREUR: {error:?}"),
+        }
     }
-    let _ = capture.child.wait();
 
-    if let Some(Ok(output)) = stop_result {
-        if !output.status.success() {
-            let details = format!(
-                "{}{}",
-                decode_presentmon_output(&output.stdout),
-                decode_presentmon_output(&output.stderr)
-            );
-            if !details.trim().is_empty() {
-                if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true).open(&capture.diagnostics_path) {
-                    use std::io::Write;
-                    let _ = writeln!(log, "Stop session {}: {}", capture.session_name, details.trim());
-                }
+    match capture.child.wait() {
+        Ok(status) => fps_log!(
+            "stop.wait_final",
+            "Child::wait terminé: exit={:?} success={}",
+            status.code(), status.success()
+        ),
+        Err(error) => fps_log!("stop.wait_final", "Child::wait ERREUR: {error:?}"),
+    }
+
+    if let Some(result) = stop_result {
+        match result {
+            Ok(output) => {
+                fps_log!(
+                    "stop.etw.result",
+                    "Commande ETW finale: exit={:?} success={} stdout={:?} stderr={:?}",
+                    output.status.code(), output.status.success(),
+                    decode_presentmon_output(&output.stdout),
+                    decode_presentmon_output(&output.stderr)
+                );
             }
+            Err(error) => fps_log!("stop.etw.result", "Commande ETW impossible: {error:?}"),
         }
     }
 
     if capture.active.phase == "session" {
-        if let Err(error) = disarm_recording(app) {
-            let _ = app.emit("fps-recording-error", error);
+        fps_log!("stop.config", "Désarmement de l'enregistrement de session");
+        match disarm_recording(app) {
+            Ok(()) => fps_log!("stop.config", "Enregistrement désarmé"),
+            Err(error) => {
+                fps_log!("stop.config", "ERREUR désarmement: {error}");
+                let _ = app.emit("fps-recording-error", error);
+            }
         }
     }
 
+    log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "après arrêt processus");
+    log_diagnostics_file(&capture.diagnostics_path, "après arrêt processus");
+
+    fps_log!("stop.csv", "Début lecture CSV={}", capture.csv_path.display());
     let result = build_record(&capture.active, &capture.csv_path);
-    let _ = fs::remove_file(&capture.diagnostics_path);
     match result {
         Ok(record) => {
-            if let Err(error) = append_record(app, record.clone()) {
-                let _ = app.emit("fps-recording-error", error);
-            } else {
-                let _ = app.emit("fps-recording-finished", record);
+            fps_log!(
+                "stop.csv",
+                "CSV analysé avec succès: samples={} duration={}s avg_fps={:.2} one_percent_low={:.2} source={}",
+                record.sample_count, record.duration_secs, record.average_fps,
+                record.one_percent_low_fps, record.frame_time_source
+            );
+            match append_record(app, record.clone()) {
+                Ok(()) => {
+                    fps_log!("stop.history", "Historique sauvegardé record_id={}", record.id);
+                    let _ = app.emit("fps-recording-finished", record);
+                    if let Err(error) = fs::remove_file(&capture.csv_path) {
+                        fps_log!("stop.cleanup", "CSV non supprimé {}: {error}", capture.csv_path.display());
+                    } else {
+                        fps_log!("stop.cleanup", "CSV temporaire supprimé");
+                    }
+                    if let Err(error) = fs::remove_file(&capture.diagnostics_path) {
+                        fps_log!("stop.cleanup", "Log PresentMon non supprimé {}: {error}", capture.diagnostics_path.display());
+                    } else {
+                        fps_log!("stop.cleanup", "Log PresentMon temporaire supprimé après succès");
+                    }
+                }
+                Err(error) => {
+                    fps_log!("stop.history", "ERREUR sauvegarde historique: {error}");
+                    log_raw_directory(
+                        capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+                        "échec sauvegarde historique",
+                    );
+                    let _ = app.emit("fps-recording-error", error);
+                }
             }
         }
         Err(error) => {
+            fps_log!("stop.csv", "ÉCHEC analyse CSV: {error}");
+            log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "échec lecture CSV");
+            log_diagnostics_file(&capture.diagnostics_path, "échec lecture CSV (conservé)");
+            log_raw_directory(
+                capture.csv_path.parent().unwrap_or_else(|| Path::new(".")),
+                "échec lecture CSV",
+            );
             let _ = app.emit("fps-recording-error", error);
+            // Keep the diagnostics file and any partial CSV for investigation.
+            fps_log!(
+                "stop.cleanup",
+                "Conservation des fichiers de diagnostic pour analyse: csv={} log={}",
+                capture.csv_path.display(), capture.diagnostics_path.display()
+            );
         }
     }
-    let _ = fs::remove_file(&capture.csv_path);
+
+    fps_log!("stop.end", "========== FIN ARRÊT CAPTURE capture_id={} ==========", capture_id);
 }
 
 #[cfg(not(target_os = "windows"))]
