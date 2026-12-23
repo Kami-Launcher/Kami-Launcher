@@ -444,7 +444,7 @@ export default function App() {
           window.setTimeout(() => row.classList.remove(...highlightClasses), 3500);
         });
       });
-    }, 650);
+    }, 1100);
   }, [openSettings]);
 
   // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
@@ -2208,9 +2208,8 @@ export default function App() {
                  window.setTimeout(() => {
                    window.requestAnimationFrame(() => {
                      window.requestAnimationFrame(() => {
-                       const target = document.getElementById("fps-benchmark-settings-target");
-                       target?.scrollIntoView({ behavior: "smooth", block: "center" });
                        const highlightTarget = document.getElementById("fps-presentmon-installation-target");
+                       highlightTarget?.scrollIntoView({ behavior: "smooth", block: "center" });
                        if (!highlightTarget) return;
                        const highlightClasses = [
                          "border-indigo-300/80",
