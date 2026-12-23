@@ -182,6 +182,11 @@ function FpsOverlayOptions({
   }));
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const updatePreferencesRef = useRef(onUpdatePreferences);
+
+  useEffect(() => {
+    updatePreferencesRef.current = onUpdatePreferences;
+  }, [onUpdatePreferences]);
 
   useEffect(() => {
     if (dirty) return;
@@ -200,7 +205,7 @@ function FpsOverlayOptions({
   useEffect(() => {
     if (!dirty) return;
     const timeout = window.setTimeout(() => {
-      void onUpdatePreferences({
+      void updatePreferencesRef.current({
         fps_overlay_auto_game: draft.autoGame,
         fps_overlay_background_opacity: draft.backgroundOpacity,
         fps_overlay_text_opacity: draft.textOpacity,
@@ -212,7 +217,7 @@ function FpsOverlayOptions({
       });
     }, 450);
     return () => window.clearTimeout(timeout);
-  }, [dirty, draft, onUpdatePreferences]);
+  }, [dirty, draft]);
 
   const updateDraft = (patch: Partial<FpsOverlayDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
