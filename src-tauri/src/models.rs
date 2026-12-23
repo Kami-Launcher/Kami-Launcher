@@ -327,6 +327,20 @@ fn default_plugins_initialized() -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FpsOverlayGamePreferences {
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub steam_api_key: String,
@@ -434,6 +448,9 @@ pub struct AppSettings {
     pub fps_overlay_text_opacity: f64,
     #[serde(default = "default_fps_overlay_layout")]
     pub fps_overlay_layout: Vec<Vec<String>>,
+    /// Per-game FPS overlay preferences override the global defaults only for that game.
+    #[serde(default)]
+    pub fps_overlay_game_overrides: HashMap<String, FpsOverlayGamePreferences>,
     #[serde(default = "default_fps_overlay_scale")]
     pub fps_overlay_scale: f64,
     #[serde(default)]
@@ -542,6 +559,7 @@ impl Default for AppSettings {
             fps_overlay_background_opacity: default_fps_overlay_opacity(),
             fps_overlay_text_opacity: default_fps_overlay_opacity(),
             fps_overlay_layout: default_fps_overlay_layout(),
+            fps_overlay_game_overrides: HashMap::new(),
             fps_overlay_scale: default_fps_overlay_scale(),
             fps_overlay_position_x: None,
             fps_overlay_position_y: None,
