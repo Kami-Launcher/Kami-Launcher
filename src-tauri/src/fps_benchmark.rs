@@ -1005,7 +1005,12 @@ fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec
 }
 
 #[cfg(target_os = "windows")]
-fn send_ctrl_break_to_console(process_id: u32) -> Result<(), String> {
+fn request_presentmon_console_close(process_id: u32) -> Result<(), String> {
+    // PresentMon's CTRL handler posts WM_QUIT to its main thread and then
+    // sleeps indefinitely. CTRL_BREAK has no system timeout, so that leaves
+    // its elevated process (and console window) alive after the CSV is flushed.
+    // Closing the console window instead raises CTRL_CLOSE_EVENT; Windows gives
+    // PresentMon its normal shutdown window, then tears down the stuck handler.
     let script = format!(
         r#"
 Add-Type -TypeDefinition @'
@@ -1017,7 +1022,10 @@ public static class KamiFpsConsoleSignal {{
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool AttachConsole(uint processId);
     [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool GenerateConsoleCtrlEvent(uint controlEvent, uint processGroupId);
+    public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostMessageW(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
 }}
 '@
 [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
@@ -1025,12 +1033,18 @@ if (-not [KamiFpsConsoleSignal]::AttachConsole([uint32]{process_id})) {{
     [Console]::Error.WriteLine("AttachConsole failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
     exit 10
 }}
-if (-not [KamiFpsConsoleSignal]::GenerateConsoleCtrlEvent(1, [uint32]{process_id})) {{
-    [Console]::Error.WriteLine("GenerateConsoleCtrlEvent failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+$window = [KamiFpsConsoleSignal]::GetConsoleWindow()
+if ($window -eq [IntPtr]::Zero) {{
+    [Console]::Error.WriteLine("GetConsoleWindow failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
     [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
     exit 11
 }}
-Start-Sleep -Milliseconds 250
+if (-not [KamiFpsConsoleSignal]::PostMessageW($window, [uint32]0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {{
+    [Console]::Error.WriteLine("PostMessage(WM_CLOSE) failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
+    [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
+    exit 12
+}}
+Start-Sleep -Milliseconds 100
 [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
 exit 0
 "#
@@ -1039,7 +1053,7 @@ exit 0
     let output = quiet_command(Path::new("powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
         .output()
-        .map_err(|error| format!("Impossible de lancer PowerShell pour Ctrl+Break : {error}"))?;
+        .map_err(|error| format!("Impossible de demander la fermeture de la console PresentMon : {error}"))?;
 
     if output.status.success() {
         Ok(())
@@ -1049,7 +1063,10 @@ exit 0
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        Err(format!("Ctrl+Break vers PresentMon PID {process_id} impossible : {}", details.trim()))
+        Err(format!(
+            "Fermeture de la console PresentMon PID {process_id} impossible : {}",
+            details.trim()
+        ))
     }
 }
 
@@ -1083,10 +1100,10 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
 
     let mut signal_errors = Vec::new();
     for pid in pids {
-        match send_ctrl_break_to_console(pid) {
-            Ok(()) => fps_log!("stop.process", "Ctrl+Break envoyé au worker PresentMon PID={pid}"),
+        match request_presentmon_console_close(pid) {
+            Ok(()) => fps_log!("stop.process", "WM_CLOSE envoyé à la console du worker PresentMon PID={pid}"),
             Err(error) => {
-                fps_log!("stop.process", "Échec Ctrl+Break PID={pid}: {error}");
+                fps_log!("stop.process", "Échec fermeture console PID={pid}: {error}");
                 signal_errors.push(error);
             }
         }
@@ -1097,7 +1114,7 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
             Ok(Some(status)) => {
                 fps_log!(
                     "stop.process",
-                    "Wrapper terminé après Ctrl+Break en {} ms: exit={:?} success={}",
+                    "Wrapper terminé après fermeture de la console en {} ms: exit={:?} success={}",
                     (attempt + 1) * 100,
                     status.code(),
                     status.success()
@@ -1113,7 +1130,7 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
     }
 
     Err(format!(
-        "PresentMon n'a pas confirmé l'arrêt après Ctrl+Break (session {}). {}",
+        "PresentMon n'a pas confirmé la fermeture après WM_CLOSE (session {}). {}",
         capture.session_name,
         signal_errors.join(" | ")
     ))
