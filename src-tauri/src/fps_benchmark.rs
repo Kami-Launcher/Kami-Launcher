@@ -301,6 +301,18 @@ fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySum
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FpsTelemetryPoint {
+    pub elapsed_ms: f64,
+    pub value: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FpsTelemetrySeries {
+    pub name: String,
+    pub points: Vec<FpsTelemetryPoint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FpsBenchmarkRecord {
     pub id: String,
     pub comparison_id: String,
@@ -320,6 +332,8 @@ pub struct FpsBenchmarkRecord {
     pub hardware_telemetry: Option<FpsHardwareTelemetrySummary>,
     #[serde(default)]
     pub presentmon_metrics: Vec<NumericColumnStatistics>,
+    #[serde(default)]
+    pub telemetry_series: Vec<FpsTelemetrySeries>,
     pub sample_count: usize,
     pub average_fps: f64,
     pub one_percent_low_fps: f64,
@@ -3440,6 +3454,82 @@ fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
     ))
 }
 
+fn downsample_telemetry_points(points: Vec<FpsTelemetryPoint>, max: usize) -> Vec<FpsTelemetryPoint> {
+    if points.len() <= max { return points; }
+    let step = points.len() as f64 / max as f64;
+    (0..max).filter_map(|index| {
+        let start = (index as f64 * step).floor() as usize;
+        let end = (((index + 1) as f64 * step).floor() as usize).max(start + 1).min(points.len());
+        let slice = &points[start..end];
+        if slice.is_empty() { return None; }
+        Some(FpsTelemetryPoint {
+            elapsed_ms: slice.iter().map(|point| point.elapsed_ms).sum::<f64>() / slice.len() as f64,
+            value: slice.iter().map(|point| point.value).sum::<f64>() / slice.len() as f64,
+        })
+    }).collect()
+}
+
+fn parse_presentmon_series(csv: &str, max_points: usize) -> Vec<FpsTelemetrySeries> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let Some(header) = lines.next() else { return Vec::new(); };
+    let columns = parse_csv_line(header.trim_start_matches('\u{feff}'));
+    let Some(time_index) = columns.iter().position(|name| name.eq_ignore_ascii_case("TimeInMs")) else {
+        return Vec::new();
+    };
+    let ignored = ["processid", "threadid", "syncinterval", "presentflags", "frameid",
+        "appframeid", "pclframeid", "presentid", "vidpnsourceid", "layerindex",
+        "swapchainaddress", "allowstearing", "hybridpresent"];
+    let mut values = vec![Vec::<FpsTelemetryPoint>::new(); columns.len()];
+    let mut first_time = None::<f64>;
+    for line in lines {
+        let fields = parse_csv_line(line);
+        let Some(timestamp) = fields.get(time_index).and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite()) else { continue; };
+        let origin = *first_time.get_or_insert(timestamp);
+        for (index, name) in columns.iter().enumerate() {
+            if index == time_index || ignored.iter().any(|ignored| name.eq_ignore_ascii_case(ignored)) { continue; }
+            let Some(value) = fields.get(index).and_then(|raw| raw.parse::<f64>().ok())
+                .filter(|value| value.is_finite()) else { continue; };
+            values[index].push(FpsTelemetryPoint { elapsed_ms: (timestamp - origin).max(0.0), value });
+        }
+    }
+    columns.into_iter().zip(values).filter_map(|(name, points)| {
+        if points.len() < 2 { return None; }
+        Some(FpsTelemetrySeries { name, points: downsample_telemetry_points(points, max_points) })
+    }).collect()
+}
+
+fn parse_hardware_series(csv: &str, max_points: usize) -> Vec<FpsTelemetrySeries> {
+    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
+    let Some(header) = lines.next() else { return Vec::new(); };
+    let columns = parse_csv_line(header.trim_start_matches('\u{feff}'));
+    let Some(time_index) = columns.iter().position(|name| name.eq_ignore_ascii_case("timestamp_ms")) else {
+        return Vec::new();
+    };
+    let mut rows = Vec::<(f64, Vec<String>)>::new();
+    let mut origin = None::<f64>;
+    for line in lines {
+        let fields = parse_csv_line(line);
+        let Some(timestamp) = fields.get(time_index).and_then(|raw| raw.parse::<f64>().ok())
+            .filter(|value| value.is_finite()) else { continue; };
+        let first = *origin.get_or_insert(timestamp);
+        rows.push(((timestamp - first).max(0.0), fields));
+    }
+    let mut series = Vec::new();
+    for (index, name) in columns.iter().enumerate() {
+        if index == time_index || ["gpu_index", "gpu_name", "gpu_provider"].iter().any(|key| name.eq_ignore_ascii_case(key)) { continue; }
+        let points = rows.iter().filter_map(|(elapsed, fields)| {
+            fields.get(index).and_then(|raw| raw.parse::<f64>().ok())
+                .filter(|value| value.is_finite())
+                .map(|value| FpsTelemetryPoint { elapsed_ms: *elapsed, value })
+        }).collect::<Vec<_>>();
+        if points.len() >= 2 {
+            series.push(FpsTelemetrySeries { name: name.clone(), points: downsample_telemetry_points(points, max_points) });
+        }
+    }
+    series
+}
+
 fn build_record(
     active: &FpsBenchmarkActive,
     csv_path: &Path,
@@ -3470,6 +3560,10 @@ fn build_record(
     let csv = read_presentmon_csv_with_retry(csv_path)?;
     fps_log!("record.build", "CSV chargé: {} octets", csv.len());
     let presentmon_metrics = numeric_column_statistics(&csv).unwrap_or_default();
+    let mut telemetry_series = parse_presentmon_series(&csv, MAX_CHART_SAMPLES);
+    if let Ok(hardware_csv) = fs::read_to_string(hardware_csv_path) {
+        telemetry_series.extend(parse_hardware_series(&hardware_csv, MAX_CHART_SAMPLES));
+    }
     let (frame_times, source) = parse_presentmon_csv(&csv).map_err(|error| {
         fps_log!("record.build", "ERREUR parse_presentmon_csv: {error}");
         error
@@ -3516,6 +3610,7 @@ fn build_record(
         system_info: active.system_info.clone(),
         hardware_telemetry,
         presentmon_metrics,
+        telemetry_series,
         sample_count: frame_times.len(),
         average_fps: metrics.average_fps,
         one_percent_low_fps: metrics.one_percent_low_fps,
