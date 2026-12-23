@@ -128,6 +128,23 @@ export interface FpsBenchmarkProcess {
   executable_path: string | null;
 }
 
+export interface FpsBenchmarkGpuInfo {
+  name: string | null;
+  driver_version: string | null;
+}
+
+export interface FpsBenchmarkSystemInfo {
+  os_name: string | null;
+  os_version: string | null;
+  os_build: string | null;
+  cpu_name: string | null;
+  total_ram_bytes: number | null;
+  gpus: FpsBenchmarkGpuInfo[];
+  motherboard: string | null;
+  resolution: string | null;
+  battery_percentage: number | null;
+}
+
 export interface FpsBenchmarkActive {
   id: string;
   comparison_id: string;
@@ -137,6 +154,7 @@ export interface FpsBenchmarkActive {
   phase: "before" | "after" | "session";
   process_id: number;
   process_name: string;
+  system_info: FpsBenchmarkSystemInfo;
   started_at_ms: number;
   duration_secs: number;
   warmup_secs: number;
@@ -182,6 +200,7 @@ export interface FpsBenchmarkRecord {
   warmup_secs: number;
   process_id: number;
   process_name: string;
+  system_info: FpsBenchmarkSystemInfo;
   sample_count: number;
   average_fps: number;
   one_percent_low_fps: number;
@@ -262,6 +281,8 @@ export const api = {
     invoke<FpsBenchmarkRecord[]>("get_fps_benchmark_history", { gameId: gameId ?? null }),
   deleteFpsBenchmarkRecord: (recordId: string) =>
     invoke<void>("delete_fps_benchmark_record", { recordId }),
+  exportFpsBenchmarkCsv: (recordId: string, outputPath: string) =>
+    invoke<string>("export_fps_benchmark_csv", { recordId, outputPath }),
   getRunningGames: () => invoke<string[]>("get_running_games"),
   stopGame: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("stop_game", { id, source, exePath }),
