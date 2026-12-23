@@ -688,20 +688,26 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
               {isGameOverride && (
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <span className="text-[10px] text-white/40">{hasGameOverride ? "Personnalisation enregistrée pour ce jeu" : "Hérite des valeurs par défaut"}</span>
-                  {hasGameOverride && (
-                    <button type="button" onClick={() => {
-                      const next = { ...gameOverrides };
-                      delete next[overrideGameId];
-                      setGameOverrides(next);
-                      void api.getFpsRecordingConfig().then((config) => {
-                        const defaults = benchmarkDefaults ?? config;
-                        setMode(defaults.mode ?? config.mode);
-                        setStartHotkey(defaults.start_hotkey ?? config.start_hotkey);
-                        setStopHotkey(defaults.stop_hotkey ?? config.stop_hotkey);
-                        setPresetName(defaults.preset_name ?? config.preset_name ?? "");
-                      }).catch((error) => setNotice({ kind: "error", message: String(error) }));
-                    }} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/60 transition hover:bg-white/[0.06]">Réinitialiser sur les valeurs par défaut</button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setGameOverrides({
+                      ...gameOverrides,
+                      [overrideGameId]: { mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim() },
+                    })} className="rounded-lg border border-sky-200/20 bg-sky-200/[0.06] px-2.5 py-1.5 text-[10px] font-semibold text-sky-100 transition hover:bg-sky-200/[0.12]">Enregistrer les réglages du jeu</button>
+                    {hasGameOverride && (
+                      <button type="button" onClick={() => {
+                        const next = { ...gameOverrides };
+                        delete next[overrideGameId];
+                        setGameOverrides(next);
+                        void api.getFpsRecordingConfig().then((config) => {
+                          const defaults = benchmarkDefaults ?? config;
+                          setMode(defaults.mode ?? config.mode);
+                          setStartHotkey(defaults.start_hotkey ?? config.start_hotkey);
+                          setStopHotkey(defaults.stop_hotkey ?? config.stop_hotkey);
+                          setPresetName(defaults.preset_name ?? config.preset_name ?? "");
+                        }).catch((error) => setNotice({ kind: "error", message: String(error) }));
+                      }} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/60 transition hover:bg-white/[0.06]">Réinitialiser sur les valeurs par défaut</button>
+                    )}
+                  </div>
                 </div>
               )}
               <div className="mt-4 flex flex-col gap-4">
