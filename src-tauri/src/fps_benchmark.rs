@@ -2109,6 +2109,7 @@ pub fn get_fps_benchmark_status(app: AppHandle) -> Result<Option<FpsBenchmarkAct
     let mut slot = active_slot().lock().map_err(|_| "État benchmark verrouillé")?;
     let active = match slot.as_mut() {
         Some(capture) => {
+            #[cfg(target_os = "windows")]
             refresh_live_metrics(capture);
             Some(capture.active.clone())
         }
