@@ -2155,7 +2155,7 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "après arrêt processus");
     log_diagnostics_file(&capture.diagnostics_path, "après arrêt processus");
 
-    match build_record(&capture.active, &capture.csv_path) {
+    match build_record(&capture.active, &capture.csv_path, &capture.hardware_csv_path, &mut capture.hardware_sampler) {
         Ok(record) => {
             fps_log!(
                 "stop.csv",
@@ -2370,7 +2370,9 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
             }
             fps_log!("stop.cancel", "Le wrapper est terminé malgré l'avertissement: {error}");
         }
+        capture.hardware_sampler.stop_and_join();
         let _ = fs::remove_file(capture.csv_path);
+        let _ = fs::remove_file(capture.hardware_csv_path);
         let _ = fs::remove_file(capture.diagnostics_path);
         let _ = app;
     }
@@ -2432,7 +2434,7 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
             fps_log!("finalize", "PresentMon code non nul={exit_code}, diagnostic={details:?}");
             if capture.active.phase == "session" {
                 let partial = if capture.csv_path.exists() {
-                    match build_record(&capture.active, &capture.csv_path) {
+                    match build_record(&capture.active, &capture.csv_path, &capture.hardware_csv_path, &mut capture.hardware_sampler) {
                         Ok(record) => Some(record),
                         Err(error) => {
                             fps_log!("finalize", "Capture partielle non exploitable: {error}");
@@ -2493,7 +2495,7 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
             fps_log!("finalize", "CSV dépasse limite: {} > {}", metadata.len(), MAX_CAPTURE_BYTES);
             return Err("Le CSV du benchmark dépasse la taille maximale autorisée.".to_string());
         }
-        let result = build_record(&capture.active, &capture.csv_path);
+        let result = build_record(&capture.active, &capture.csv_path, &capture.hardware_csv_path, &mut capture.hardware_sampler);
         if capture.active.phase == "session" {
             disarm_recording(app)?;
         }
@@ -2540,7 +2542,7 @@ pub fn stop_active_capture(app: &AppHandle) {
                 }
             }
             if capture.active.phase == "session" {
-                if let Ok(record) = build_record(&capture.active, &capture.csv_path) {
+                if let Ok(record) = build_record(&capture.active, &capture.csv_path, &capture.hardware_csv_path, &mut capture.hardware_sampler) {
                     let _ = append_record(app, record);
                 }
                 let mut config = read_config(app);
@@ -2566,7 +2568,12 @@ pub fn get_fps_benchmark_status(app: AppHandle) -> Result<Option<FpsBenchmarkAct
     let active = match slot.as_mut() {
         Some(capture) => {
             #[cfg(target_os = "windows")]
-            refresh_live_metrics(capture);
+            {
+                refresh_live_metrics(capture);
+                capture.active.live_hardware_telemetry = fs::read_to_string(&capture.hardware_csv_path)
+                    .ok()
+                    .and_then(|csv| parse_hardware_telemetry_summary(&csv));
+            }
             Some(capture.active.clone())
         }
         None => None,
