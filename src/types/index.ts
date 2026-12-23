@@ -291,6 +291,7 @@ export interface LauncherPreferences {
   fps_overlay_auto_game: boolean;
   fps_overlay_background_opacity: number;
   fps_overlay_text_opacity: number;
+  fps_overlay_layout: string[][];
   process_poll_secs: number;
   language?: AppLanguage;
   hero_shuffle_images: Record<string, string[]>;
@@ -354,6 +355,7 @@ export interface AppSettings {
   fps_overlay_auto_game: boolean;
   fps_overlay_background_opacity: number;
   fps_overlay_text_opacity: number;
+  fps_overlay_layout: string[][];
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;
