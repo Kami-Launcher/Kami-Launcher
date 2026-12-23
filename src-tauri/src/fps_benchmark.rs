@@ -3083,7 +3083,7 @@ mod tests {
 
     #[test]
     fn numerical_csv_stats_skip_missing_and_non_finite_values() {
-        let csv = "Application,TimeInSeconds,MsBetweenPresents,ProcessID\nGame.exe,1,16,100\nGame.exe,2,NA,100\nGame.exe,3,20,100\n";
+        let csv = "Application,TimeInMs,MsBetweenPresents,ProcessID,SyncInterval,AllowsTearing\nGame.exe,100,16,100,1,0\nGame.exe,101,NA,100,1,0\nGame.exe,102,20,100,1,0\n";
         let statistics = numeric_column_statistics(csv).unwrap();
         let time = statistics.iter().find(|value| value.name == "TimeInSeconds").unwrap();
         assert_eq!(time.count, 3);
