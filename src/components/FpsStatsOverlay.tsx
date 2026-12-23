@@ -361,7 +361,7 @@ export function FpsStatsOverlay() {
           borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
         }}
       >
-        <header className="mb-2 flex min-w-0 flex-none items-center justify-between gap-2 pl-[52px]">
+        <header className="mb-2 flex min-w-0 flex-none items-center justify-between gap-2 pl-[32px]">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-2 w-2 flex-none">
               {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
