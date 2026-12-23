@@ -294,6 +294,8 @@ export const api = {
   isFpsStatsOverlayVisible: () => invoke<boolean>("is_fps_stats_overlay_visible"),
   resizeFpsStatsOverlay: (width: number, height: number, scale: number) =>
     invoke<void>("resize_fps_stats_overlay", { width, height, scale }),
+  beginFpsStatsOverlayDrag: () =>
+    invoke<void>("begin_fps_stats_overlay_drag"),
   moveFpsStatsOverlayFromDragHandle: (x: number, y: number) =>
     invoke<void>("move_fps_stats_overlay_from_drag_handle", { x, y }),
   saveFpsStatsOverlayPosition: () =>
