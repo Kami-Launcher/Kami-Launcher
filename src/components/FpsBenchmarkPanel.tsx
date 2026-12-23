@@ -644,15 +644,15 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <div className="grid gap-3 md:grid-cols-2">
                 <label className="min-w-0 text-[11px] font-medium text-white/50">
                   Jeu à enregistrer
-                  <select value={gameId} onChange={(event) => setGameId(event.target.value)} disabled={armed || !!active} className="mt-2 h-10 w-full rounded-xl border border-white/10 bg-zinc-950/80 px-3 text-xs text-white outline-none disabled:opacity-60">
+                  <select value={gameId} onChange={(event) => setGameId(event.target.value)} disabled={armed || (!!active && !isTemporaryOverlayActive)} className="mt-2 h-10 w-full rounded-xl border border-white/10 bg-zinc-950/80 px-3 text-xs text-white outline-none disabled:opacity-60">
                     {games.map((game) => <option key={game.id} value={game.id}>{game.name}</option>)}
                   </select>
                 </label>
                 <div className="min-w-0">
                   <div className="mb-2 text-[11px] font-medium text-white/50">Mode d'enregistrement</div>
                   <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/20 p-1">
-                    <button type="button" onClick={() => setMode("full_session")} disabled={armed || !!active} aria-pressed={mode === "full_session"} className={"rounded-lg px-2 py-2.5 text-[10px] font-semibold transition disabled:opacity-50 " + (mode === "full_session" ? "bg-white text-zinc-950" : "text-white/55 hover:text-white")}>Session complète</button>
-                    <button type="button" onClick={() => setMode("hotkeys")} disabled={armed || !!active} aria-pressed={mode === "hotkeys"} className={"rounded-lg px-2 py-2.5 text-[10px] font-semibold transition disabled:opacity-50 " + (mode === "hotkeys" ? "bg-white text-zinc-950" : "text-white/55 hover:text-white")}>Début / fin</button>
+                    <button type="button" onClick={() => setMode("full_session")} disabled={armed || (!!active && !isTemporaryOverlayActive)} aria-pressed={mode === "full_session"} className={"rounded-lg px-2 py-2.5 text-[10px] font-semibold transition disabled:opacity-50 " + (mode === "full_session" ? "bg-white text-zinc-950" : "text-white/55 hover:text-white")}>Session complète</button>
+                    <button type="button" onClick={() => setMode("hotkeys")} disabled={armed || (!!active && !isTemporaryOverlayActive)} aria-pressed={mode === "hotkeys"} className={"rounded-lg px-2 py-2.5 text-[10px] font-semibold transition disabled:opacity-50 " + (mode === "hotkeys" ? "bg-white text-zinc-950" : "text-white/55 hover:text-white")}>Début / fin</button>
                   </div>
                 </div>
               </div>
@@ -662,7 +662,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 <input
                   value={presetName}
                   onChange={(event) => setPresetName(event.target.value)}
-                  disabled={armed || !!active}
+                  disabled={armed || (!!active && !isTemporaryOverlayActive)}
                   maxLength={48}
                   placeholder="Low, Medium, High, Ultra, Ray Tracing…"
                   className="mt-2 h-10 w-full rounded-xl border border-white/10 bg-zinc-950/80 px-3 text-xs text-white outline-none placeholder:text-white/25 disabled:opacity-60"
@@ -714,7 +714,18 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {isTemporaryOverlayActive ? (
-                    <span className="text-[10px] text-white/40">Aucun CSV ne sera conservé</span>
+                    <>
+                      <span className="text-[10px] text-white/40">Aucun CSV ne sera conservé</span>
+                      <button
+                        type="button"
+                        onClick={() => void persistConfig(true)}
+                        disabled={saving || !gameId || armed}
+                        className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-4 text-[10px] font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50"
+                      >
+                        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />}
+                        {saving ? "Enregistrement…" : "Enregistrer la prochaine session"}
+                      </button>
+                    </>
                   ) : isSessionActive ? (
                     <button type="button" onClick={() => void stopRecording()} disabled={stopping} className="inline-flex h-9 items-center gap-2 rounded-lg bg-rose-300 px-3.5 text-[10px] font-semibold text-zinc-950 transition hover:bg-rose-200 disabled:opacity-50">
                       {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
