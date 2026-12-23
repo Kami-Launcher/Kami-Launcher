@@ -1508,6 +1508,7 @@ pub fn update_preferences(
     settings.hide_unplayed_quick = preferences.hide_unplayed_quick;
     settings.minimize_on_launch = preferences.minimize_on_launch;
     settings.fps_overlay_auto_game = preferences.fps_overlay_auto_game;
+    settings.fps_overlay_show_on_game_launch = preferences.fps_overlay_show_on_game_launch;
     settings.fps_overlay_background_opacity = preferences.fps_overlay_background_opacity.clamp(0.10, 1.0);
     settings.fps_overlay_text_opacity = preferences.fps_overlay_text_opacity.clamp(0.10, 1.0);
     settings.fps_overlay_layout = sanitize_fps_overlay_layout(preferences.fps_overlay_layout);
