@@ -498,7 +498,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   };
 
   const exportRecord = async (record: FpsBenchmarkRecord) => {
-    const safeGameName = (record.game_name || "FPS").replace(/[<>:"/\\|?*]/g, "_").trim();
+    const safeGameName = (record.game_name || "FPS").replace(/[<>:"\/\\|?*]/g, "_").trim();
     const timestamp = new Date(record.created_at_ms).toISOString().replace(/[:.]/g, "-");
     const outputPath = await save({
       defaultPath: `${safeGameName}_${timestamp}.csv`,
