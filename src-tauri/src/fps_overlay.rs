@@ -1,12 +1,12 @@
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const WINDOW_LABEL: &str = "fps-stats-overlay";
-const INITIAL_INITIAL_OVERLAY_WIDTH: f64 = 320.0;
-const INITIAL_INITIAL_OVERLAY_HEIGHT: f64 = 104.0;
-const MIN_INITIAL_OVERLAY_WIDTH: f64 = 120.0;
-const MIN_INITIAL_OVERLAY_HEIGHT: f64 = 72.0;
-const MAX_INITIAL_OVERLAY_WIDTH: f64 = 1600.0;
-const MAX_INITIAL_OVERLAY_HEIGHT: f64 = 1000.0;
+const INITIAL_OVERLAY_WIDTH: f64 = 320.0;
+const INITIAL_OVERLAY_HEIGHT: f64 = 104.0;
+const MIN_OVERLAY_WIDTH: f64 = 120.0;
+const MIN_OVERLAY_HEIGHT: f64 = 72.0;
+const MAX_OVERLAY_WIDTH: f64 = 1600.0;
+const MAX_OVERLAY_HEIGHT: f64 = 1000.0;
 const SCREEN_MARGIN: f64 = 18.0;
 
 fn place_overlay(app: &AppHandle, window: &WebviewWindow, overlay_width: f64) {
