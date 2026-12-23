@@ -428,7 +428,7 @@ export function FpsOverlayOptions({
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/55">{scopeLabel}</span>
-          {onReset && <button type="button" onClick={() => void onReset()} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/65 transition hover:bg-white/[0.08]">Réinitialiser</button>}
+          {onReset && <button type="button" onClick={() => { draftRevisionRef.current += 1; setDirty(false); setSaveError(null); void onReset(); }} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/65 transition hover:bg-white/[0.08]">Réinitialiser</button>}
         </div>
       </div>
 
