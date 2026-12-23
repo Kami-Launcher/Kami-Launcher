@@ -706,7 +706,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                         : " · CPU / mémoire système"}
                     </div>
                   </div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
                       <div className="text-[9px] text-white/40">Utilisation CPU moyenne</div>
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
@@ -724,6 +724,12 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
                         {formatHardwareGb(active.live_hardware_telemetry.ram_used_bytes?.average)}
                         <span className="text-xs font-normal text-white/35"> / {formatHardwareGb(active.live_hardware_telemetry.ram_total_bytes)}</span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+                      <div className="text-[9px] text-white/40">Température CPU moyenne</div>
+                      <div className="mt-1 text-lg font-semibold tabular-nums text-white">
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_temperature_celsius?.average, 1, " °C")}
                       </div>
                     </div>
                   </div>
