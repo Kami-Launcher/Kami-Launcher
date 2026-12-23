@@ -26,6 +26,7 @@ const SCREEN_MARGIN: f64 = 18.0;
 static BASE_CONTENT_SIZE: Mutex<(f64, f64)> =
     Mutex::new((INITIAL_OVERLAY_WIDTH, INITIAL_OVERLAY_HEIGHT));
 static CURRENT_OVERLAY_SCALE: Mutex<f64> = Mutex::new(1.0);
+static USER_POSITIONED_THIS_RUN: Mutex<bool> = Mutex::new(false);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FpsOverlayGeometry {
@@ -51,6 +52,19 @@ fn set_current_scale(scale: f64) {
     if let Ok(mut current) = CURRENT_OVERLAY_SCALE.lock() {
         *current = scale.clamp(MIN_OVERLAY_SCALE, MAX_OVERLAY_SCALE);
     }
+}
+
+fn set_user_positioned_this_run(value: bool) {
+    if let Ok(mut positioned) = USER_POSITIONED_THIS_RUN.lock() {
+        *positioned = value;
+    }
+}
+
+fn was_user_positioned_this_run() -> bool {
+    USER_POSITIONED_THIS_RUN
+        .lock()
+        .map(|positioned| *positioned)
+        .unwrap_or(false)
 }
 
 fn base_content_size() -> (f64, f64) {
@@ -212,6 +226,15 @@ fn apply_overlay_size_on_main(app: &AppHandle) -> Result<(), String> {
         window
             .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
             .map_err(|error| format!("Redimensionnement de l’overlay FPS impossible : {error}"))?;
+
+        let settings = crate::storage::load_settings(app);
+        if settings.fps_overlay_position_x.is_none()
+            && settings.fps_overlay_position_y.is_none()
+            && !was_user_positioned_this_run()
+        {
+            // Keep the default top-right anchor while content dimensions change.
+            place_overlay(app, &window, width);
+        }
         sync_control_window_positions(app, &window);
     }
 
@@ -284,7 +307,8 @@ fn set_fps_stats_overlay_visible_on_main(app: &AppHandle, visible: bool) -> Resu
             .set_ignore_cursor_events(true)
             .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
         ensure_control_windows(app)?;
-        place_overlay(app, &window, INITIAL_OVERLAY_WIDTH * current_scale());
+        let (base_width, _) = base_content_size();
+        place_overlay(app, &window, base_width * current_scale());
         sync_control_window_positions(app, &window);
         window
             .show()
@@ -351,6 +375,7 @@ pub fn move_fps_stats_overlay_from_drag_handle(
     x: i32,
     y: i32,
 ) -> Result<(), String> {
+    set_user_positioned_this_run(true);
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
@@ -373,6 +398,9 @@ pub fn move_fps_stats_overlay_from_drag_handle(
 
 #[tauri::command]
 pub fn preview_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(), String> {
+    // When the user grabs the corner, preserve the current top-left position
+    // while the window grows or shrinks around it.
+    set_user_positioned_this_run(true);
     set_current_scale(scale);
     let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
@@ -393,6 +421,7 @@ pub fn preview_fps_stats_overlay_scale(app: AppHandle, scale: f64) -> Result<(),
 
 #[tauri::command]
 pub fn save_fps_stats_overlay_position(app: AppHandle) -> Result<(), String> {
+    set_user_positioned_this_run(true);
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return Ok(());
     };
