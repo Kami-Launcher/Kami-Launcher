@@ -59,3 +59,11 @@ libc = "0.2"
 version = "0.25"
 default-features = false
 features = ["jpeg", "png", "webp"]
+
+# Keep native dev builds lighter on Windows ARM64 and other memory-constrained systems.
+# Retain line tables for useful panic backtraces while omitting full dependency symbols.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
