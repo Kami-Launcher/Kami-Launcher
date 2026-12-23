@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -831,16 +831,30 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     stream.set_read_timeout(Some(Duration::from_secs(20))).map_err(|error| error.to_string())?;
     helper_send_line(&mut stream, &format!("HELLO|{}", config.token));
 
-    let mut handshake_reader = std::io::BufReader::new(
-        stream.try_clone().map_err(|error| error.to_string())?
-    );
-    let mut handshake = String::new();
-    handshake_reader.read_line(&mut handshake)
-        .map_err(|error| format!("Réponse IPC du launcher impossible : {error}"))?;
-    if handshake.trim() != "GO" {
+    fn read_protocol_line(stream: &mut TcpStream) -> Result<String, String> {
+        let mut bytes = Vec::new();
+        loop {
+            let mut byte = [0u8; 1];
+            let count = stream.read(&mut byte)
+                .map_err(|error| format!("Réponse IPC du launcher impossible : {error}"))?;
+            if count == 0 {
+                return Err("Le launcher a fermé le canal IPC pendant le démarrage du helper.".to_string());
+            }
+            if byte[0] == b'\\n' {
+                break;
+            }
+            if byte[0] != b'\\r' {
+                bytes.push(byte[0]);
+            }
+            if bytes.len() > 1024 {
+                return Err("Commande IPC de démarrage trop volumineuse.".to_string());
+            }
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+    if read_protocol_line(&mut stream)? != "GO" {
         return Err("Le launcher a refusé la connexion IPC du helper FPS.".to_string());
     }
-    drop(handshake_reader);
 
     let executable = PathBuf::from(&config.executable_path);
     let diagnostics_path = PathBuf::from(&config.diagnostics_path);
@@ -911,11 +925,8 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     }
 
     helper_send_line(&mut stream, &format!("READY|{}", child.id()));
-    stream.set_read_timeout(Some(Duration::from_millis(200)))
-        .map_err(|error| error.to_string())?;
-    let mut command_reader = std::io::BufReader::new(
-        stream.try_clone().map_err(|error| error.to_string())?
-    );
+    stream.set_nonblocking(true).map_err(|error| error.to_string())?;
+    let mut command_buffer = Vec::new();
     let mut stop_requested = false;
 
     loop {
@@ -933,22 +944,31 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             }
         }
 
-        let mut line = String::new();
-        match command_reader.read_line(&mut line) {
+        let mut incoming = [0u8; 512];
+        match stream.read(&mut incoming) {
             Ok(0) => {
                 // Launcher disappeared: do not leave ETW recording in the background.
                 stop_requested = true;
             }
-            Ok(_) if line.trim().eq_ignore_ascii_case("STOP") => {
-                stop_requested = true;
+            Ok(count) => {
+                command_buffer.extend_from_slice(&incoming[..count]);
+                if command_buffer.len() > 4096 {
+                    fps_log!("helper.ipc", "Buffer de commande IPC trop volumineux; arrêt de sécurité.");
+                    stop_requested = true;
+                }
             }
-            Ok(_) => {}
-            Err(error) if matches!(
-                error.kind(),
-                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
-            ) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => {
                 fps_log!("helper.ipc", "Lecture IPC interrompue, arrêt de sécurité : {error}");
+                stop_requested = true;
+            }
+        }
+
+        while let Some(newline) = command_buffer.iter().position(|byte| *byte == b'\\n') {
+            let command = String::from_utf8_lossy(&command_buffer[..newline]);
+            command_buffer.drain(..=newline);
+            if command.trim().eq_ignore_ascii_case("STOP") {
                 stop_requested = true;
             }
         }
