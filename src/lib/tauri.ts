@@ -243,6 +243,16 @@ export interface FpsPresentMonMetric {
   max: number;
 }
 
+export interface FpsTelemetryPoint {
+  elapsed_ms: number;
+  value: number;
+}
+
+export interface FpsTelemetrySeries {
+  name: string;
+  points: FpsTelemetryPoint[];
+}
+
 export interface FpsBenchmarkRecord {
   id: string;
   comparison_id: string;
@@ -258,6 +268,7 @@ export interface FpsBenchmarkRecord {
   system_info: FpsBenchmarkSystemInfo;
   hardware_telemetry: FpsHardwareTelemetrySummary | null;
   presentmon_metrics: FpsPresentMonMetric[];
+  telemetry_series: FpsTelemetrySeries[];
   sample_count: number;
   average_fps: number;
   one_percent_low_fps: number;
