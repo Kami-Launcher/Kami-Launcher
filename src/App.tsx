@@ -149,6 +149,7 @@ export default function App() {
     hide_unplayed_quick: false,
     minimize_on_launch: false,
     fps_overlay_auto_game: true,
+    fps_overlay_show_on_game_launch: false,
     fps_overlay_background_opacity: 0.88,
     fps_overlay_text_opacity: 0.88,
     fps_overlay_layout: [
@@ -1202,6 +1203,8 @@ export default function App() {
         patch.minimize_on_launch ?? settings.minimize_on_launch ?? false,
       fps_overlay_auto_game:
         patch.fps_overlay_auto_game ?? settings.fps_overlay_auto_game ?? true,
+      fps_overlay_show_on_game_launch:
+        patch.fps_overlay_show_on_game_launch ?? settings.fps_overlay_show_on_game_launch ?? false,
       fps_overlay_background_opacity:
         patch.fps_overlay_background_opacity ?? settings.fps_overlay_background_opacity ?? 0.88,
       fps_overlay_text_opacity:
