@@ -428,7 +428,7 @@ function FpsOverlayOptions({
         <div className="min-w-0">
           <div className="text-sm font-medium text-white">Afficher lorsqu'une capture FPS est en cours</div>
           <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Affiche automatiquement l’overlay pendant un enregistrement FPS ou un benchmark, puis le masque à la fin.
+            Affiche automatiquement l’overlay pendant qu’une mesure FPS est active et le masque lorsque cette mesure s’arrête.
           </p>
         </div>
         <CorbelSwitch
@@ -442,7 +442,7 @@ function FpsOverlayOptions({
         <div className="min-w-0">
           <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
           <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Démarre une mesure temporaire pour alimenter l'overlay. Les données temporaires sont supprimées à la fermeture du jeu et aucun CSV n'est ajouté à l'historique. Cette option est mise de côté lorsqu'une prochaine session FPS est armée.
+            Démarre PresentMon pour afficher les FPS sans conserver de session. Les fichiers temporaires sont supprimés à la fermeture du jeu, sans créer de CSV dans l'historique. Cette option est suspendue dès que « Enregistrer la prochaine session » est armé. PresentMon doit être installé.
           </p>
         </div>
         <CorbelSwitch
