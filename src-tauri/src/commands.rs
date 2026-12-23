@@ -1461,6 +1461,9 @@ pub fn update_preferences(
     settings.default_sort = preferences.default_sort;
     settings.hide_unplayed_quick = preferences.hide_unplayed_quick;
     settings.minimize_on_launch = preferences.minimize_on_launch;
+    settings.fps_overlay_auto_game = preferences.fps_overlay_auto_game;
+    settings.fps_overlay_background_opacity = preferences.fps_overlay_background_opacity.clamp(0.10, 1.0);
+    settings.fps_overlay_text_opacity = preferences.fps_overlay_text_opacity.clamp(0.10, 1.0);
     settings.process_poll_secs = preferences.process_poll_secs.clamp(2, 15);
     settings.language = match preferences.language.trim().to_ascii_lowercase().as_str() {
         "en" | "es" | "de" | "fr" | "pl" => preferences.language.trim().to_ascii_lowercase(),
