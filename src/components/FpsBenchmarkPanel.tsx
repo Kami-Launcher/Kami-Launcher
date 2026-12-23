@@ -110,12 +110,20 @@ function HotkeyField({
   );
 }
 
-function FrameTimeChart({ record }: { record: FpsBenchmarkRecord | null }) {
-  const values = record?.frame_times_ms ?? [];
+function FrameTimeChart({
+  record,
+  liveMode = false,
+  liveValues = [],
+}: {
+  record: FpsBenchmarkRecord | null;
+  liveMode?: boolean;
+  liveValues?: number[];
+}) {
+  const values = liveMode ? liveValues : record?.frame_times_ms ?? [];
   if (values.length < 2) {
     return (
       <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-white/35">
-        Le graphique apparaîtra après la première session enregistrée.
+        {liveMode ? "En attente des premières frames…" : "Le graphique apparaîtra après la première session enregistrée."}
       </div>
     );
   }
@@ -128,10 +136,10 @@ function FrameTimeChart({ record }: { record: FpsBenchmarkRecord | null }) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3">
       <div className="mb-2 flex items-center justify-between text-[10px] text-white/40">
-        <span>Frametime · ms</span>
+        <span>{liveMode ? "Frametime en direct · ms" : "Frametime · ms"}</span>
         <span>{values.length.toLocaleString()} points affichés</span>
       </div>
-      <svg viewBox="0 0 760 140" className="h-36 w-full overflow-visible" role="img" aria-label="Courbe des frametimes de la dernière session">
+      <svg viewBox="0 0 760 140" className="h-36 w-full overflow-visible" role="img" aria-label={liveMode ? "Courbe des frametimes en direct" : "Courbe des frametimes de la dernière session"}>
         {[0, 1, 2, 3].map((line) => {
           const y = 8 + line * 41;
           return <line key={line} x1="0" x2="760" y1={y} y2={y} stroke="rgba(255,255,255,0.10)" strokeDasharray="3 5" />;
@@ -473,6 +481,23 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
               </div>
 
+              {isSessionActive && active && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">FPS moyen récent</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_average_fps)}</div>
+                  </div>
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">1% low récent</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{formatFps(active.live_one_percent_low_fps)}</div>
+                  </div>
+                  <div className="rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3.5">
+                    <div className="text-[10px] text-white/45">Frames analysées · fenêtre récente</div>
+                    <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{active.live_sample_count.toLocaleString()}</div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-start gap-2 rounded-xl border border-sky-200/10 bg-sky-200/[0.035] p-3 text-[10px] leading-relaxed text-white/50">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-none text-sky-200/70" />
                 <span>PresentMon utilise ETW. Kami demande son lancement avec les droits administrateur pour éviter les erreurs d'accès refusé. Si Windows bloque encore la capture, ton compte doit appartenir au groupe « Performance Log Users » ou disposer des droits administrateur.</span>
@@ -514,7 +539,11 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <RefreshCw className="h-3 w-3" />Actualiser
           </button>
         </div>
-        <FrameTimeChart record={latest} />
+        <FrameTimeChart
+          record={latest}
+          liveMode={isSessionActive}
+          liveValues={active?.live_frame_times_ms ?? []}
+        />
         {history.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-white/35">
             Aucune session FPS enregistrée pour ce jeu.
