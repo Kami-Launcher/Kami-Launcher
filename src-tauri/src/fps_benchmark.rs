@@ -1063,23 +1063,34 @@ fn start_elevated_presentmon_helper(
     stream.set_write_timeout(Some(Duration::from_secs(8)))
         .map_err(|error| error.to_string())?;
 
-    let mut reader = std::io::BufReader::new(
-        stream.try_clone().map_err(|error| error.to_string())?
-    );
-    let mut hello = String::new();
-    reader.read_line(&mut hello)
-        .map_err(|error| format!("Handshake helper FPS impossible : {error}"))?;
-    if hello.trim() != format!("HELLO|{token}") {
+    fn read_protocol_line(stream: &mut TcpStream) -> Result<String, String> {
+        let mut bytes = Vec::new();
+        loop {
+            let mut byte = [0u8; 1];
+            let count = stream.read(&mut byte)
+                .map_err(|error| format!("Lecture du protocole helper impossible : {error}"))?;
+            if count == 0 {
+                return Err("Le helper FPS a fermé la connexion pendant le handshake.".to_string());
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            if byte[0] != b'\r' {
+                bytes.push(byte[0]);
+            }
+            if bytes.len() > 32 * 1024 {
+                return Err("Message de handshake helper trop volumineux.".to_string());
+            }
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+    let hello = read_protocol_line(&mut stream)?;
+    if hello != format!("HELLO|{token}") {
         return Err("Le jeton de sécurité IPC du helper FPS ne correspond pas.".to_string());
     }
     stream.write_all(b"GO\n").map_err(|error| error.to_string())?;
+    let ready = read_protocol_line(&mut stream)?;
 
-    let mut ready = String::new();
-    reader.read_line(&mut ready)
-        .map_err(|error| format!("PresentMon n'a pas confirmé son démarrage : {error}"))?;
-    drop(reader);
-
-    let ready = ready.trim();
     if let Some(encoded_error) = ready.strip_prefix("ERROR|") {
         let details = hex_decode(encoded_error)
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
