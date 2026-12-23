@@ -1079,7 +1079,12 @@ fn refresh_live_metrics(capture: &mut ActiveCapture) {
     let Ok((frames, _source)) = parse_presentmon_csv(&csv) else {
         return;
     };
-    if frames.len() < 30 {
+    // Publish provisional live metrics as soon as PresentMon has supplied
+    // valid frame intervals. Requiring 30 frames here left the overlay blank
+    // at startup and on low-FPS / short captures even though usable frames
+    // were already present. The 1% low naturally stabilizes as more frames
+    // accumulate because calculate_metrics uses the currently available set.
+    if frames.is_empty() {
         return;
     }
     if let Ok(metrics) = calculate_metrics(&frames) {
