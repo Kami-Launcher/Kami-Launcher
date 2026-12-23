@@ -426,6 +426,8 @@ pub struct AppSettings {
     pub minimize_on_launch: bool,
     #[serde(default = "default_true")]
     pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
     #[serde(default = "default_fps_overlay_opacity")]
     pub fps_overlay_background_opacity: f64,
     #[serde(default = "default_fps_overlay_opacity")]
@@ -536,6 +538,7 @@ impl Default for AppSettings {
             hide_unplayed_quick: false,
             minimize_on_launch: false,
             fps_overlay_auto_game: true,
+            fps_overlay_show_on_game_launch: false,
             fps_overlay_background_opacity: default_fps_overlay_opacity(),
             fps_overlay_text_opacity: default_fps_overlay_opacity(),
             fps_overlay_layout: default_fps_overlay_layout(),
@@ -583,6 +586,8 @@ pub struct PreferencesPayload {
     pub minimize_on_launch: bool,
     #[serde(default = "default_true")]
     pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
     #[serde(default = "default_fps_overlay_opacity")]
     pub fps_overlay_background_opacity: f64,
     #[serde(default = "default_fps_overlay_opacity")]
