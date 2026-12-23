@@ -145,6 +145,37 @@ export interface FpsBenchmarkSystemInfo {
   battery_percentage: number | null;
 }
 
+export interface FpsHardwareMetricStats {
+  sample_count: number;
+  min: number;
+  average: number;
+  max: number;
+}
+
+export interface FpsHardwareGpuSummary {
+  index: number;
+  name: string | null;
+  provider: string | null;
+  usage_percent: FpsHardwareMetricStats | null;
+  temperature_celsius: FpsHardwareMetricStats | null;
+  power_watts: FpsHardwareMetricStats | null;
+  core_clock_mhz: FpsHardwareMetricStats | null;
+  memory_clock_mhz: FpsHardwareMetricStats | null;
+  memory_used_bytes: FpsHardwareMetricStats | null;
+  memory_total_bytes: number | null;
+  fan_percent: FpsHardwareMetricStats | null;
+}
+
+export interface FpsHardwareTelemetrySummary {
+  sample_count: number;
+  cpu_usage_percent: FpsHardwareMetricStats | null;
+  cpu_frequency_mhz: FpsHardwareMetricStats | null;
+  ram_used_bytes: FpsHardwareMetricStats | null;
+  ram_total_bytes: number | null;
+  gpus: FpsHardwareGpuSummary[];
+  providers: string[];
+}
+
 export interface FpsBenchmarkActive {
   id: string;
   comparison_id: string;
@@ -155,6 +186,7 @@ export interface FpsBenchmarkActive {
   process_id: number;
   process_name: string;
   system_info: FpsBenchmarkSystemInfo;
+  live_hardware_telemetry: FpsHardwareTelemetrySummary | null;
   started_at_ms: number;
   duration_secs: number;
   warmup_secs: number;
@@ -201,6 +233,7 @@ export interface FpsBenchmarkRecord {
   process_id: number;
   process_name: string;
   system_info: FpsBenchmarkSystemInfo;
+  hardware_telemetry: FpsHardwareTelemetrySummary | null;
   sample_count: number;
   average_fps: number;
   one_percent_low_fps: number;
