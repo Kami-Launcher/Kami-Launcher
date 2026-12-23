@@ -1052,7 +1052,6 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     command.args([
         "--terminate_on_proc_exit".to_string(),
         "--no_console_stats".to_string(),
-        "--exclude_dropped".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
 
@@ -2256,10 +2255,16 @@ fn read_presentmon_csv_with_retry(path: &Path) -> Result<String, String> {
                 if let Some(parent) = path.parent() {
                     log_raw_directory(parent, "CSV absent après erreur de lecture");
                 }
-                return Err(format!(
-                    "Lecture de la capture PresentMon impossible : {} : {}",
-                    path.display(), error
-                ));
+                return Err(if error.kind() == std::io::ErrorKind::NotFound {
+                    format!(
+                        "PresentMon n'a créé aucun CSV pour le processus ciblé. Aucune frame exploitable n'a été reçue pendant cette session ; vérifie que le jeu était ouvert et affichait des images pendant la capture."
+                    )
+                } else {
+                    format!(
+                        "Lecture de la capture PresentMon impossible : {} : {}",
+                        path.display(), error
+                    )
+                });
             }
         }
         if attempt == 49 {
@@ -2363,33 +2368,61 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
         .trim_start_matches('\u{feff}');
     let columns = parse_csv_line(header);
     let find_column = |name: &str| columns.iter().position(|column| column.eq_ignore_ascii_case(name));
-    let (frame_index, source) = if let Some(index) = find_column("MsBetweenDisplayChange") {
-        (index, "display".to_string())
-    } else if let Some(index) = find_column("MsBetweenPresents") {
-        (index, "present".to_string())
-    } else if let Some(index) = find_column("FrameTime") {
-        (index, "present".to_string())
-    } else {
+    let display_index = find_column("MsBetweenDisplayChange");
+    let present_index = find_column("MsBetweenPresents").or_else(|| find_column("FrameTime"));
+    if display_index.is_none() && present_index.is_none() {
         return Err("PresentMon n'a pas fourni de colonne de temps entre les frames.".to_string());
-    };
+    }
+
     let swap_index = find_column("SwapChainAddress");
-    let mut by_swapchain: HashMap<String, Vec<f64>> = HashMap::new();
-    let mut all = Vec::new();
+    let mut display_by_swapchain: HashMap<String, Vec<f64>> = HashMap::new();
+    let mut present_by_swapchain: HashMap<String, Vec<f64>> = HashMap::new();
+    let mut all_display = Vec::new();
+    let mut all_present = Vec::new();
+
     for line in lines {
         let fields = parse_csv_line(line);
-        let Some(raw) = fields.get(frame_index) else { continue; };
-        let Ok(value) = raw.parse::<f64>() else { continue; };
-        if !value.is_finite() || value <= 0.0 || value > 10_000.0 { continue; }
-        all.push(value);
         let key = swap_index.and_then(|index| fields.get(index)).cloned().unwrap_or_default();
-        by_swapchain.entry(key).or_default().push(value);
+
+        let mut read_frame_time = |index: usize, all: &mut Vec<f64>, by_swapchain: &mut HashMap<String, Vec<f64>>| {
+            let Some(raw) = fields.get(index) else { return; };
+            let Ok(value) = raw.parse::<f64>() else { return; };
+            if !value.is_finite() || value <= 0.0 || value > 10_000.0 { return; }
+            all.push(value);
+            by_swapchain.entry(key.clone()).or_default().push(value);
+        };
+
+        if let Some(index) = display_index {
+            read_frame_time(index, &mut all_display, &mut display_by_swapchain);
+        }
+        if let Some(index) = present_index {
+            read_frame_time(index, &mut all_present, &mut present_by_swapchain);
+        }
     }
-    let selected = by_swapchain.into_values().max_by_key(Vec::len)
-        .filter(|values| values.len() >= 30).unwrap_or(all);
-    if selected.is_empty() {
+
+    let select_swapchain = |by_swapchain: HashMap<String, Vec<f64>>, all: Vec<f64>| {
+        by_swapchain.into_values().max_by_key(Vec::len)
+            .filter(|values| values.len() >= 30).unwrap_or(all)
+    };
+    let display_frames = select_swapchain(display_by_swapchain, all_display);
+    let present_frames = select_swapchain(present_by_swapchain, all_present);
+
+    // Prefer actual displayed-frame intervals. If the game produced presents
+    // but PresentMon marked all of them as dropped/undisplayed, fall back to
+    // application present intervals rather than returning an empty capture.
+    let (selected, source) = if display_frames.len() >= 30 {
+        (display_frames, "display")
+    } else if present_frames.len() >= 30 {
+        (present_frames, "present")
+    } else if !display_frames.is_empty() {
+        (display_frames, "display")
+    } else if !present_frames.is_empty() {
+        (present_frames, "present")
+    } else {
         return Err("Aucune durée de frame exploitable n'a été enregistrée.".to_string());
-    }
-    Ok((selected, source))
+    };
+
+    Ok((selected, source.to_string()))
 }
 
 #[cfg(test)]
@@ -2480,5 +2513,18 @@ mod tests {
         let csv = "MsBetweenDisplayChange\n0\nNaN\ninf\n10001\n16.6\n";
         let (values, _) = parse_presentmon_csv(csv).unwrap();
         assert_eq!(values, vec![16.6]);
+    }
+
+    #[test]
+    fn csv_falls_back_to_present_intervals_when_no_frames_are_displayed() {
+        let mut csv = "SwapChainAddress,MsBetweenPresents,MsBetweenDisplayChange\n".to_string();
+        for _ in 0..40 {
+            csv.push_str("0x1,16.0,0\n");
+        }
+
+        let (values, source) = parse_presentmon_csv(&csv).unwrap();
+        assert_eq!(source, "present");
+        assert_eq!(values.len(), 40);
+        assert!(values.iter().all(|value| (*value - 16.0).abs() < 0.001));
     }
 }
