@@ -1222,6 +1222,33 @@ export default function App() {
     setSettings(updated);
   };
 
+  const handleUpdateGameFpsOverlayPreferences = async (gameId: string, patch: Partial<LauncherPreferences>) => {
+    const current = settings.fps_overlay_game_overrides?.[gameId] ?? {
+      fps_overlay_auto_game: settings.fps_overlay_auto_game ?? true,
+      fps_overlay_show_on_game_launch: settings.fps_overlay_show_on_game_launch ?? false,
+      fps_overlay_background_opacity: settings.fps_overlay_background_opacity ?? 0.88,
+      fps_overlay_text_opacity: settings.fps_overlay_text_opacity ?? 0.88,
+      fps_overlay_layout: settings.fps_overlay_layout ?? [
+        ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+        ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+      ],
+    };
+    const next = {
+      fps_overlay_auto_game: patch.fps_overlay_auto_game ?? current.fps_overlay_auto_game,
+      fps_overlay_show_on_game_launch: patch.fps_overlay_show_on_game_launch ?? current.fps_overlay_show_on_game_launch,
+      fps_overlay_background_opacity: patch.fps_overlay_background_opacity ?? current.fps_overlay_background_opacity,
+      fps_overlay_text_opacity: patch.fps_overlay_text_opacity ?? current.fps_overlay_text_opacity,
+      fps_overlay_layout: patch.fps_overlay_layout ?? current.fps_overlay_layout,
+    };
+    const updated = await api.setGameFpsOverlayPreferences(gameId, next);
+    setSettings(updated);
+  };
+
+  const handleResetGameFpsOverlayPreferences = async (gameId: string) => {
+    const updated = await api.resetGameFpsOverlayPreferences(gameId);
+    setSettings(updated);
+  };
+
   // "Intensité du verre" belongs to the appearance profile: each profile remembers its own value.
   const themeId = useThemeId();
   const glassThemeRef = useRef<string | null>(null);
@@ -2183,6 +2210,22 @@ export default function App() {
               rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover")) : (settings.discord_rpc_kami_artwork ?? "cover")}
               rpcLauncherTheme={selectedGame ? settings.game_discord_rpc_launcher_themes?.[selectedGame.id] ?? settings.discord_rpc_launcher_theme ?? "dark" : settings.discord_rpc_launcher_theme ?? "dark"}
               rpcSmallImageTheme={selectedGame ? settings.game_discord_rpc_small_image_themes?.[selectedGame.id] ?? settings.discord_rpc_small_image_theme ?? "dark" : settings.discord_rpc_small_image_theme ?? "dark"}
+              fpsOverlaySettings={selectedGame ? settings.fps_overlay_game_overrides?.[selectedGame.id] ?? {
+                fps_overlay_auto_game: settings.fps_overlay_auto_game ?? true,
+                fps_overlay_show_on_game_launch: settings.fps_overlay_show_on_game_launch ?? false,
+                fps_overlay_background_opacity: settings.fps_overlay_background_opacity ?? 0.88,
+                fps_overlay_text_opacity: settings.fps_overlay_text_opacity ?? 0.88,
+                fps_overlay_layout: settings.fps_overlay_layout ?? [["current_fps", "average_fps", "one_percent_low", "gpu_temperature"], ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"]],
+              } : {
+                fps_overlay_auto_game: true,
+                fps_overlay_show_on_game_launch: false,
+                fps_overlay_background_opacity: 0.88,
+                fps_overlay_text_opacity: 0.88,
+                fps_overlay_layout: [["current_fps", "average_fps", "one_percent_low", "gpu_temperature"], ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"]],
+              }}
+              fpsOverlayHasOverride={Boolean(selectedGame && settings.fps_overlay_game_overrides?.[selectedGame.id])}
+              onUpdateFpsOverlayPreferences={(patch) => selectedGame ? handleUpdateGameFpsOverlayPreferences(selectedGame.id, patch) : Promise.resolve()}
+              onResetFpsOverlayPreferences={() => selectedGame ? handleResetGameFpsOverlayPreferences(selectedGame.id) : Promise.resolve()}
               onRpcKamiOptionChange={async (option: GameDiscordRpcKamiOption, value: string) => {
                 if (!selectedGame) return;
                 const gameId = selectedGame.id;
