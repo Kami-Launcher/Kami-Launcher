@@ -1166,15 +1166,13 @@ pub fn start_background_watcher(app: AppHandle) {
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
             let fps_capture_active = crate::fps_benchmark::has_active_capture();
-            let fps_temporary_overlay_active = crate::fps_benchmark::has_temporary_overlay_capture();
             let should_show_fps_overlay = any_game_running
-                && (
-                    (settings.fps_overlay_auto_game && fps_capture_active)
-                    || (settings.fps_overlay_show_on_game_launch && fps_temporary_overlay_active)
-                );
+                && fps_capture_active
+                && (settings.fps_overlay_auto_game || settings.fps_overlay_show_on_game_launch);
 
-            // The first option follows an active FPS recording/benchmark. The
-            // second follows the temporary, non-persistent game-launch capture.
+            // Either preference can reveal the overlay while a real FPS capture
+            // is running. When a saved session is armed, that capture takes
+            // precedence over the temporary, non-persistent overlay-only mode.
             if should_show_fps_overlay && !fps_overlay_auto_shown_for_game {
                 // Do not take ownership of an overlay the user already opened manually.
                 if !crate::fps_overlay::is_fps_stats_overlay_visible(app.clone()) {
