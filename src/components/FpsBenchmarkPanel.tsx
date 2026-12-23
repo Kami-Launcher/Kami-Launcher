@@ -394,9 +394,14 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const poll = window.setInterval(() => {
-      void Promise.all([api.getFpsBenchmarkStatus(), api.getFpsRecordingConfig()])
-        .then(([status, config]) => {
+      void Promise.all([
+        api.getFpsBenchmarkStatus(),
+        api.getFpsRecordingConfig(),
+        api.isFpsStatsOverlayVisible(),
+      ])
+        .then(([status, config, overlayVisible]) => {
           setActive(status ?? null);
+          setFpsOverlayVisible(overlayVisible);
           setArmed(config.armed);
           setWaitForExit(config.wait_for_exit);
           if (!status) void refreshHistory().catch(() => {});
