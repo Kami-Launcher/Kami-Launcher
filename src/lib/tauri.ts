@@ -139,6 +139,10 @@ export interface FpsBenchmarkActive {
   started_at_ms: number;
   duration_secs: number;
   warmup_secs: number;
+  live_sample_count: number;
+  live_average_fps: number | null;
+  live_one_percent_low_fps: number | null;
+  live_frame_times_ms: number[];
 }
 
 export interface FpsBenchmarkEnvironment {
