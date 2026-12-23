@@ -375,16 +375,38 @@ if ($usage) {
     }
   }
 }
-$memory = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue
-if ($memory) {
-  foreach ($sample in $memory.CounterSamples) {
-    $path = [string]$sample.Path
+# Prefer the localized-independent WMI performance class. DedicatedUsage
+# is already expressed in bytes and its instance Name contains the adapter LUID.
+$memoryRows = Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -ErrorAction SilentlyContinue
+if ($memoryRows) {
+  foreach ($sample in $memoryRows) {
+    $path = [string]$sample.Name
     if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
       $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
       if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
-      if ($sample.CookedValue -ge 0) {
-        $items[$key].Memory += [double]$sample.CookedValue
+      $dedicated = $sample.DedicatedUsage
+      if ($null -ne $dedicated -and [double]$dedicated -ge 0) {
+        $items[$key].Memory += [double]$dedicated
         $items[$key].HasMemory = $true
+      }
+    }
+  }
+}
+
+# If the WMI class is not exposed by this Windows build/driver, fall back to
+# the classic performance counter as a secondary source.
+if (-not ($items.Values | Where-Object { $_.HasMemory })) {
+  $memory = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue
+  if ($memory) {
+    foreach ($sample in $memory.CounterSamples) {
+      $path = [string]$sample.Path
+      if ($path -match 'luid_(0x)?([0-9a-fA-F]+)_(0x)?([0-9a-fA-F]+)_phys_(\d+)') {
+        $key = "$($Matches[2])_$($Matches[4])_$($Matches[5])"
+        if (-not $items.ContainsKey($key)) { $items[$key] = @{ Luid="$($Matches[2])_$($Matches[4])"; Phys=[int]$Matches[5]; Usage=0.0; Memory=0.0; HasUsage=$false; HasMemory=$false } }
+        if ($sample.CookedValue -ge 0) {
+          $items[$key].Memory += [double]$sample.CookedValue
+          $items[$key].HasMemory = $true
+        }
       }
     }
   }
@@ -453,7 +475,8 @@ ConvertTo-Json -InputObject $result -Compress -Depth 3
         eprintln!("[KAMI-FPS][hardware] Fallback Windows tenté ({reason}), mais aucun compteur GPU exploitable n'est exposé par ce système/pilote.");
         return unavailable("aucun compteur GPU exposé par Windows ou le pilote");
     } else {
-        eprintln!("[KAMI-FPS][hardware] Fallback Windows actif ({reason}): {} adaptateur(s) avec compteurs GPU disponibles.", samples.len());
+        let memory_count = samples.iter().filter(|gpu| gpu.memory_used_bytes.is_some()).count();
+        eprintln!("[KAMI-FPS][hardware] Fallback Windows actif ({reason}): {} adaptateur(s), VRAM dédiée disponible pour {memory_count}.", samples.len());
     }
     samples
 }
