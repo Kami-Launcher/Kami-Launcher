@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { GripHorizontal, MoveDiagonal2 } from "lucide-react";
 import { api } from "../lib/tauri";
@@ -18,19 +18,9 @@ export function FpsOverlayDragHandle() {
     const currentWindow = getCurrentWindow();
     let disposed = false;
     let unlistenMoved: (() => void) | null = null;
+    let saveTimer: number | null = null;
 
-    void currentWindow.onMoved(({ payload }) => {
-      latestPositionRef.current = { x: payload.x, y: payload.y };
-      const { x, y } = latestPositionRef.current;
-      moveQueueRef.current = moveQueueRef.current
-        .catch(() => undefined)
-        .then(() => api.moveFpsStatsOverlayFromDragHandle(x, y));
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else unlistenMoved = unlisten;
-    }).catch(() => undefined);
-
-    const finishDrag = () => {
+    const persistPosition = () => {
       const latest = latestPositionRef.current;
       if (!latest) return;
       moveQueueRef.current = moveQueueRef.current
@@ -40,6 +30,25 @@ export function FpsOverlayDragHandle() {
         .catch(() => undefined);
     };
 
+    void currentWindow.onMoved(({ payload }) => {
+      latestPositionRef.current = { x: payload.x, y: payload.y };
+      const { x, y } = latestPositionRef.current;
+      moveQueueRef.current = moveQueueRef.current
+        .catch(() => undefined)
+        .then(() => api.moveFpsStatsOverlayFromDragHandle(x, y));
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(persistPosition, 500);
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else unlistenMoved = unlisten;
+    }).catch(() => undefined);
+
+    const finishDrag = () => {
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
+      saveTimer = null;
+      persistPosition();
+    };
+
     window.addEventListener("pointerup", finishDrag);
     window.addEventListener("pointercancel", finishDrag);
     window.addEventListener("blur", finishDrag);
@@ -47,13 +56,14 @@ export function FpsOverlayDragHandle() {
     return () => {
       disposed = true;
       unlistenMoved?.();
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
       window.removeEventListener("pointerup", finishDrag);
       window.removeEventListener("pointercancel", finishDrag);
       window.removeEventListener("blur", finishDrag);
     };
   }, []);
 
-  const startDragging = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const startDragging = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     void getCurrentWindow().startDragging().catch(() => undefined);
@@ -92,6 +102,17 @@ export function FpsOverlayResizeHandle() {
     const currentWindow = getCurrentWindow();
     let disposed = false;
     let unlistenMoved: (() => void) | null = null;
+    let saveTimer: number | null = null;
+
+    const persistScale = () => {
+      const session = sessionRef.current;
+      if (!session) return;
+      const scale = session.scale;
+      scaleSaveQueueRef.current = scaleSaveQueueRef.current
+        .catch(() => undefined)
+        .then(() => api.saveFpsOverlayScale(scale))
+        .catch(() => undefined);
+    };
 
     void currentWindow.onMoved(({ payload }) => {
       const session = sessionRef.current;
@@ -112,20 +133,20 @@ export function FpsOverlayResizeHandle() {
       scaleSaveQueueRef.current = scaleSaveQueueRef.current
         .catch(() => undefined)
         .then(() => api.previewFpsOverlayScale(nextScale));
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(persistScale, 600);
     }).then((unlisten) => {
       if (disposed) unlisten();
       else unlistenMoved = unlisten;
     }).catch(() => undefined);
 
     const finishResize = () => {
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
+      saveTimer = null;
       const session = sessionRef.current;
       if (!session) return;
       sessionRef.current = null;
-      const scale = session.scale;
-      scaleSaveQueueRef.current = scaleSaveQueueRef.current
-        .catch(() => undefined)
-        .then(() => api.saveFpsOverlayScale(scale))
-        .catch(() => undefined);
+      persistScale();
     };
 
     window.addEventListener("pointerup", finishResize);
@@ -135,13 +156,14 @@ export function FpsOverlayResizeHandle() {
     return () => {
       disposed = true;
       unlistenMoved?.();
+      if (saveTimer !== null) window.clearTimeout(saveTimer);
       window.removeEventListener("pointerup", finishResize);
       window.removeEventListener("pointercancel", finishResize);
       window.removeEventListener("blur", finishResize);
     };
   }, []);
 
-  const startResizing = async (event: React.PointerEvent<HTMLButtonElement>) => {
+  const startResizing = async (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
 
