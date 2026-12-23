@@ -770,6 +770,140 @@ fn helper_send_line(stream: &mut TcpStream, line: &str) {
 }
 
 #[cfg(target_os = "windows")]
+struct PresentMonChildJob(*mut std::ffi::c_void);
+
+#[cfg(target_os = "windows")]
+impl Drop for PresentMonChildJob {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectBasicLimitInformation {
+    per_process_user_time_limit: i64,
+    per_job_user_time_limit: i64,
+    limit_flags: u32,
+    minimum_working_set_size: usize,
+    maximum_working_set_size: usize,
+    active_process_limit: u32,
+    affinity: usize,
+    priority_class: u32,
+    scheduling_class: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectIoCounters {
+    read_operation_count: u64,
+    write_operation_count: u64,
+    other_operation_count: u64,
+    read_transfer_count: u64,
+    write_transfer_count: u64,
+    other_transfer_count: u64,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectExtendedLimitInformation {
+    basic_limit_information: JobObjectBasicLimitInformation,
+    io_info: JobObjectIoCounters,
+    process_memory_limit: usize,
+    job_memory_limit: usize,
+    peak_process_memory_used: usize,
+    peak_job_memory_used: usize,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateJobObjectW(
+        job_attributes: *const std::ffi::c_void,
+        name: *const u16,
+    ) -> *mut std::ffi::c_void;
+    fn SetInformationJobObject(
+        job: *mut std::ffi::c_void,
+        information_class: i32,
+        information: *const std::ffi::c_void,
+        information_length: u32,
+    ) -> i32;
+    fn AssignProcessToJobObject(
+        job: *mut std::ffi::c_void,
+        process: *mut std::ffi::c_void,
+    ) -> i32;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn attach_presentmon_child_job(child: &Child) -> Result<PresentMonChildJob, String> {
+    use std::os::windows::io::AsRawHandle;
+
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: i32 = 9;
+
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(format!("CreateJobObjectW a échoué : {}", std::io::Error::last_os_error()));
+    }
+
+    let information = JobObjectExtendedLimitInformation {
+        basic_limit_information: JobObjectBasicLimitInformation {
+            per_process_user_time_limit: 0,
+            per_job_user_time_limit: 0,
+            limit_flags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            minimum_working_set_size: 0,
+            maximum_working_set_size: 0,
+            active_process_limit: 0,
+            affinity: 0,
+            priority_class: 0,
+            scheduling_class: 0,
+        },
+        io_info: JobObjectIoCounters {
+            read_operation_count: 0,
+            write_operation_count: 0,
+            other_operation_count: 0,
+            read_transfer_count: 0,
+            write_transfer_count: 0,
+            other_transfer_count: 0,
+        },
+        process_memory_limit: 0,
+        job_memory_limit: 0,
+        peak_process_memory_used: 0,
+        peak_job_memory_used: 0,
+    };
+
+    let information_size = u32::try_from(std::mem::size_of::<JobObjectExtendedLimitInformation>())
+        .map_err(|error| format!("Taille Job Object invalide : {error}"))?;
+    let configured = unsafe {
+        SetInformationJobObject(
+            job,
+            JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+            &information as *const _ as *const std::ffi::c_void,
+            information_size,
+        )
+    };
+    if configured == 0 {
+        let error = std::io::Error::last_os_error();
+        unsafe { let _ = CloseHandle(job); }
+        return Err(format!("Configuration du Job Object impossible : {error}"));
+    }
+
+    let assigned = unsafe {
+        AssignProcessToJobObject(job, child.as_raw_handle() as *mut std::ffi::c_void)
+    };
+    if assigned == 0 {
+        let error = std::io::Error::last_os_error();
+        unsafe { let _ = CloseHandle(job); }
+        return Err(format!("Association de PresentMon au Job Object impossible : {error}"));
+    }
+
+    Ok(PresentMonChildJob(job))
+}
+
+#[cfg(target_os = "windows")]
 fn helper_stop_presentmon(
     child: &mut Child,
     executable: &Path,
@@ -896,6 +1030,18 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
             let message = format!("Démarrage de PresentMon élevé impossible : {error}");
             helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
             return Ok(2);
+        }
+    };
+    // A closed Job Object terminates its assigned PresentMon process. This
+    // mirrors CapFrameX's KILL_ON_JOB_CLOSE protection against orphan captures.
+    let _presentmon_job = match attach_presentmon_child_job(&child) {
+        Ok(job) => {
+            fps_log!("helper.job", "PresentMon PID={} associé au Job Object de sécurité", child.id());
+            Some(job)
+        }
+        Err(error) => {
+            fps_log!("helper.job", "Job Object indisponible; le canal IPC reste le mécanisme de nettoyage : {error}");
+            None
         }
     };
 
