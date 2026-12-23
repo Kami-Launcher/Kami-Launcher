@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DiscordRpcPreview } from "./DiscordRpcPreview";
+import { FpsOverlayOptions } from "./SettingsView";
 import { motion } from "framer-motion";
 import { ColorDot } from "./ColorDot";
 import { IconCropper } from "./IconCropper";
@@ -40,7 +41,7 @@ import {
   Terminal,
   X as CloseIcon,
 } from "lucide-react";
-import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, PrismInstanceDetails, PrismInstanceAsset, PrismInstalledMod, PrismModrinthProject, PrismModpackVersion, PrismServerEntry } from "../types";
+import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, FpsOverlayGamePreferences, LauncherPreferences, PrismInstanceDetails, PrismInstanceAsset, PrismInstalledMod, PrismModrinthProject, PrismModpackVersion, PrismServerEntry } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
 import { useI18n } from "../lib/i18n";
@@ -76,6 +77,10 @@ interface GameDossierProps {
   rpcFallbackApplicationId?: string;
   onRpcModeChange: (mode: GameDiscordRpcMode) => Promise<void>;
   onRpcKamiOptionChange: (option: GameDiscordRpcKamiOption, value: string) => Promise<void>;
+  fpsOverlaySettings: FpsOverlayGamePreferences;
+  fpsOverlayHasOverride: boolean;
+  onUpdateFpsOverlayPreferences: (patch: Partial<LauncherPreferences>) => Promise<void>;
+  onResetFpsOverlayPreferences: () => Promise<void>;
 }
 
 const NO_WALLPAPERS: Record<string, string[]> = {};
@@ -206,6 +211,10 @@ export function GameDossier({
   rpcLauncherTheme,
   rpcSmallImageTheme,
   rpcFallbackApplicationId,
+  fpsOverlaySettings,
+  fpsOverlayHasOverride,
+  onUpdateFpsOverlayPreferences,
+  onResetFpsOverlayPreferences,
   onRpcModeChange,
   onRpcKamiOptionChange,
 }: GameDossierProps) {
@@ -2372,6 +2381,15 @@ export function GameDossier({
             smallImageTheme={rpcSmallImageTheme}
             fallbackApplicationId={rpcFallbackApplicationId}
           />
+          <div className="mt-6 border-t border-white/[0.08] pt-6">
+            <FpsOverlayOptions
+              settings={fpsOverlaySettings}
+              onUpdatePreferences={onUpdateFpsOverlayPreferences}
+              title="Overlay FPS pour ce jeu"
+              scopeLabel={fpsOverlayHasOverride ? "Personnalisation du jeu" : "Hérite des valeurs par défaut"}
+              onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
+            />
+          </div>
         </div>
         </fieldset>
       </div>
