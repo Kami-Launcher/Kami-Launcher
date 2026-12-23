@@ -2249,7 +2249,7 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
 struct FrameRateMetrics {
     average_fps: f64,
     one_percent_low_fps: f64,
-    one_tenth_percent_low_fps: f64,
+    one_tenth_percent_low_fps: Option<f64>,
     min_fps: f64,
     max_fps: f64,
     p99_frame_time_ms: f64,
@@ -2277,7 +2277,10 @@ fn calculate_metrics(frame_times: &[f64]) -> Result<FrameRateMetrics, String> {
         slowest.iter().take(count).sum::<f64>() / count as f64
     };
     let one_percent_low_fps = 1000.0 / low_average(0.01);
-    let one_tenth_percent_low_fps = 1000.0 / low_average(0.001);
+    // Fewer than 1,000 frames cannot provide a meaningful 0.1% sample:
+    // the percentile would collapse to a single frame.
+    let one_tenth_percent_low_fps = (slowest.len() >= 1_000)
+        .then(|| 1000.0 / low_average(0.001));
 
     let mut ascending = frame_times.to_vec();
     ascending.sort_by(|left, right| left.total_cmp(right));
@@ -2392,7 +2395,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
     })?;
     fps_log!(
         "record.build",
-        "Metrics OK avg_fps={:.2} min_fps={:.2} max_fps={:.2} 1%low={:.2} 0.1%low={:.2} p99_ms={:.3} avg_frame_ms={:.3}",
+        "Metrics OK avg_fps={:.2} min_fps={:.2} max_fps={:.2} 1%low={:.2} 0.1%low={:?} p99_ms={:.3} avg_frame_ms={:.3}",
         metrics.average_fps,
         metrics.min_fps,
         metrics.max_fps,
@@ -2416,7 +2419,7 @@ fn build_record(active: &FpsBenchmarkActive, csv_path: &Path) -> Result<FpsBench
         sample_count: frame_times.len(),
         average_fps: metrics.average_fps,
         one_percent_low_fps: metrics.one_percent_low_fps,
-        one_tenth_percent_low_fps: Some(metrics.one_tenth_percent_low_fps),
+        one_tenth_percent_low_fps: metrics.one_tenth_percent_low_fps,
         min_fps: Some(metrics.min_fps),
         max_fps: Some(metrics.max_fps),
         p99_frame_time_ms: metrics.p99_frame_time_ms,
@@ -2579,7 +2582,7 @@ mod tests {
         let metrics = calculate_metrics(&frame_times).unwrap();
         assert!((metrics.average_fps - (1000.0 / 10.1)).abs() < 0.001);
         assert!((metrics.one_percent_low_fps - 50.0).abs() < 0.001);
-        assert!((metrics.one_tenth_percent_low_fps - 50.0).abs() < 0.001);
+        assert!((metrics.one_tenth_percent_low_fps.unwrap() - 50.0).abs() < 0.001);
         assert!((metrics.min_fps - 50.0).abs() < 0.001);
         assert!((metrics.max_fps - 100.0).abs() < 0.001);
         assert!((metrics.p99_frame_time_ms - 10.0).abs() < 0.001);
@@ -2597,6 +2600,12 @@ mod tests {
         assert!((metrics.one_tenth_percent_low_fps - 50.0).abs() < 0.001);
         assert!((metrics.min_fps - 50.0).abs() < 0.001);
         assert!((metrics.max_fps - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn metrics_hide_point_one_percent_low_for_short_samples() {
+        let metrics = calculate_metrics(&vec![16.0; 999]).unwrap();
+        assert!(metrics.one_tenth_percent_low_fps.is_none());
     }
 
     #[test]
