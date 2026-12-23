@@ -41,6 +41,23 @@ fn default_sort() -> String {
 
 fn default_fps_overlay_opacity() -> f64 { 0.88 }
 
+fn default_fps_overlay_layout() -> Vec<Vec<String>> {
+    vec![
+        vec![
+            "current_fps".to_string(),
+            "average_fps".to_string(),
+            "one_percent_low".to_string(),
+            "gpu_temperature".to_string(),
+        ],
+        vec![
+            "gpu_usage".to_string(),
+            "gpu_vram".to_string(),
+            "cpu_usage".to_string(),
+            "ram_usage".to_string(),
+        ],
+    ]
+}
+
 fn default_poll_secs() -> u32 {
     3
 }
@@ -411,6 +428,8 @@ pub struct AppSettings {
     pub fps_overlay_background_opacity: f64,
     #[serde(default = "default_fps_overlay_opacity")]
     pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
     #[serde(default = "default_poll_secs")]
     pub process_poll_secs: u32,
     #[serde(default)]
@@ -511,6 +530,7 @@ impl Default for AppSettings {
             fps_overlay_auto_game: true,
             fps_overlay_background_opacity: default_fps_overlay_opacity(),
             fps_overlay_text_opacity: default_fps_overlay_opacity(),
+            fps_overlay_layout: default_fps_overlay_layout(),
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
             custom_covers: HashMap::new(),
@@ -556,6 +576,8 @@ pub struct PreferencesPayload {
     pub fps_overlay_background_opacity: f64,
     #[serde(default = "default_fps_overlay_opacity")]
     pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
     pub process_poll_secs: u32,
     #[serde(default = "default_language")]
     pub language: String,
