@@ -701,9 +701,9 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-[11px] font-semibold text-white">Télémétrie matérielle</div>
                     <div className="text-[9px] text-white/35">
-                      {liveHardwareTelemetry.sample_count} échantillon(s) · 1 s
-                      {liveHardwareTelemetry.providers.length > 0
-                        ? ` · ${liveHardwareTelemetry.providers.join(", ")}`
+                      {active.live_hardware_telemetry.sample_count} échantillon(s) · 1 s
+                      {active.live_hardware_telemetry.providers.length > 0
+                        ? ` · ${active.live_hardware_telemetry.providers.join(", ")}`
                         : " · CPU / mémoire système"}
                     </div>
                   </div>
@@ -711,32 +711,32 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
                       <div className="text-[9px] text-white/40">Utilisation CPU moyenne</div>
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
-                        {formatHardwareMetric(liveHardwareTelemetry.cpu_usage_percent?.average, 1, "%")}
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_usage_percent?.average, 1, "%")}
                       </div>
                     </div>
                     <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
                       <div className="text-[9px] text-white/40">Fréquence CPU moyenne</div>
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
-                        {formatHardwareMetric(liveHardwareTelemetry.cpu_frequency_mhz?.average, 0, " MHz")}
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_frequency_mhz?.average, 0, " MHz")}
                       </div>
                     </div>
                     <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
                       <div className="text-[9px] text-white/40">RAM utilisée / totale</div>
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
-                        {formatHardwareGb(liveHardwareTelemetry.ram_used_bytes?.average)}
-                        <span className="text-xs font-normal text-white/35"> / {formatHardwareGb(liveHardwareTelemetry.ram_total_bytes)}</span>
+                        {formatHardwareGb(active.live_hardware_telemetry.ram_used_bytes?.average)}
+                        <span className="text-xs font-normal text-white/35"> / {formatHardwareGb(active.live_hardware_telemetry.ram_total_bytes)}</span>
                       </div>
                     </div>
                     <div className="rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
                       <div className="text-[9px] text-white/40">Température CPU moyenne</div>
                       <div className="mt-1 text-lg font-semibold tabular-nums text-white">
-                        {formatHardwareMetric(liveHardwareTelemetry.cpu_temperature_celsius?.average, 1, " °C")}
+                        {formatHardwareMetric(active.live_hardware_telemetry.cpu_temperature_celsius?.average, 1, " °C")}
                       </div>
                     </div>
                   </div>
-                  {liveHardwareTelemetry.gpus.length > 0 ? (
+                  {active.live_hardware_telemetry.gpus.length > 0 ? (
                     <div className="mt-3 grid gap-2 lg:grid-cols-2">
-                      {liveHardwareTelemetry.gpus.map((gpu) => (
+                      {active.live_hardware_telemetry.gpus.map((gpu) => (
                         <div key={gpu.index} className="rounded-lg border border-sky-200/10 bg-sky-200/[0.025] p-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-[10px] font-semibold text-white/85">
