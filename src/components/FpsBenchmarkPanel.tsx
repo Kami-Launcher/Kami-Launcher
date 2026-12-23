@@ -142,6 +142,27 @@ const FPS_RESULT_MODULE_GROUPS = [
     ["one_percent_low", "1 % low"], ["one_tenth_percent_low", "0,1 % low"],
     ["average_frame_time", "Frametime moyen"], ["p99_frame_time", "Frametime P99"],
   ] },
+  { label: "Latence et rendu · PresentMon", modules: [
+    ["MsRenderPresentLatency", "Latence rendu-présentation"], ["MsUntilDisplayed", "Délai avant affichage"],
+    ["MsInPresentAPI", "Temps dans Present API"], ["MsPCLatency", "Latence PC"],
+    ["MsAllInputToPhotonLatency", "Latence entrée-photon"], ["MsClickToPhotonLatency", "Latence clic-photon"],
+    ["MsInstrumentedLatency", "Latence instrumentée"], ["MsFlipDelay", "Délai Flip"],
+  ] },
+  { label: "CPU et GPU · PresentMon", modules: [
+    ["MsCPUBusy", "CPU occupé / frame"], ["MsCPUWait", "Attente CPU / frame"],
+    ["MsGPULatency", "Latence GPU / frame"], ["MsGPUTime", "Temps GPU / frame"],
+    ["MsGPUBusy", "GPU occupé / frame"], ["MsGPUWait", "Attente GPU / frame"],
+    ["MsVideoBusy", "Moteur vidéo occupé"], ["MsBetweenAppStart", "Intervalle entre images"],
+    ["MsBetweenDisplayChange", "Intervalle affichage"],
+  ] },
+  { label: "Matériel · CSV hardware", modules: [
+    ["hw_cpu_usage", "Utilisation CPU"], ["hw_cpu_frequency", "Fréquence CPU"],
+    ["hw_cpu_temperature", "Température CPU"], ["hw_ram_used", "RAM utilisée"],
+    ["hw_gpu_usage", "Utilisation GPU"], ["hw_gpu_temperature", "Température GPU"],
+    ["hw_gpu_power", "Puissance GPU"], ["hw_gpu_core_clock", "Fréquence GPU"],
+    ["hw_gpu_memory_clock", "Fréquence mémoire GPU"], ["hw_gpu_vram", "VRAM utilisée"],
+    ["hw_gpu_fan", "Ventilateur GPU"],
+  ] },
   { label: "Session", modules: [["duration", "Durée de la session"]] },
 ] as const;
 const FPS_RESULT_DEFAULT_MODULES = FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules.map(([id]) => id));
@@ -1005,6 +1026,31 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           {resultModules.includes("average_frame_time") && <ResultMetric label="Frametime moyen" value={`${displayedRecord.average_frame_time_ms.toFixed(2)} ms`} />}
           {resultModules.includes("p99_frame_time") && <ResultMetric label="99e percentile frametime" value={`${displayedRecord.p99_frame_time_ms.toFixed(2)} ms`} />}
           {resultModules.includes("duration") && <ResultMetric label="Durée de la session" value={formatDuration(displayedRecord.duration_secs)} />}
+          {FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules).filter(([id]) => !["average_fps","min_fps","max_fps","one_percent_low","one_tenth_percent_low","average_frame_time","p99_frame_time","duration"].includes(id) && resultModules.includes(id)).map(([id,label]) => {
+            if (id.startsWith("hw_")) {
+              const hw = displayedRecord.hardware_telemetry;
+              const gpu = hw?.gpus[0];
+              const metric = id === "hw_cpu_usage" ? hw?.cpu_usage_percent
+                : id === "hw_cpu_frequency" ? hw?.cpu_frequency_mhz
+                : id === "hw_cpu_temperature" ? hw?.cpu_temperature_celsius
+                : id === "hw_ram_used" ? hw?.ram_used_bytes
+                : id === "hw_gpu_usage" ? gpu?.usage_percent
+                : id === "hw_gpu_temperature" ? gpu?.temperature_celsius
+                : id === "hw_gpu_power" ? gpu?.power_watts
+                : id === "hw_gpu_core_clock" ? gpu?.core_clock_mhz
+                : id === "hw_gpu_memory_clock" ? gpu?.memory_clock_mhz
+                : id === "hw_gpu_vram" ? gpu?.memory_used_bytes
+                : gpu?.fan_percent;
+              if (!metric) return null;
+              const unit = id.includes("temperature") ? " °C" : id.includes("frequency") || id.includes("clock") ? " MHz" : id.includes("usage") || id.includes("fan") ? " %" : id.includes("power") ? " W" : " B";
+              const value = id === "hw_ram_used" || id === "hw_gpu_vram"
+                ? formatHardwareGb(metric.average)
+                : `${metric.average.toFixed(1)}${unit}`;
+              return <ResultMetric key={id} label={label} value={value} />;
+            }
+            const metric = displayedRecord.presentmon_metrics?.find((item) => item.name.toLowerCase() === id.toLowerCase());
+            return metric ? <ResultMetric key={id} label={label} value={`${metric.mean.toFixed(2)} ms`} /> : null;
+          })}
         </div>
       )}
 
