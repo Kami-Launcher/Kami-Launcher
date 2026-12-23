@@ -152,6 +152,7 @@ pub struct FpsHardwareTelemetrySummary {
     pub sample_count: usize,
     pub cpu_usage_percent: Option<FpsHardwareMetricStats>,
     pub cpu_frequency_mhz: Option<FpsHardwareMetricStats>,
+    pub cpu_temperature_celsius: Option<FpsHardwareMetricStats>,
     pub ram_used_bytes: Option<FpsHardwareMetricStats>,
     pub ram_total_bytes: Option<u64>,
     pub gpus: Vec<FpsHardwareGpuSummary>,
@@ -194,6 +195,7 @@ fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySum
     let timestamp_index = index_of("timestamp_ms")?;
     let cpu_usage_index = index_of("cpu_usage_percent");
     let cpu_frequency_index = index_of("cpu_frequency_mhz");
+    let cpu_temperature_index = index_of("cpu_temperature_celsius");
     let ram_used_index = index_of("ram_used_bytes");
     let ram_total_index = index_of("ram_total_bytes");
     let gpu_index = index_of("gpu_index");
@@ -223,6 +225,7 @@ fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySum
     let mut seen_timestamps = HashSet::<u64>::new();
     let mut cpu_usage = Vec::new();
     let mut cpu_frequency = Vec::new();
+    let mut cpu_temperature = Vec::new();
     let mut ram_used = Vec::new();
     let mut ram_total = None;
     let mut gpu_samples = HashMap::<u32, HardwareGpuSamples>::new();
@@ -237,6 +240,7 @@ fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySum
         if seen_timestamps.insert(timestamp) {
             if let Some(value) = read_number(&fields, cpu_usage_index) { cpu_usage.push(value); }
             if let Some(value) = read_number(&fields, cpu_frequency_index) { cpu_frequency.push(value); }
+            if let Some(value) = read_number(&fields, cpu_temperature_index) { cpu_temperature.push(value); }
             if let Some(value) = read_number(&fields, ram_used_index) { ram_used.push(value); }
             if let Some(value) = read_number(&fields, ram_total_index) {
                 if value >= 0.0 && value <= u64::MAX as f64 { ram_total = Some(value as u64); }
@@ -284,6 +288,7 @@ fn parse_hardware_telemetry_summary(csv: &str) -> Option<FpsHardwareTelemetrySum
         sample_count: seen_timestamps.len(),
         cpu_usage_percent: hardware_metric_stats(cpu_usage),
         cpu_frequency_mhz: hardware_metric_stats(cpu_frequency),
+        cpu_temperature_celsius: hardware_metric_stats(cpu_temperature),
         ram_used_bytes: hardware_metric_stats(ram_used),
         ram_total_bytes: ram_total,
         gpus,
