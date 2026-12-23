@@ -218,9 +218,54 @@ fn show_control_windows(app: &AppHandle) {
     for label in [DRAG_HANDLE_LABEL, RESIZE_HANDLE_LABEL] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.set_always_on_top(true);
+            let _ = window.set_ignore_cursor_events(false);
             let _ = window.show();
         }
     }
+
+    ensure_overlay_control_z_order_monitor(app);
+}
+
+static OVERLAY_CONTROL_Z_ORDER_MONITOR_STARTED: std::sync::OnceLock<()> =
+    std::sync::OnceLock::new();
+
+/// Games can change the foreground window's z-order when they start. Keep the
+/// two small interactive controls above the transparent stats window and
+/// restore them if a game or another fullscreen surface pushes them behind.
+fn ensure_overlay_control_z_order_monitor(app: &AppHandle) {
+    let app = app.clone();
+    let _ = OVERLAY_CONTROL_Z_ORDER_MONITOR_STARTED.get_or_init(|| {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+
+            let callback_app = app.clone();
+            if app.run_on_main_thread(move || {
+                let Some(overlay) = callback_app.get_webview_window(WINDOW_LABEL) else {
+                    return;
+                };
+
+                if !overlay.is_visible().unwrap_or(false) {
+                    hide_control_windows(&callback_app);
+                    return;
+                }
+
+                // Re-assert the handles last so they stay above the large
+                // click-through window, while the game keeps receiving input
+                // everywhere else on the screen.
+                for label in [DRAG_HANDLE_LABEL, RESIZE_HANDLE_LABEL] {
+                    if let Some(handle) = callback_app.get_webview_window(label) {
+                        let _ = handle.set_ignore_cursor_events(false);
+                        let _ = handle.set_always_on_top(true);
+                        if !handle.is_visible().unwrap_or(false) {
+                            let _ = handle.show();
+                        }
+                    }
+                }
+            }).is_err() {
+                break;
+            }
+        });
+    });
 }
 
 fn hide_control_windows(app: &AppHandle) {
