@@ -290,12 +290,15 @@ export function FpsStatsOverlay() {
     };
   }, []);
 
+  const gameOverlaySettings = active?.game_id
+    ? settings?.fps_overlay_game_overrides?.[active.game_id]
+    : undefined;
   const layout = useMemo(() => {
-    const source = settings?.fps_overlay_layout;
+    const source = gameOverlaySettings?.fps_overlay_layout ?? settings?.fps_overlay_layout;
     return Array.isArray(source) && source.length > 0
       ? source.slice(0, 8).map((row) => Array.isArray(row) && row.length > 0 ? row.slice(0, 8) : [""])
       : DEFAULT_LAYOUT;
-  }, [settings?.fps_overlay_layout]);
+  }, [gameOverlaySettings?.fps_overlay_layout, settings?.fps_overlay_layout]);
   const panelRef = useRef<HTMLElement | null>(null);
   const lastRequestedSizeRef = useRef<string>("");
 
@@ -339,8 +342,8 @@ export function FpsStatsOverlay() {
     };
   }, [overlayScale, settings?.fps_overlay_scale]);
 
-  const backgroundOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_background_opacity ?? 0.88));
-  const textOpacity = Math.min(1, Math.max(0.1, settings?.fps_overlay_text_opacity ?? 0.88));
+  const backgroundOpacity = Math.min(1, Math.max(0.1, gameOverlaySettings?.fps_overlay_background_opacity ?? settings?.fps_overlay_background_opacity ?? 0.88));
+  const textOpacity = Math.min(1, Math.max(0.1, gameOverlaySettings?.fps_overlay_text_opacity ?? settings?.fps_overlay_text_opacity ?? 0.88));
   const moduleValues = useMemo(() => active ? buildModuleValues(active) : {}, [active]);
   const visibleModuleCount = layout.reduce((count, row) => count + row.filter((id) => Boolean(id && moduleValues[id])).length, 0);
 
