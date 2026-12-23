@@ -1624,7 +1624,7 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
         capture.helper_stop_requested = true;
     }
 
-    for _ in 0..80 {
+    for _ in 0..120 {
         poll_helper_messages(capture);
         if capture.helper_exit_code.is_some() {
             return Ok(());
@@ -1636,7 +1636,7 @@ fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
     }
 
     Err(format!(
-        "Le helper FPS n'a pas confirmé l'arrêt de PresentMon après 8 secondes (session {}).",
+        "Le helper FPS n'a pas confirmé l'arrêt de PresentMon après 12 secondes (session {}).",
         capture.session_name
     ))
 }
