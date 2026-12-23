@@ -121,6 +121,8 @@ type FpsChartSeries = {
   id: string;
   label: string;
   frameTimesMs: number[];
+  elapsedPerPointMs: number[];
+  durationSecs: number;
 };
 
 const FPS_CHART_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d"];
@@ -135,11 +137,16 @@ function FpsTimelineChart({
   const usable = series
     .map((item) => {
       const frameTimesMs = item.frameTimesMs.filter((value) => Number.isFinite(value) && value > 0);
+      const elapsedPerPointMs = item.elapsedPerPointMs.length === frameTimesMs.length
+        && item.elapsedPerPointMs.every((value) => Number.isFinite(value) && value > 0)
+        ? item.elapsedPerPointMs
+        : frameTimesMs.map(() => (item.durationSecs * 1000) / Math.max(1, frameTimesMs.length));
       return {
         ...item,
         frameTimesMs,
+        elapsedPerPointMs,
         values: frameTimesMs.map((value) => metric === "fps" ? 1000 / value : value),
-        durationMs: frameTimesMs.reduce((sum, value) => sum + value, 0),
+        durationMs: elapsedPerPointMs.reduce((sum, value) => sum + value, 0),
       };
     })
     .filter((item) => item.values.length >= 2 && item.durationMs > 0);
@@ -200,7 +207,7 @@ function FpsTimelineChart({
           const color = FPS_CHART_COLORS[index % FPS_CHART_COLORS.length];
           let elapsedMs = 0;
           const points = item.values.map((value, pointIndex) => {
-            elapsedMs += item.frameTimesMs[pointIndex];
+            elapsedMs += item.elapsedPerPointMs[pointIndex];
             const x = left + (Math.min(elapsedMs, durationMs) / durationMs) * width;
             const y = bottom - (Math.min(axisMax, Math.max(0, value)) / axisMax) * height;
             return `${x.toFixed(1)},${y.toFixed(1)}`;
@@ -284,11 +291,15 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         id: active.id,
         label: active.preset_name || presetName || "Session en cours",
         frameTimesMs: active.live_frame_times_ms,
+        elapsedPerPointMs: active.live_frame_time_bucket_durations_ms,
+        durationSecs: Math.max(1, Math.floor((now - active.started_at_ms) / 1000)),
       }]
     : (compareRecords.length > 0 ? compareRecords : latest ? [latest] : []).map((record) => ({
         id: record.id,
         label: record.preset_name || "Preset non renseigné",
         frameTimesMs: record.frame_times_ms,
+        elapsedPerPointMs: record.frame_time_bucket_durations_ms,
+        durationSecs: record.duration_secs,
       }));
   const isSessionActive = active?.phase === "session";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
