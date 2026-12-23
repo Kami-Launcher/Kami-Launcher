@@ -1252,6 +1252,13 @@ fn start_elevated_presentmon_helper(
     let mut stream = stream.ok_or_else(|| {
         "Le helper FPS élevé ne s'est pas connecté. La demande UAC a peut-être été refusée ou annulée.".to_string()
     })?;
+
+    // The listener is nonblocking so we can poll for an elevated helper while
+    // the UAC prompt is open. On Windows, an accepted socket may retain that
+    // mode; explicitly switch it back before doing the blocking HELLO/READY
+    // handshake (the read timeout below is only effective in blocking mode).
+    stream.set_nonblocking(false)
+        .map_err(|error| format!("Configuration du canal IPC helper en mode bloquant impossible : {error}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(8)))
         .map_err(|error| error.to_string())?;
     stream.set_write_timeout(Some(Duration::from_secs(8)))
