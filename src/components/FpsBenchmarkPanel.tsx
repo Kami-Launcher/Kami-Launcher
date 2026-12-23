@@ -435,7 +435,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/45">Sessions</span>
           </div>
           <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-white/50">
-            Enregistre les frametimes, FPS moyens et 1% lows de tes vraies sessions de jeu. Les résultats restent stockés localement, par jeu.
+            Enregistre les FPS moyens, minimums et maximums, les 1% et 0,1% lows, ainsi que l'évolution des FPS au fil de tes vraies sessions de jeu. Les résultats restent stockés localement, par jeu.
           </p>
           <p className="mt-1 text-[10px] text-white/30">PresentMon · © Intel Corporation 2017–2024 · Licence MIT</p>
         </div>
