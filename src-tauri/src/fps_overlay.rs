@@ -75,7 +75,7 @@ fn set_fps_stats_overlay_visible_on_main(app: &AppHandle, visible: bool) -> Resu
         window
             .set_ignore_cursor_events(true)
             .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
-        place_overlay(app, &window);
+        place_overlay(app, &window, OVERLAY_WIDTH);
         window
             .show()
             .map_err(|error| format!("Affichage de l’overlay FPS impossible : {error}"))?;
