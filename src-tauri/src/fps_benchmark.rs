@@ -2785,6 +2785,24 @@ fn most_common_csv_value(csv: &str, requested_name: &str) -> Option<String> {
     counts.into_iter().max_by_key(|(_, count)| *count).map(|(value, _)| value)
 }
 
+fn append_hardware_stat_row(
+    output: &mut String,
+    name: &str,
+    stats: Option<&FpsHardwareMetricStats>,
+    unit: &str,
+) {
+    if let Some(stats) = stats {
+        append_csv_row(output, &[
+            name.to_string(),
+            stats.sample_count.to_string(),
+            report_number(Some(stats.min)),
+            report_number(Some(stats.average)),
+            report_number(Some(stats.max)),
+            unit.to_string(),
+        ]);
+    }
+}
+
 fn build_fps_report_csv(
     record: &FpsBenchmarkRecord,
     raw_csv: Option<&str>,
@@ -2951,24 +2969,9 @@ fn build_fps_report_csv(
         "average".to_string(), "max".to_string(), "unit".to_string(),
     ]);
     if let Some(hardware) = hardware.as_ref() {
-        let mut append_hardware_stat = |name: String, stats: Option<&FpsHardwareMetricStats>, unit: &str| {
-            if let Some(stats) = stats {
-                append_csv_row(&mut output, &[
-                    name,
-                    stats.sample_count.to_string(),
-                    report_number(Some(stats.min)),
-                    report_number(Some(stats.average)),
-                    report_number(Some(stats.max)),
-                    unit.to_string(),
-                ]);
-            }
-        };
-        append_hardware_stat("CPU usage".to_string(), hardware.cpu_usage_percent.as_ref(), "%");
-        append_hardware_stat("CPU frequency".to_string(), hardware.cpu_frequency_mhz.as_ref(), "MHz");
-        append_hardware_stat("RAM used".to_string(), hardware.ram_used_bytes.as_ref().map(|stats| {
-            // Converted below into a temporary summary to keep the CSV unit explicit.
-            stats
-        }), "bytes");
+        append_hardware_stat_row(&mut output, "CPU usage", hardware.cpu_usage_percent.as_ref(), "%");
+        append_hardware_stat_row(&mut output, "CPU frequency", hardware.cpu_frequency_mhz.as_ref(), "MHz");
+        append_hardware_stat_row(&mut output, "RAM used", hardware.ram_used_bytes.as_ref(), "bytes");
         if let Some(total) = hardware.ram_total_bytes {
             append_csv_row(&mut output, &[
                 "RAM total".to_string(), String::new(), String::new(),
@@ -2977,19 +2980,19 @@ fn build_fps_report_csv(
         }
         for gpu in &hardware.gpus {
             let prefix = format!("GPU{} {}", gpu.index, gpu.name.as_deref().unwrap_or("GPU"));
-            append_hardware_stat(format!("{prefix} utilization"), gpu.usage_percent.as_ref(), "%");
-            append_hardware_stat(format!("{prefix} temperature"), gpu.temperature_celsius.as_ref(), "°C");
-            append_hardware_stat(format!("{prefix} power"), gpu.power_watts.as_ref(), "W");
-            append_hardware_stat(format!("{prefix} core clock"), gpu.core_clock_mhz.as_ref(), "MHz");
-            append_hardware_stat(format!("{prefix} memory clock"), gpu.memory_clock_mhz.as_ref(), "MHz");
-            append_hardware_stat(format!("{prefix} VRAM used"), gpu.memory_used_bytes.as_ref(), "bytes");
+            append_hardware_stat_row(&mut output, &format!("{prefix} utilization"), gpu.usage_percent.as_ref(), "%");
+            append_hardware_stat_row(&mut output, &format!("{prefix} temperature"), gpu.temperature_celsius.as_ref(), "°C");
+            append_hardware_stat_row(&mut output, &format!("{prefix} power"), gpu.power_watts.as_ref(), "W");
+            append_hardware_stat_row(&mut output, &format!("{prefix} core clock"), gpu.core_clock_mhz.as_ref(), "MHz");
+            append_hardware_stat_row(&mut output, &format!("{prefix} memory clock"), gpu.memory_clock_mhz.as_ref(), "MHz");
+            append_hardware_stat_row(&mut output, &format!("{prefix} VRAM used"), gpu.memory_used_bytes.as_ref(), "bytes");
             if let Some(total) = gpu.memory_total_bytes {
                 append_csv_row(&mut output, &[
                     format!("{prefix} VRAM total"), String::new(), String::new(),
                     report_number(Some(total as f64)), String::new(), "bytes".to_string(),
                 ]);
             }
-            append_hardware_stat(format!("{prefix} fan"), gpu.fan_percent.as_ref(), "%");
+            append_hardware_stat_row(&mut output, &format!("{prefix} fan"), gpu.fan_percent.as_ref(), "%");
             if let Some(provider) = gpu.provider.as_deref() {
                 append_csv_row(&mut output, &[
                     format!("{prefix} sensor provider"), String::new(), String::new(),
