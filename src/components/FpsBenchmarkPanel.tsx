@@ -619,13 +619,13 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
           <div className="mb-1 flex items-center gap-2 font-semibold text-white"><Monitor className="h-4 w-4" />Windows uniquement</div>
           {environment?.message ?? "La capture native des frametimes est actuellement disponible uniquement sur Windows."}
         </div>
-        ) : isGameOverride ? (
+        ) : isGameOverride && !environment?.presentmon_installed ? (
           <div className="rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3.5">
             <div className="text-xs font-semibold text-white">PresentMon n’est pas installé</div>
             <p className="mt-1 text-[11px] leading-relaxed text-white/50">Pour enregistrer les performances de ce jeu, installe PresentMon depuis Paramètres → Performance.</p>
             <button type="button" onClick={onOpenPerformanceSettings} className="mt-3 text-[11px] font-semibold text-sky-200 underline underline-offset-4 hover:text-sky-100">Ouvrir Paramètres → Performance → Installer PresentMon</button>
           </div>
-        ) : (
+        ) : !isGameOverride ? (
           <div id="fps-presentmon-installation-target" className="rounded-xl border border-white/[0.08] bg-black/20 p-3.5 transition-all duration-500">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-white"><Download className="h-3.5 w-3.5 text-white/60" />Installation de PresentMon</div>
@@ -643,7 +643,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
               </button>
             </div>
           </div>
-        )}
+        ) : null}
       </section>
 
       {showOverlayControls && (
