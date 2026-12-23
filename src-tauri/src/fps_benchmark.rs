@@ -1500,6 +1500,11 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
         "--exclude_dropped".to_string(),
         "--track_pc_latency".to_string(),
         "--track_hw_measurements".to_string(),
+        "--track_frame_type".to_string(),
+        "--track_app_timing".to_string(),
+        "--track_gpu_video".to_string(),
+        "--track_hybrid_present".to_string(),
+        "--write_display_metadata".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
 
@@ -2445,7 +2450,8 @@ fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, 
 
     let ignored = [
         "processid", "threadid", "syncinterval", "presentflags",
-        "frameid", "appframeid", "pclframeid", "swapchainaddress",
+        "frameid", "appframeid", "pclframeid", "presentid",
+        "vidpnsourc e id", "vidpnsourceid", "layerindex", "swapchainaddress",
     ];
     let mut values_by_column = vec![Vec::<f64>::new(); columns.len()];
     for line in lines {
@@ -2563,7 +2569,17 @@ fn build_fps_report_csv(
     let pclatency = find_numeric_stat(&statistics, &["MsPCLatency", "PCLatency"]);
     let render_latency = find_numeric_stat(&statistics, &["MsRenderPresentLatency"]);
     let cpu_busy = find_numeric_stat(&statistics, &["MsCPUBusy", "CPUBusy"]);
+    let cpu_wait = find_numeric_stat(&statistics, &["MsCPUWait"]);
+    let between_app_start = find_numeric_stat(&statistics, &["MsBetweenAppStart"]);
+    let simulation_start = find_numeric_stat(&statistics, &["MsBetweenSimulationStart"]);
+    let gpu_latency = find_numeric_stat(&statistics, &["MsGPULatency"]);
+    let gpu_time = find_numeric_stat(&statistics, &["MsGPUTime"]);
     let gpu_busy = find_numeric_stat(&statistics, &["MsGPUBusy", "GPUBusy"]);
+    let gpu_wait = find_numeric_stat(&statistics, &["MsGPUWait"]);
+    let video_busy = find_numeric_stat(&statistics, &["VideoBusy", "MsVideoBusy"]);
+    let click_to_photon = find_numeric_stat(&statistics, &["MsClickToPhotonLatency"]);
+    let input_to_photon = find_numeric_stat(&statistics, &["MsAllInputToPhotonLatency"]);
+    let instrumented_latency = find_numeric_stat(&statistics, &["InstrumentedLatency", "MsInstrumentedLatency"]);
     let gpu0_util = find_numeric_stat(&statistics, &["GPU0 Util%", "GPU0Utilization", "GPUUtilization", "GPU Util %"]);
     let gpu0_temp = find_numeric_stat(&statistics, &["GPU0 Temp (C)", "GPU0Temperature", "GPUTemperature"]);
     let gpu0_clock = find_numeric_stat(&statistics, &["GPU0Clk(MHz)", "GPU0ClockMHz", "GPUClockMHz"]);
@@ -2656,7 +2672,17 @@ fn build_fps_report_csv(
         ("System RAM", report_text(ram.as_deref())),
         ("Motherboard", report_text(system.motherboard.as_deref())),
         ("Avg CPU Busy (ms/frame)", report_number(cpu_busy.map(|value| value.mean))),
+        ("Avg CPU Wait (ms/frame)", report_number(cpu_wait.map(|value| value.mean))),
+        ("Avg Between App Start (ms)", report_number(between_app_start.map(|value| value.mean))),
+        ("Avg Between Simulation Start (ms)", report_number(simulation_start.map(|value| value.mean))),
+        ("Avg GPU Latency (ms/frame)", report_number(gpu_latency.map(|value| value.mean))),
+        ("Avg GPU Time (ms/frame)", report_number(gpu_time.map(|value| value.mean))),
         ("Avg GPU Busy (ms/frame)", report_number(gpu_busy.map(|value| value.mean))),
+        ("Avg GPU Wait (ms/frame)", report_number(gpu_wait.map(|value| value.mean))),
+        ("Avg Video Busy (ms/frame)", report_number(video_busy.map(|value| value.mean))),
+        ("Click To Photon Latency (ms)", report_number(click_to_photon.map(|value| value.mean))),
+        ("All Input To Photon Latency (ms)", report_number(input_to_photon.map(|value| value.mean))),
+        ("Instrumented Latency (ms)", report_number(instrumented_latency.map(|value| value.mean))),
         ("Frame count", record.sample_count.to_string()),
         ("Preset", report_text(Some(&record.preset_name))),
     ];
