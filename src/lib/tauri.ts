@@ -147,6 +147,7 @@ export interface FpsBenchmarkActive {
   live_min_fps: number | null;
   live_max_fps: number | null;
   live_frame_times_ms: number[];
+  live_frame_time_bucket_durations_ms: number[];
 }
 
 export interface FpsBenchmarkEnvironment {
@@ -191,6 +192,7 @@ export interface FpsBenchmarkRecord {
   average_frame_time_ms: number;
   frame_time_source: string;
   frame_times_ms: number[];
+  frame_time_bucket_durations_ms: number[];
 }
 
 export const api = {
