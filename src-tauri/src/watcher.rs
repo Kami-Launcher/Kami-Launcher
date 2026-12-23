@@ -1167,13 +1167,11 @@ pub fn start_background_watcher(app: AppHandle) {
             let mut settings = load_settings(&app);
 
             // The overlay follows game lifecycle only on state transitions.
-            // Remember whether this watcher opened it so a manual overlay that
-            // predates the game session is not forcibly hidden when auto mode
-            // is disabled or the game closes.
+            // Remember whether this watcher queued its display so it can hide
+            // the same overlay when the game session ends.
             if settings.fps_overlay_auto_game && any_game_running && !was_game_running {
                 match crate::fps_overlay::schedule_fps_stats_overlay_visible(&app, true) {
-                    Ok(true) => fps_overlay_auto_shown_for_game = true,
-                    Ok(false) => {}
+                    Ok(()) => fps_overlay_auto_shown_for_game = true,
                     Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
                 }
             }
