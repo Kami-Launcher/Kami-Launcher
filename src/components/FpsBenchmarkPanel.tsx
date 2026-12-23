@@ -260,7 +260,7 @@ function FpsTimelineChart({
   );
 }
 
-export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; overlaySettings?: ReactNode }) {
+export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls = true }: { games: Game[]; overlaySettings?: ReactNode; showOverlayControls?: boolean }) {
   const { pick } = useI18n();
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
   const [mode, setMode] = useState<FpsRecordingConfig["mode"]>("full_session");
@@ -624,6 +624,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; o
         )}
       </section>
 
+      {showOverlayControls && (
       <section className="flex flex-col gap-4 rounded-2xl border border-sky-200/15 bg-sky-200/[0.025] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -649,6 +650,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; o
         </div>
         {overlaySettings}
       </section>
+      )}
 
       {environment?.supported && environment?.presentmon_installed && (
         <>
