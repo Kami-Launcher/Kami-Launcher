@@ -134,13 +134,16 @@ function FpsTimelineChart({
   metric: "fps" | "frametime";
 }) {
   const usable = series
-    .map((item) => ({
-      ...item,
-      values: item.frameTimesMs
-        .filter((value) => Number.isFinite(value) && value > 0)
-        .map((value) => metric === "fps" ? 1000 / value : value),
-    }))
-    .filter((item) => item.values.length >= 2);
+    .map((item) => {
+      const frameTimesMs = item.frameTimesMs.filter((value) => Number.isFinite(value) && value > 0);
+      return {
+        ...item,
+        frameTimesMs,
+        values: frameTimesMs.map((value) => metric === "fps" ? 1000 / value : value),
+        durationMs: frameTimesMs.reduce((sum, value) => sum + value, 0),
+      };
+    })
+    .filter((item) => item.values.length >= 2 && item.durationMs > 0);
 
   if (usable.length === 0) {
     return (
@@ -160,10 +163,10 @@ function FpsTimelineChart({
   const bottom = 126;
   const width = right - left;
   const height = bottom - top;
-  const duration = Math.max(1, ...usable.map((item) => item.durationSecs));
+  const durationMs = Math.max(1, ...usable.map((item) => item.durationMs));
   const timeTicks = [0, 1, 2, 3].map((tick) => ({
     x: left + (tick / 3) * width,
-    label: formatChartTime(duration * tick / 3),
+    label: formatChartTime(durationMs * tick / 3 / 1000),
   }));
 
   return (
@@ -196,8 +199,10 @@ function FpsTimelineChart({
         })}
         {usable.map((item, index) => {
           const color = FPS_CHART_COLORS[index % FPS_CHART_COLORS.length];
+          let elapsedMs = 0;
           const points = item.values.map((value, pointIndex) => {
-            const x = left + (pointIndex / (item.values.length - 1)) * width;
+            elapsedMs += item.frameTimesMs[pointIndex];
+            const x = left + (Math.min(elapsedMs, durationMs) / durationMs) * width;
             const y = bottom - (Math.min(axisMax, Math.max(0, value)) / axisMax) * height;
             return `${x.toFixed(1)},${y.toFixed(1)}`;
           }).join(" ");
