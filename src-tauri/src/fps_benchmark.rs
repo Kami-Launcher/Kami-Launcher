@@ -7,6 +7,10 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(target_os = "windows")]
+use std::io::Write;
+#[cfg(target_os = "windows")]
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -129,7 +133,13 @@ struct FpsBenchmarkHistory {
 
 struct ActiveCapture {
     active: FpsBenchmarkActive,
-    child: Child,
+    helper_stream: TcpStream,
+    helper_buffer: String,
+    helper_exit_code: Option<i32>,
+    helper_error: Option<String>,
+    helper_disconnected: bool,
+    helper_disconnected_since: Option<Instant>,
+    helper_stop_requested: bool,
     csv_path: PathBuf,
     diagnostics_path: PathBuf,
     executable_path: PathBuf,
@@ -808,56 +818,24 @@ fn spawn_capture(
         "Fichiers prévus: CSV={} diagnostics={}",
         csv_path.display(), diagnostics_path.display()
     );
-    let diagnostics_file = fs::File::create(&diagnostics_path).map_err(|error| {
-        fps_log!("capture.start", "ERREUR création log {}: {error}", diagnostics_path.display());
-        error.to_string()
-    })?;
-    let stdout_file = diagnostics_file.try_clone().map_err(|error| {
-        fps_log!("capture.start", "ERREUR duplication handle log: {error}");
-        error.to_string()
-    })?;
     let session_name = format!("KamiFPS-{}-{}", now_ms(), process.pid);
-    let mut command = quiet_command(&executable);
-    command.args([
-        "--process_id".to_string(), process.pid.to_string(),
-        "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
-        "--session_name".to_string(), session_name.clone(),
-        "--stop_existing_session".to_string(),
-        "--restart_as_admin".to_string(),
-    ]);
-    if duration_secs > 0 {
-        command.args(["--timed".to_string(), duration_secs.to_string()]);
-        command.arg("--terminate_after_timed");
-    }
-    if warmup_secs > 0 {
-        command.args(["--delay".to_string(), warmup_secs.to_string()]);
-    }
-    command.args([
-        "--terminate_on_proc_exit".to_string(),
-        "--no_console_stats".to_string(),
-        "--exclude_dropped".to_string(),
-    ]);
-    command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
-    let args = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
-    fps_log!(
-        "capture.spawn",
-        "Lancement: program={} args={args:?}",
-        command.get_program().to_string_lossy()
-    );
-    let child = match command.spawn() {
-        Ok(child) => {
-            fps_log!("capture.spawn", "PresentMon wrapper démarré PID={} session={session_name}", child.id());
-            child
-        }
+    fps_log!("capture.helper",
+        "Demande du Helper élevé: executable={} session={} game_pid={} csv={}",
+        executable.display(), session_name, process.pid, csv_path.display());
+    let helper_stream = match start_elevated_presentmon_helper(
+        &executable, process.pid, &csv_path, &diagnostics_path,
+        &session_name, duration_secs, warmup_secs,
+    ) {
+        Ok(stream) => stream,
         Err(error) => {
-            fps_log!("capture.spawn", "ERREUR spawn PresentMon: {error:?}");
+            fps_log!("capture.helper", "Démarrage Helper FPS impossible: {error}");
             let _ = fs::remove_file(&csv_path);
             let _ = fs::remove_file(&diagnostics_path);
-            return Err(format!("Démarrage de PresentMon impossible : {error}"));
+            return Err(error);
         }
     };
-    log_capture_file_state(&csv_path, &diagnostics_path, "juste après spawn");
-    log_diagnostics_file(&diagnostics_path, "juste après spawn");
+    log_capture_file_state(&csv_path, &diagnostics_path, "Helper administrateur prêt");
+    log_diagnostics_file(&diagnostics_path, "Helper administrateur prêt");
     let active = FpsBenchmarkActive {
         id: capture_id,
         comparison_id,
@@ -882,7 +860,13 @@ fn spawn_capture(
     );
     *slot = Some(ActiveCapture {
         active: active.clone(),
-        child,
+        helper_stream,
+        helper_buffer: String::new(),
+        helper_exit_code: None,
+        helper_error: None,
+        helper_disconnected: false,
+        helper_disconnected_since: None,
+        helper_stop_requested: false,
         csv_path,
         diagnostics_path,
         executable_path: executable.clone(),
@@ -954,185 +938,704 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
 }
 
 #[cfg(target_os = "windows")]
-fn find_presentmon_pids_for_session(session_name: &str, wrapper_pid: u32) -> Vec<u32> {
-    let session_key = session_name.to_ascii_lowercase();
-    fps_log!(
-        "process.find",
-        "Recherche du worker PresentMon élevé session={session_name:?} wrapper_pid={wrapper_pid}"
-    );
+#[derive(Debug, Serialize, Deserialize)]
+struct FpsCaptureHelperConfig {
+    port: u16,
+    token: String,
+    executable_path: String,
+    process_id: u32,
+    csv_path: String,
+    diagnostics_path: String,
+    session_name: String,
+    duration_secs: u32,
+    warmup_secs: u32,
+}
 
-    let snapshot = crate::proc_scan::ProcSnapshot::capture();
-    let mut pids: Vec<u32> = snapshot.entries
-        .into_iter()
-        .filter(|entry| entry.pid != wrapper_pid && entry.name.contains("presentmon"))
-        .filter(|entry| entry.haystacks.iter().any(|value| value.contains(&session_key)))
-        .map(|entry| entry.pid)
-        .collect();
+#[cfg(target_os = "windows")]
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
+}
 
-    if pids.is_empty() {
-        // WMI is a read-only fallback for elevated command lines that sysinfo cannot read.
-        let script = format!(
-            r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; $session = '{}'; Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match '(?i)^PresentMon(\.exe)?$' -and $_.CommandLine -and $_.CommandLine.IndexOf($session, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }} | ForEach-Object {{ [Console]::WriteLine([string]$_.ProcessId) }}"#,
-            session_key
-        );
-        match quiet_command(Path::new("powershell.exe"))
-            .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
-            .output()
-        {
-            Ok(output) if output.status.success() => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                pids.extend(
-                    stdout.lines()
-                        .filter_map(|line| line.trim().parse::<u32>().ok())
-                        .filter(|pid| *pid != wrapper_pid)
-                );
-                fps_log!("process.find", "Fallback WMI PIDs={pids:?}");
+#[cfg(target_os = "windows")]
+fn hex_decode(value: &str) -> Result<Vec<u8>, String> {
+    if value.len() % 2 != 0 {
+        return Err("Configuration helper hexadécimale invalide.".to_string());
+    }
+    let mut bytes = Vec::with_capacity(value.len() / 2);
+    for pair in value.as_bytes().chunks_exact(2) {
+        let digit = |byte: u8| -> Option<u8> {
+            match byte {
+                b'0'..=b'9' => Some(byte - b'0'),
+                b'a'..=b'f' => Some(byte - b'a' + 10),
+                b'A'..=b'F' => Some(byte - b'A' + 10),
+                _ => None,
             }
-            Ok(output) => fps_log!(
-                "process.find",
-                "Fallback WMI échec exit={:?} stderr={:?}",
-                output.status.code(),
-                String::from_utf8_lossy(&output.stderr)
-            ),
-            Err(error) => fps_log!("process.find", "PowerShell/WMI impossible: {error}"),
-        }
+        };
+        let high = digit(pair[0]).ok_or("Configuration helper hexadécimale invalide.")?;
+        let low = digit(pair[1]).ok_or("Configuration helper hexadécimale invalide.")?;
+        bytes.push((high << 4) | low);
     }
-
-    pids.sort_unstable();
-    pids.dedup();
-    fps_log!("process.find", "Workers PresentMon retenus pour {session_name}: {pids:?}");
-    pids
+    Ok(bytes)
 }
 
 #[cfg(target_os = "windows")]
-fn request_presentmon_console_close(process_id: u32) -> Result<(), String> {
-    // PresentMon's CTRL handler posts WM_QUIT to its main thread and then
-    // sleeps indefinitely. CTRL_BREAK has no system timeout, so that leaves
-    // its elevated process (and console window) alive after the CSV is flushed.
-    // Closing the console window instead raises CTRL_CLOSE_EVENT; Windows gives
-    // PresentMon its normal shutdown window, then tears down the stuck handler.
-    let script = format!(
-        r#"
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class KamiFpsConsoleSignal {{
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool FreeConsole();
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool AttachConsole(uint processId);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr GetConsoleWindow();
-    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool PostMessageW(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
-}}
-'@
-[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
-if (-not [KamiFpsConsoleSignal]::AttachConsole([uint32]{process_id})) {{
-    [Console]::Error.WriteLine("AttachConsole failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-    exit 10
-}}
-$window = [KamiFpsConsoleSignal]::GetConsoleWindow()
-if ($window -eq [IntPtr]::Zero) {{
-    [Console]::Error.WriteLine("GetConsoleWindow failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-    [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
-    exit 11
-}}
-if (-not [KamiFpsConsoleSignal]::PostMessageW($window, [uint32]0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {{
-    [Console]::Error.WriteLine("PostMessage(WM_CLOSE) failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error())
-    [KamiFpsConsoleSignal]::FreeConsole() | Out-Null
-    exit 12
-}}
-Start-Sleep -Milliseconds 100
-[KamiFpsConsoleSignal]::FreeConsole() | Out-Null
-exit 0
-"#
-    );
-
-    let output = quiet_command(Path::new("powershell.exe"))
-        .args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()])
-        .output()
-        .map_err(|error| format!("Impossible de demander la fermeture de la console PresentMon : {error}"))?;
-
-    if output.status.success() {
-        Ok(())
-    } else {
-        let details = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Err(format!(
-            "Fermeture de la console PresentMon PID {process_id} impossible : {}",
-            details.trim()
-        ))
-    }
+fn powershell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
 }
 
 #[cfg(target_os = "windows")]
-fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
-    match capture.child.try_wait() {
-        Ok(Some(status)) => {
-            fps_log!(
-                "stop.process",
-                "Wrapper PresentMon déjà terminé: PID={} exit={:?} success={}",
-                capture.child.id(), status.code(), status.success()
-            );
-            return Ok(());
-        }
-        Ok(None) => {}
-        Err(error) => {
-            fps_log!("stop.process", "try_wait wrapper PID={} : {error}", capture.child.id());
-        }
-    }
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(
+        algorithm: *mut std::ffi::c_void,
+        buffer: *mut u8,
+        buffer_length: u32,
+        flags: u32,
+    ) -> i32;
+}
 
-    // PresentMon uses ShellExecuteEx("runas") for its elevated worker. The child
-    // process is not owned by Rust's Child handle; signal that exact worker via
-    // its unique session name, then wait for the wrapper to report its exit.
-    let pids = find_presentmon_pids_for_session(&capture.session_name, capture.child.id());
-    if pids.is_empty() {
+#[cfg(target_os = "windows")]
+fn secure_helper_token() -> Result<String, String> {
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    let mut random = [0u8; 32];
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            random.as_mut_ptr(),
+            random.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    if status < 0 {
         return Err(format!(
-            "Impossible de retrouver le processus PresentMon élevé pour la session {}. Le wrapper est conservé actif pour éviter de laisser une capture orpheline.",
-            capture.session_name
+            "BCryptGenRandom a échoué (NTSTATUS 0x{:08X}).",
+            status as u32
         ));
     }
+    Ok(hex_encode(&random))
+}
 
-    let mut signal_errors = Vec::new();
-    for pid in pids {
-        match request_presentmon_console_close(pid) {
-            Ok(()) => fps_log!("stop.process", "WM_CLOSE envoyé à la console du worker PresentMon PID={pid}"),
-            Err(error) => {
-                fps_log!("stop.process", "Échec fermeture console PID={pid}: {error}");
-                signal_errors.push(error);
-            }
+#[cfg(target_os = "windows")]
+fn helper_send_line(stream: &mut TcpStream, line: &str) {
+    let _ = stream.write_all(line.as_bytes());
+    let _ = stream.write_all(b"\n");
+    let _ = stream.flush();
+}
+
+#[cfg(target_os = "windows")]
+struct PresentMonChildJob(*mut std::ffi::c_void);
+
+#[cfg(target_os = "windows")]
+impl Drop for PresentMonChildJob {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
         }
     }
+}
 
-    for attempt in 0..100 {
-        match capture.child.try_wait() {
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectBasicLimitInformation {
+    per_process_user_time_limit: i64,
+    per_job_user_time_limit: i64,
+    limit_flags: u32,
+    minimum_working_set_size: usize,
+    maximum_working_set_size: usize,
+    active_process_limit: u32,
+    affinity: usize,
+    priority_class: u32,
+    scheduling_class: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectIoCounters {
+    read_operation_count: u64,
+    write_operation_count: u64,
+    other_operation_count: u64,
+    read_transfer_count: u64,
+    write_transfer_count: u64,
+    other_transfer_count: u64,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct JobObjectExtendedLimitInformation {
+    basic_limit_information: JobObjectBasicLimitInformation,
+    io_info: JobObjectIoCounters,
+    process_memory_limit: usize,
+    job_memory_limit: usize,
+    peak_process_memory_used: usize,
+    peak_job_memory_used: usize,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateJobObjectW(
+        job_attributes: *const std::ffi::c_void,
+        name: *const u16,
+    ) -> *mut std::ffi::c_void;
+    fn SetInformationJobObject(
+        job: *mut std::ffi::c_void,
+        information_class: i32,
+        information: *const std::ffi::c_void,
+        information_length: u32,
+    ) -> i32;
+    fn AssignProcessToJobObject(
+        job: *mut std::ffi::c_void,
+        process: *mut std::ffi::c_void,
+    ) -> i32;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn attach_presentmon_child_job(child: &Child) -> Result<PresentMonChildJob, String> {
+    use std::os::windows::io::AsRawHandle;
+
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: i32 = 9;
+
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(format!("CreateJobObjectW a échoué : {}", std::io::Error::last_os_error()));
+    }
+
+    let information = JobObjectExtendedLimitInformation {
+        basic_limit_information: JobObjectBasicLimitInformation {
+            per_process_user_time_limit: 0,
+            per_job_user_time_limit: 0,
+            limit_flags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            minimum_working_set_size: 0,
+            maximum_working_set_size: 0,
+            active_process_limit: 0,
+            affinity: 0,
+            priority_class: 0,
+            scheduling_class: 0,
+        },
+        io_info: JobObjectIoCounters {
+            read_operation_count: 0,
+            write_operation_count: 0,
+            other_operation_count: 0,
+            read_transfer_count: 0,
+            write_transfer_count: 0,
+            other_transfer_count: 0,
+        },
+        process_memory_limit: 0,
+        job_memory_limit: 0,
+        peak_process_memory_used: 0,
+        peak_job_memory_used: 0,
+    };
+
+    let information_size = u32::try_from(std::mem::size_of::<JobObjectExtendedLimitInformation>())
+        .map_err(|error| format!("Taille Job Object invalide : {error}"))?;
+    let configured = unsafe {
+        SetInformationJobObject(
+            job,
+            JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+            &information as *const _ as *const std::ffi::c_void,
+            information_size,
+        )
+    };
+    if configured == 0 {
+        let error = std::io::Error::last_os_error();
+        unsafe { let _ = CloseHandle(job); }
+        return Err(format!("Configuration du Job Object impossible : {error}"));
+    }
+
+    let assigned = unsafe {
+        AssignProcessToJobObject(job, child.as_raw_handle() as *mut std::ffi::c_void)
+    };
+    if assigned == 0 {
+        let error = std::io::Error::last_os_error();
+        unsafe { let _ = CloseHandle(job); }
+        return Err(format!("Association de PresentMon au Job Object impossible : {error}"));
+    }
+
+    Ok(PresentMonChildJob(job))
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn FreeConsole() -> i32;
+    fn AttachConsole(process_id: u32) -> i32;
+    fn GetConsoleWindow() -> *mut std::ffi::c_void;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+extern "system" {
+    fn PostMessageW(window: *mut std::ffi::c_void, message: u32, w_param: usize, l_param: isize) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn helper_request_presentmon_console_close(process_id: u32) -> Result<(), String> {
+    // Attach to the exact child console and close it through the Windows
+    // console host. PresentMon receives CTRL_CLOSE_EVENT and can flush its CSV.
+    unsafe { let _ = FreeConsole(); }
+    if unsafe { AttachConsole(process_id) } == 0 {
+        return Err(format!("AttachConsole({process_id}) a échoué : {}", std::io::Error::last_os_error()));
+    }
+    let window = unsafe { GetConsoleWindow() };
+    if window.is_null() {
+        let error = std::io::Error::last_os_error();
+        unsafe { let _ = FreeConsole(); }
+        return Err(format!("GetConsoleWindow a échoué : {error}"));
+    }
+    let posted = unsafe { PostMessageW(window, 0x0010, 0, 0) };
+    let post_error = if posted == 0 { Some(std::io::Error::last_os_error()) } else { None };
+    unsafe { let _ = FreeConsole(); }
+    match post_error {
+        Some(error) => Err(format!("PostMessage(WM_CLOSE) a échoué : {error}")),
+        None => Ok(()),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn helper_stop_presentmon(
+    child: &mut Child,
+    executable: &Path,
+    session_name: &str,
+) -> Result<std::process::ExitStatus, String> {
+    match child.try_wait() {
+        Ok(Some(status)) => return Ok(status),
+        Ok(None) => {}
+        Err(error) => return Err(format!("Vérification du processus PresentMon impossible : {error}")),
+    }
+    match helper_request_presentmon_console_close(child.id()) {
+        Ok(()) => fps_log!("helper.stop", "WM_CLOSE envoyé à PresentMon PID={} session={}", child.id(), session_name),
+        Err(error) => fps_log!("helper.stop", "WM_CLOSE impossible PID={}: {error}; tentative ETW", child.id()),
+    }
+    for _ in 0..70 {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => return Err(format!("Attente de fermeture PresentMon impossible : {error}")),
+        }
+    }
+    let stop = quiet_command(executable)
+        .args(["--session_name", session_name, "--terminate_existing_session"])
+        .output()
+        .map_err(|error| format!("Impossible de demander l'arrêt ETW de PresentMon : {error}"))?;
+    fps_log!("helper.stop", "Fallback ETW session={} exit={:?} success={} stdout={:?} stderr={:?}",
+        session_name, stop.status.code(), stop.status.success(),
+        decode_presentmon_output(&stop.stdout), decode_presentmon_output(&stop.stderr));
+    for _ in 0..30 {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => return Err(format!("Attente après arrêt ETW impossible : {error}")),
+        }
+    }
+    fps_log!("helper.stop", "Arrêt de dernier recours du seul enfant PresentMon PID={}", child.id());
+    child.kill().map_err(|error| format!("Arrêt de dernier recours de PresentMon impossible : {error}"))?;
+    child.wait().map_err(|error| format!("Attente après arrêt de PresentMon impossible : {error}"))
+}
+
+#[cfg(target_os = "windows")]
+fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
+    let config_bytes = hex_decode(encoded_config)?;
+    let config: FpsCaptureHelperConfig = serde_json::from_slice(&config_bytes)
+        .map_err(|error| format!("Configuration du helper FPS invalide : {error}"))?;
+    let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, config.port);
+    let mut stream = TcpStream::connect_timeout(
+        &std::net::SocketAddr::V4(address),
+        Duration::from_secs(10),
+    ).map_err(|error| format!("Connexion IPC au launcher impossible : {error}"))?;
+    stream.set_nodelay(true).map_err(|error| error.to_string())?;
+    stream.set_read_timeout(Some(Duration::from_secs(20))).map_err(|error| error.to_string())?;
+    helper_send_line(&mut stream, &format!("HELLO|{}", config.token));
+
+    fn read_protocol_line(stream: &mut TcpStream) -> Result<String, String> {
+        let mut bytes = Vec::new();
+        loop {
+            let mut byte = [0u8; 1];
+            let count = stream.read(&mut byte)
+                .map_err(|error| format!("Réponse IPC du launcher impossible : {error}"))?;
+            if count == 0 {
+                return Err("Le launcher a fermé le canal IPC pendant le démarrage du helper.".to_string());
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            if byte[0] != b'\r' {
+                bytes.push(byte[0]);
+            }
+            if bytes.len() > 1024 {
+                return Err("Commande IPC de démarrage trop volumineuse.".to_string());
+            }
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+    if read_protocol_line(&mut stream)? != "GO" {
+        return Err("Le launcher a refusé la connexion IPC du helper FPS.".to_string());
+    }
+
+    let executable = PathBuf::from(&config.executable_path);
+    let diagnostics_path = PathBuf::from(&config.diagnostics_path);
+    let csv_path = PathBuf::from(&config.csv_path);
+    if !executable.is_file() {
+        let message = format!("Exécutable PresentMon introuvable : {}", executable.display());
+        helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
+        return Ok(2);
+    }
+
+    let diagnostics_file = fs::File::create(&diagnostics_path)
+        .map_err(|error| format!("Création du journal PresentMon impossible : {error}"))?;
+    let stdout_file = diagnostics_file.try_clone()
+        .map_err(|error| format!("Duplication du journal PresentMon impossible : {error}"))?;
+    let mut command = Command::new(&executable);
+    command.args([
+        "--process_id".to_string(), config.process_id.to_string(),
+        "--output_file".to_string(), csv_path.to_string_lossy().to_string(),
+        "--session_name".to_string(), config.session_name.clone(),
+        "--stop_existing_session".to_string(),
+    ]);
+    if config.duration_secs > 0 {
+        command.args(["--timed".to_string(), config.duration_secs.to_string()]);
+        command.arg("--terminate_after_timed");
+    }
+    if config.warmup_secs > 0 {
+        command.args(["--delay".to_string(), config.warmup_secs.to_string()]);
+    }
+    command.args([
+        "--terminate_on_proc_exit".to_string(),
+        "--no_console_stats".to_string(),
+        "--exclude_dropped".to_string(),
+    ]);
+    command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
+
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            let message = format!("Démarrage de PresentMon élevé impossible : {error}");
+            helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
+            return Ok(2);
+        }
+    };
+    // A closed Job Object terminates its assigned PresentMon process. This
+    // mirrors CapFrameX's KILL_ON_JOB_CLOSE protection against orphan captures.
+    let _presentmon_job = match attach_presentmon_child_job(&child) {
+        Ok(job) => {
+            fps_log!("helper.job", "PresentMon PID={} associé au Job Object de sécurité", child.id());
+            Some(job)
+        }
+        Err(error) => {
+            fps_log!("helper.job", "Job Object indisponible; le canal IPC reste le mécanisme de nettoyage : {error}");
+            None
+        }
+    };
+
+    // PresentMon exits within milliseconds when ETW access is denied. Like
+    // CapFrameX, require it to survive a short settle window before reporting ready.
+    for _ in 0..20 {
+        match child.try_wait() {
             Ok(Some(status)) => {
-                fps_log!(
-                    "stop.process",
-                    "Wrapper terminé après fermeture de la console en {} ms: exit={:?} success={}",
-                    (attempt + 1) * 100,
+                let details = fs::read(&diagnostics_path)
+                    .map(|bytes| decode_presentmon_output(&bytes))
+                    .unwrap_or_default();
+                let message = format!(
+                    "PresentMon a quitté pendant son démarrage (code {:?}). {}",
                     status.code(),
-                    status.success()
+                    details.trim()
                 );
-                return Ok(());
+                helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
+                return Ok(status.code().unwrap_or(2));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Err(error) => {
-                signal_errors.push(format!("try_wait wrapper impossible : {error}"));
+                let message = format!("Surveillance du démarrage PresentMon impossible : {error}");
+                helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(message.as_bytes())));
+                return Ok(2);
+            }
+        }
+    }
+
+    helper_send_line(&mut stream, &format!("READY|{}", child.id()));
+    stream.set_nonblocking(true).map_err(|error| error.to_string())?;
+    let mut command_buffer = Vec::new();
+    let mut stop_requested = false;
+
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                helper_send_line(&mut stream, &format!("EXIT|{}", status.code().unwrap_or(-1)));
+                return Ok(status.code().unwrap_or(0));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                helper_send_line(&mut stream, &format!("ERROR|{}", hex_encode(
+                    format!("Surveillance PresentMon impossible : {error}").as_bytes()
+                )));
+                return Err(error.to_string());
+            }
+        }
+
+        let mut incoming = [0u8; 512];
+        match stream.read(&mut incoming) {
+            Ok(0) => {
+                // Launcher disappeared: do not leave ETW recording in the background.
+                stop_requested = true;
+            }
+            Ok(count) => {
+                command_buffer.extend_from_slice(&incoming[..count]);
+                if command_buffer.len() > 4096 {
+                    fps_log!("helper.ipc", "Buffer de commande IPC trop volumineux; arrêt de sécurité.");
+                    stop_requested = true;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => {
+                fps_log!("helper.ipc", "Lecture IPC interrompue, arrêt de sécurité : {error}");
+                stop_requested = true;
+            }
+        }
+
+        while let Some(newline) = command_buffer.iter().position(|byte| *byte == b'\n') {
+            let command = String::from_utf8_lossy(&command_buffer[..newline]).into_owned();
+            command_buffer.drain(..=newline);
+            if command.trim().eq_ignore_ascii_case("STOP") {
+                stop_requested = true;
+            }
+        }
+
+        if stop_requested {
+            let status = helper_stop_presentmon(
+                &mut child,
+                &executable,
+                &config.session_name,
+            )?;
+            helper_send_line(&mut stream, &format!("EXIT|{}", status.code().unwrap_or(-1)));
+            return Ok(status.code().unwrap_or(0));
+        }
+
+        // Avoid busy-spinning while the parent is idle; check the elevated child
+        // frequently enough to report natural PresentMon exits promptly.
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn run_fps_capture_helper(encoded_config: &str) -> i32 {
+    match run_fps_capture_helper_inner(encoded_config) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("[KAMI-FPS-HELPER] {error}");
+            2
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn start_elevated_presentmon_helper(
+    executable: &Path,
+    process_id: u32,
+    csv_path: &Path,
+    diagnostics_path: &Path,
+    session_name: &str,
+    duration_secs: u32,
+    warmup_secs: u32,
+) -> Result<TcpStream, String> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .map_err(|error| format!("Création du canal IPC FPS impossible : {error}"))?;
+    listener.set_nonblocking(true)
+        .map_err(|error| format!("Configuration du canal IPC FPS impossible : {error}"))?;
+    let port = listener.local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
+
+    let token = secure_helper_token()?;
+    let config = FpsCaptureHelperConfig {
+        port,
+        token: token.clone(),
+        executable_path: executable.to_string_lossy().to_string(),
+        process_id,
+        csv_path: csv_path.to_string_lossy().to_string(),
+        diagnostics_path: diagnostics_path.to_string_lossy().to_string(),
+        session_name: session_name.to_string(),
+        duration_secs,
+        warmup_secs,
+    };
+    let config_bytes = serde_json::to_vec(&config)
+        .map_err(|error| format!("Sérialisation de la configuration helper impossible : {error}"))?;
+    let config_hex = hex_encode(&config_bytes);
+    let current_exe = std::env::current_exe()
+        .map_err(|error| format!("Chemin du launcher introuvable pour l'élévation : {error}"))?;
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; Start-Process -FilePath {} -ArgumentList @('--fps-capture-helper', {}) -Verb RunAs -WindowStyle Hidden",
+        powershell_quote(&current_exe.to_string_lossy()),
+        powershell_quote(&config_hex),
+    );
+    let launch = quiet_command(Path::new("powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script.as_str()])
+        .output()
+        .map_err(|error| format!("Impossible d'afficher la demande UAC pour PresentMon : {error}"))?;
+    if !launch.status.success() {
+        let details = format!(
+            "{}{}",
+            String::from_utf8_lossy(&launch.stdout),
+            String::from_utf8_lossy(&launch.stderr)
+        );
+        return Err(format!(
+            "Le lancement du helper administrateur a échoué. Vérifie que la demande UAC a été acceptée. {}",
+            details.trim()
+        ));
+    }
+
+    let mut stream = None;
+    for _ in 0..300 {
+        match listener.accept() {
+            Ok((connection, _)) => {
+                stream = Some(connection);
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) => {
+                return Err(format!("Acceptation de la connexion helper impossible : {error}"));
+            }
+        }
+    }
+    let mut stream = stream.ok_or_else(|| {
+        "Le helper FPS élevé ne s'est pas connecté. La demande UAC a peut-être été refusée ou annulée.".to_string()
+    })?;
+
+    // The listener is nonblocking so we can poll for an elevated helper while
+    // the UAC prompt is open. On Windows, an accepted socket may retain that
+    // mode; explicitly switch it back before doing the blocking HELLO/READY
+    // handshake (the read timeout below is only effective in blocking mode).
+    stream.set_nonblocking(false)
+        .map_err(|error| format!("Configuration du canal IPC helper en mode bloquant impossible : {error}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(8)))
+        .map_err(|error| error.to_string())?;
+    stream.set_write_timeout(Some(Duration::from_secs(8)))
+        .map_err(|error| error.to_string())?;
+
+    fn read_protocol_line(stream: &mut TcpStream) -> Result<String, String> {
+        let mut bytes = Vec::new();
+        loop {
+            let mut byte = [0u8; 1];
+            let count = stream.read(&mut byte)
+                .map_err(|error| format!("Lecture du protocole helper impossible : {error}"))?;
+            if count == 0 {
+                return Err("Le helper FPS a fermé la connexion pendant le handshake.".to_string());
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            if byte[0] != b'\r' {
+                bytes.push(byte[0]);
+            }
+            if bytes.len() > 32 * 1024 {
+                return Err("Message de handshake helper trop volumineux.".to_string());
+            }
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+    let hello = read_protocol_line(&mut stream)?;
+    if hello != format!("HELLO|{token}") {
+        return Err("Le jeton de sécurité IPC du helper FPS ne correspond pas.".to_string());
+    }
+    stream.write_all(b"GO\n").map_err(|error| error.to_string())?;
+    let ready = read_protocol_line(&mut stream)?;
+
+    if let Some(encoded_error) = ready.strip_prefix("ERROR|") {
+        let details = hex_decode(encoded_error)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_else(|_| "Diagnostic helper illisible.".to_string());
+        return Err(details);
+    }
+    if !ready.starts_with("READY|") {
+        return Err(format!("Réponse de démarrage helper inattendue : {ready}"));
+    }
+
+    stream.set_nonblocking(true).map_err(|error| error.to_string())?;
+    fps_log!("capture.helper", "Helper FPS administrateur prêt: {ready}, session={session_name}");
+    Ok(stream)
+}
+
+#[cfg(target_os = "windows")]
+fn poll_helper_messages(capture: &mut ActiveCapture) {
+    let mut bytes = [0u8; 4096];
+    loop {
+        match capture.helper_stream.read(&mut bytes) {
+            Ok(0) => {
+                capture.helper_disconnected = true;
+                capture.helper_disconnected_since.get_or_insert_with(Instant::now);
+                break;
+            }
+            Ok(count) => {
+                capture.helper_buffer.push_str(&String::from_utf8_lossy(&bytes[..count]));
+            }
+            Err(error) if matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+            ) => break,
+            Err(error) => {
+                fps_log!("capture.helper", "Lecture du canal helper impossible : {error}");
+                capture.helper_disconnected = true;
+                capture.helper_disconnected_since.get_or_insert_with(Instant::now);
                 break;
             }
         }
     }
 
+    while let Some(newline) = capture.helper_buffer.find('\n') {
+        let line = capture.helper_buffer[..newline].trim().to_string();
+        capture.helper_buffer.drain(..=newline);
+        if let Some(code) = line.strip_prefix("EXIT|").and_then(|value| value.parse::<i32>().ok()) {
+            capture.helper_exit_code = Some(code);
+            fps_log!("capture.helper", "Helper FPS terminé: exit={code}, session={}", capture.session_name);
+        } else if let Some(encoded_error) = line.strip_prefix("ERROR|") {
+            if let Ok(bytes) = hex_decode(encoded_error) {
+                let message = String::from_utf8_lossy(&bytes).into_owned();
+                fps_log!("capture.helper", "Erreur helper FPS: {message}");
+                capture.helper_error = Some(message);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn stop_presentmon_process(capture: &mut ActiveCapture) -> Result<(), String> {
+    poll_helper_messages(capture);
+    if capture.helper_exit_code.is_some() {
+        return Ok(());
+    }
+    if capture.helper_disconnected {
+        return Err("La connexion au helper FPS élevé est perdue ; impossible de confirmer l'arrêt de PresentMon.".to_string());
+    }
+
+    if !capture.helper_stop_requested {
+        capture.helper_stream.write_all(b"STOP\n")
+            .map_err(|error| format!("Envoi de la commande d'arrêt au helper impossible : {error}"))?;
+        capture.helper_stop_requested = true;
+    }
+
+    for _ in 0..80 {
+        poll_helper_messages(capture);
+        if capture.helper_exit_code.is_some() {
+            return Ok(());
+        }
+        if capture.helper_disconnected {
+            return Err("Le helper FPS s'est déconnecté avant de confirmer l'arrêt de PresentMon.".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
     Err(format!(
-        "PresentMon n'a pas confirmé la fermeture après WM_CLOSE (session {}). {}",
-        capture.session_name,
-        signal_errors.join(" | ")
+        "Le helper FPS n'a pas confirmé l'arrêt de PresentMon après 8 secondes (session {}).",
+        capture.session_name
     ))
 }
 
@@ -1153,7 +1656,7 @@ pub fn stop_fps_session_recording(app: AppHandle) -> Result<Option<FpsBenchmarkR
         };
         if let Some(mut capture) = capture {
             if let Err(error) = stop_presentmon_process(&mut capture) {
-                if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+                if capture.helper_exit_code.is_none() {
                     fps_log!("stop.session", "Capture conservée active: {error}");
                     *active_slot().lock().map_err(|_| "État benchmark verrouillé")? = Some(capture);
                     return Err(error);
@@ -1218,10 +1721,10 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
             Some(active) if active.active.id == capture_id => {
                 fps_log!(
                     "stop.begin",
-                    "Capture trouvée: game={:?} game_id={} phase={} pid={} process={:?} session={} csv={} presentmon_pid={}",
+                    "Capture trouvée: game={:?} game_id={} phase={} pid={} process={:?} session={} csv={} helper_exit={:?}",
                     active.active.game_name, active.active.game_id, active.active.phase,
                     active.active.process_id, active.active.process_name, active.session_name,
-                    active.csv_path.display(), active.child.id()
+                    active.csv_path.display(), active.helper_exit_code
                 );
             }
             Some(active) => {
@@ -1248,7 +1751,7 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
     log_diagnostics_file(&capture.diagnostics_path, "avant arrêt");
 
     if let Err(error) = stop_presentmon_process(&mut capture) {
-        if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+        if capture.helper_exit_code.is_none() {
             fps_log!("stop.process", "Capture conservée active pour nouvel essai: {error}");
             if let Ok(mut slot) = active_slot().lock() {
                 *slot = Some(capture);
@@ -1478,7 +1981,7 @@ pub fn cancel_fps_benchmark(app: AppHandle) -> Result<(), String> {
     if let Some(mut capture) = capture {
         #[cfg(target_os = "windows")]
         if let Err(error) = stop_presentmon_process(&mut capture) {
-            if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+            if capture.helper_exit_code.is_none() {
                 *active_slot().lock().map_err(|_| "État benchmark verrouillé")? = Some(capture);
                 return Err(error);
             }
@@ -1507,40 +2010,42 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
             fps_log!("finalize", "ERREUR verrouillage active_slot: {error}");
             "État benchmark verrouillé"
         })?;
-        let status = match slot.as_mut() {
+        let exit_code = match slot.as_mut() {
             Some(capture) => {
-                match capture.child.try_wait() {
-                    Ok(status) => status,
-                    Err(error) => {
-                        fps_log!(
-                            "finalize",
-                            "try_wait erreur pour capture={} wrapper_pid={} csv={}: {error:?}",
-                            capture.active.id, capture.child.id(), capture.csv_path.display()
-                        );
-                        return Err(error.to_string());
-                    }
+                poll_helper_messages(capture);
+                if capture.helper_exit_code.is_none()
+                    && capture.helper_disconnected_since.is_some_and(|since| since.elapsed() >= Duration::from_secs(5))
+                {
+                    capture.helper_exit_code = Some(-1);
+                    capture.helper_error.get_or_insert_with(|| {
+                        "Le Helper FPS a perdu sa connexion avant de confirmer l'arrêt de PresentMon.".to_string()
+                    });
                 }
+                capture.helper_exit_code
             }
             None => None,
         };
-        let Some(status) = status else { return Ok(()); };
-        let capture = slot.take().expect("status checked above");
+        let Some(exit_code) = exit_code else { return Ok(()); };
+        let capture = slot.take().expect("exit code checked above");
         drop(slot);
 
+        let success = exit_code == 0;
         fps_log!(
             "finalize",
-            "Processus PresentMon terminé: capture={} code={:?} success={} game={:?} pid={} phase={}",
-            capture.active.id, status.code(), status.success(),
+            "Helper PresentMon terminé: capture={} code={} success={} game={:?} pid={} phase={}",
+            capture.active.id, exit_code, success,
             capture.active.game_name, capture.active.process_id, capture.active.phase
         );
-        log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize_if_finished après sortie");
+        log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize_if_finished après sortie du helper");
         log_diagnostics_file(&capture.diagnostics_path, "finalize_if_finished");
 
-        if !status.success() {
-            let details = fs::read(&capture.diagnostics_path)
+        if !success {
+            let mut details = fs::read(&capture.diagnostics_path)
                 .map(|bytes| decode_presentmon_output(&bytes))
                 .unwrap_or_default();
-            let exit_code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "inconnu".to_string());
+            if details.trim().is_empty() {
+                details = capture.helper_error.clone().unwrap_or_default();
+            }
             fps_log!("finalize", "PresentMon code non nul={exit_code}, diagnostic={details:?}");
             if capture.active.phase == "session" {
                 let partial = if capture.csv_path.exists() {
@@ -1648,7 +2153,7 @@ pub fn stop_active_capture(app: &AppHandle) {
         if let Some(mut capture) = capture {
             if let Err(error) = stop_presentmon_process(&mut capture) {
                 fps_log!("stop.shutdown", "Arrêt PresentMon avec avertissement: {error}");
-                if matches!(capture.child.try_wait(), Ok(None) | Err(_)) {
+                if capture.helper_exit_code.is_none() {
                     fps_log!("stop.shutdown", "Le worker élevé peut s'arrêter seul lorsque le jeu se ferme.");
                     return;
                 }
