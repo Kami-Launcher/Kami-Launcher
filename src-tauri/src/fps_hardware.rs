@@ -9,7 +9,7 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sysinfo::System;
@@ -21,19 +21,35 @@ use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 #[cfg(target_os = "windows")]
 use nvml_wrapper::Nvml;
 
-pub fn start_hardware_sampler(path: PathBuf) -> Arc<AtomicBool> {
+pub struct HardwareSamplerHandle {
+    stop: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl HardwareSamplerHandle {
+    pub fn stop_and_join(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Drop for HardwareSamplerHandle {
+    fn drop(&mut self) {
+        self.stop_and_join();
+    }
+}
+
+pub fn start_hardware_sampler(path: PathBuf) -> HardwareSamplerHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
-
-    let spawn_result = thread::Builder::new()
+    let worker = thread::Builder::new()
         .name("kami-fps-hardware-telemetry".to_string())
-        .spawn(move || run_sampler(path, thread_stop));
-
-    if let Err(error) = spawn_result {
-        eprintln!("[KAMI-FPS][hardware] Impossible de démarrer l'échantillonneur: {error}");
-    }
-
-    stop
+        .spawn(move || run_sampler(path, thread_stop))
+        .map_err(|error| eprintln!("[KAMI-FPS][hardware] Impossible de démarrer l'échantillonneur: {error}"))
+        .ok();
+    HardwareSamplerHandle { stop, worker }
 }
 
 fn run_sampler(path: PathBuf, stop: Arc<AtomicBool>) {
