@@ -746,7 +746,7 @@ fn refresh_live_metrics(capture: &mut ActiveCapture) {
         capture.active.live_sample_count = frames.len();
         capture.active.live_average_fps = Some(metrics.average_fps);
         capture.active.live_one_percent_low_fps = Some(metrics.one_percent_low_fps);
-        capture.active.live_one_tenth_percent_low_fps = Some(metrics.one_tenth_percent_low_fps);
+        capture.active.live_one_tenth_percent_low_fps = metrics.one_tenth_percent_low_fps;
         capture.active.live_min_fps = Some(metrics.min_fps);
         capture.active.live_max_fps = Some(metrics.max_fps);
         let (frame_times, bucket_durations) = downsample_frame_times(&frames, MAX_CHART_SAMPLES);
@@ -2496,7 +2496,7 @@ fn parse_presentmon_csv(content: &str) -> Result<(Vec<f64>, String), String> {
         let fields = parse_csv_line(line);
         let key = swap_index.and_then(|index| fields.get(index)).cloned().unwrap_or_default();
 
-        let mut read_frame_time = |index: usize, all: &mut Vec<f64>, by_swapchain: &mut HashMap<String, Vec<f64>>| {
+        let read_frame_time = |index: usize, all: &mut Vec<f64>, by_swapchain: &mut HashMap<String, Vec<f64>>| {
             let Some(raw) = fields.get(index) else { return; };
             let Ok(value) = raw.parse::<f64>() else { return; };
             if !value.is_finite() || value <= 0.0 || value > 10_000.0 { return; }
@@ -2629,7 +2629,7 @@ mod tests {
 
         assert!((metrics.average_fps - (1000.0 / 10.01)).abs() < 0.001);
         assert!((metrics.one_percent_low_fps - (1000.0 / 11.0)).abs() < 0.001);
-        assert!((metrics.one_tenth_percent_low_fps - 50.0).abs() < 0.001);
+        assert!((metrics.one_tenth_percent_low_fps.unwrap() - 50.0).abs() < 0.001);
         assert!((metrics.min_fps - 50.0).abs() < 0.001);
         assert!((metrics.max_fps - 100.0).abs() < 0.001);
     }
