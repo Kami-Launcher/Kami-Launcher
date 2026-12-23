@@ -317,6 +317,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
       }));
   const liveHardwareTelemetry = active?.live_hardware_telemetry ?? displayedRecord?.hardware_telemetry ?? null;
   const isSessionActive = active?.phase === "session";
+  const isTemporaryOverlayActive = active?.phase === "overlay";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
 
   const refreshHistory = async (id = gameId) => {
@@ -696,21 +697,25 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                   {armed ? <span className="h-2 w-2 flex-none animate-pulse rounded-full bg-sky-300" /> : <span className="h-2 w-2 flex-none rounded-full bg-white/25" />}
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-white">
-                      {isSessionActive ? "Enregistrement en cours" : armed ? "Prêt pour la prochaine session" : "Enregistrement désactivé"}
+                      {isSessionActive ? "Enregistrement en cours" : isTemporaryOverlayActive ? "Overlay temporaire en cours" : armed ? "Prêt pour la prochaine session" : "Enregistrement désactivé"}
                     </div>
                     <div className="mt-0.5 text-[10px] text-white/40">
                       {isSessionActive
                         ? `${active?.game_name} · ${active?.preset_name || "Preset non renseigné"} · ${active?.process_name} · ${formatDuration(elapsedSecs)}`
-                        : armed
-                          ? waitForExit
-                            ? "En attente de la fermeture du jeu déjà ouvert"
-                            : selectedGame?.name ?? "Jeu sélectionné"
-                          : "Aucune session n'est actuellement enregistrée"}
+                        : isTemporaryOverlayActive
+                          ? `${active?.game_name} · Mesure en direct non enregistrée · suppression à la fermeture du jeu`
+                          : armed
+                            ? waitForExit
+                              ? "En attente de la fermeture du jeu déjà ouvert"
+                              : selectedGame?.name ?? "Jeu sélectionné"
+                            : "Aucune session n'est actuellement enregistrée"}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {isSessionActive ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isTemporaryOverlayActive ? (
+                    <span className="text-[10px] text-white/40">Aucun CSV ne sera conservé</span>
+                  ) : isSessionActive ? (
                     <button type="button" onClick={() => void stopRecording()} disabled={stopping} className="inline-flex h-9 items-center gap-2 rounded-lg bg-rose-300 px-3.5 text-[10px] font-semibold text-zinc-950 transition hover:bg-rose-200 disabled:opacity-50">
                       {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
                       Arrêter et enregistrer
