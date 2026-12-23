@@ -388,6 +388,38 @@ struct ActiveCapture {
 }
 
 static ACTIVE: OnceLock<Mutex<Option<ActiveCapture>>> = OnceLock::new();
+static OVERLAY_CAPTURE_ATTEMPTS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn overlay_capture_attempts() -> &'static Mutex<HashSet<String>> {
+    OVERLAY_CAPTURE_ATTEMPTS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn mark_overlay_capture_attempted(game_id: &str) {
+    if let Ok(mut attempts) = overlay_capture_attempts().lock() {
+        attempts.insert(game_id.to_string());
+    }
+}
+
+fn overlay_capture_was_attempted(game_id: &str) -> bool {
+    overlay_capture_attempts()
+        .lock()
+        .map(|attempts| attempts.contains(game_id))
+        .unwrap_or(false)
+}
+
+fn prune_overlay_capture_attempts(running_ids: &[String]) {
+    if let Ok(mut attempts) = overlay_capture_attempts().lock() {
+        attempts.retain(|game_id| running_ids.iter().any(|running| running == game_id));
+    }
+}
+
+fn discard_temporary_overlay_capture(mut capture: ActiveCapture) {
+    capture.hardware_sampler.stop_and_join();
+    for path in [&capture.csv_path, &capture.hardware_csv_path, &capture.diagnostics_path] {
+        let _ = fs::remove_file(path);
+    }
+    fps_log!("overlay.temporary", "Mesure temporaire supprimée game={:?} id={}", capture.active.game_name, capture.active.id);
+}
 
 fn collect_system_info() -> FpsBenchmarkSystemInfo {
     let system = System::new_all();
@@ -497,6 +529,14 @@ pub fn has_active_capture() -> bool {
     active_slot()
         .lock()
         .map(|slot| slot.is_some())
+        .unwrap_or(false)
+}
+
+/// True only for the non-persistent capture used to populate the overlay.
+pub fn has_temporary_overlay_capture() -> bool {
+    active_slot()
+        .lock()
+        .map(|slot| slot.as_ref().is_some_and(|capture| capture.active.phase == "overlay"))
         .unwrap_or(false)
 }
 
@@ -1360,7 +1400,7 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
         }).cloned())
         .or_else(|| processes.into_iter().next())
         .ok_or_else(|| "Le jeu est lancé, mais aucun processus de rendu correspondant n'a été détecté. Vérifie le chemin de son exécutable.".to_string())?;
-    spawn_capture(
+    let active = spawn_capture(
         app,
         &game,
         &process,
@@ -1369,7 +1409,36 @@ async fn start_armed_session(app: &AppHandle, config: &FpsRecordingConfig) -> Re
         config.preset_name.clone(),
         0,
         0,
-    )
+    )?;
+    mark_overlay_capture_attempted(&config.game_id);
+    Ok(active)
+}
+
+#[cfg(target_os = "windows")]
+async fn start_overlay_session(app: &AppHandle, game_id: &str) -> Result<FpsBenchmarkActive, String> {
+    let (game, processes) = matching_processes_for_game(app, game_id).await?;
+    let expected_exe = game.exe_path.as_deref().map(normalize_path);
+    let process = expected_exe
+        .as_ref()
+        .and_then(|expected| processes.iter().find(|process| {
+            process.executable_path.as_deref().map(normalize_path).as_ref() == Some(expected)
+        }).cloned())
+        .or_else(|| processes.into_iter().next())
+        .ok_or_else(|| "Le jeu est lancé, mais aucun processus de rendu correspondant n'a été détecté.".to_string())?;
+
+    let active = spawn_capture(
+        app,
+        &game,
+        &process,
+        "overlay".to_string(),
+        new_id(),
+        "Mesure temporaire".to_string(),
+        0,
+        0,
+    )?;
+    mark_overlay_capture_attempted(game_id);
+    fps_log!("overlay.temporary", "Mesure temporaire démarrée game={:?} game_id={} pid={}", active.game_name, active.game_id, active.process_id);
+    Ok(active)
 }
 
 #[cfg(target_os = "windows")]
@@ -2254,6 +2323,12 @@ fn stop_capture_after_game_exit(app: &AppHandle, capture_id: &str) {
         fps_log!("stop.process", "Le wrapper s'est terminé malgré l'avertissement: {error}");
     }
 
+    if capture.active.phase == "overlay" {
+        discard_temporary_overlay_capture(capture);
+        fps_log!("stop.end", "Mesure temporaire terminée sans entrée dans l'historique capture_id={capture_id}");
+        return;
+    }
+
     if capture.active.phase == "session" {
         if let Err(error) = disarm_recording(app) {
             fps_log!("stop.config", "ERREUR désarmement: {error}");
@@ -2335,10 +2410,20 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
     }
 
     let config = read_config(app).recording;
+    let settings = crate::storage::load_settings(app);
+    let temporary_overlay_enabled = settings.fps_overlay_show_on_game_launch;
+    prune_overlay_capture_attempts(running_ids);
     let active_snapshot = active_slot()
         .lock()
         .ok()
         .and_then(|slot| slot.as_ref().map(|capture| capture.active.clone()));
+
+    if config.armed && running_ids.iter().any(|id| id == &config.game_id) {
+        mark_overlay_capture_attempted(&config.game_id);
+    }
+    if let Some(active) = active_snapshot.as_ref().filter(|active| active.phase == "session") {
+        mark_overlay_capture_attempted(&active.game_id);
+    }
 
     if active_snapshot.is_some() || config.armed {
         fps_log!(
@@ -2369,7 +2454,7 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
                 return;
             };
             match slot.as_mut() {
-                Some(capture) if capture.active.phase == "session" => {
+                Some(capture) if capture.active.phase == "session" || capture.active.phase == "overlay" => {
                     log_new_presentmon_diagnostics(capture);
                     let id_running = running_ids.iter().any(|id| id == &capture.active.game_id);
                     let pid_running = running_pids.contains(&capture.active.process_id);
@@ -2380,7 +2465,10 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
                         running_pids,
                     );
                     let previous_missing_secs = capture.game_missing_since.map(|since| since.elapsed().as_secs_f64());
-                    let should_stop = update_game_presence(is_running, &mut capture.game_missing_since, Instant::now());
+                    let should_override_temporary = capture.active.phase == "overlay"
+                        && (config.armed || !temporary_overlay_enabled);
+                    let should_stop = should_override_temporary
+                        || update_game_presence(is_running, &mut capture.game_missing_since, Instant::now());
                     fps_log!(
                         "watch.presence",
                         "game={:?} game_id={} target_pid={} id_running={} pid_running={} combined_running={} previous_missing_secs={:?} should_stop={} next_missing_secs={:?}",
@@ -2418,6 +2506,25 @@ pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids
         }
     }
     if !config.armed {
+        if !temporary_overlay_enabled || running_ids.is_empty() || has_active_capture() {
+            return;
+        }
+
+        // Try each running library game once per launch. Failed elevation/process
+        // matches do not repeatedly prompt UAC every watcher tick.
+        #[cfg(target_os = "windows")]
+        for game_id in running_ids {
+            if overlay_capture_was_attempted(game_id) {
+                continue;
+            }
+            mark_overlay_capture_attempted(game_id);
+            match tauri::async_runtime::block_on(start_overlay_session(app, game_id)) {
+                Ok(_) => return,
+                Err(error) => {
+                    fps_log!("overlay.temporary", "Démarrage temporaire impossible game_id={game_id}: {error}");
+                }
+            }
+        }
         return;
     }
     let game_is_running = running_ids.iter().any(|id| id == &config.game_id);
@@ -2532,6 +2639,12 @@ fn finalize_if_finished(app: &AppHandle) -> Result<(), String> {
         );
         log_capture_file_state(&capture.csv_path, &capture.diagnostics_path, "finalize_if_finished après sortie du helper");
         log_diagnostics_file(&capture.diagnostics_path, "finalize_if_finished");
+
+        // Overlay-only data is intentionally ephemeral, including on helper errors.
+        if capture.active.phase == "overlay" {
+            discard_temporary_overlay_capture(capture);
+            return Ok(());
+        }
 
         if !success {
             let mut details = fs::read(&capture.diagnostics_path)
