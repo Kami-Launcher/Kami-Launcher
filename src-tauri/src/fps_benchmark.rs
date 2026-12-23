@@ -1387,39 +1387,91 @@ fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, n
 
 pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids: &[u32]) {
     if let Err(error) = finalize_if_finished(app) {
+        fps_log!("watch.finalize", "ERREUR finalisation automatique: {error}");
         let _ = app.emit("fps-recording-error", error);
     }
 
-    // Follow the launcher's canonical game-running result instead of polling
-    // the PresentMon target PID separately. Confirm disappearance on two
+    let config = read_config(app).recording;
+    let active_snapshot = active_slot()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|capture| capture.active.clone()));
+
+    if active_snapshot.is_some() || config.armed {
+        fps_log!(
+            "watch.tick",
+            "running_ids={running_ids:?} running_pids={running_pids:?} armed={} wait_for_exit={} config_game_id={:?} active={:?}",
+            config.armed,
+            config.wait_for_exit,
+            config.game_id,
+            active_snapshot.as_ref().map(|active| (
+                active.id.as_str(),
+                active.game_id.as_str(),
+                active.game_name.as_str(),
+                active.process_id,
+                active.process_name.as_str(),
+                active.phase.as_str()
+            ))
+        );
+    }
+
+    // Follow the launcher's canonical game-running result, paired with the
+    // exact PID selected for this capture. Confirm disappearance on two
     // consecutive watcher ticks to tolerate transient detection gaps.
     #[cfg(target_os = "windows")]
     {
         let should_stop = {
-            let Ok(mut slot) = active_slot().lock() else { return; };
+            let Ok(mut slot) = active_slot().lock() else {
+                fps_log!("watch.tick", "ERREUR verrouillage active_slot dans watcher");
+                return;
+            };
             match slot.as_mut() {
                 Some(capture) if capture.active.phase == "session" => {
+                    let id_running = running_ids.iter().any(|id| id == &capture.active.game_id);
+                    let pid_running = running_pids.contains(&capture.active.process_id);
                     let is_running = launcher_reports_capture_target_running(
                         &capture.active.game_id,
                         capture.active.process_id,
                         running_ids,
                         running_pids,
                     );
-                    if update_game_presence(is_running, &mut capture.game_missing_since, Instant::now()) {
+                    let previous_missing_secs = capture.game_missing_since.map(|since| since.elapsed().as_secs_f64());
+                    let should_stop = update_game_presence(is_running, &mut capture.game_missing_since, Instant::now());
+                    fps_log!(
+                        "watch.presence",
+                        "game={:?} game_id={} target_pid={} id_running={} pid_running={} combined_running={} previous_missing_secs={:?} should_stop={} next_missing_secs={:?}",
+                        capture.active.game_name,
+                        capture.active.game_id,
+                        capture.active.process_id,
+                        id_running,
+                        pid_running,
+                        is_running,
+                        previous_missing_secs,
+                        should_stop,
+                        capture.game_missing_since.map(|since| since.elapsed().as_secs_f64())
+                    );
+                    if should_stop {
                         Some(capture.active.id.clone())
                     } else {
                         None
                     }
                 }
-                _ => None,
+                Some(capture) => {
+                    fps_log!(
+                        "watch.presence",
+                        "Capture active phase={} id={} : le watcher running_ids n'arrête que les phases session",
+                        capture.active.phase, capture.active.id
+                    );
+                    None
+                }
+                None => None,
             }
         };
         if let Some(capture_id) = should_stop {
+            fps_log!("watch.presence", "Seuil absence atteint, arrêt capture_id={capture_id}");
             stop_capture_after_game_exit(app, &capture_id);
         }
     }
-
-    let config = read_config(app).recording;
     if !config.armed {
         return;
     }
