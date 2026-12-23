@@ -1052,6 +1052,10 @@ fn run_fps_capture_helper_inner(encoded_config: &str) -> Result<i32, String> {
     command.args([
         "--terminate_on_proc_exit".to_string(),
         "--no_console_stats".to_string(),
+        // Emit ETW buffer counters to the helper diagnostics log. This lets
+        // us distinguish an inactive ETW stream from PresentMon frame-state
+        // processing that receives events but never completes frame metrics.
+        "--track_etw_status".to_string(),
     ]);
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(diagnostics_file));
 
