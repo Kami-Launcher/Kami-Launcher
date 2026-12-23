@@ -2439,6 +2439,25 @@ fn percentile(sorted: &[f64], fraction: f64) -> Option<f64> {
     }
 }
 
+fn statistic_from_values(name: String, mut values: Vec<f64>) -> Option<NumericColumnStatistics> {
+    values.retain(|value| value.is_finite());
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    let count = values.len();
+    let mean = values.iter().sum::<f64>() / count as f64;
+    Some(NumericColumnStatistics {
+        name,
+        count,
+        min: values[0],
+        median: percentile(&values, 0.5)?,
+        mean,
+        p95: percentile(&values, 0.95)?,
+        max: values[count - 1],
+    })
+}
+
 fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, String> {
     let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
     let header = lines.next().ok_or("Le CSV PresentMon est vide.")?
@@ -2452,6 +2471,7 @@ fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, 
         "processid", "threadid", "syncinterval", "presentflags",
         "frameid", "appframeid", "pclframeid", "presentid",
         "vidpnsourceid", "layerindex", "swapchainaddress",
+        "allowstearing", "hybridpresent",
     ];
     let mut values_by_column = vec![Vec::<f64>::new(); columns.len()];
     for line in lines {
@@ -2468,25 +2488,30 @@ fn numeric_column_statistics(csv: &str) -> Result<Vec<NumericColumnStatistics>, 
         }
     }
 
+    let time_in_ms = columns.iter()
+        .position(|column| column.eq_ignore_ascii_case("TimeInMs"))
+        .and_then(|index| values_by_column.get(index))
+        .cloned()
+        .unwrap_or_default();
     let mut statistics = Vec::new();
-    for (name, mut values) in columns.into_iter().zip(values_by_column) {
-        if values.is_empty() {
+    for (name, values) in columns.into_iter().zip(values_by_column) {
+        if ignored.iter().any(|ignored_name| name.eq_ignore_ascii_case(ignored_name)) {
             continue;
         }
-        values.sort_by(f64::total_cmp);
-        let count = values.len();
-        let mean = values.iter().sum::<f64>() / count as f64;
-        let Some(median) = percentile(&values, 0.5) else { continue; };
-        let Some(p95) = percentile(&values, 0.95) else { continue; };
-        statistics.push(NumericColumnStatistics {
-            name,
-            count,
-            min: values[0],
-            median,
-            mean,
-            p95,
-            max: values[count - 1],
-        });
+        if let Some(statistic) = statistic_from_values(name, values) {
+            statistics.push(statistic);
+        }
+    }
+
+    // PresentMon's TimeInMs is a monotonic timestamp; FrameView-style elapsed
+    // TimeInSeconds is more useful for understanding the capture timeline.
+    if let Some(first_timestamp) = time_in_ms.first().copied() {
+        let elapsed_seconds = time_in_ms.iter()
+            .map(|timestamp| (timestamp - first_timestamp) / 1000.0)
+            .collect::<Vec<_>>();
+        if let Some(statistic) = statistic_from_values("TimeInSeconds".to_string(), elapsed_seconds) {
+            statistics.push(statistic);
+        }
     }
     Ok(statistics)
 }
@@ -2637,6 +2662,9 @@ fn build_fps_report_csv(
         ("MinPCLatency (ms)", report_number(pclatency.map(|value| value.min))),
         ("MaxPCLatency (ms)", report_number(pclatency.map(|value| value.max))),
         ("RenderPresentLatency (ms)", report_number(render_latency.map(|value| value.mean))),
+        ("All Input To Photon Latency (ms)", report_number(input_to_photon.map(|value| value.mean))),
+        ("Click To Photon Latency (ms)", report_number(click_to_photon.map(|value| value.mean))),
+        ("Instrumented Latency (ms)", report_number(instrumented_latency.map(|value| value.mean))),
         ("Min Present FPS", report_number(present_metrics.map(|value| value.min_fps))),
         ("Max Present FPS", report_number(present_metrics.map(|value| value.max_fps))),
         ("1% Low Present FPS", report_number(present_metrics.map(|value| value.one_percent_low_fps))),
@@ -3065,7 +3093,12 @@ mod tests {
         let presents = statistics.iter().find(|value| value.name == "MsBetweenPresents").unwrap();
         assert_eq!(presents.count, 2);
         assert_eq!(presents.mean, 18.0);
+        let elapsed = statistics.iter().find(|value| value.name == "TimeInSeconds").unwrap();
+        assert_eq!(elapsed.min, 0.0);
+        assert_eq!(elapsed.max, 0.002);
         assert!(!statistics.iter().any(|value| value.name == "ProcessID"));
+        assert!(!statistics.iter().any(|value| value.name == "SyncInterval"));
+        assert!(!statistics.iter().any(|value| value.name == "AllowsTearing"));
     }
 
     #[test]
