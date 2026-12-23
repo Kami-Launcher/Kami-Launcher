@@ -461,6 +461,17 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
     }
   };
 
+  const toggleCompareRecord = (recordId: string) => {
+    setSelectedCompareIds((current) => {
+      if (current.includes(recordId)) return current.filter((id) => id !== recordId);
+      if (current.length >= 5) {
+        setNotice({ kind: "info", message: "Tu peux comparer jusqu'à cinq presets à la fois." });
+        return current;
+      }
+      return [...current, recordId];
+    });
+  };
+
   const deleteRecord = async (record: FpsBenchmarkRecord) => {
     if (!window.confirm("Supprimer définitivement cet enregistrement FPS ?")) return;
     try {
@@ -544,6 +555,21 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                 </div>
               </div>
 
+              <label className="block text-[11px] font-medium text-white/50">
+                Preset graphique utilisé
+                <input
+                  value={presetName}
+                  onChange={(event) => setPresetName(event.target.value)}
+                  disabled={armed || !!active}
+                  maxLength={48}
+                  placeholder="Low, Medium, High, Ultra, Ray Tracing…"
+                  className="mt-2 h-10 w-full rounded-xl border border-white/10 bg-zinc-950/80 px-3 text-xs text-white outline-none placeholder:text-white/25 disabled:opacity-60"
+                />
+                <span className="mt-1 block text-[10px] font-normal text-white/30">
+                  Nomme le réglage avant d'armer la capture. Tu pourras ensuite comparer les sessions de ce jeu.
+                </span>
+              </label>
+
               {mode === "full_session" ? (
                 <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5">
                   <div className="flex items-start gap-2.5">
@@ -573,7 +599,7 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     </div>
                     <div className="mt-0.5 text-[10px] text-white/40">
                       {isSessionActive
-                        ? `${active?.game_name} · ${active?.process_name} · ${formatDuration(elapsedSecs)}`
+                        ? `${active?.game_name} · ${active?.preset_name || "Preset non renseigné"} · ${active?.process_name} · ${formatDuration(elapsedSecs)}`
                         : armed
                           ? waitForExit
                             ? "En attente de la fermeture du jeu déjà ouvert"
@@ -674,17 +700,76 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-semibold text-white">Historique des sessions · {selectedGame?.name ?? "Jeu"}</div>
+          <div className="text-xs font-semibold text-white">Historique des presets · {selectedGame?.name ?? "Jeu"}</div>
           <button type="button" onClick={() => void refreshHistory().catch((error) => setNotice({ kind: "error", message: String(error) }))} className="inline-flex items-center gap-1.5 text-[10px] text-white/40 transition hover:text-white">
             <RefreshCw className="h-3 w-3" />Actualiser
           </button>
         </div>
-        <FpsTimelineChart
-          record={latest}
-          liveMode={!!active}
-          liveValues={active?.live_frame_times_ms ?? []}
-          durationSecs={active ? elapsedSecs : latest?.duration_secs ?? 0}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[10px] text-white/40">
+            {compareRecords.length > 0
+              ? `${compareRecords.length} preset(s) sélectionné(s) pour comparaison`
+              : "Courbe de la dernière session"}
+          </div>
+          <div className="flex gap-1 rounded-lg border border-white/[0.07] bg-black/20 p-1">
+            <button type="button" onClick={() => setChartMetric("fps")} aria-pressed={chartMetric === "fps"} className={"rounded-md px-2.5 py-1.5 text-[9px] font-semibold " + (chartMetric === "fps" ? "bg-white text-zinc-950" : "text-white/45 hover:text-white")}>FPS</button>
+            <button type="button" onClick={() => setChartMetric("frametime")} aria-pressed={chartMetric === "frametime"} className={"rounded-md px-2.5 py-1.5 text-[9px] font-semibold " + (chartMetric === "frametime" ? "bg-white text-zinc-950" : "text-white/45 hover:text-white")}>Frametime</button>
+          </div>
+        </div>
+        <FpsTimelineChart series={chartSeries} metric={chartMetric} />
+        {compareRecords.length >= 2 && baselineRecord && (
+          <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-black/20">
+            <div className="border-b border-white/[0.07] px-3.5 py-3">
+              <div className="text-xs font-semibold text-white">Comparaison des presets</div>
+              <div className="mt-1 text-[10px] text-white/40">
+                Référence : {baselineRecord.preset_name || dateLabel(baselineRecord.created_at_ms)}. Les gains sont calculés par rapport à cette session.
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-[10px] tabular-nums">
+                <thead className="bg-white/[0.025] text-white/40">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Preset</th>
+                    <th className="px-3 py-2 text-right font-medium">Moyenne</th>
+                    <th className="px-3 py-2 text-right font-medium">Gain</th>
+                    <th className="px-3 py-2 text-right font-medium">1% low</th>
+                    <th className="px-3 py-2 text-right font-medium">0,1% low</th>
+                    <th className="px-3 py-2 text-right font-medium">Frametime moyen</th>
+                    <th className="px-3 py-2 text-right font-medium">P99</th>
+                    <th className="px-3 py-2 text-right font-medium">Stabilité</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compareRecords.map((record, index) => {
+                    const gain = baselineRecord.average_fps > 0
+                      ? ((record.average_fps - baselineRecord.average_fps) / baselineRecord.average_fps) * 100
+                      : 0;
+                    const stability = record.average_fps > 0
+                      ? (record.one_percent_low_fps / record.average_fps) * 100
+                      : 0;
+                    return (
+                      <tr key={record.id} className="border-t border-white/[0.05] text-white/70">
+                        <td className="px-3 py-2.5 font-semibold text-white">{record.preset_name || "Preset non renseigné"}</td>
+                        <td className="px-3 py-2.5 text-right">{formatFps(record.average_fps)}</td>
+                        <td className={"px-3 py-2.5 text-right font-semibold " + (index === 0 ? "text-white/35" : gain >= 0 ? "text-emerald-200" : "text-rose-200")}>
+                          {index === 0 ? "Référence" : `${gain > 0 ? "+" : ""}${gain.toFixed(1)}%`}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">{formatFps(record.one_percent_low_fps)}</td>
+                        <td className="px-3 py-2.5 text-right">{formatFps(record.one_tenth_percent_low_fps)}</td>
+                        <td className="px-3 py-2.5 text-right">{record.average_frame_time_ms.toFixed(2)} ms</td>
+                        <td className="px-3 py-2.5 text-right">{record.p99_frame_time_ms.toFixed(2)} ms</td>
+                        <td className="px-3 py-2.5 text-right">{stability.toFixed(1)}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t border-white/[0.05] px-3.5 py-2 text-[9px] text-white/35">
+              Stabilité = 1% low / FPS moyen. Gain = (FPS moyen du preset − FPS moyen de référence) / FPS moyen de référence.
+            </div>
+          </div>
+        )}
         {history.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-xs text-white/35">
             Aucune session FPS enregistrée pour ce jeu.
@@ -694,7 +779,12 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
             {history.slice(0, 12).map((record) => (
               <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-black/15 px-3.5 py-3">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-white/80">{dateLabel(record.created_at_ms)}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="text-[11px] font-medium text-white/80">{dateLabel(record.created_at_ms)}</div>
+                    <span className="rounded-full border border-sky-200/10 bg-sky-200/[0.04] px-2 py-0.5 text-[9px] text-sky-100/70">
+                      {record.preset_name || "Preset non renseigné"}
+                    </span>
+                  </div>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] tabular-nums text-white/40">
                     <span>{formatDuration(record.duration_secs)}</span>
                     <span>{record.sample_count.toLocaleString()} frames</span>
@@ -705,13 +795,24 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
                     <span>0,1% {formatFps(record.one_tenth_percent_low_fps)}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleCompareRecord(record.id)}
+                    aria-pressed={selectedCompareIds.includes(record.id)}
+                    disabled={!!active}
+                    className={"rounded-lg border px-2.5 py-2 text-[9px] font-semibold transition disabled:opacity-40 " + (selectedCompareIds.includes(record.id) ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.03] text-white/45 hover:text-white")}
+                  >
+                    {selectedCompareIds.includes(record.id) ? "Sélectionné" : "Comparer"}
+                  </button>
+                  <div className="flex items-center gap-3">
                   <div className="text-right text-[10px] tabular-nums">
                     <div className="font-semibold text-white/80">{formatFps(record.average_fps)} FPS</div>
                   </div>
                   <button type="button" onClick={() => void deleteRecord(record)} disabled={!!active} title="Supprimer l'enregistrement" className="rounded-lg p-2 text-white/30 transition hover:bg-rose-400/10 hover:text-rose-200 disabled:opacity-30">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
+                  </div>
                 </div>
               </div>
             ))}
