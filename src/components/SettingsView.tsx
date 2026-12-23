@@ -442,7 +442,7 @@ function FpsOverlayOptions({
         <div className="min-w-0">
           <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
           <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Démarre PresentMon pour afficher les FPS sans conserver de session. Les fichiers temporaires sont supprimés à la fermeture du jeu, sans créer de CSV dans l'historique. Cette option est suspendue dès que « Enregistrer la prochaine session » est armé. PresentMon doit être installé.
+            Démarre PresentMon pour afficher les FPS sans conserver de session : les fichiers temporaires sont supprimés à la fermeture du jeu, sans entrée dans l'historique. Si « Enregistrer la prochaine session » est armé, la vraie capture prend le relais et son CSV est conservé. PresentMon doit être installé.
           </p>
         </div>
         <CorbelSwitch
