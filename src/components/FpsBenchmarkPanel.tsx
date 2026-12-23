@@ -121,7 +121,6 @@ type FpsChartSeries = {
   id: string;
   label: string;
   frameTimesMs: number[];
-  durationSecs: number;
 };
 
 const FPS_CHART_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d"];
@@ -285,13 +284,11 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         id: active.id,
         label: active.preset_name || presetName || "Session en cours",
         frameTimesMs: active.live_frame_times_ms,
-        durationSecs: Math.max(1, Math.floor((now - active.started_at_ms) / 1000)),
       }]
     : (compareRecords.length > 0 ? compareRecords : latest ? [latest] : []).map((record) => ({
         id: record.id,
         label: record.preset_name || "Preset non renseigné",
         frameTimesMs: record.frame_times_ms,
-        durationSecs: record.duration_secs,
       }));
   const isSessionActive = active?.phase === "session";
   const elapsedSecs = isSessionActive ? Math.max(0, Math.floor((now - active.started_at_ms) / 1000)) : 0;
