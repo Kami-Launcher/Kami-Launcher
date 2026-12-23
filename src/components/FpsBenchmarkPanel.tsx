@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
@@ -259,7 +259,7 @@ function FpsTimelineChart({
   );
 }
 
-export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
+export function FpsBenchmarkPanel({ games, overlaySettings }: { games: Game[]; overlaySettings?: ReactNode }) {
   const { pick } = useI18n();
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
   const [mode, setMode] = useState<FpsRecordingConfig["mode"]>("full_session");
@@ -623,19 +623,31 @@ export function FpsBenchmarkPanel({ games }: { games: Game[] }) {
         )}
       </section>
 
-      <div className="flex items-center justify-start">
-        <button
-                    type="button"
-                    onClick={() => void toggleFpsOverlay()}
-                    disabled={fpsOverlayBusy}
-                    aria-pressed={fpsOverlayVisible}
-                    className={"inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold transition disabled:opacity-50 " + (fpsOverlayVisible ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white")}
-                    title="Afficher les statistiques FPS par-dessus le jeu"
-                  >
-                    {fpsOverlayBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Monitor className="h-3 w-3" />}
-                    {fpsOverlayVisible ? "Masquer l’overlay" : "Overlay en jeu"}
-                  </button>
-      </div>
+      <section className="flex flex-col gap-4 rounded-2xl border border-sky-200/15 bg-sky-200/[0.025] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Monitor className="h-4 w-4 text-sky-200" />
+              Overlay FPS
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              Contrôle son affichage et personnalise les statistiques visibles en jeu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void toggleFpsOverlay()}
+            disabled={fpsOverlayBusy}
+            aria-pressed={fpsOverlayVisible}
+            className={"inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-[10px] font-semibold transition disabled:opacity-50 " + (fpsOverlayVisible ? "border-sky-200/25 bg-sky-200/10 text-sky-100" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white")}
+            title="Afficher les statistiques FPS par-dessus le jeu"
+          >
+            {fpsOverlayBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Monitor className="h-3 w-3" />}
+            {fpsOverlayVisible ? "Masquer l’overlay" : "Afficher l’overlay"}
+          </button>
+        </div>
+        {overlaySettings}
+      </section>
 
       {environment?.supported && environment?.presentmon_installed && (
         <>
