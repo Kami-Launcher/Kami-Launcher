@@ -1,0 +1,86 @@
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+const WINDOW_LABEL: &str = "fps-stats-overlay";
+const OVERLAY_WIDTH: f64 = 432.0;
+const OVERLAY_HEIGHT: f64 = 188.0;
+const SCREEN_MARGIN: f64 = 18.0;
+
+fn place_overlay(app: &AppHandle, window: &WebviewWindow) {
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let scale = monitor.scale_factor().max(0.1);
+        let width = monitor.size().width as f64 / scale;
+        let x = (width - OVERLAY_WIDTH - SCREEN_MARGIN).max(SCREEN_MARGIN);
+        let _ = window.set_position(tauri::Position::Logical(
+            tauri::LogicalPosition::new(x, SCREEN_MARGIN),
+        ));
+    }
+}
+
+fn create_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
+    let window = WebviewWindowBuilder::new(
+        app,
+        WINDOW_LABEL,
+        WebviewUrl::App("index.html?fps-overlay=1".into()),
+    )
+    .title("Kami FPS Overlay")
+    .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    .max_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .focused(false)
+    .shadow(false)
+    .visible(false)
+    .build()
+    .map_err(|error| format!("Création de l’overlay FPS impossible : {error}"))?;
+
+    // The overlay must never steal mouse clicks from the game underneath it.
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
+    place_overlay(app, &window);
+    window
+        .show()
+        .map_err(|error| format!("Affichage de l’overlay FPS impossible : {error}"))?;
+    Ok(window)
+}
+
+#[tauri::command]
+pub fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        let visible = window
+            .is_visible()
+            .map_err(|error| format!("État de l’overlay FPS indisponible : {error}"))?;
+        if visible {
+            window
+                .hide()
+                .map_err(|error| format!("Masquage de l’overlay FPS impossible : {error}"))?;
+            return Ok(false);
+        }
+
+        window
+            .set_always_on_top(true)
+            .map_err(|error| format!("Activation du mode toujours au premier plan impossible : {error}"))?;
+        window
+            .set_ignore_cursor_events(true)
+            .map_err(|error| format!("Activation du mode clic traversant impossible : {error}"))?;
+        place_overlay(&app, &window);
+        window
+            .show()
+            .map_err(|error| format!("Affichage de l’overlay FPS impossible : {error}"))?;
+        return Ok(true);
+    }
+
+    create_overlay(&app)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn is_fps_stats_overlay_visible(app: AppHandle) -> bool {
+    app.get_webview_window(WINDOW_LABEL)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
+}
