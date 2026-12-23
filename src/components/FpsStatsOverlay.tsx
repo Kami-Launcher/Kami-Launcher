@@ -96,9 +96,11 @@ function buildModuleValues(active: FpsBenchmarkActive): Record<string, OverlayMo
   const osName = [active.system_info.os_name, active.system_info.os_version].filter(Boolean).join(" ");
   const phaseLabel = active.phase === "session"
     ? "Session complète"
-    : active.phase === "before"
-      ? "Avant optimisation"
-      : "Après optimisation";
+    : active.phase === "overlay"
+      ? "Overlay temporaire"
+      : active.phase === "before"
+        ? "Avant optimisation"
+        : "Après optimisation";
   const elapsedSecs = (Date.now() - active.started_at_ms) / 1000;
 
   return {
