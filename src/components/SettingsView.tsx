@@ -262,12 +262,18 @@ function cloneFpsOverlayLayout(layout?: string[][] | null): string[][] {
   });
 }
 
-function FpsOverlayOptions({
+export function FpsOverlayOptions({
   settings,
   onUpdatePreferences,
+  title = "Personnalisation avancée de l’overlay FPS",
+  scopeLabel = "Valeurs par défaut",
+  onReset,
 }: {
-  settings: AppSettings;
+  settings: Pick<AppSettings, "fps_overlay_auto_game" | "fps_overlay_show_on_game_launch" | "fps_overlay_background_opacity" | "fps_overlay_text_opacity" | "fps_overlay_layout">;
   onUpdatePreferences: (patch: Partial<LauncherPreferences>) => Promise<void>;
+  title?: string;
+  scopeLabel?: string;
+  onReset?: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<FpsOverlayDraft>(() => ({
     autoGame: settings.fps_overlay_auto_game ?? true,
@@ -415,14 +421,15 @@ function FpsOverlayOptions({
     <section className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-sm font-semibold text-white">Personnalisation avancée de l’overlay FPS</div>
+          <div className="text-sm font-semibold text-white">{title}</div>
           <p className="mt-1 text-xs text-white/45">
             Choisis les données, organise-les en lignes et colonnes, puis déplace les modules par glisser-déposer. La grille est mémorisée.
           </p>
         </div>
-        <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/55">
-          Thème du launcher
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/55">{scopeLabel}</span>
+          {onReset && <button type="button" onClick={() => void onReset()} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/65 transition hover:bg-white/[0.08]">Réinitialiser</button>}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
