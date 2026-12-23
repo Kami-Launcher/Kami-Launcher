@@ -27,7 +27,7 @@ use crate::launchers_local::{
 use crate::models::{
     AppSettings, BoostSettings, BoostStatus, CacheCleanResult, CaptureItem, CaptureSettings,
     CustomGame, DevicePlaytimeAnalytics, DiscordRpcStatus, Game, GameCollection, GameAchievementsSummary, GameDiscordRpcProfile,
-    GameDetails, PlaySession, PlaytimeAnalytics, PreferencesPayload,
+    GameDetails, PlaySession, PlaytimeAnalytics, PreferencesPayload, FpsOverlayGamePreferences,
     ProfileCustomization, ReplayStatus, ShareLinkResult, SteamSocialData,
 };
 use crate::optimizer;
@@ -1517,6 +1517,42 @@ pub fn update_preferences(
         "en" | "es" | "de" | "fr" | "pl" => preferences.language.trim().to_ascii_lowercase(),
         _ => "fr".to_string(),
     };
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn set_game_fps_overlay_preferences(
+    app: AppHandle,
+    game_id: String,
+    preferences: FpsOverlayGamePreferences,
+) -> Result<AppSettings, String> {
+    let game_id = game_id.trim().to_string();
+    if game_id.is_empty() {
+        return Err("Identifiant de jeu invalide".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.fps_overlay_game_overrides.insert(
+        game_id,
+        FpsOverlayGamePreferences {
+            fps_overlay_auto_game: preferences.fps_overlay_auto_game,
+            fps_overlay_show_on_game_launch: preferences.fps_overlay_show_on_game_launch,
+            fps_overlay_background_opacity: preferences.fps_overlay_background_opacity.clamp(0.10, 1.0),
+            fps_overlay_text_opacity: preferences.fps_overlay_text_opacity.clamp(0.10, 1.0),
+            fps_overlay_layout: sanitize_fps_overlay_layout(preferences.fps_overlay_layout),
+        },
+    );
+    save_settings_to_disk(&app, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn reset_game_fps_overlay_preferences(
+    app: AppHandle,
+    game_id: String,
+) -> Result<AppSettings, String> {
+    let mut settings = load_settings(&app);
+    settings.fps_overlay_game_overrides.remove(game_id.trim());
     save_settings_to_disk(&app, &settings)?;
     Ok(settings)
 }
