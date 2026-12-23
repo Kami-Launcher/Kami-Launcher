@@ -1204,7 +1204,7 @@ fn spawn_capture(
     log_capture_file_state(&csv_path, &diagnostics_path, "Helper administrateur prêt");
     log_diagnostics_file(&diagnostics_path, "Helper administrateur prêt");
     let active = FpsBenchmarkActive {
-        id: capture_id,
+        id: capture_id.clone(),
         comparison_id,
         game_id: game.id.clone(),
         game_name: game.name.clone(),
@@ -3067,7 +3067,7 @@ pub fn export_fps_benchmark_csv(
     let report = build_fps_report_csv(record, raw_csv.as_deref(), hardware_csv.as_deref(), &frames_file_name)?;
     fs::write(&output_path, report)
         .map_err(|error| format!("Écriture du rapport CSV impossible : {error}"))?;
-    if let Some(hardware_csv) = hardware_csv.as_ref() {
+    if hardware_csv.is_some() {
         fs::copy(&hardware_path, &hardware_export_path)
             .map_err(|error| format!("Copie de la télémétrie matérielle impossible : {error}"))?;
     }
@@ -3405,15 +3405,12 @@ mod tests {
         let statistics = numeric_column_statistics(csv).unwrap();
         let time = statistics.iter().find(|value| value.name == "TimeInSeconds").unwrap();
         assert_eq!(time.count, 3);
-        assert_eq!(time.min, 1.0);
-        assert_eq!(time.median, 2.0);
-        assert_eq!(time.max, 3.0);
+        assert_eq!(time.min, 0.0);
+        assert_eq!(time.median, 0.001);
+        assert_eq!(time.max, 0.002);
         let presents = statistics.iter().find(|value| value.name == "MsBetweenPresents").unwrap();
         assert_eq!(presents.count, 2);
         assert_eq!(presents.mean, 18.0);
-        let elapsed = statistics.iter().find(|value| value.name == "TimeInSeconds").unwrap();
-        assert_eq!(elapsed.min, 0.0);
-        assert_eq!(elapsed.max, 0.002);
         assert!(!statistics.iter().any(|value| value.name == "ProcessID"));
         assert!(!statistics.iter().any(|value| value.name == "SyncInterval"));
         assert!(!statistics.iter().any(|value| value.name == "AllowsTearing"));
