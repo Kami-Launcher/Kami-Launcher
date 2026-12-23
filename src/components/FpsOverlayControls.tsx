@@ -23,9 +23,10 @@ export function FpsOverlayDragHandle() {
     const persistPosition = () => {
       const latest = latestPositionRef.current;
       if (!latest) return;
+      // Movement events already keep the main window and both handles in
+      // sync. Persist only after the queued native moves have settled.
       moveQueueRef.current = moveQueueRef.current
         .catch(() => undefined)
-        .then(() => api.moveFpsStatsOverlayFromDragHandle(latest.x, latest.y))
         .then(() => api.saveFpsStatsOverlayPosition())
         .catch(() => undefined);
     };
