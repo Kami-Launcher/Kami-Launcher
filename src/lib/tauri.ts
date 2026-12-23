@@ -14,6 +14,7 @@ import type {
   GameDiscordRpcMode,
   GameDiscordRpcKamiArtwork,
   GameDiscordRpcKamiOption,
+  FpsOverlayGamePreferences,
   GameAchievementsSummary,
   GameDetails,
   GameSource,
@@ -389,6 +390,10 @@ export const api = {
   gameLauncherSignOut: () => invoke<void>("game_launcher_sign_out"),
   updatePreferences: (preferences: LauncherPreferences) =>
     invoke<AppSettings>("update_preferences", { preferences }),
+  setGameFpsOverlayPreferences: (gameId: string, preferences: FpsOverlayGamePreferences) =>
+    invoke<AppSettings>("set_game_fps_overlay_preferences", { gameId, preferences }),
+  resetGameFpsOverlayPreferences: (gameId: string) =>
+    invoke<AppSettings>("reset_game_fps_overlay_preferences", { gameId }),
   updateProfileCustomization: (profile: ProfileCustomization) =>
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
