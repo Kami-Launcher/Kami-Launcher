@@ -318,6 +318,8 @@ pub struct FpsBenchmarkRecord {
     pub system_info: FpsBenchmarkSystemInfo,
     #[serde(default)]
     pub hardware_telemetry: Option<FpsHardwareTelemetrySummary>,
+    #[serde(default)]
+    pub presentmon_metrics: Vec<NumericColumnStatistics>,
     pub sample_count: usize,
     pub average_fps: f64,
     pub one_percent_low_fps: f64,
@@ -2840,7 +2842,7 @@ pub fn delete_fps_benchmark_record(app: AppHandle, record_id: String) -> Result<
 
 
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct NumericColumnStatistics {
     name: String,
     count: usize,
@@ -3467,6 +3469,7 @@ fn build_record(
     );
     let csv = read_presentmon_csv_with_retry(csv_path)?;
     fps_log!("record.build", "CSV chargé: {} octets", csv.len());
+    let presentmon_metrics = numeric_column_statistics(&csv).unwrap_or_default();
     let (frame_times, source) = parse_presentmon_csv(&csv).map_err(|error| {
         fps_log!("record.build", "ERREUR parse_presentmon_csv: {error}");
         error
@@ -3512,6 +3515,7 @@ fn build_record(
         process_name: active.process_name.clone(),
         system_info: active.system_info.clone(),
         hardware_telemetry,
+        presentmon_metrics,
         sample_count: frame_times.len(),
         average_fps: metrics.average_fps,
         one_percent_low_fps: metrics.one_percent_low_fps,
