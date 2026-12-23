@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { GripHorizontal, MoveDiagonal2 } from "lucide-react";
+import { GripHorizontal, MoveDiagonal } from "lucide-react";
 import { api } from "../lib/tauri";
 
 const MIN_SCALE = 0.5;
