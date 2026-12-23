@@ -2396,7 +2396,7 @@ export function GameDossier({
         </div>
         {game && (
           <div className="mt-6 border-t border-white/[0.08] pt-6">
-            <FpsBenchmarkPanel key={game.id} games={[game]} showOverlayControls={false} />
+            <FpsBenchmarkPanel key={game.id} games={[game]} scope="game" showOverlayControls={false} />
           </div>
         )}
       </div>
