@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Game } from "../types";
 import { useI18n } from "../lib/i18n";
+import { useLocalPref } from "../lib/localPref";
 import {
   api,
   type FpsBenchmarkActive,
@@ -260,7 +261,7 @@ function FpsTimelineChart({
   );
 }
 
-export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls = true }: { games: Game[]; overlaySettings?: ReactNode; showOverlayControls?: boolean }) {
+export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls = true, scope = "defaults" }: { games: Game[]; overlaySettings?: ReactNode; showOverlayControls?: boolean; scope?: "defaults" | "game" }) {
   const { pick } = useI18n();
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
   const [mode, setMode] = useState<FpsRecordingConfig["mode"]>("full_session");
@@ -285,6 +286,9 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
   const [stopping, setStopping] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error" | "info"; message: string } | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [gameOverrides, setGameOverrides] = useLocalPref<Record<string, Partial<FpsRecordingConfig>>>("fps-benchmark-game-overrides", {});
+  const isGameOverride = scope === "game" && games.length === 1;
+  const overrideGameId = isGameOverride ? games[0].id : "";
 
   const selectedGame = games.find((game) => game.id === gameId) ?? null;
   const history = useMemo(
@@ -348,11 +352,13 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
       .then(async ([env, config, status]) => {
         if (!alive) return;
         setEnvironment(env);
-        setGameId(config.game_id || games[0]?.id || "");
-        setMode(config.mode);
-        setStartHotkey(config.start_hotkey);
-        setStopHotkey(config.stop_hotkey);
-        setPresetName(config.preset_name ?? "");
+        const defaults = config;
+        const override = isGameOverride ? gameOverrides[games[0].id] : undefined;
+        setGameId(isGameOverride ? games[0].id : (config.game_id || games[0]?.id || ""));
+        setMode(override?.mode ?? defaults.mode);
+        setStartHotkey(override?.start_hotkey ?? defaults.start_hotkey);
+        setStopHotkey(override?.stop_hotkey ?? defaults.stop_hotkey);
+        setPresetName(override?.preset_name ?? defaults.preset_name ?? "");
         setArmed(config.armed);
         setWaitForExit(config.wait_for_exit);
         setActive(status ?? null);
@@ -366,7 +372,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [games]);
+  }, [games, isGameOverride, gameOverrides]);
 
   useEffect(() => {
     setSelectedRecordId(null);
@@ -423,6 +429,12 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
     }
     setSaving(true);
     setNotice(null);
+    if (isGameOverride) {
+      setGameOverrides((previous) => ({
+        ...previous,
+        [gameId]: { mode, start_hotkey: startHotkey, stop_hotkey: stopHotkey, preset_name: presetName.trim() },
+      }));
+    }
     const config: FpsRecordingConfig = {
       game_id: gameId,
       mode,
@@ -658,7 +670,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/65">Enregistrement benchmark</div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/65">{isGameOverride ? "Enregistrement benchmark — réglages du jeu" : "Enregistrement benchmark — valeurs par défaut"}</div>
                   <p className="mt-1 text-[11px] text-white/40">Configuration, raccourcis et contrôle des sessions FPS.</p>
                   <p className="mt-1 text-[10px] font-medium text-white/45">
                     {isSessionActive ? "Enregistrement en cours" : isTemporaryOverlayActive ? "Overlay temporaire en cours" : armed ? "Prêt pour la prochaine session" : "Aucun enregistrement actif"}
