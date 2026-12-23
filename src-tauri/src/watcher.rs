@@ -1166,14 +1166,16 @@ pub fn start_background_watcher(app: AppHandle) {
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
             let fps_capture_active = crate::fps_benchmark::has_active_capture();
+            let fps_temporary_overlay_active = crate::fps_benchmark::has_temporary_overlay_capture();
+            let should_show_fps_overlay = any_game_running
+                && (
+                    (settings.fps_overlay_auto_game && fps_capture_active)
+                    || (settings.fps_overlay_show_on_game_launch && fps_temporary_overlay_active)
+                );
 
-            // Automatic game visibility is meaningful only while an FPS capture
-            // is actually running. An armed configuration alone must not show it.
-            if settings.fps_overlay_auto_game
-                && any_game_running
-                && fps_capture_active
-                && !fps_overlay_auto_shown_for_game
-            {
+            // The first option follows an active FPS recording/benchmark. The
+            // second follows the temporary, non-persistent game-launch capture.
+            if should_show_fps_overlay && !fps_overlay_auto_shown_for_game {
                 // Do not take ownership of an overlay the user already opened manually.
                 if !crate::fps_overlay::is_fps_stats_overlay_visible(app.clone()) {
                     match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
@@ -1182,10 +1184,8 @@ pub fn start_background_watcher(app: AppHandle) {
                         Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
                     }
                 }
-            } else if fps_overlay_auto_shown_for_game
-                && (!settings.fps_overlay_auto_game || !any_game_running || !fps_capture_active)
-            {
-                // Also hide when the FPS capture ends before the game closes.
+            } else if fps_overlay_auto_shown_for_game && !should_show_fps_overlay {
+                // Hide only the overlay that this watcher showed automatically.
                 // Keep retrying on later watcher ticks if the native hide fails.
                 match crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
                     Ok(_) => fps_overlay_auto_shown_for_game = false,
