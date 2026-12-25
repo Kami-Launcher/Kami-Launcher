@@ -5679,6 +5679,58 @@ pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
     })
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ReleaseNoteEntry {
+    pub tag_name: String,
+    pub name: String,
+    pub published_at: Option<String>,
+    pub html_url: String,
+    pub body: String,
+}
+
+#[tauri::command]
+pub async fn get_release_notes() -> Result<Vec<ReleaseNoteEntry>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|error| format!("Client HTTP erreur: {error}"))?;
+
+    let response = client
+        .get("https://api.github.com/repos/LeNomade75/Kami-Launcher/releases?per_page=30")
+        .header("User-Agent", "KamiLauncher-ReleaseNotes")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|error| format!("Chargement des notes de version impossible: {error}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!("GitHub API HTTP {}", response.status()));
+    }
+
+    let releases: Vec<serde_json::Value> = response
+        .json()
+        .await
+        .map_err(|error| format!("Réponse des versions invalide: {error}"))?;
+
+    Ok(releases.into_iter().filter_map(|release| {
+        // Draft and prerelease entries are not part of the public stable release history.
+        if release.get("draft").and_then(serde_json::Value::as_bool).unwrap_or(true)
+            || release.get("prerelease").and_then(serde_json::Value::as_bool).unwrap_or(false) {
+            return None;
+        }
+        Some(ReleaseNoteEntry {
+            tag_name: release.get("tag_name")?.as_str()?.to_string(),
+            name: release.get("name").and_then(serde_json::Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| release.get("tag_name").and_then(serde_json::Value::as_str).unwrap_or("Release"))
+                .to_string(),
+            published_at: release.get("published_at").and_then(serde_json::Value::as_str).map(str::to_string),
+            html_url: release.get("html_url")?.as_str()?.to_string(),
+            body: release.get("body").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+        })
+    }).collect())
+}
+
 #[tauri::command]
 pub async fn download_and_install_update(app: AppHandle, url: String, filename: String) -> Result<String, String> {
     let parsed_url = reqwest::Url::parse(&url)
