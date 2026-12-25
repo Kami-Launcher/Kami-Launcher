@@ -140,6 +140,20 @@ Ne pas placer les données de démonstration dans un stockage partagé entre tou
 
 Les données qui ne sont pas sauvegardées dans `localStorage` doivent être considérées comme temporaires. C'est actuellement le cas, notamment, de certaines captures et des identifiants de jeux simulés en cours d'exécution.
 
+
+### Instances Prism et gestion Modrinth
+
+L'interface de gestion d'une instance Prism est partagée avec l'application desktop et se trouve dans `src/components/GameDossier.tsx`. Elle expose notamment les onglets Mods, Resource Packs, Shader Packs, Worlds, Servers, Screenshots, Notes, Settings et Console.
+
+Dans la démo Web, les réponses Prism sont fournies par `website/src/web/tauri-core.ts` :
+
+- Les instances `demo-prism-better-mc` et `demo-prism-cobblemon` utilisent des données fictives : mods installés/désactivés, packs, shaders, mondes, serveurs, options et journaux.
+- La recherche Modrinth utilise un petit catalogue d'exemple local. Elle n'interroge pas l'API Modrinth.
+- L'ajout d'un projet, la suppression, l'activation/désactivation d'un mod, certaines mises à jour et l'édition des options/serveurs modifient les données de démonstration.
+- Ces modifications sont conservées dans le navigateur sous `kami-web-demo-prism-instances`. Elles ne modifient jamais les instances Prism présentes sur l'ordinateur du visiteur.
+- L'import de fichiers ou de mondes locaux, l'ouverture d'un dossier et la lecture de véritables captures/logs nécessitent l'application desktop ou un accès système absent du navigateur.
+
+Lorsqu'un écran Prism partagé ajoute une commande `api.*Prism*` ou `api.*Modrinth*`, mettre à jour le cas correspondant dans `invoke()` avec un retour conforme aux types de `src/types/index.ts`. Ne pas se contenter du fallback générique : une recherche doit afficher des résultats cohérents, et une action doit modifier l'état fictif ou annoncer clairement qu'elle est indisponible. Ne jamais présenter les données d'exemple comme les données réelles d'un joueur.
 ## 5. Événements et traitements asynchrones
 
 Le frontend partagé écoute des événements Tauri comme :
