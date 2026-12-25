@@ -1365,8 +1365,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = prismDemoState.logs[String(args.gameId ?? "")] ?? "Aucun journal de démonstration disponible.";
       break;
     case "upload_prism_instance_console_log":
-      result = "https://example.com/kami-demo-prism-console";
-      break;
+      throw new Error("L'envoi des journaux vers mclo.gs n'est pas disponible dans la démo Web.");
     case "get_prism_instance_servers":
       result = copyDemoValue(prismDemoState.servers[String(args.gameId ?? "")] ?? []);
       break;
