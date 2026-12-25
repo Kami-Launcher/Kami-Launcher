@@ -6,6 +6,10 @@ import type {
   GameSource,
   PluginInfo,
   PrismInstanceDetails,
+  PrismInstanceAsset,
+  PrismInstalledMod,
+  PrismModrinthProject,
+  PrismServerEntry,
   PlaytimeAnalytics,
   ReplayStatus,
   SteamProfile,
@@ -121,6 +125,15 @@ const defaultSettings: AppSettings = {
   default_sort: "recent",
   hide_unplayed_quick: false,
   minimize_on_launch: false,
+  fps_overlay_auto_game: true,
+  fps_overlay_show_on_game_launch: false,
+  fps_overlay_background_opacity: 0.88,
+  fps_overlay_text_opacity: 0.88,
+  fps_overlay_layout: [
+    ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+    ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+  ],
+  fps_overlay_scale: 1,
   process_poll_secs: 3,
   custom_heroes: {},
   custom_covers: {},
@@ -689,6 +702,182 @@ const prismDemoDetails: Record<string, PrismInstanceDetails> = {
   },
 };
 
+
+type PrismDemoState = {
+  details: Record<string, PrismInstanceDetails>;
+  disabledMods: Record<string, PrismInstalledMod[]>;
+  assets: Record<string, { resourcepacks: PrismInstanceAsset[]; shaderpacks: PrismInstanceAsset[] }>;
+  files: Record<string, Record<string, string[]>>;
+  servers: Record<string, PrismServerEntry[]>;
+  options: Record<string, string>;
+  config: Record<string, string>;
+  screenshots: Record<string, string[]>;
+  logs: Record<string, string>;
+};
+
+const PRISM_DEMO_STORAGE_KEY = "kami-web-demo-prism-instances";
+
+const prismModrinthCatalog: Record<"mods" | "resourcepacks" | "shaderpacks", PrismModrinthProject[]> = {
+  mods: [
+    { project_id: "jade", title: "Jade", description: "Affiche des informations utiles sur les blocs et les entités.", icon_url: null, downloads: 28400000, latest_version: "15.10.0" },
+    { project_id: "ferrite-core", title: "FerriteCore", description: "Réduit l'utilisation de mémoire de Minecraft.", icon_url: null, downloads: 18700000, latest_version: "7.0.2" },
+    { project_id: "modernfix", title: "ModernFix", description: "Optimisations de performances et corrections de chargement.", icon_url: null, downloads: 24600000, latest_version: "5.21.0" },
+    { project_id: "mouse-tweaks", title: "Mouse Tweaks", description: "Améliore la gestion des objets dans les interfaces.", icon_url: null, downloads: 12300000, latest_version: "2.26" },
+    { project_id: "journeymap", title: "JourneyMap", description: "Carte du monde, minimap et marqueurs.", icon_url: null, downloads: 36100000, latest_version: "6.0.0" },
+    { project_id: "entityculling", title: "Entity Culling", description: "Évite de rendre les entités invisibles à l'écran.", icon_url: null, downloads: 15800000, latest_version: "1.7.4" },
+    { project_id: "sodium", title: "Sodium", description: "Moteur de rendu optimisé pour Minecraft.", icon_url: null, downloads: 62000000, latest_version: "0.6.6" },
+    { project_id: "iris", title: "Iris Shaders", description: "Prise en charge des shaders avec Sodium.", icon_url: null, downloads: 31200000, latest_version: "1.8.8" },
+  ],
+  resourcepacks: [
+    { project_id: "faithful-32x", title: "Faithful 32x", description: "Textures Minecraft classiques en résolution 32×.", icon_url: null, downloads: 48200000, latest_version: "1.20.6" },
+    { project_id: "stay-true", title: "Stay True", description: "Une direction artistique fidèle à Minecraft, plus détaillée.", icon_url: null, downloads: 9600000, latest_version: "1.21" },
+    { project_id: "fresh-animations", title: "Fresh Animations", description: "Animations améliorées pour les créatures.", icon_url: null, downloads: 17400000, latest_version: "1.10" },
+    { project_id: "bare-bones", title: "Bare Bones", description: "Textures simples inspirées des bandes-annonces Minecraft.", icon_url: null, downloads: 8100000, latest_version: "1.21" },
+  ],
+  shaderpacks: [
+    { project_id: "complementary-reimagined", title: "Complementary Reimagined", description: "Éclairage et atmosphère améliorés, avec de nombreuses options.", icon_url: null, downloads: 22700000, latest_version: "r5.5.1" },
+    { project_id: "complementary-unbound", title: "Complementary Unbound", description: "Rendu visuel réaliste et effets avancés.", icon_url: null, downloads: 14900000, latest_version: "r5.5.1" },
+    { project_id: "bsl-shaders", title: "BSL Shaders", description: "Éclairage doux, eau et effets atmosphériques.", icon_url: null, downloads: 10800000, latest_version: "8.4.1" },
+    { project_id: "makeup-ultra-fast", title: "MakeUp - Ultra Fast", description: "Shader configurable conçu pour limiter son impact sur les performances.", icon_url: null, downloads: 7200000, latest_version: "9.2" },
+  ],
+};
+
+const prismLatestModVersions: Record<string, string> = {
+  embeddium: "0.3.32",
+  appleskin: "2.5.2",
+  sodium: "0.6.6",
+  "fabric-api": "0.111.0",
+};
+
+function createDefaultPrismDemoState(): PrismDemoState {
+  return {
+    details: JSON.parse(JSON.stringify(prismDemoDetails)) as Record<string, PrismInstanceDetails>,
+    disabledMods: {
+      "demo-prism-better-mc": [
+        { file_name: "journeymap-1.20.1-forge-5.10.3.jar", size_bytes: 8400000, title: "JourneyMap", description: "Carte du monde et minimap.", icon_url: null, project_url: "https://modrinth.com/mod/journeymap", version: "5.10.3", project_id: "journeymap" },
+      ],
+      "demo-prism-cobblemon": [],
+    },
+    assets: {
+      "demo-prism-better-mc": {
+        resourcepacks: [
+          { file_name: "Faithful-32x-1.20.1.zip", size_bytes: 18200000, title: "Faithful 32x", description: "Textures détaillées tout en conservant le style original.", icon_url: null, project_url: "https://modrinth.com/resourcepack/faithful-32x", version: "1.20.1", project_id: "faithful-32x" },
+        ],
+        shaderpacks: [
+          { file_name: "ComplementaryReimagined_r5.3.zip", size_bytes: 22600000, title: "Complementary Reimagined", description: "Éclairage retravaillé et atmosphère configurable.", icon_url: null, project_url: "https://modrinth.com/shader/complementary-reimagined", version: "r5.3", project_id: "complementary-reimagined" },
+        ],
+      },
+      "demo-prism-cobblemon": {
+        resourcepacks: [
+          { file_name: "StayTrue-1.21.zip", size_bytes: 12800000, title: "Stay True", description: "Textures affinées pour un style Minecraft naturel.", icon_url: null, project_url: "https://modrinth.com/resourcepack/stay-true", version: "1.21", project_id: "stay-true" },
+        ],
+        shaderpacks: [
+          { file_name: "ComplementaryUnbound_r5.4.zip", size_bytes: 25100000, title: "Complementary Unbound", description: "Éclairage et effets visuels avancés.", icon_url: null, project_url: "https://modrinth.com/shader/complementary-unbound", version: "r5.4", project_id: "complementary-unbound" },
+        ],
+      },
+    },
+    files: {
+      "demo-prism-better-mc": {
+        worlds: ["Survie — Vallée des pins", "Base coop — Montagnes"],
+        notes: ["README.txt", "instance-notes.txt"],
+        settings: ["options.txt", "instance.cfg"],
+      },
+      "demo-prism-cobblemon": {
+        worlds: ["Cobblemon — Ranch", "Exploration — Plaines"],
+        notes: ["README.txt", "instance-notes.txt"],
+        settings: ["options.txt", "instance.cfg"],
+      },
+    },
+    servers: {
+      "demo-prism-better-mc": [
+        { name: "Serveur communautaire", address: "play.example.net" },
+        { name: "Serveur privé", address: "mc.example.org:25565" },
+      ],
+      "demo-prism-cobblemon": [
+        { name: "Cobblemon Club", address: "cobblemon.example.net" },
+      ],
+    },
+    options: {
+      "demo-prism-better-mc": "gfxMode:1\nguiScale:0\nrenderDistance:16\nsimulationDistance:12\nmaxFps:144\nmipmapLevels:4\ngamma:0.15\nfullscreen:false\nenableVsync:true\nentityShadows:true\nbobView:true\nautoJump:false\nsoundCategory_master:1.0\nsoundCategory_music:0.7",
+      "demo-prism-cobblemon": "gfxMode:2\nguiScale:0\nrenderDistance:12\nsimulationDistance:10\nmaxFps:120\nmipmapLevels:4\ngamma:0.1\nfullscreen:false\nenableVsync:true\nentityShadows:true\nbobView:true\nautoJump:false\nsoundCategory_master:1.0\nsoundCategory_music:0.6",
+    },
+    config: {
+      "demo-prism-better-mc": "InstanceType=OneSix\nname=Better MC [FORGE]\niconKey=default\nnotes=Web preview sample instance",
+      "demo-prism-cobblemon": "InstanceType=OneSix\nname=Cobblemon Official Modpack\niconKey=default\nnotes=Web preview sample instance",
+    },
+    screenshots: {
+      "demo-prism-better-mc": [],
+      "demo-prism-cobblemon": [],
+    },
+    logs: {
+      "demo-prism-better-mc": "[17:42:08] [main/INFO]: Loading Minecraft 1.20.1 with Forge 47.3.0\n[17:42:09] [main/INFO]: Found 8 mod files\n[17:42:11] [Render thread/INFO]: Reloading ResourceManager: vanilla, mod_resources\n[17:42:13] [main/INFO]: Loaded 8 mods\n[17:42:14] [Render thread/INFO]: Sound engine started\n[17:42:15] [main/INFO]: Demo console — no local Minecraft process is connected.",
+      "demo-prism-cobblemon": "[17:42:08] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.5\n[17:42:09] [main/INFO]: Found 7 mod files\n[17:42:11] [Render thread/INFO]: Reloading ResourceManager: vanilla, mod_resources\n[17:42:13] [main/INFO]: Loaded 7 mods\n[17:42:14] [Render thread/INFO]: Sound engine started\n[17:42:15] [main/INFO]: Demo console — no local Minecraft process is connected.",
+    },
+  };
+}
+
+function readPrismDemoState(): PrismDemoState {
+  const fallback = createDefaultPrismDemoState();
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRISM_DEMO_STORAGE_KEY) || "null") as Partial<PrismDemoState> | null;
+    if (!saved || typeof saved !== "object") return fallback;
+    return {
+      ...fallback,
+      ...saved,
+      details: { ...fallback.details, ...(saved.details ?? {}) },
+      disabledMods: { ...fallback.disabledMods, ...(saved.disabledMods ?? {}) },
+      assets: { ...fallback.assets, ...(saved.assets ?? {}) },
+      files: { ...fallback.files, ...(saved.files ?? {}) },
+      servers: { ...fallback.servers, ...(saved.servers ?? {}) },
+      options: { ...fallback.options, ...(saved.options ?? {}) },
+      config: { ...fallback.config, ...(saved.config ?? {}) },
+      screenshots: { ...fallback.screenshots, ...(saved.screenshots ?? {}) },
+      logs: { ...fallback.logs, ...(saved.logs ?? {}) },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+let prismDemoState = readPrismDemoState();
+
+function persistPrismDemoState(): void {
+  try {
+    localStorage.setItem(PRISM_DEMO_STORAGE_KEY, JSON.stringify(prismDemoState));
+  } catch {
+    // Prism interactions remain available in memory if browser storage is unavailable or full.
+  }
+}
+
+function copyDemoValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function prismDemoFiles(gameId: string, section: string): string[] {
+  const details = prismDemoState.details[gameId];
+  if (!details) return [];
+  if (section === "mods") {
+    return [
+      ...details.mods.map((mod) => mod.file_name),
+      ...(prismDemoState.disabledMods[gameId] ?? []).map((mod) => mod.file_name + ".disabled"),
+    ];
+  }
+  if (section === "resourcepacks" || section === "shaderpacks") {
+    return (prismDemoState.assets[gameId]?.[section] ?? []).map((asset) => asset.file_name);
+  }
+  return [...(prismDemoState.files[gameId]?.[section] ?? [])];
+}
+
+function prismDemoAssetSection(section: string): "resourcepacks" | "shaderpacks" {
+  return section === "shaderpacks" ? "shaderpacks" : "resourcepacks";
+}
+
+function findPrismProject(section: string, projectId: string): PrismModrinthProject | undefined {
+  const key = section === "resourcepacks" || section === "shaderpacks" ? section : "mods";
+  return prismModrinthCatalog[key].find((project) => project.project_id === projectId);
+}
+
+
 const platformInfo = {
   os: "windows" as const,
   launchers: ["steam", "epic", "riot", "gog", "battlenet", "ubisoft", "ea", "rockstar", "xbox", "prism", "local"] as GameSource[],
@@ -880,6 +1069,95 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = plugins.map((item) => ({ ...item, platforms: [...item.platforms] }));
       break;
     }
+    // FPS / PresentMon: the browser has no access to native processes, drivers or files.
+    // Keep configuration interactive, but never report a real benchmark or overlay as running.
+    case "get_fps_benchmark_environment":
+      result = {
+        supported: false,
+        presentmon_installed: false,
+        presentmon_version: null,
+        presentmon_path: null,
+        installable: false,
+        active: null,
+        message: "Le benchmark FPS nécessite PresentMon et l'accès aux processus du système. Ces fonctions sont disponibles dans l'application desktop, pas dans la démo Web.",
+      };
+      break;
+    case "toggle_fps_stats_overlay":
+    case "is_fps_stats_overlay_visible":
+      result = false;
+      break;
+    case "set_fps_stats_overlay_interaction_active":
+    case "update_fps_stats_overlay_bounds":
+    case "save_fps_stats_overlay_bounds":
+      result = undefined;
+      break;
+    case "install_fps_benchmark_tool":
+      throw new Error("L'installation de PresentMon n'est pas disponible dans la démo Web. Utilise la version desktop de Kami Launcher.");
+    case "set_fps_benchmark_tool_path":
+      throw new Error("La sélection d'un exécutable local n'est pas disponible dans un navigateur. Configure PresentMon dans la version desktop.");
+    case "get_fps_recording_config": {
+      const fallback = {
+        game_id: "",
+        mode: "hotkeys",
+        start_hotkey: "CTRL+SHIFT+F9",
+        stop_hotkey: "CTRL+SHIFT+F10",
+        preset_name: "Default",
+        armed: false,
+        wait_for_exit: true,
+      };
+      try {
+        const saved = localStorage.getItem("kami-web-demo-fps-recording-config");
+        const parsed = saved ? JSON.parse(saved) as Record<string, unknown> : null;
+        result = parsed && typeof parsed === "object" ? { ...fallback, ...parsed } : fallback;
+      } catch {
+        result = fallback;
+      }
+      break;
+    }
+    case "save_fps_recording_config": {
+      const config = args.config && typeof args.config === "object"
+        ? args.config as Record<string, unknown>
+        : {};
+      const current = {
+        game_id: "",
+        mode: "hotkeys",
+        start_hotkey: "CTRL+SHIFT+F9",
+        stop_hotkey: "CTRL+SHIFT+F10",
+        preset_name: "Default",
+        armed: false,
+        wait_for_exit: true,
+      };
+      const next = { ...current, ...config };
+      try {
+        localStorage.setItem("kami-web-demo-fps-recording-config", JSON.stringify(next));
+      } catch {
+        // Keep the new config for this command even when browser storage is disabled.
+      }
+      result = next;
+      break;
+    }
+    case "stop_fps_session_recording":
+      result = null;
+      break;
+    case "get_fps_benchmark_processes":
+      result = [];
+      break;
+    case "start_fps_benchmark":
+      throw new Error("La mesure FPS réelle n'est pas disponible dans la démo Web : aucun processus de jeu ni PresentMon ne peut être piloté depuis le navigateur.");
+    case "cancel_fps_benchmark":
+      result = undefined;
+      break;
+    case "get_fps_benchmark_status":
+      result = null;
+      break;
+    case "get_fps_benchmark_history":
+      result = [];
+      break;
+    case "delete_fps_benchmark_record":
+      result = undefined;
+      break;
+    case "export_fps_benchmark_csv":
+      throw new Error("L'export CSV nécessite un accès au système de fichiers. Il est disponible dans la version desktop.");
     case "get_platform_info":
       result = platformInfo;
       break;
@@ -923,9 +1201,215 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "get_hd_backdrop":
       result = gameById(String(args.gameId ?? ""))?.hero_url ?? null;
       break;
-    case "get_prism_instance_details":
-      result = prismDemoDetails[String(args.gameId ?? "")] ?? null;
+    case "get_prism_instance_details": {
+      const details = prismDemoState.details[String(args.gameId ?? "")];
+      result = details ? copyDemoValue(details) : null;
       break;
+    }
+    case "get_prism_instance_mod_updates": {
+      const details = prismDemoState.details[String(args.gameId ?? "")];
+      const requestedMods = Array.isArray(args.mods) ? args.mods as PrismInstalledMod[] : details?.mods ?? [];
+      result = details?.modpack ? [] : requestedMods
+        .filter((mod) => Boolean(mod.project_id && prismLatestModVersions[mod.project_id] && mod.version !== prismLatestModVersions[mod.project_id]))
+        .map((mod) => mod.file_name);
+      break;
+    }
+    case "get_prism_instance_modpack_versions":
+      result = [];
+      break;
+    case "update_prism_instance_modpack":
+      throw new Error("La gestion de versions de modpack n'est pas activée pour les instances d'exemple.");
+    case "get_prism_instance_asset_metadata": {
+      const gameId = String(args.gameId ?? "");
+      const section = prismDemoAssetSection(String(args.section ?? ""));
+      result = copyDemoValue(prismDemoState.assets[gameId]?.[section] ?? []);
+      break;
+    }
+    case "get_prism_instance_files":
+      result = prismDemoFiles(String(args.gameId ?? ""), String(args.section ?? ""));
+      break;
+    case "get_prism_instance_screenshot_paths":
+      result = copyDemoValue(prismDemoState.screenshots[String(args.gameId ?? "")] ?? []);
+      break;
+    case "sync_all_prism_instance_screenshots":
+      result = [];
+      break;
+    case "read_prism_instance_text_file": {
+      const gameId = String(args.gameId ?? "");
+      const name = String(args.name ?? "");
+      const section = String(args.section ?? "");
+      result = section === "notes" && name === "README.txt"
+        ? "Instance de démonstration Kami Launcher\nLes données affichées sont fictives et stockées dans le navigateur."
+        : section === "notes"
+          ? "Notes de l'instance " + gameId + "\n\nConfiguration de démonstration — aucune donnée du PC n'est lue."
+          : "Fichier de démonstration : " + name + "\n\nCe contenu est un exemple local à la démo Web.";
+      break;
+    }
+    case "open_prism_instance_location":
+      result = undefined;
+      break;
+    case "delete_prism_instance_file": {
+      const gameId = String(args.gameId ?? "");
+      const section = String(args.section ?? "");
+      const name = String(args.name ?? "");
+      if (section === "mods") {
+        const baseName = name.replace(/\.disabled$/i, "");
+        const details = prismDemoState.details[gameId];
+        if (details) details.mods = details.mods.filter((mod) => mod.file_name !== name && mod.file_name !== baseName);
+        prismDemoState.disabledMods[gameId] = (prismDemoState.disabledMods[gameId] ?? []).filter((mod) => mod.file_name !== baseName && mod.file_name !== name);
+      } else if (section === "resourcepacks" || section === "shaderpacks") {
+        const key = prismDemoAssetSection(section);
+        prismDemoState.assets[gameId][key] = (prismDemoState.assets[gameId]?.[key] ?? []).filter((asset) => asset.file_name !== name);
+      } else if (section === "screenshots") {
+        prismDemoState.screenshots[gameId] = (prismDemoState.screenshots[gameId] ?? []).filter((file) => file.split(/[\\/]/).pop() !== name);
+      } else {
+        prismDemoState.files[gameId] = {
+          ...(prismDemoState.files[gameId] ?? {}),
+          [section]: (prismDemoState.files[gameId]?.[section] ?? []).filter((file) => file !== name),
+        };
+      }
+      persistPrismDemoState();
+      result = undefined;
+      break;
+    }
+    case "set_prism_instance_mod_enabled": {
+      const gameId = String(args.gameId ?? "");
+      const fileName = String(args.fileName ?? "");
+      const enabled = Boolean(args.enabled);
+      const details = prismDemoState.details[gameId];
+      if (!details) throw new Error("Instance Prism de démonstration introuvable.");
+      if (enabled) {
+        const baseName = fileName.replace(/\.disabled$/i, "");
+        const disabled = prismDemoState.disabledMods[gameId] ?? [];
+        const mod = disabled.find((item) => item.file_name === baseName);
+        if (!mod) throw new Error("Mod désactivé introuvable dans l'instance de démonstration.");
+        prismDemoState.disabledMods[gameId] = disabled.filter((item) => item.file_name !== baseName);
+        details.mods = [...details.mods, mod];
+      } else {
+        const mod = details.mods.find((item) => item.file_name === fileName);
+        if (!mod) throw new Error("Mod installé introuvable dans l'instance de démonstration.");
+        details.mods = details.mods.filter((item) => item.file_name !== fileName);
+        prismDemoState.disabledMods[gameId] = [...(prismDemoState.disabledMods[gameId] ?? []), mod];
+      }
+      details.modrinth_matched = details.mods.filter((mod) => Boolean(mod.project_id)).length;
+      persistPrismDemoState();
+      result = enabled ? "Mod activé dans l'instance de démonstration." : "Mod désactivé dans l'instance de démonstration.";
+      break;
+    }
+    case "search_prism_modrinth_projects": {
+      const section = String(args.section ?? "mods");
+      const key = section === "resourcepacks" || section === "shaderpacks" ? section : "mods";
+      const query = String(args.query ?? "").trim().toLocaleLowerCase();
+      result = prismModrinthCatalog[key]
+        .filter((project) => !query || [project.title, project.project_id, project.description ?? ""].join(" ").toLocaleLowerCase().includes(query))
+        .slice(0, 8)
+        .map((project) => ({ ...project }));
+      break;
+    }
+    case "install_prism_modrinth_project": {
+      const gameId = String(args.gameId ?? "");
+      const section = String(args.section ?? "mods");
+      const projectId = String(args.projectId ?? "");
+      const project = findPrismProject(section, projectId);
+      const details = prismDemoState.details[gameId];
+      if (!details || !project) throw new Error("Projet Modrinth indisponible dans le catalogue de démonstration.");
+      const version = project.latest_version ?? "1.0.0";
+      const safeId = project.project_id.replace(/[^a-z0-9-]/gi, "-").toLowerCase();
+      const loader = details.mod_loader?.split(" ")[0].toLowerCase() ?? "minecraft";
+      const sizeBytes = 1800000 + (project.downloads % 5000000);
+      if (section === "mods") {
+        if (details.mods.some((mod) => mod.project_id === project.project_id)) throw new Error("Ce mod est déjà présent dans l'instance.");
+        const mod: PrismInstalledMod = {
+          file_name: safeId + "-" + loader + "-" + version + ".jar",
+          size_bytes: sizeBytes,
+          title: project.title,
+          description: project.description,
+          icon_url: project.icon_url,
+          project_url: "https://modrinth.com/mod/" + project.project_id,
+          version,
+          project_id: project.project_id,
+        };
+        details.mods = [...details.mods, mod];
+        details.modrinth_matched = details.mods.filter((item) => Boolean(item.project_id)).length;
+      } else {
+        const key = prismDemoAssetSection(section);
+        const collection = prismDemoState.assets[gameId]?.[key] ?? [];
+        if (collection.some((asset) => asset.project_id === project.project_id)) throw new Error("Cet élément est déjà présent dans l'instance.");
+        const asset: PrismInstanceAsset = {
+          file_name: safeId + "-" + version + ".zip",
+          size_bytes: sizeBytes,
+          title: project.title,
+          description: project.description,
+          icon_url: project.icon_url,
+          project_url: "https://modrinth.com/" + (key === "shaderpacks" ? "shader/" : "resourcepack/") + project.project_id,
+          version,
+          project_id: project.project_id,
+        };
+        prismDemoState.assets[gameId] = prismDemoState.assets[gameId] ?? { resourcepacks: [], shaderpacks: [] };
+        prismDemoState.assets[gameId][key] = [...collection, asset];
+      }
+      details.size_on_disk += sizeBytes;
+      persistPrismDemoState();
+      result = project.title + " ajouté à l'instance de démonstration.";
+      break;
+    }
+    case "import_prism_instance_file":
+      throw new Error("L'import de fichiers locaux nécessite un sélecteur natif, indisponible dans la démo Web.");
+    case "import_prism_instance_world":
+      throw new Error("L'import de mondes depuis le disque est disponible dans l'application desktop, pas dans la démo Web.");
+    case "backup_prism_instance_world":
+      result = "Sauvegarde de démonstration créée (aucun fichier local n'a été écrit).";
+      break;
+    case "read_prism_instance_options":
+      result = prismDemoState.options[String(args.gameId ?? "")] ?? "";
+      break;
+    case "save_prism_instance_options": {
+      const gameId = String(args.gameId ?? "");
+      prismDemoState.options[gameId] = String(args.contents ?? "");
+      persistPrismDemoState();
+      result = undefined;
+      break;
+    }
+    case "get_prism_instance_console_log":
+      result = prismDemoState.logs[String(args.gameId ?? "")] ?? "Aucun journal de démonstration disponible.";
+      break;
+    case "upload_prism_instance_console_log":
+      throw new Error("L'envoi des journaux vers mclo.gs n'est pas disponible dans la démo Web.");
+    case "get_prism_instance_servers":
+      result = copyDemoValue(prismDemoState.servers[String(args.gameId ?? "")] ?? []);
+      break;
+    case "save_prism_instance_servers": {
+      const gameId = String(args.gameId ?? "");
+      prismDemoState.servers[gameId] = Array.isArray(args.servers) ? copyDemoValue(args.servers as PrismServerEntry[]) : [];
+      persistPrismDemoState();
+      result = undefined;
+      break;
+    }
+    case "update_prism_instance_mod": {
+      const gameId = String(args.gameId ?? "");
+      const fileName = String(args.fileName ?? "");
+      const details = prismDemoState.details[gameId];
+      const mod = details?.mods.find((item) => item.file_name === fileName);
+      if (!details || !mod?.project_id || !prismLatestModVersions[mod.project_id]) {
+        throw new Error("Aucune mise à jour de démonstration disponible pour ce mod.");
+      }
+      const nextVersion = prismLatestModVersions[mod.project_id];
+      const updatedMod = { ...mod, version: nextVersion, file_name: mod.project_id + "-" + nextVersion + ".jar" };
+      details.mods = details.mods.map((item) => item.file_name === fileName ? updatedMod : item);
+      persistPrismDemoState();
+      result = mod.title + " mis à jour vers " + nextVersion + " (simulation locale).";
+      break;
+    }
+    case "read_prism_instance_config":
+      result = prismDemoState.config[String(args.gameId ?? "")] ?? "";
+      break;
+    case "save_prism_instance_config": {
+      const gameId = String(args.gameId ?? "");
+      prismDemoState.config[gameId] = String(args.contents ?? "");
+      persistPrismDemoState();
+      result = undefined;
+      break;
+    }
     case "get_game_achievements":
       result = null;
       break;
@@ -1103,8 +1587,12 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       break;
 
     case "launch_game":
-    case "install_steam_game":
       if (typeof args.id === "string") runningGameIds.add(args.id);
+      result = undefined;
+      break;
+    case "install_steam_game":
+      // The desktop API sends `appid` for Steam installation requests.
+      if (typeof args.appid === "string") runningGameIds.add("steam-" + args.appid);
       result = undefined;
       break;
     case "stop_game":
@@ -1174,6 +1662,26 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       break;
     case "update_steam_api_key":
       throw new Error(WEB_DEMO_KEY_ERROR);
+    case "set_game_fps_overlay_preferences": {
+      const gameId = String(args.gameId ?? "");
+      const preferences = args.preferences && typeof args.preferences === "object"
+        ? args.preferences as AppSettings["fps_overlay_game_overrides"] extends Record<string, infer T> | undefined ? T : never
+        : null;
+      if (!gameId || !preferences) throw new Error("Préférences d'overlay FPS invalides.");
+      const current = readSettings().fps_overlay_game_overrides ?? {};
+      result = patchSettings({
+        fps_overlay_game_overrides: { ...current, [gameId]: preferences },
+      });
+      break;
+    }
+    case "reset_game_fps_overlay_preferences": {
+      const gameId = String(args.gameId ?? "");
+      const current = readSettings().fps_overlay_game_overrides ?? {};
+      const next = { ...current };
+      delete next[gameId];
+      result = patchSettings({ fps_overlay_game_overrides: next });
+      break;
+    }
     case "set_game_boost_config": {
       const id = String(args.gameId ?? "");
       result = patchSettings({
