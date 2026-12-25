@@ -295,6 +295,7 @@ export function FpsOverlayOptions({
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [draggedModuleId, setDraggedModuleId] = useState<string | null>(null);
+  const draggedModulePayloadRef = useRef<FpsOverlayDragPayload | null>(null);
   const draftRevisionRef = useRef(0);
   const updatePreferencesRef = useRef(onUpdatePreferences);
 
@@ -388,6 +389,10 @@ export function FpsOverlayOptions({
   };
 
   const readModuleDragPayload = (event: ReactDragEvent): FpsOverlayDragPayload | null => {
+    // WebViews do not always expose custom DataTransfer MIME types during drop.
+    // Keep the exact source cell locally for drags started inside this editor.
+    if (draggedModulePayloadRef.current) return draggedModulePayloadRef.current;
+
     const encoded = event.dataTransfer.getData("application/x-kami-fps-module");
     if (encoded) {
       try {
@@ -462,6 +467,7 @@ export function FpsOverlayOptions({
     source?: { rowIndex: number; columnIndex: number },
   ) => {
     const payload: FpsOverlayDragPayload = { moduleId, ...(source ? { source } : {}) };
+    draggedModulePayloadRef.current = payload;
     event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData("application/x-kami-fps-module", JSON.stringify(payload));
     event.dataTransfer.setData("text/plain", moduleId);
@@ -472,6 +478,7 @@ export function FpsOverlayOptions({
     event.preventDefault();
     const payload = readModuleDragPayload(event);
     if (payload) placeModule(payload, rowIndex, columnIndex);
+    draggedModulePayloadRef.current = null;
     setDraggedModuleId(null);
   };
 
@@ -479,6 +486,7 @@ export function FpsOverlayOptions({
     event.preventDefault();
     const payload = readModuleDragPayload(event);
     if (payload) cloneModuleToRowEnd(payload, rowIndex);
+    draggedModulePayloadRef.current = null;
     setDraggedModuleId(null);
   };
 
@@ -486,6 +494,7 @@ export function FpsOverlayOptions({
     event.preventDefault();
     const payload = readModuleDragPayload(event);
     if (payload) moveModuleToNewRow(payload);
+    draggedModulePayloadRef.current = null;
     setDraggedModuleId(null);
   };
 
@@ -648,7 +657,10 @@ export function FpsOverlayOptions({
                             <div
                               draggable
                               onDragStart={(event) => startModuleDrag(event, moduleId, { rowIndex, columnIndex })}
-                              onDragEnd={() => setDraggedModuleId(null)}
+                              onDragEnd={() => {
+                                draggedModulePayloadRef.current = null;
+                                setDraggedModuleId(null);
+                              }}
                               className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
                               title={`Glisser pour déplacer ${label}`}
                               aria-label={`Déplacer le module ${label}`}
@@ -731,7 +743,10 @@ export function FpsOverlayOptions({
                         type="button"
                         draggable
                         onDragStart={(event) => startModuleDrag(event, id)}
-                        onDragEnd={() => setDraggedModuleId(null)}
+                        onDragEnd={() => {
+                                draggedModulePayloadRef.current = null;
+                                setDraggedModuleId(null);
+                              }}
                         onClick={() => addModule(id)}
                         className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
                         title="Cliquer pour ajouter ou glisser dans une cellule"

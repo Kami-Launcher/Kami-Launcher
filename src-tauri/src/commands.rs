@@ -1457,35 +1457,21 @@ fn sanitize_fps_overlay_layout(layout: Vec<Vec<String>>) -> Vec<Vec<String>> {
         "motherboard", "battery",
     ];
 
-    let mut seen: Vec<String> = Vec::new();
-    let mut sanitized: Vec<Vec<String>> = layout
+    layout
         .into_iter()
         .take(8)
-        .map(|row| {
-            row.into_iter()
+        .filter_map(|row| {
+            let modules: Vec<String> = row
+                .into_iter()
                 .take(8)
-                .map(|module| {
+                .filter_map(|module| {
                     let id = module.trim().to_string();
-                    if ALLOWED_MODULES.contains(&id.as_str()) && !seen.contains(&id) {
-                        seen.push(id.clone());
-                        id
-                    } else {
-                        String::new()
-                    }
+                    ALLOWED_MODULES.contains(&id.as_str()).then_some(id)
                 })
-                .collect()
+                .collect();
+            (!modules.is_empty()).then_some(modules)
         })
-        .collect();
-
-    if sanitized.is_empty() {
-        sanitized.push(vec![String::new(); 4]);
-    }
-    for row in &mut sanitized {
-        if row.is_empty() {
-            row.push(String::new());
-        }
-    }
-    sanitized
+        .collect()
 }
 
 #[tauri::command]
