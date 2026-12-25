@@ -439,7 +439,10 @@ export function FpsOverlayOptions({
       if (row.length < 8) {
         row.splice(Math.max(0, Math.min(insertIndex, row.length)), 0, moduleId);
       } else if (next.length < 8) {
-        next.splice(targetRow + 1, 0, [moduleId]);
+        const expandedRow = [...row];
+        expandedRow.splice(Math.max(0, Math.min(insertIndex, expandedRow.length)), 0, moduleId);
+        next[targetRow] = expandedRow.slice(0, 8);
+        next.splice(targetRow + 1, 0, expandedRow.slice(8));
       }
       return next;
     });
@@ -483,7 +486,12 @@ export function FpsOverlayOptions({
       if (next[destinationRow].length < 8) {
         next[destinationRow].splice(Math.max(0, Math.min(destinationIndex, next[destinationRow].length)), 0, moduleId);
       } else if (next.length < 8) {
-        next.splice(destinationRow + 1, 0, [moduleId]);
+        const expandedRow = [...next[destinationRow]];
+        expandedRow.splice(Math.max(0, Math.min(destinationIndex, expandedRow.length)), 0, moduleId);
+        next[destinationRow] = expandedRow.slice(0, 8);
+        next.splice(destinationRow + 1, 0, expandedRow.slice(8));
+      } else {
+        return layout.map((row) => [...row]);
       }
       return next;
     });
@@ -497,7 +505,7 @@ export function FpsOverlayOptions({
       next[source.rowIndex].splice(source.columnIndex, 1);
       const sourceRowBecameEmpty = next[source.rowIndex].length === 0;
       const compacted = next.filter((row) => row.length > 0);
-      if (compacted.length >= 8) return next;
+      if (compacted.length >= 8) return layout.map((row) => [...row]);
       const destinationRow = Math.max(0, Math.min(rowIndex - (sourceRowBecameEmpty && source.rowIndex < rowIndex ? 1 : 0), compacted.length));
       compacted.splice(destinationRow, 0, [payload.moduleId]);
       return compacted;
