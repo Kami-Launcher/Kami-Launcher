@@ -52,7 +52,7 @@ import type {
   VideoCodec,
   StorageOverview,
 } from "../types";
-import { api, formatSize, resolveImageSrc, type AppBuildInfo, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
+import { api, formatSize, resolveImageSrc, type AppBuildInfo, type PlayniteImportResult, type ReleaseNoteEntry, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n, tr } from "../lib/i18n";
@@ -1245,6 +1245,10 @@ export function SettingsView({
   const [storageError, setStorageError] = useState<string | null>(null);
   const [appBuildInfo, setAppBuildInfo] = useState<AppBuildInfo | null>(null);
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
+  const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
+  const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
+  const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
+  const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
   const [checkingAboutUpdate, setCheckingAboutUpdate] = useState(false);
   const [aboutUpdateError, setAboutUpdateError] = useState<string | null>(null);
   const [aboutOpenError, setAboutOpenError] = useState<string | null>(null);
@@ -1259,6 +1263,27 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const loadReleaseNotes = async () => {
+    setLoadingReleaseNotes(true);
+    setReleaseNotesError(null);
+    try {
+      const entries = await api.getReleaseNotes();
+      setReleaseNotes(entries);
+      setSelectedReleaseTag((current) => current && entries.some((entry) => entry.tag_name === current)
+        ? current
+        : entries[0]?.tag_name ?? null);
+    } catch (error) {
+      setReleaseNotesError(String(error));
+    } finally {
+      setLoadingReleaseNotes(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== "about" || releaseNotes.length > 0) return;
+    void loadReleaseNotes();
+  }, [tab]);
+
   useEffect(() => {
     let active = true;
     void api.getAppBuildInfo().then((buildInfo) => {
@@ -6423,6 +6448,94 @@ export function SettingsView({
                     <p className="text-xs text-white/35">
                       {pick("Recherchez les dernières versions publiées sur GitHub.", "Check GitHub for the latest published version.")}
                     </p>
+                  )}
+                </section>
+
+                <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">{pick("Notes de version", "Release notes")}</h3>
+                      <p className="mt-1 text-xs text-white/45">
+                        {pick("Consultez les nouveautés des dernières versions sans quitter Kami Launcher.", "Read what's new in recent versions without leaving Kami Launcher.")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingReleaseNotes}
+                      onClick={() => void loadReleaseNotes()}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2 text-xs font-medium text-white/75 transition hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${loadingReleaseNotes ? "animate-spin" : ""}`} />
+                      {pick("Actualiser", "Refresh")}
+                    </button>
+                  </div>
+
+                  {releaseNotesError && (
+                    <div role="alert" className="rounded-xl border border-amber-400/15 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-200/90">
+                      {pick("Impossible de charger les notes de version :", "Could not load release notes:")} {releaseNotesError}
+                    </div>
+                  )}
+
+                  {loadingReleaseNotes && releaseNotes.length === 0 && (
+                    <div className="flex items-center gap-2 py-6 text-xs text-white/45">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {pick("Chargement des versions…", "Loading releases…")}
+                    </div>
+                  )}
+
+                  {!loadingReleaseNotes && !releaseNotesError && releaseNotes.length === 0 && (
+                    <p className="py-4 text-xs text-white/40">
+                      {pick("Aucune version publiée pour le moment.", "No published releases yet.")}
+                    </p>
+                  )}
+
+                  {releaseNotes.length > 0 && (
+                    <>
+                      <label className="flex flex-col gap-2 text-xs text-white/55">
+                        {pick("Version", "Version")}
+                        <select
+                          value={selectedReleaseTag ?? releaseNotes[0].tag_name}
+                          onChange={(event) => setSelectedReleaseTag(event.target.value)}
+                          className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white outline-none focus:border-white/25"
+                        >
+                          {releaseNotes.map((release) => (
+                            <option key={release.tag_name} value={release.tag_name} className="bg-zinc-900 text-white">
+                              {release.name} · {release.tag_name}
+                              {release.published_at ? ` · ${new Date(release.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US")}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {(() => {
+                        const selectedRelease = releaseNotes.find((release) => release.tag_name === selectedReleaseTag) ?? releaseNotes[0];
+                        return (
+                          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:p-5 flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h4 className="text-sm font-semibold text-white">{selectedRelease.name}</h4>
+                                <p className="mt-1 text-[11px] text-white/40">
+                                  {selectedRelease.published_at ? new Date(selectedRelease.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US", { year: "numeric", month: "long", day: "numeric" }) : selectedRelease.tag_name}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openAboutUrl(selectedRelease.html_url)}
+                                className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
+                              >
+                                {pick("Voir sur GitHub", "View on GitHub")} <ExternalLink className="h-3 w-3" />
+                              </button>
+                            </div>
+                            {selectedRelease.body.trim() ? (
+                              <div className="max-h-[min(52vh,560px)] overflow-y-auto pr-2 text-xs leading-relaxed text-white/70 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                                {selectedRelease.body}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </>
                   )}
                 </section>
 
