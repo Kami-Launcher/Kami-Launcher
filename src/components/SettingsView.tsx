@@ -246,6 +246,10 @@ const FPS_OVERLAY_MODULE_GROUPS = [
 ] as const;
 
 type FpsOverlayModuleId = string;
+type FpsOverlayDragPayload = {
+  moduleId: string;
+  source?: { rowIndex: number; columnIndex: number };
+};
 type FpsOverlayDraft = {
   autoGame: boolean;
   showOnGameLaunch: boolean;
@@ -286,6 +290,7 @@ export function FpsOverlayOptions({
   }));
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [draggedModuleId, setDraggedModuleId] = useState<string | null>(null);
   const draftRevisionRef = useRef(0);
   const updatePreferencesRef = useRef(onUpdatePreferences);
 
@@ -380,16 +385,63 @@ export function FpsOverlayOptions({
     });
   };
 
-  const placeModule = (moduleId: string, targetRow: number, targetColumn: number) => {
+  const readModuleDragPayload = (event: ReactDragEvent): FpsOverlayDragPayload | null => {
+    const encoded = event.dataTransfer.getData("application/x-kami-fps-module");
+    if (encoded) {
+      try {
+        const payload = JSON.parse(encoded) as Partial<FpsOverlayDragPayload>;
+        if (typeof payload.moduleId === "string" && payload.moduleId) {
+          const source = payload.source;
+          if (source && Number.isInteger(source.rowIndex) && Number.isInteger(source.columnIndex)) {
+            return {
+              moduleId: payload.moduleId,
+              source: { rowIndex: source.rowIndex, columnIndex: source.columnIndex },
+            };
+          }
+          return { moduleId: payload.moduleId };
+        }
+      } catch {
+        // Accept the plain-text format used by older drags and external sources.
+      }
+    }
+    const moduleId = event.dataTransfer.getData("text/plain");
+    return moduleId ? { moduleId } : null;
+  };
+
+  const placeModule = (payload: FpsOverlayDragPayload, targetRow: number, targetColumn: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
       if (!next[targetRow] || targetColumn < 0 || targetColumn >= next[targetRow].length) return next;
-      const sourceRow = next.findIndex((row) => row.includes(moduleId));
-      const sourceColumn = sourceRow >= 0 ? next[sourceRow].indexOf(moduleId) : -1;
+      const source = payload.source;
+      const sourceIsValid = Boolean(source && next[source.rowIndex]?.[source.columnIndex] === payload.moduleId);
+      const sourceRow = sourceIsValid ? source!.rowIndex : -1;
+      const sourceColumn = sourceIsValid ? source!.columnIndex : -1;
       if (sourceRow === targetRow && sourceColumn === targetColumn) return next;
       const displaced = next[targetRow][targetColumn] || "";
-      if (sourceRow >= 0 && sourceColumn >= 0) next[sourceRow][sourceColumn] = displaced;
-      next[targetRow][targetColumn] = moduleId;
+      if (sourceRow >= 0) next[sourceRow][sourceColumn] = displaced;
+      next[targetRow][targetColumn] = payload.moduleId;
+      return next;
+    });
+  };
+
+  const cloneModuleToRowEnd = (payload: FpsOverlayDragPayload, targetRow: number) => {
+    updateLayout((layout) => {
+      const next = layout.map((row) => [...row]);
+      if (!next[targetRow] || next[targetRow].length >= 8) return next;
+      next[targetRow].push(payload.moduleId);
+      return next;
+    });
+  };
+
+  const moveModuleToNewRow = (payload: FpsOverlayDragPayload) => {
+    updateLayout((layout) => {
+      if (layout.length >= 8) return layout;
+      const next = layout.map((row) => [...row]);
+      const source = payload.source;
+      if (source && next[source.rowIndex]?.[source.columnIndex] === payload.moduleId) {
+        next[source.rowIndex][source.columnIndex] = "";
+      }
+      next.push([payload.moduleId, "", "", ""]);
       return next;
     });
   };
@@ -406,30 +458,39 @@ export function FpsOverlayOptions({
     layout.length >= 8 ? layout : [...layout, Array.from({ length: 4 }, () => "")]
   ));
 
-  const removeRow = (rowIndex: number) => updateLayout((layout) => (
-    layout.length <= 1 ? layout : layout.filter((_, index) => index !== rowIndex)
-  ));
-
-  const addColumn = (rowIndex: number) => updateLayout((layout) => (
-    layout.map((row, index) => index === rowIndex && row.length < 8 ? [...row, ""] : row)
-  ));
-
-  const removeColumn = (rowIndex: number) => updateLayout((layout) => (
-    layout.map((row, index) => index === rowIndex && row.length > 1 ? row.slice(0, -1) : row)
-  ));
-
-  const startModuleDrag = (event: ReactDragEvent, moduleId: string) => {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-kami-fps-module", moduleId);
+  const startModuleDrag = (
+    event: ReactDragEvent,
+    moduleId: string,
+    source?: { rowIndex: number; columnIndex: number },
+  ) => {
+    const payload: FpsOverlayDragPayload = { moduleId, ...(source ? { source } : {}) };
+    event.dataTransfer.effectAllowed = "copyMove";
+    event.dataTransfer.setData("application/x-kami-fps-module", JSON.stringify(payload));
     event.dataTransfer.setData("text/plain", moduleId);
+    setDraggedModuleId(moduleId);
   };
 
   const handleModuleDrop = (event: ReactDragEvent, rowIndex: number, columnIndex: number) => {
     event.preventDefault();
-    const moduleId = event.dataTransfer.getData("application/x-kami-fps-module")
-      || event.dataTransfer.getData("text/plain");
-    if (moduleId) placeModule(moduleId, rowIndex, columnIndex);
+    const payload = readModuleDragPayload(event);
+    if (payload) placeModule(payload, rowIndex, columnIndex);
+    setDraggedModuleId(null);
   };
+
+  const handleCloneDrop = (event: ReactDragEvent, rowIndex: number) => {
+    event.preventDefault();
+    const payload = readModuleDragPayload(event);
+    if (payload) cloneModuleToRowEnd(payload, rowIndex);
+    setDraggedModuleId(null);
+  };
+
+  const handleNewRowDrop = (event: ReactDragEvent) => {
+    event.preventDefault();
+    const payload = readModuleDragPayload(event);
+    if (payload) moveModuleToNewRow(payload);
+    setDraggedModuleId(null);
+  };
+
 
   return (
     <section data-no-home-swipe className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
@@ -437,7 +498,7 @@ export function FpsOverlayOptions({
         <div>
           <div className="text-sm font-semibold text-white">{title}</div>
           <p className="mt-1 text-xs text-white/45">
-            Choisis les données, organise-les en lignes et colonnes, puis déplace les modules par glisser-déposer. La grille est mémorisée.
+            Déplace les cartes dans l’aperçu. Dépose sous les lignes pour en créer une, ou à droite d’une ligne pour cloner le module.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -575,38 +636,9 @@ export function FpsOverlayOptions({
                 };
                 return (
                   <div key={`preview-row-${rowIndex}`} className="flex min-w-max flex-col gap-1.5">
-                    <div className="flex items-center gap-1.5 px-1">
-                      <span className="mr-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => addColumn(rowIndex)}
-                        disabled={row.length >= 8}
-                        className="inline-flex h-6 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 text-[9px] font-medium text-white/55 transition hover:bg-white/[0.1] disabled:opacity-30"
-                        title="Ajouter une cellule à cette ligne"
-                      >
-                        <Plus className="h-3 w-3" /> Colonne
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeColumn(rowIndex)}
-                        disabled={row.length <= 1}
-                        className="inline-flex h-6 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 text-[9px] font-medium text-white/55 transition hover:bg-white/[0.1] disabled:opacity-30"
-                        title="Retirer la dernière cellule de cette ligne"
-                      >
-                        <X className="h-3 w-3" /> Colonne
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeRow(rowIndex)}
-                        disabled={draft.layout.length <= 1}
-                        className="inline-flex h-6 items-center gap-1 rounded-md border border-rose-300/10 bg-rose-300/[0.04] px-2 text-[9px] font-medium text-rose-200/60 transition hover:bg-rose-300/10 disabled:opacity-30"
-                        title="Supprimer cette ligne"
-                      >
-                        <X className="h-3 w-3" /> Ligne
-                      </button>
-                    </div>
+                    <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</div>
 
-                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
+                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length + (draggedModuleId && row.length < 8 ? 1 : 0)}, minmax(112px, max-content))` }}>
                       {row.map((moduleId, columnIndex) => {
                         const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
                         const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
@@ -625,7 +657,8 @@ export function FpsOverlayOptions({
                             {moduleId ? (
                               <div
                                 draggable
-                                onDragStart={(event) => startModuleDrag(event, moduleId)}
+                                onDragStart={(event) => startModuleDrag(event, moduleId, { rowIndex, columnIndex })}
+                                onDragEnd={() => setDraggedModuleId(null)}
                                 className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
                                 title={`Glisser pour déplacer ${label}`}
                                 aria-label={`Déplacer le module ${label}`}
@@ -653,13 +686,39 @@ export function FpsOverlayOptions({
                           </div>
                         );
                       })}
+                      {draggedModuleId && row.length < 8 && (
+                        <div
+                          onDragOver={(event) => {
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = "copy";
+                          }}
+                          onDrop={(event) => handleCloneDrop(event, rowIndex)}
+                          className="flex min-h-[62px] min-w-[112px] items-center justify-center gap-1.5 rounded-lg border border-dashed border-sky-300/35 bg-sky-300/[0.05] px-3 text-center text-[10px] font-medium text-sky-100/70 transition hover:border-sky-200/70 hover:bg-sky-300/10"
+                          title="Déposer ici pour ajouter une copie de ce module à droite"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Cloner à droite
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
             </div>
+            {draggedModuleId && draft.layout.length < 8 && (
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={handleNewRowDrop}
+                className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-emerald-300/35 bg-emerald-300/[0.045] px-3 text-center text-xs font-medium text-emerald-100/70 transition hover:border-emerald-200/70 hover:bg-emerald-300/10"
+                title="Déposer ici pour créer une nouvelle ligne et y déplacer le module"
+              >
+                <Plus className="h-4 w-4" /> Déposer ici pour créer une nouvelle ligne
+              </div>
+            )}
 
-            <p className="mt-3 text-[10px] text-white/35">Glisse une carte pour la déplacer, dépose-la sur une autre pour les échanger, ou utilise × pour la retirer. Les cases vides acceptent aussi les modules disponibles.</p>
+            <p className="mt-3 text-[10px] text-white/35">Dépose une carte sur une autre pour les échanger. La zone à droite clone le module ; celle du bas le déplace dans une nouvelle ligne.</p>
           </div>
         </div>
         <details className="group border-t border-white/[0.08] pt-4">
@@ -687,6 +746,7 @@ export function FpsOverlayOptions({
                         type="button"
                         draggable
                         onDragStart={(event) => startModuleDrag(event, id)}
+                        onDragEnd={() => setDraggedModuleId(null)}
                         onClick={() => addModule(id)}
                         className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
                         title="Cliquer pour ajouter ou glisser dans une cellule"
