@@ -1296,7 +1296,7 @@ export function SettingsView({
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
   const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
-  const [releaseNoteExpanded, setReleaseNoteExpanded] = useState(true);
+  const [releaseNoteExpanded, setReleaseNoteExpanded] = useState(false);
   const releaseNotesSectionRef = useRef<HTMLElement>(null);
   const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
   const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
@@ -6600,6 +6600,7 @@ export function SettingsView({
                       </label>
                       {(() => {
                         const selectedRelease = releaseNotes.find((release) => release.tag_name === selectedReleaseTag) ?? releaseNotes[0];
+                        const hasLongReleaseNotes = selectedRelease.body.length > 600;
                         return (
                           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:p-5 flex flex-col gap-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -6614,6 +6615,7 @@ export function SettingsView({
                                 </p>
                               </div>
                               <div className="flex items-center gap-3">
+{hasLongReleaseNotes && (
                                 <button
                                   type="button"
                                   aria-expanded={releaseNoteExpanded}
@@ -6623,6 +6625,7 @@ export function SettingsView({
                                   {releaseNoteExpanded ? pick("Réduire", "Collapse") : pick("Développer", "Expand")}
                                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${releaseNoteExpanded ? "rotate-180" : ""}`} />
                                 </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => openAboutUrl(selectedRelease.html_url)}
@@ -6632,13 +6635,13 @@ export function SettingsView({
                                 </button>
                               </div>
                             </div>
-                            {releaseNoteExpanded && (selectedRelease.body.trim() ? (
-                              <div className="max-h-[min(60vh,640px)] overflow-y-auto overscroll-contain pr-3 text-xs leading-relaxed text-white/70 [scrollbar-width:thin]">
+                            {selectedRelease.body.trim() ? (
+                              <div className={`pr-3 text-xs leading-relaxed text-white/70 ${hasLongReleaseNotes && !releaseNoteExpanded ? "max-h-48 overflow-hidden" : ""}`}>
                                 {renderReleaseMarkdown(selectedRelease.body)}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
-                            ))}
+                            )}
                           </div>
                         );
                       })()}
