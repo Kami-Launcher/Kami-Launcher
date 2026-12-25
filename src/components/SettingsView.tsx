@@ -564,7 +564,6 @@ export function FpsOverlayOptions({
       };
       modulePointerDragRef.current = next;
       setModulePointerDrag(next);
-      setDraggedModuleId(current.moduleId);
       event.preventDefault();
     };
 
