@@ -1,351 +1,375 @@
 <div align="center">
-  <img src="website/public/game-launcher-logo.png" alt="Logo de Kami Launcher" width="112" />
+  <img src="website/public/game-launcher-logo.png" alt="Kami Launcher logo" width="112" />
   <h1>Kami Launcher</h1>
-  <p><strong>Tous vos jeux. Votre activité. Votre expérience.</strong></p>
-  <p>Un launcher PC moderne et personnalisable pour réunir votre bibliothèque, suivre votre temps de jeu, gérer vos sauvegardes et capturer vos meilleurs moments.</p>
+  <p><strong>All your games. Your activity. Your experience.</strong></p>
+  <p>A modern, customizable PC launcher that brings your game library together, tracks playtime, manages saves, and captures your best moments.</p>
   <p>
-    <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><img src="https://img.shields.io/github/v/release/LeNomade75/Kami-Launcher?display_name=tag" alt="Dernière version" /></a>
-    <a href="https://github.com/Kami-Launcher/Kami-Launcher/stargazers"><img src="https://img.shields.io/github/stars/LeNomade75/Kami-Launcher" alt="Stars GitHub" /></a>
-    <a href="https://github.com/Kami-Launcher/Kami-Launcher/raw/refs/heads/master/LICENSE"><img src="https://img.shields.io/github/license/LeNomade75/Kami-Launcher" alt="Licence" /></a>
+    <a href="README.fr.md">Français</a> · <strong>English</strong>
   </p>
   <p>
-    <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><strong>⬇ Télécharger</strong></a> ·
-    <a href="https://kami-launcher.vercel.app/"><strong>Site officiel</strong></a> ·
+    <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><img src="https://img.shields.io/github/v/release/Kami-Launcher/Kami-Launcher?display_name=tag" alt="Latest release" /></a>
+    <a href="https://github.com/Kami-Launcher/Kami-Launcher/stargazers"><img src="https://img.shields.io/github/stars/Kami-Launcher/Kami-Launcher" alt="GitHub stars" /></a>
+    <a href="https://github.com/Kami-Launcher/Kami-Launcher/raw/refs/heads/master/LICENSE"><img src="https://img.shields.io/github/license/Kami-Launcher/Kami-Launcher" alt="License" /></a>
+  </p>
+  <p>
+    <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><strong>⬇ Download</strong></a> ·
+    <a href="https://kami-launcher.vercel.app/"><strong>Official website</strong></a> ·
     <a href="https://discord.gg/tMqwcEmC9W"><strong>Discord</strong></a> ·
-    <a href="https://github.com/Kami-Launcher/Kami-Launcher/issues"><strong>Signaler un problème</strong></a>
+    <a href="https://github.com/Kami-Launcher/Kami-Launcher/issues"><strong>Report an issue</strong></a>
   </p>
 </div>
- 
+
 ---
 
-## 🎮 Votre bibliothèque, enfin réunie
+## 🎮 Your entire game library, in one place
 
-Steam, Epic Games, GOG, Riot, EA app, Battle.net, Ubisoft Connect, Xbox et vos jeux installés manuellement : retrouvez vos titres au même endroit, sans devoir jongler entre plusieurs bibliothèques.
+Steam, Epic Games, GOG, Riot, EA app, Battle.net, Ubisoft Connect, Xbox, and games installed manually: keep your titles together without switching between multiple launchers.
 
-Kami Launcher est une application de bureau native construite avec **Tauri 2, Rust, React et TypeScript**. Elle fonctionne en local sans compte obligatoire. La synchronisation entre plusieurs ordinateurs est disponible en option via Supabase.
+Kami Launcher is a native desktop application built with **Tauri 2, Rust, React, and TypeScript**. It runs locally with no account required. Optional cross-device synchronization is available through Supabase.
 
-<!-- SCREENSHOT PLACEHOLDER: capture d'écran générale du launcher / bibliothèque -->
-<!-- Déposer l'image dans website/public/screenshots/ puis décommenter la ligne suivante : -->
-<!-- ![Interface principale de Kami Launcher](website/public/screenshots/kami-library-overview.png) -->
+<!-- SCREENSHOT PLACEHOLDER: overall launcher / library screenshot -->
+<!-- Add the image to website/public/screenshots/ and uncomment the next line: -->
+<!-- ![Kami Launcher main interface](website/public/screenshots/kami-library-overview.png) -->
 
-> 📸 **Préparer les visuels :** la liste complète des captures à réaliser, avec les cadrages et éléments à montrer, se trouve dans [docs/README_SCREENSHOTS.md](docs/README_SCREENSHOTS.md).
+> 📸 **Preparing screenshots:** the complete list of screenshots to capture, including framing and what each image should show, is available in [docs/README_SCREENSHOTS.md](docs/README_SCREENSHOTS.md).
 
-## ✨ Ce qui rend Kami Launcher différent
+## ✨ What makes Kami Launcher different
 
-### 🕹️ Une bibliothèque intelligente
-- Détection des jeux installés depuis les launchers compatibles.
-- Ajout de jeux locaux avec exécutable, arguments de lancement et dossier de travail.
-- Recherche, favoris, tri et affichage en grille ou en liste.
-- Lancement et arrêt des jeux depuis une interface unique.
-- Personnalisation des jaquettes, icônes, logos et illustrations.
-- Détails Steam, captures et résumés de succès lorsque les données sont disponibles.
+### 🕹️ A smart game library
 
-### Intégrations optionnelles
+- Detects installed games from supported launchers.
+- Add local games with an executable, launch arguments, and working directory.
+- Search, favorites, sorting, and grid or list views.
+- Launch and close games from one interface.
+- Customize covers, icons, logos, and artwork.
+- Steam details, screenshots, and achievement summaries when data is available.
 
-Le gestionnaire d'intégrations classe les outils détectés par catégorie et permet d'activer ou désactiver chaque source indépendamment. Il affiche la compatibilité avec Windows, macOS et Linux, l'état de détection, le chemin trouvé et le nombre de jeux ou profils reconnus.
+### Optional integrations
 
-- **Minecraft :** Prism Launcher (intégration native Kami), CurseForge, Modrinth App, OneClient, NoRisk Client, Lunar Client, Dawn, Feather, Badlion, ATLauncher et GDLauncher.
-- **Modding :** profils Thunderstore et r2modman pour les jeux Steam compatibles.
-- **Émulateurs :** bibliothèques RetroArch, Dolphin et PCSX2.
+The integrations manager groups detected tools by category and lets you enable or disable each source independently. It displays compatibility with Windows, macOS, and Linux, detection status, discovered paths, and the number of recognized games or profiles.
 
-Lorsque l'intégration le permet, Kami lance directement le profil ou le jeu. Certaines applications ouvrent leur launcher parent, ce qui est indiqué dans le gestionnaire. Les intégrations optionnelles sont désactivées par défaut ; Prism reste activé par défaut.
+- **Minecraft:** Prism Launcher (native Kami integration), CurseForge, Modrinth App, OneClient, NoRisk Client, Lunar Client, Dawn, Feather, Badlion, ATLauncher, and GDLauncher.
+- **Modding:** Thunderstore and r2modman profiles for supported Steam games.
+- **Emulators:** RetroArch, Dolphin, and PCSX2 libraries.
 
-<!-- SCREENSHOT PLACEHOLDER: bibliothèque avec jaquettes personnalisées -->
-<!-- ![Bibliothèque de jeux](website/public/screenshots/kami-library-custom-artwork.png) -->
+When an integration supports it, Kami launches the selected profile or game directly. Some applications open their parent launcher instead; this is indicated in the integrations manager. Optional integrations are disabled by default, while Prism is enabled by default.
 
-### 🎨 Apparence Studio — façonnez votre interface
-Donnez à votre launcher une identité qui vous ressemble. Les réglages d'apparence permettent notamment d'ajuster :
-- Les couleurs d'accent et l'ambiance visuelle.
-- L'intensité des effets de verre et de transparence.
-- Les animations et le mouvement de l'interface.
-- La disposition de la bibliothèque et certains éléments de présentation.
+<!-- SCREENSHOT PLACEHOLDER: library with custom game artwork -->
+<!-- ![Game library](website/public/screenshots/kami-library-custom-artwork.png) -->
 
-Les options proposées peuvent évoluer selon les versions.
+### 🎨 Appearance Studio — make the interface yours
 
-<!-- SCREENSHOT PLACEHOLDER: Apparence Studio, panneau des thèmes et couleurs -->
-<!-- ![Apparence Studio](website/public/screenshots/kami-appearance-studio.png) -->
-<!-- SCREENSHOT PLACEHOLDER: aperçu des effets de verre, transparence et animations -->
-<!-- ![Personnalisation visuelle](website/public/screenshots/kami-appearance-effects.png) -->
+Give your launcher a look of its own. Appearance settings include:
 
-### 📊 Statistiques et historique de jeu
-Ne perdez plus le fil de vos sessions :
-- Suivi local du temps de jeu et des sessions.
-- Vues par jour, semaine, 30 derniers jours, année et historique complet.
-- Calendrier d'activité, heatmaps et graphiques par jeu.
-- Sessions récentes, récapitulatifs mensuels et statistiques de bibliothèque.
-- Export des sessions et totaux quotidiens au format CSV.
+- Accent colors and overall visual mood.
+- Glass effects and transparency intensity.
+- Interface animations and motion.
+- Library layout and selected presentation elements.
 
-Les statistiques historiques détaillées reposent sur les sessions enregistrées par Kami Launcher. Les totaux importés depuis Playnite ou Steam ne recréent pas les anciennes sessions.
+Available options may change between versions.
 
-<!-- SCREENSHOT PLACEHOLDER: statistiques, heatmap et récapitulatif mensuel -->
-<!-- ![Statistiques de jeu](website/public/screenshots/kami-activity-analytics.png) -->
+<!-- SCREENSHOT PLACEHOLDER: Appearance Studio theme and color panel -->
+<!-- ![Appearance Studio](website/public/screenshots/kami-appearance-studio.png) -->
+<!-- SCREENSHOT PLACEHOLDER: glass effects, transparency, and animation preview -->
+<!-- ![Visual customization](website/public/screenshots/kami-appearance-effects.png) -->
 
-### 🎬 Capture Studio : gardez vos meilleurs moments
-Le studio de capture rassemble les outils pour enregistrer et retrouver vos moments de jeu :
-- Replay buffer avec durée, qualité, résolution et fréquence d'images configurables.
-- Choix des encodeurs matériels ou logiciels lorsque disponibles.
-- Réglages du son du jeu et du microphone.
-- Raccourcis globaux pour sauvegarder un replay, prendre une capture ou poser un marqueur.
-- Découpage des clips, aperçu de forme d'onde et extraction d'images.
-- Notifications, retours sonores et partage via webhook Discord en option.
-- Détection automatique de certains événements et highlights sur les intégrations compatibles.
+### 📊 Playtime statistics and history
 
-**À savoir :** les possibilités de capture varient selon le système. Sur Linux, le replay nécessite une session X11/XWayland et FFmpeg ; il n'est pas disponible dans une session Wayland uniquement. Sur macOS, les captures d'écran sont disponibles mais pas le replay buffer dans la configuration actuelle. La capture Windows est encore en cours de stabilisation dans la version publiée.
+Keep track of your gaming sessions:
+
+- Local playtime and session tracking.
+- Daily, weekly, last-30-days, yearly, and all-time views.
+- Activity calendar, heatmaps, and per-game charts.
+- Recent sessions, monthly summaries, and library statistics.
+- Export sessions and daily totals to CSV.
+
+Detailed historical statistics are based on sessions recorded by Kami Launcher. Totals imported from Playnite or Steam do not recreate past individual sessions.
+
+<!-- SCREENSHOT PLACEHOLDER: statistics, heatmap, and monthly summary -->
+<!-- ![Gaming statistics](website/public/screenshots/kami-activity-analytics.png) -->
+
+### 🎬 Capture Studio — keep your best moments
+
+Capture Studio brings together tools to record and revisit your gaming moments:
+
+- Replay buffer with configurable duration, quality, resolution, and frame rate.
+- Hardware or software encoder selection when available.
+- Game audio and microphone settings.
+- Global shortcuts to save a replay, take a screenshot, or add a marker.
+- Clip trimming, waveform preview, and frame extraction.
+- Notifications, sound feedback, and optional Discord webhook sharing.
+- Automatic detection of selected events and highlights on supported integrations.
+
+**Platform notes:** capture capabilities vary by operating system. On Linux, replay requires an X11/XWayland session and FFmpeg; it is not available in a Wayland-only session. On macOS, screenshots are available, but replay buffer is not supported in the current configuration. Windows capture is still being stabilized in the published version.
 
 <!-- SCREENSHOT PLACEHOLDER: Capture Studio / replay buffer -->
 <!-- ![Capture Studio](website/public/screenshots/kami-capture-studio.png) -->
-<!-- SCREENSHOT PLACEHOLDER: éditeur de clips et timeline -->
-<!-- ![Édition des clips](website/public/screenshots/kami-clip-editor.png) -->
+<!-- SCREENSHOT PLACEHOLDER: clip editor and timeline -->
+<!-- ![Clip editing](website/public/screenshots/kami-clip-editor.png) -->
 
-### 🎞️ Medal.tv — retrouvez vos clips
+### 🎞️ Medal.tv — browse your clips
 
-Connectez votre compte Medal.tv pour parcourir votre bibliothèque de clips directement depuis Kami Launcher :
-- Connexion à Medal.tv depuis l'application.
-- Synchronisation des clips associés au compte connecté, y compris les clips privés accessibles avec cette session.
-- Affichage des titres, jeux associés, miniatures, dates, durées et vues.
-- Chargement paginé pour les grandes bibliothèques et cache local pour accélérer la navigation.
-- Possibilité d'épingler vos clips favoris.
+Connect your Medal.tv account to browse your clip library directly from Kami Launcher:
 
-<!-- SCREENSHOT PLACEHOLDER: bibliothèque Medal.tv intégrée à Kami, avec plusieurs clips, miniatures et informations visibles -->
-<!-- ![Intégration Medal.tv](website/public/screenshots/kami-medal-library.png) -->
+- Sign in to Medal.tv from the application.
+- Sync clips associated with the connected account, including private clips accessible through that session.
+- View titles, associated games, thumbnails, dates, durations, and view counts.
+- Paginated loading for large libraries and a local cache for faster browsing.
+- Pin your favorite clips.
+
+<!-- SCREENSHOT PLACEHOLDER: Medal.tv library inside Kami, showing multiple clips, thumbnails, and details -->
+<!-- ![Medal.tv integration](website/public/screenshots/kami-medal-library.png) -->
 
 ### 🎮 Discord Rich Presence
 
-Affichez votre activité Kami Launcher sur Discord et personnalisez son apparence :
-- Activation ou désactivation de Rich Presence.
-- Choix des visuels et des variantes claires ou sombres.
-- Personnalisation des images principales et secondaires.
-- Prévisualisation du rendu depuis Kami Launcher.
-- Profils Rich Presence configurables individuellement pour les jeux compatibles.
+Show your Kami Launcher activity on Discord and customize how it appears:
 
-<!-- SCREENSHOT PLACEHOLDER: aperçu des paramètres Discord Rich Presence, avec choix des images et thème -->
-<!-- ![Paramètres Discord Rich Presence](website/public/screenshots/kami-discord-rich-presence-settings.png) -->
-<!-- SCREENSHOT PLACEHOLDER: aperçu du profil Kami Launcher visible dans le profil Discord d'un utilisateur -->
-<!-- ![Discord Rich Presence en action](website/public/screenshots/kami-discord-rich-presence-live.png) -->
+- Enable or disable Rich Presence.
+- Choose artwork and light or dark variants.
+- Customize large and small images.
+- Preview the result inside Kami Launcher.
+- Configure individual Rich Presence profiles for supported games.
 
-### 🐱 Icônes système et raccourcis personnalisés
+<!-- SCREENSHOT PLACEHOLDER: Discord Rich Presence settings, image choices, and theme -->
+<!-- ![Discord Rich Presence settings](website/public/screenshots/kami-discord-rich-presence-settings.png) -->
+<!-- SCREENSHOT PLACEHOLDER: Kami Launcher profile as displayed in a user's Discord profile -->
+<!-- ![Discord Rich Presence in action](website/public/screenshots/kami-discord-rich-presence-live.png) -->
 
-Personnalisez aussi l'identité de Kami en dehors de sa fenêtre :
-- Icône de l'application indépendante pour la barre des tâches Windows et le Dock macOS.
-- Icône de la zone de notification Windows et de la barre de menus macOS configurable séparément.
-- Plusieurs styles de logo Kami, couleurs du corps et des yeux.
-- Arrière-plan transparent ou coloré, avec choix de couleur et aperçu avant application.
-- Restauration des icônes par défaut.
-- Sous Windows, personnalisation de l'icône du raccourci Bureau, génération d'icônes multi-résolutions et actualisation des raccourcis existants.
+### 🐱 System icons and custom shortcuts
 
-<!-- SCREENSHOT PLACEHOLDER: écran de personnalisation de l'icône de l'application et de l'icône de la zone de notification -->
-<!-- ![Personnalisation des icônes système](website/public/screenshots/kami-system-icon-customization.png) -->
-<!-- SCREENSHOT PLACEHOLDER: raccourci Kami Launcher sur le bureau Windows avec icône personnalisée -->
-<!-- ![Icône de raccourci Windows](website/public/screenshots/kami-windows-shortcut-icon.png) -->
+Customize Kami's identity even when its window is closed:
 
-### ⚡ Outils de performance
-Adaptez le comportement du système lorsque vous jouez :
-- Profils Balanced, Competitive et Extreme.
-- Priorité des processus et réglages CPU selon le système.
-- Contrôles d'affinité CPU et de priorité I/O sur Linux.
-- Options Windows dédiées aux plans d'alimentation, aux cœurs hybrides et à certains réglages gaming.
-- Profils par jeu lorsque la plateforme le permet.
+- Separate application icon for the Windows taskbar and macOS Dock.
+- Independently configurable Windows notification-area icon and macOS menu bar icon.
+- Multiple Kami logo styles, body colors, and eye colors.
+- Transparent or colored backgrounds, with color selection and preview before applying.
+- Restore default icons.
+- On Windows, customize the Desktop shortcut icon, generate multi-resolution icons, and refresh existing shortcuts.
 
-Ces réglages modifient certains paramètres du système. Les résultats dépendent du matériel, des pilotes et du jeu : aucun gain de FPS n'est garanti.
+<!-- SCREENSHOT PLACEHOLDER: application icon and notification-area icon customization screen -->
+<!-- ![System icon customization](website/public/screenshots/kami-system-icon-customization.png) -->
+<!-- SCREENSHOT PLACEHOLDER: Kami Launcher Windows desktop shortcut with its custom icon -->
+<!-- ![Windows shortcut icon](website/public/screenshots/kami-windows-shortcut-icon.png) -->
 
-<!-- SCREENSHOT PLACEHOLDER: panneau des profils de performance -->
-<!-- ![Outils de performance](website/public/screenshots/kami-performance-tools.png) -->
+### ⚡ Performance tools
 
-### 📈 FPS Benchmark et monitoring matériel
+Adjust system behavior while you play:
 
-Analysez les performances d'un jeu pendant une session de benchmark. Le système s'appuie sur PresentMon pour collecter les métriques de rendu et de fluidité, puis conserve les résultats pour consultation :
-- FPS moyens, minimums et maximums.
-- **1 % Low** et **0,1 % Low**, ainsi que les temps de frame et leur évolution.
-- Métriques de rendu et de latence exposées par PresentMon, selon le matériel et les données disponibles.
-- Télémétrie matérielle pendant la session : utilisation, fréquence et température CPU ; utilisation, température, puissance, fréquences, mémoire vidéo et ventilateur GPU lorsque ces mesures sont prises en charge.
-- Historique des benchmarks, graphiques d'évolution et statistiques min./moy./max.
-- Export des résultats et des données de télémétrie au format CSV.
+- Balanced, Competitive, and Extreme profiles.
+- Process priority and CPU settings depending on the operating system.
+- CPU affinity and I/O priority controls on Linux.
+- Windows-specific options for power plans, hybrid cores, and selected gaming settings.
+- Per-game profiles where supported by the platform.
 
-La disponibilité des métriques matérielles dépend du système, du GPU, des pilotes et des capteurs exposés. Certaines métriques peuvent donc être absentes sur une configuration donnée.
+These settings modify selected system parameters. Results depend on hardware, drivers, and the game; no FPS improvement is guaranteed.
 
-<!-- SCREENSHOT PLACEHOLDER: écran du FPS Benchmark montrant les FPS moyens, 1% low, 0,1% low et les statistiques principales d'une session -->
-<!-- ![FPS Benchmark — résultats](website/public/screenshots/kami-fps-benchmark-results.png) -->
-<!-- SCREENSHOT PLACEHOLDER: graphiques temporels FPS/frametime et télémétrie CPU/GPU pendant un benchmark -->
-<!-- ![FPS Benchmark — graphiques et télémétrie](website/public/screenshots/kami-fps-benchmark-telemetry.png) -->
-<!-- SCREENSHOT PLACEHOLDER: historique de benchmarks avec plusieurs sessions sélectionnables et comparaison des résultats -->
-<!-- ![Historique des benchmarks](website/public/screenshots/kami-fps-benchmark-history.png) -->
-<!-- SCREENSHOT PLACEHOLDER: exemple de rapport CSV exporté ou aperçu de ses colonnes dans un tableur -->
-<!-- ![Rapport CSV de benchmark](website/public/screenshots/kami-fps-benchmark-csv.png) -->
+<!-- SCREENSHOT PLACEHOLDER: performance profiles panel -->
+<!-- ![Performance tools](website/public/screenshots/kami-performance-tools.png) -->
 
-### 🖥️ Overlay FPS personnalisable
+### 📈 FPS Benchmark and hardware monitoring
 
-Affichez les informations de performance par-dessus votre jeu grâce à un overlay indépendant :
-- Affichage en jeu des FPS et des métriques sélectionnées.
-- Modules réorganisables en lignes et colonnes.
-- Ajout, suppression, déplacement et redimensionnement des modules.
-- Personnalisation de la taille, de la position, de la transparence et du style.
-- Réglages globaux et préférences spécifiques par jeu.
+Analyze a game's performance during a benchmark session. The system uses PresentMon to collect rendering and smoothness metrics, then saves results for later review:
 
-Les informations visibles dépendent des données disponibles pendant la session.
+- Average, minimum, and maximum FPS.
+- **1% Low** and **0.1% Low**, along with frame times and their changes over time.
+- Rendering and latency metrics exposed by PresentMon, depending on hardware and available data.
+- Hardware telemetry during the session: CPU usage, clock speed, and temperature; GPU usage, temperature, power, clock speeds, video memory, and fan speed when supported.
+- Benchmark history, trend charts, and minimum/average/maximum statistics.
+- Export benchmark results and telemetry data to CSV.
 
-<!-- SCREENSHOT PLACEHOLDER: overlay FPS visible par-dessus un jeu, avec plusieurs statistiques lisibles -->
-<!-- ![Overlay FPS en jeu](website/public/screenshots/kami-fps-overlay-in-game.png) -->
-<!-- SCREENSHOT PLACEHOLDER: éditeur de l'overlay montrant la disposition en grille, les modules déplaçables et les contrôles de personnalisation -->
-<!-- ![Éditeur de l'overlay FPS](website/public/screenshots/kami-fps-overlay-editor.png) -->
+Hardware metric availability depends on the operating system, GPU, drivers, and exposed sensors. Some metrics may therefore be unavailable on a given system.
+
+<!-- SCREENSHOT PLACEHOLDER: FPS Benchmark results showing average FPS, 1% low, 0.1% low, and session overview -->
+<!-- ![FPS Benchmark — results](website/public/screenshots/kami-fps-benchmark-results.png) -->
+<!-- SCREENSHOT PLACEHOLDER: FPS/frametime charts and CPU/GPU telemetry during a benchmark -->
+<!-- ![FPS Benchmark — charts and telemetry](website/public/screenshots/kami-fps-benchmark-telemetry.png) -->
+<!-- SCREENSHOT PLACEHOLDER: benchmark history with selectable sessions and result comparisons -->
+<!-- ![Benchmark history](website/public/screenshots/kami-fps-benchmark-history.png) -->
+<!-- SCREENSHOT PLACEHOLDER: exported CSV report or its columns shown in a spreadsheet -->
+<!-- ![Benchmark CSV report](website/public/screenshots/kami-fps-benchmark-csv.png) -->
+
+### 🖥️ Customizable FPS overlay
+
+Display performance information over your game with a standalone overlay:
+
+- In-game display of FPS and selected metrics.
+- Arrange modules into rows and columns.
+- Add, remove, move, and resize modules.
+- Customize size, position, transparency, and style.
+- Global settings and per-game preferences.
+
+Visible information depends on the data available during the session.
+
+<!-- SCREENSHOT PLACEHOLDER: FPS overlay displayed over a game, with several readable statistics -->
+<!-- ![FPS overlay in-game](website/public/screenshots/kami-fps-overlay-in-game.png) -->
+<!-- SCREENSHOT PLACEHOLDER: overlay editor showing grid layout, draggable modules, and customization controls -->
+<!-- ![FPS overlay editor](website/public/screenshots/kami-fps-overlay-editor.png) -->
 
 ### 💾 Save Manager
-Protégez votre progression grâce à l'intégration de [Ludusavi](https://github.com/mtkennerly/ludusavi) :
-- Détection ou téléchargement d'une version compatible.
-- Sauvegarde et restauration des données de jeux, individuellement ou en lot.
-- Initialisation et mise à jour du manifeste.
-- Actions d'envoi et de récupération cloud via les fournisseurs configurés dans Ludusavi et Rclone.
 
-<!-- SCREENSHOT PLACEHOLDER: Save Manager, liste des sauvegardes -->
+Protect your progress with the [Ludusavi](https://github.com/mtkennerly/ludusavi) integration:
+
+- Detect or download a compatible version.
+- Back up and restore game saves individually or in batches.
+- Initialize and update the manifest.
+- Upload and download cloud backups through providers configured in Ludusavi and Rclone.
+
+<!-- SCREENSHOT PLACEHOLDER: Save Manager backup list -->
 <!-- ![Save Manager](website/public/screenshots/kami-save-manager.png) -->
 
-### ☁️ Synchronisation multi-PC (facultative)
-Choisissez votre mode d'utilisation :
-- **Local uniquement :** aucune création de compte ni aucun service distant nécessaire.
-- **Service officiel :** lorsque le service Kami Launcher est proposé et accessible.
-- **Votre propre Supabase :** utilisez votre projet hébergé ou auto-hébergé.
+### ☁️ Optional multi-PC synchronization
 
-Une fois configurée, la synchronisation peut partager les sessions suivies et des statistiques par appareil. Les changements effectués hors ligne restent stockés localement en attendant la synchronisation.
+Choose how you want to use Kami Launcher:
 
-> La synchronisation nécessite un projet Supabase configuré et accessible. Ne saisissez jamais de clé Supabase `service_role` ou secrète dans l'application. Consultez [la documentation Supabase](supabase/README.md).
+- **Local only:** no account or remote service required.
+- **Official service:** when the Kami Launcher service is available to you.
+- **Your own Supabase:** use your hosted or self-hosted project.
 
-<!-- SCREENSHOT PLACEHOLDER: paramètres de compte et appareils synchronisés -->
-<!-- ![Synchronisation multi-appareils](website/public/screenshots/kami-device-sync.png) -->
+Once configured, synchronization can share tracked sessions and per-device statistics. Changes made offline remain stored locally until synchronization is available.
 
-## 🌐 Démo interactive dans le navigateur
+> Synchronization requires a configured and reachable Supabase project. Never enter a Supabase `service_role` or secret key into the application. See the [Supabase documentation](supabase/README.md).
 
-Une démonstration web permet d'explorer une partie de l'interface de Kami Launcher sans installer l'application : bibliothèque préremplie, aperçu de Capture Studio, aperçu Medal et réglages simulés. Cette démo fonctionne dans un environnement simulé ; les fonctions nécessitant un accès direct au système (lancement de jeux, capture réelle, matériel, intégrations natives) restent réservées à l'application de bureau.
+<!-- SCREENSHOT PLACEHOLDER: account settings and synchronized devices -->
+<!-- ![Multi-device synchronization](website/public/screenshots/kami-device-sync.png) -->
 
-- **[Ouvrir le site et la démo](https://kami-launcher.vercel.app/)**
+## 🌐 Interactive browser demo
 
-<!-- SCREENSHOT PLACEHOLDER: capture de la démo web dans un navigateur, avec bibliothèque de démonstration -->
-<!-- ![Démo web de Kami Launcher](website/public/screenshots/kami-web-demo.png) -->
+A web demo lets you explore parts of the Kami Launcher interface without installing the application: a pre-populated library, Capture Studio preview, Medal preview, and simulated settings. The demo runs in a simulated environment; features that require direct system access (launching games, real capture, hardware monitoring, and native integrations) are only available in the desktop application.
 
-## 🖥️ Compatibilité
+- **[Open the website and demo](https://kami-launcher.vercel.app/)**
 
-Kami Launcher est conçu pour **Windows, Linux et macOS**. Les sources détectées et les outils disponibles dépendent du système et des applications installées.
+<!-- SCREENSHOT PLACEHOLDER: browser screenshot of the web demo with its sample library -->
+<!-- ![Kami Launcher web demo](website/public/screenshots/kami-web-demo.png) -->
 
-| Plateforme | Sources de jeux détectées |
+## 🖥️ Compatibility
+
+Kami Launcher is designed for **Windows, Linux, and macOS**. Detected sources and available tools depend on the operating system and installed applications.
+
+| Platform | Detected game sources |
 | --- | --- |
-| **Windows** | Steam, Epic Games, Riot Games, Battle.net, Ubisoft Connect, EA app, GOG Galaxy, Xbox / Microsoft Store et jeux locaux |
-| **Linux** | Steam, Epic Games et GOG via Heroic Games Launcher, et jeux locaux |
-| **macOS** | Steam, Epic Games et jeux locaux |
+| **Windows** | Steam, Epic Games, Riot Games, Battle.net, Ubisoft Connect, EA app, GOG Galaxy, Xbox / Microsoft Store, and local games |
+| **Linux** | Steam, Epic Games and GOG through Heroic Games Launcher, and local games |
+| **macOS** | Steam, Epic Games, and local games |
 
-Sous Linux, Heroic permet notamment de gérer les bibliothèques Epic et GOG. La compatibilité des fonctions avancées (capture, performances, OCR) dépend également des outils et composants présents sur la machine.
+On Linux, Heroic can manage Epic and GOG libraries. Compatibility for advanced features (capture, performance controls, OCR) also depends on the tools and components installed on the machine.
 
-<!-- SCREENSHOT PLACEHOLDER: Kami Launcher sur Windows, Linux et macOS -->
-<!-- ![Kami Launcher sur plusieurs plateformes](website/public/screenshots/kami-cross-platform.png) -->
+<!-- SCREENSHOT PLACEHOLDER: Kami Launcher running on Windows, Linux, and macOS -->
+<!-- ![Kami Launcher on multiple platforms](website/public/screenshots/kami-cross-platform.png) -->
 
-## 📱 Companion mobile
+## 📱 Mobile companion
 
-**[Kami Launcher Activity Mobile](https://github.com/LeNomade75/game-launcher-mobile)** est une application web mobile installable comme PWA. Elle affiche les statistiques synchronisées : temps de jeu, activité, sessions récentes, récapitulatifs et état des appareils.
+**[Kami Launcher Activity Mobile](https://github.com/LeNomade75/game-launcher-mobile)** is a mobile web application that can be installed as a PWA. It displays synchronized statistics: playtime, activity, recent sessions, summaries, and device status.
 
-Elle ne lance pas les jeux et n'accède pas aux fichiers locaux du PC. Elle nécessite une connexion réseau et un compte Kami Launcher configuré avec Supabase.
+It does not launch games or access local PC files. It requires a network connection and a Kami Launcher account configured with Supabase.
 
-- **Ouvrir :** [Kami Launcher Activity Mobile](https://lenomade75.github.io/game-launcher-mobile/)
-- **Code source :** [game-launcher-mobile](https://github.com/LeNomade75/game-launcher-mobile)
+- **Open:** [Kami Launcher Activity Mobile](https://lenomade75.github.io/game-launcher-mobile/)
+- **Source code:** [game-launcher-mobile](https://github.com/LeNomade75/game-launcher-mobile)
 
-<!-- SCREENSHOT PLACEHOLDER: compagnon mobile -->
-<!-- ![Compagnon mobile](website/public/screenshots/kami-mobile-companion.png) -->
+<!-- SCREENSHOT PLACEHOLDER: mobile companion -->
+<!-- ![Mobile companion](website/public/screenshots/kami-mobile-companion.png) -->
 
-## ⬇️ Télécharger et installer
+## ⬇️ Download and install
 
-Rendez-vous sur la page des versions pour récupérer le paquet adapté à votre système :
+Visit the releases page to download the package for your operating system:
 
 <div align="center">
-  <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><strong>➡️ TÉLÉCHARGER LA DERNIÈRE VERSION</strong></a>
+  <a href="https://github.com/Kami-Launcher/Kami-Launcher/releases/latest"><strong>➡️ DOWNLOAD THE LATEST RELEASE</strong></a>
 </div>
 
-Les versions publiées peuvent proposer les formats suivants selon la release :
-- **Windows :** installateur `.exe` et/ou paquet `.msi`.
-- **Linux :** `.AppImage`, `.deb` et/ou `.rpm`.
-- **macOS :** image disque `.dmg` et archive de l'application.
+Depending on the release, available packages may include:
 
-Ouvrez la release et choisissez le fichier correspondant à votre système. Les formats réellement disponibles sont indiqués dans les fichiers joints à chaque version.
+- **Windows:** `.exe` installer and/or `.msi` package.
+- **Linux:** `.AppImage`, `.deb`, and/or `.rpm`.
+- **macOS:** `.dmg` disk image and application archive.
 
-## 🧰 Lancer le projet depuis les sources
+Open the release and choose the file that matches your system. The files actually available are listed in each release's attachments.
 
-### Prérequis
-- Node.js 20 ou plus récent et npm.
-- Rust stable via [rustup](https://rustup.rs/).
-- Les dépendances natives requises par [Tauri 2](https://v2.tauri.app/start/prerequisites/).
+## 🧰 Build from source
 
-### Démarrer en développement
+### Requirements
 
-Depuis la racine du dépôt :
+- Node.js 20 or later and npm.
+- Stable Rust through [rustup](https://rustup.rs/).
+- Native dependencies required by [Tauri 2](https://v2.tauri.app/start/prerequisites/).
+
+### Run in development
+
+From the repository root:
 
 ```bash
 npm ci
 npm run tauri dev
 ```
 
-### Construire l'application
+### Build the application
 
 ```bash
 npm run tauri build
 ```
 
-Les exécutables et bundles sont générés dans `src-tauri/target/release/`. Sous Linux (Debian/Ubuntu), consultez les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/) pour installer les bibliothèques système nécessaires avant la compilation.
+Executables and bundles are generated in `src-tauri/target/release/`. On Linux (Debian/Ubuntu), see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) to install the required system libraries before building.
 
-## 🔌 Outils complémentaires
+## 🔌 Additional tools
 
-Certaines fonctions s'appuient sur des logiciels externes facultatifs :
+Some features rely on optional external software:
 
-| Outil | Utilisation |
+| Tool | Purpose |
 | --- | --- |
-| [FFmpeg](https://ffmpeg.org/) | Replay buffer, clips et certaines captures |
-| [Tesseract](https://tesseract-ocr.github.io/) | OCR sur les configurations Linux compatibles |
-| `grim`, `spectacle`, `gnome-screenshot` | Captures d'écran sous Linux |
-| `pactl` | Détection et capture audio sous Linux |
-| `powerprofilesctl` | Profils d'alimentation Linux |
-| [Heroic Games Launcher](https://heroicgameslauncher.com/) | Détection Epic et GOG sous Linux |
-| [Ludusavi](https://github.com/mtkennerly/ludusavi) et [Rclone](https://rclone.org/) | Sauvegarde des sauvegardes de jeux et stockage cloud |
+| [FFmpeg](https://ffmpeg.org/) | Replay buffer, clips, and selected capture features |
+| [Tesseract](https://tesseract-ocr.github.io/) | OCR on supported Linux configurations |
+| `grim`, `spectacle`, `gnome-screenshot` | Screenshots on Linux |
+| `pactl` | Audio detection and capture on Linux |
+| `powerprofilesctl` | Linux power profiles |
+| [Heroic Games Launcher](https://heroicgameslauncher.com/) | Epic and GOG detection on Linux |
+| [Ludusavi](https://github.com/mtkennerly/ludusavi) and [Rclone](https://rclone.org/) | Game save backups and cloud storage |
 
-L'absence d'un outil facultatif peut désactiver la fonction associée sans empêcher l'utilisation de la bibliothèque locale.
+Missing optional software may disable the related feature without preventing use of the local game library.
 
-## 🔐 Confidentialité et sécurité
+## 🔐 Privacy and security
 
-- Kami Launcher peut être utilisé sans compte et sans synchronisation distante.
-- Les données de jeu suivies localement restent disponibles sur l'ordinateur.
-- Les identifiants IGDB et les jetons de compte sont stockés dans le coffre d'identifiants du système d'exploitation.
-- Certains paramètres et secrets d'intégration restent dans le fichier de configuration local et ne sont pas chiffrés : protégez votre session utilisateur.
-- Les exports CSV contiennent des données d'activité. Vérifiez leur contenu avant de les partager.
+- Kami Launcher can be used without an account or remote synchronization.
+- Locally tracked game data remains available on your computer.
+- IGDB credentials and account tokens are stored in the operating system's credential vault.
+- Some settings and integration secrets remain in the local configuration file and are not encrypted: protect your user session.
+- CSV exports contain activity data. Review their contents before sharing them.
 
-Consultez [SECURITY_NOTES.md](SECURITY_NOTES.md) avant de transmettre des diagnostics. Ne publiez jamais de mot de passe, jeton, clé API ou URL de webhook dans une issue.
+Read [SECURITY_NOTES.md](SECURITY_NOTES.md) before submitting diagnostics. Never post a password, token, API key, or webhook URL in a public issue.
 
-### Exportateur Playnite
+### Playnite exporter
 
-Un module complémentaire pour [Playnite](https://playnite.link/) permet d'exporter vers Kami Launcher les entrées de jeux personnalisées de Playnite. Il est utile pour transférer des jeux ajoutés manuellement. **Il n'exporte pas les jeux importés par les plugins de bibliothèques de Playnite** (Steam, Epic, GOG, Xbox, etc.).
+A community add-on for [Playnite](https://playnite.link/) can export custom game entries from Playnite to Kami Launcher. It is useful for transferring manually added games. **It does not export games imported by Playnite library plugins** (Steam, Epic, GOG, Xbox, and others).
 
-L'exportateur est fourni séparément dans le dépôt, dans le dossier tools/playnite-exporter/. Consultez son [guide de construction](tools/playnite-exporter/README.md).
+The exporter is provided separately in the repository under `tools/playnite-exporter/`. See its [build guide](tools/playnite-exporter/README.md).
 
-<!-- SCREENSHOT PLACEHOLDER: menu Extensions de Playnite montrant la commande d'exportateur Kami -->
-<!-- ![Exportateur Kami Launcher dans Playnite](website/public/screenshots/kami-playnite-exporter-menu.png) -->
-<!-- SCREENSHOT PLACEHOLDER: résultat de l'import dans Kami avec des jeux personnalisés transférés depuis Playnite -->
-<!-- ![Jeux importés depuis Playnite](website/public/screenshots/kami-playnite-imported-games.png) -->
+<!-- SCREENSHOT PLACEHOLDER: Playnite Extensions menu showing the Kami exporter command -->
+<!-- ![Kami Launcher exporter in Playnite](website/public/screenshots/kami-playnite-exporter-menu.png) -->
+<!-- SCREENSHOT PLACEHOLDER: imported custom Playnite games shown in Kami -->
+<!-- ![Games imported from Playnite](website/public/screenshots/kami-playnite-imported-games.png) -->
 
-## 🤝 Contribuer
+## 🤝 Contributing
 
-Les retours, idées et contributions sont les bienvenus !
+Feedback, ideas, and contributions are welcome!
 
-1. Consultez les [issues existantes](https://github.com/Kami-Launcher/Kami-Launcher/issues).
-2. Pour un bug, indiquez votre système, la version de Kami Launcher et les étapes pour reproduire le problème.
-3. Précisez les outils externes installés lorsque cela concerne la capture ou les performances.
-4. Décrivez les tests effectués avec votre pull request.
+1. Check the [existing issues](https://github.com/Kami-Launcher/Kami-Launcher/issues).
+2. For a bug report, include your operating system, Kami Launcher version, and reproduction steps.
+3. Mention installed external tools when reporting capture or performance issues.
+4. Describe the tests you ran with your pull request.
 
-Pour un problème de sécurité, évitez de publier des détails exploitables dans une issue publique.
+For security issues, avoid publishing exploitable details in a public issue.
 
-## 📄 Licences
+## 📄 Licensing
 
-Le code original de Kami Launcher est distribué sous licence [MIT](LICENSE).
+Kami Launcher's original code is distributed under the [MIT License](LICENSE).
 
-Les intégrations adaptées de Kuro Launcher, notamment `src-tauri/src/plugins_extra.rs` et les implémentations OneClient / NoRisk de `src-tauri/src/plugins.rs`, restent soumises à la **PolyForm Noncommercial License 1.0.0**. La notice de copyright requise et le texte de cette licence sont conservés dans [LICENSE.md](LICENSE.md). Ces portions ne sont pas relicenciées sous MIT.
+Adapted integrations from Kuro Launcher, including `src-tauri/src/plugins_extra.rs` and the OneClient / NoRisk implementations in `src-tauri/src/plugins.rs`, remain under the **PolyForm Noncommercial License 1.0.0**. The required copyright notice and license text are preserved in [LICENSE.md](LICENSE.md). These portions are not relicensed under MIT.
 
-La réutilisation et la distribution de ces portions doivent respecter les conditions PolyForm Noncommercial, notamment la limitation aux usages non commerciaux et la conservation des notices.
+Reuse and distribution of these portions must comply with the PolyForm Noncommercial terms, including the noncommercial-use restriction and preservation of notices.
 
-## 🔗 Liens utiles
+## 🔗 Useful links
 
-- [Site officiel](https://kami-launcher.vercel.app/)
-- [Téléchargements](https://github.com/Kami-Launcher/Kami-Launcher/releases)
+- [Official website](https://kami-launcher.vercel.app/)
+- [Downloads](https://github.com/Kami-Launcher/Kami-Launcher/releases)
 - [Discord](https://discord.gg/tMqwcEmC9W)
-- [Issues et suggestions](https://github.com/Kami-Launcher/Kami-Launcher/issues)
-- [Compagnon mobile](https://github.com/LeNomade75/game-launcher-mobile)
+- [Issues and suggestions](https://github.com/Kami-Launcher/Kami-Launcher/issues)
+- [French README](README.fr.md)
+- [Mobile companion](https://github.com/LeNomade75/game-launcher-mobile)
