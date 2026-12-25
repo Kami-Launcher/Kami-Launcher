@@ -6636,8 +6636,15 @@ export function SettingsView({
                               </div>
                             </div>
                             {selectedRelease.body.trim() ? (
-                              <div className={`pr-3 text-xs leading-relaxed text-white/70 ${hasLongReleaseNotes && !releaseNoteExpanded ? "max-h-48 overflow-hidden" : ""}`}>
-                                {renderReleaseMarkdown(selectedRelease.body)}
+                              <div className="pr-3 text-xs leading-relaxed text-white/70">
+                                {renderReleaseMarkdown(
+                                  hasLongReleaseNotes && !releaseNoteExpanded
+                                    ? selectedRelease.body
+                                        .split(/\r?\n/)
+                                        .filter((line) => /^#{1,3}\s+/.test(line.trim()))
+                                        .join("\n")
+                                    : selectedRelease.body,
+                                )}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
