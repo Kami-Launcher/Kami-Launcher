@@ -125,6 +125,15 @@ const defaultSettings: AppSettings = {
   default_sort: "recent",
   hide_unplayed_quick: false,
   minimize_on_launch: false,
+  fps_overlay_auto_game: true,
+  fps_overlay_show_on_game_launch: false,
+  fps_overlay_background_opacity: 0.88,
+  fps_overlay_text_opacity: 0.88,
+  fps_overlay_layout: [
+    ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+    ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+  ],
+  fps_overlay_scale: 1,
   process_poll_secs: 3,
   custom_heroes: {},
   custom_covers: {},
@@ -1336,7 +1345,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
           version,
           project_id: project.project_id,
         };
-        prismDemoState.assets[gameId] = { resourcepacks: [], shaderpacks: [], ...(prismDemoState.assets[gameId] ?? {}) };
+        prismDemoState.assets[gameId] = prismDemoState.assets[gameId] ?? { resourcepacks: [], shaderpacks: [] };
         prismDemoState.assets[gameId][key] = [...collection, asset];
       }
       details.size_on_disk += sizeBytes;
