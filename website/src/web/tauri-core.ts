@@ -880,6 +880,95 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       result = plugins.map((item) => ({ ...item, platforms: [...item.platforms] }));
       break;
     }
+    // FPS / PresentMon: the browser has no access to native processes, drivers or files.
+    // Keep configuration interactive, but never report a real benchmark or overlay as running.
+    case "get_fps_benchmark_environment":
+      result = {
+        supported: false,
+        presentmon_installed: false,
+        presentmon_version: null,
+        presentmon_path: null,
+        installable: false,
+        active: null,
+        message: "Le benchmark FPS nécessite PresentMon et l'accès aux processus du système. Ces fonctions sont disponibles dans l'application desktop, pas dans la démo Web.",
+      };
+      break;
+    case "toggle_fps_stats_overlay":
+    case "is_fps_stats_overlay_visible":
+      result = false;
+      break;
+    case "set_fps_stats_overlay_interaction_active":
+    case "update_fps_stats_overlay_bounds":
+    case "save_fps_stats_overlay_bounds":
+      result = undefined;
+      break;
+    case "install_fps_benchmark_tool":
+      throw new Error("L'installation de PresentMon n'est pas disponible dans la démo Web. Utilise la version desktop de Kami Launcher.");
+    case "set_fps_benchmark_tool_path":
+      throw new Error("La sélection d'un exécutable local n'est pas disponible dans un navigateur. Configure PresentMon dans la version desktop.");
+    case "get_fps_recording_config": {
+      const fallback = {
+        game_id: "",
+        mode: "hotkeys",
+        start_hotkey: "CTRL+SHIFT+F9",
+        stop_hotkey: "CTRL+SHIFT+F10",
+        preset_name: "Default",
+        armed: false,
+        wait_for_exit: true,
+      };
+      try {
+        const saved = localStorage.getItem("kami-web-demo-fps-recording-config");
+        const parsed = saved ? JSON.parse(saved) as Record<string, unknown> : null;
+        result = parsed && typeof parsed === "object" ? { ...fallback, ...parsed } : fallback;
+      } catch {
+        result = fallback;
+      }
+      break;
+    }
+    case "save_fps_recording_config": {
+      const config = args.config && typeof args.config === "object"
+        ? args.config as Record<string, unknown>
+        : {};
+      const current = {
+        game_id: "",
+        mode: "hotkeys",
+        start_hotkey: "CTRL+SHIFT+F9",
+        stop_hotkey: "CTRL+SHIFT+F10",
+        preset_name: "Default",
+        armed: false,
+        wait_for_exit: true,
+      };
+      const next = { ...current, ...config };
+      try {
+        localStorage.setItem("kami-web-demo-fps-recording-config", JSON.stringify(next));
+      } catch {
+        // Keep the new config for this command even when browser storage is disabled.
+      }
+      result = next;
+      break;
+    }
+    case "stop_fps_session_recording":
+      result = null;
+      break;
+    case "get_fps_benchmark_processes":
+      result = [];
+      break;
+    case "start_fps_benchmark":
+      throw new Error("La mesure FPS réelle n'est pas disponible dans la démo Web : aucun processus de jeu ni PresentMon ne peut être piloté depuis le navigateur.");
+    case "cancel_fps_benchmark":
+      result = undefined;
+      break;
+    case "get_fps_benchmark_status":
+      result = null;
+      break;
+    case "get_fps_benchmark_history":
+      result = [];
+      break;
+    case "delete_fps_benchmark_record":
+      result = undefined;
+      break;
+    case "export_fps_benchmark_csv":
+      throw new Error("L'export CSV nécessite un accès au système de fichiers. Il est disponible dans la version desktop.");
     case "get_platform_info":
       result = platformInfo;
       break;
@@ -1103,8 +1192,12 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       break;
 
     case "launch_game":
-    case "install_steam_game":
       if (typeof args.id === "string") runningGameIds.add(args.id);
+      result = undefined;
+      break;
+    case "install_steam_game":
+      // The desktop API sends `appid` for Steam installation requests.
+      if (typeof args.appid === "string") runningGameIds.add("steam-" + args.appid);
       result = undefined;
       break;
     case "stop_game":
@@ -1174,6 +1267,26 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       break;
     case "update_steam_api_key":
       throw new Error(WEB_DEMO_KEY_ERROR);
+    case "set_game_fps_overlay_preferences": {
+      const gameId = String(args.gameId ?? "");
+      const preferences = args.preferences && typeof args.preferences === "object"
+        ? args.preferences as AppSettings["fps_overlay_game_overrides"] extends Record<string, infer T> | undefined ? T : never
+        : null;
+      if (!gameId || !preferences) throw new Error("Préférences d'overlay FPS invalides.");
+      const current = readSettings().fps_overlay_game_overrides ?? {};
+      result = patchSettings({
+        fps_overlay_game_overrides: { ...current, [gameId]: preferences },
+      });
+      break;
+    }
+    case "reset_game_fps_overlay_preferences": {
+      const gameId = String(args.gameId ?? "");
+      const current = readSettings().fps_overlay_game_overrides ?? {};
+      const next = { ...current };
+      delete next[gameId];
+      result = patchSettings({ fps_overlay_game_overrides: next });
+      break;
+    }
     case "set_game_boost_config": {
       const id = String(args.gameId ?? "");
       result = patchSettings({

@@ -1,7 +1,7 @@
 # Maintenir et mettre à jour la démo Web de Kami Launcher
 
 > Document de référence pour synchroniser la démo Web avec les évolutions du launcher desktop.
-> Périmètre étudié : branche `KamiWebsite`.
+> Base de référence : branche `master` du dépôt. La démo charge le frontend partagé et doit garder son pont Web synchronisé.
 
 ## 1. Le principe à retenir
 
@@ -14,7 +14,7 @@ La démo Web n'est pas une seconde interface à maintenir séparément. Elle cha
 
 Le projet du site, dans `website/`, fournit une entrée Web et remplace les modules Tauri par des adaptations compatibles navigateur.
 
-**Conséquence :** lorsqu'un écran ou un composant visuel est modifié dans le frontend partagé, la démo récupère normalement cette évolution dès que les mêmes changements sont présents dans la branche `KamiWebsite` et que le site est recompilé. Il ne faut pas recopier le composant dans `website/` ni créer une deuxième version de l'écran.
+**Conséquence :** lorsqu'un écran ou un composant visuel est modifié dans le frontend partagé, la démo récupère normalement cette évolution dès que les mêmes changements sont présents dans la branche source courante et que le site est recompilé. Il ne faut pas recopier le composant dans `website/` ni créer une deuxième version de l'écran.
 
 La partie qui demande un entretien spécifique est surtout l'environnement Web simulé.
 
@@ -204,7 +204,7 @@ Routes de démonstration à vérifier :
 | `/demo/?page=activity` | Activité |
 | `/demo/?page=captures` | Captures |
 | `/demo/?page=appearance` | Paramètres > Apparence |
-| `/demo/?page=boost` | Paramètres > Boost |
+| `/demo/?page=boost` | Paramètres > Boost |\n| `/demo/?page=fps` | Paramètres > Performance > Benchmark FPS |
 | `/demo/?page=saves` | Paramètres > Sauvegardes |
 | `/demo/?embedded=1` | Launcher sans bandeau de démo |
 
@@ -250,7 +250,7 @@ Le dépôt ne définit pas, dans le `package.json` actuel, de script automatisé
 - [ ] Recherche, filtres, tri et favoris restent utilisables.
 - [ ] Les paramètres modifiés restent enregistrés après actualisation.
 - [ ] Les jeux personnalisés sont ajoutés, modifiés et supprimés sans accès au disque.
-- [ ] Les pages Activité, Captures, Apparence, Boost et Sauvegardes affichent des données clairement identifiées comme démonstration.
+- [ ] Les pages Activité, Captures, Apparence, Boost, Benchmark FPS et Sauvegardes affichent des données clairement identifiées comme démonstration.\n- [ ] Le panneau FPS indique que PresentMon, la détection des processus, la mesure réelle et l’export CSV nécessitent l’application desktop.\n- [ ] Les préférences d’overlay FPS par jeu restent enregistrées après actualisation.
 - [ ] Les commandes natives indisponibles n'affichent pas de faux succès.
 - [ ] Les erreurs ou l'absence de configuration IGDB / SteamGridDB sont correctement affichées.
 - [ ] Le rendu fonctionne en largeur desktop et mobile.
@@ -266,9 +266,9 @@ Ces points doivent être revérifiés lorsqu'on touche aux zones concernées :
 4. **Clips :** le clip simulé a une taille nulle et aucun fichier vidéo. Le lien de partage simulé utilise une URL d'exemple ; ne pas le présenter comme un partage réel.
 5. **Événements :** vérifier qu'un événement écouté dispose bien d'un producteur dans le mode Web.
 6. **Plateforme simulée :** `get_platform_info` retourne actuellement une plateforme Windows et des capacités prédéfinies. Adapter ces valeurs si la démo doit refléter une autre plateforme ou montrer des fonctionnalités indisponibles.
-7. **Fallback de commande :** le `default` de `invoke()` est volontairement permissif. Ajouter un cas explicite pour chaque nouvelle commande utilisée par le frontend.
-8. **API de développement :** `/api/demo` n'est pas une fonction fournie par Vite seul. La tester sur l'environnement Vercel configuré.
-9. **Prérendu :** `website/scripts/prerender.mjs` existe, mais le script `build` du `package.json` actuel ne l'appelle pas. Si les routes ou le SEO sont modifiés, vérifier séparément le pipeline de prérendu/déploiement.
+7. **Benchmark FPS dans le navigateur :** les préférences d’enregistrement peuvent être conservées localement, mais PresentMon, l’accès aux processus, l’overlay natif et l’export CSV restent indisponibles en Web. Ne jamais simuler un benchmark comme s’il avait réellement été mesuré.\n8. **Fallback de commande :** le `default` de `invoke()` est volontairement permissif. Ajouter un cas explicite pour chaque nouvelle commande utilisée par le frontend.
+9. **API de développement :** `/api/demo` n'est pas une fonction fournie par Vite seul. La tester sur l'environnement Vercel configuré.
+10. **Prérendu :** `website/scripts/prerender.mjs` existe, mais le script `build` du `package.json` actuel ne l'appelle pas. Si les routes ou le SEO sont modifiés, vérifier séparément le pipeline de prérendu/déploiement.
 
 ## 11. Règle de maintenance
 

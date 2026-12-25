@@ -76,12 +76,14 @@ const DEMO_PAGE_VIEW_MODES: Record<string, ViewMode> = {
   captures: "captures",
   appearance: "settings",
   boost: "settings",
+  fps: "settings",
   saves: "settings",
 };
 const DEMO_PAGE_SETTINGS_TABS: Record<string, SettingsTab> = {
   activity: "activity",
   appearance: "appearance",
   boost: "boost",
+  fps: "boost",
   saves: "saves",
 };
 const INITIAL_DEMO_VIEW_MODE: ViewMode = DEMO_PAGE
