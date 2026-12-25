@@ -1175,6 +1175,55 @@ interface SettingsViewProps {
   onClose: () => void;
 }
 
+
+// Render the common Markdown constructs used by GitHub release notes without injecting HTML.
+function renderReleaseMarkdown(markdown: string) {
+  const inline = (value: string): React.ReactNode[] => {
+    const pattern = /(\\*\\*[^*]+\\*\\*|__[^_]+__|\\*[^*]+\\*|_[^_]+_|\x60[^\x60]+\x60|!?\\[[^\\]]+\\]\\([^\\s)]+(?:\\s+"[^"]*")?\\))/g;
+    const parts = value.split(pattern).filter(Boolean);
+    return parts.map((part, index) => {
+      const link = part.match(/^(!?)\\[([^\\]]+)\\]\\(([^\\s)]+)(?:\\s+"([^"]*)")?\\)$/);
+      if (link) {
+        if (link[1]) return <span key={index} className="text-white/45">[Image: {link[2]}]</span>;
+        const safeUrl = /^(https?:|mailto:)/i.test(link[3]) ? link[3] : undefined;
+        return safeUrl ? <a key={index} href={safeUrl} target="_blank" rel="noreferrer" title={link[4]} className="text-sky-300 underline underline-offset-2 hover:text-sky-200">{link[2]}</a> : <span key={index}>{link[2]}</span>;
+      }
+      if (/^(\\*\\*|__).*(\\*\\*|__)$/.test(part)) return <strong key={index} className="font-semibold text-white/90">{part.slice(2, -2)}</strong>;
+      if (/^(\\*|_).*(\\*|_)$/.test(part)) return <em key={index}>{part.slice(1, -1)}</em>;
+      if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.92em] text-amber-100">{part.slice(1, -1)}</code>;
+      return part;
+    });
+  };
+  const lines = markdown.replace(/\\r\\n?/g, "\\n").split("\\n");
+  const blocks: React.ReactNode[] = [];
+  let paragraph: string[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  let code: string[] | null = null;
+  const flushParagraph = () => { if (paragraph.length) { blocks.push(<p key={blocks.length} className="my-2 first:mt-0 last:mb-0">{inline(paragraph.join(" "))}</p>); paragraph = []; } };
+  const flushList = () => { if (list) { const Tag = list.ordered ? "ol" : "ul"; blocks.push(<Tag key={blocks.length} className={list.ordered ? "my-2 list-decimal pl-5" : "my-2 list-disc pl-5"}>{list.items.map((item, i) => <li key={i} className="my-1">{inline(item)}</li>)}</Tag>); list = null; } };
+  for (const line of lines) {
+    if (line.trim().startsWith("\\x60\\x60\\x60") || line.trim().startsWith("~~~")) {
+      flushParagraph(); flushList();
+      if (code) { blocks.push(<pre key={blocks.length} className="my-3 overflow-x-auto rounded-lg bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-emerald-100"><code>{code.join("\\n")}</code></pre>); code = null; }
+      else code = [];
+      continue;
+    }
+    if (code) { code.push(line); continue; }
+    if (!line.trim()) { flushParagraph(); flushList(); continue; }
+    const heading = line.match(/^(#{1,6})\\s+(.+)$/);
+    if (heading) { flushParagraph(); flushList(); const level = heading[1].length; const cls = level <= 2 ? "mt-4 mb-2 text-sm font-bold text-white" : "mt-3 mb-1 text-xs font-bold text-white"; blocks.push(<div key={blocks.length} className={cls}>{inline(heading[2])}</div>); continue; }
+    if (/^\\s*(---+|\\*\\*\\*|___)\\s*$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={blocks.length} className="my-3 border-white/10" />); continue; }
+    const item = line.match(/^\\s*(?:[-+*]|(\\d+)[.)])\\s+(.+)$/);
+    if (item) { flushParagraph(); const ordered = Boolean(item[1]); if (list && list.ordered !== ordered) flushList(); if (!list) list = { ordered, items: [] }; list.items.push(item[2]); continue; }
+    const quote = line.match(/^\\s*>\\s?(.*)$/);
+    if (quote) { flushParagraph(); flushList(); blocks.push(<blockquote key={blocks.length} className="my-2 border-l-2 border-white/20 pl-3 text-white/55">{inline(quote[1])}</blockquote>); continue; }
+    flushList(); paragraph.push(line.trim());
+  }
+  flushParagraph(); flushList();
+  if (code) blocks.push(<pre key={blocks.length} className="my-3 overflow-x-auto rounded-lg bg-black/35 p-3 font-mono text-[11px] text-emerald-100"><code>{code.join("\\n")}</code></pre>);
+  return <div className="break-words [overflow-wrap:anywhere]">{blocks}</div>;
+}
+
 export function SettingsView({
   settings,
   analytics,
@@ -6516,6 +6565,8 @@ export function SettingsView({
                           {releaseNotes.map((release) => (
                             <option key={release.tag_name} value={release.tag_name} className="bg-zinc-900 text-white">
                               {release.name} · {release.tag_name}
+                              {release === releaseNotes[0] ? " · " + pick("DERNIÈRE", "LATEST") : ""}
+                              {appBuildInfo && release.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") ? " · " + pick("ACTUELLE", "CURRENT") : ""}
                               {release.published_at ? ` · ${new Date(release.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US")}` : ""}
                             </option>
                           ))}
@@ -6527,7 +6578,11 @@ export function SettingsView({
                           <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:p-5 flex flex-col gap-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <h4 className="text-sm font-semibold text-white">{selectedRelease.name}</h4>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-sm font-semibold text-white">{selectedRelease.name}</h4>
+                                  {selectedRelease === releaseNotes[0] && <span className="rounded-full bg-sky-400/15 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-sky-200">{pick("DERNIÈRE", "LATEST")}</span>}
+                                  {appBuildInfo && selectedRelease.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-emerald-200">{pick("ACTUELLE", "CURRENT")}</span>}
+                                </div>
                                 <p className="mt-1 text-[11px] text-white/40">
                                   {selectedRelease.published_at ? new Date(selectedRelease.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US", { year: "numeric", month: "long", day: "numeric" }) : selectedRelease.tag_name}
                                 </p>
@@ -6541,8 +6596,8 @@ export function SettingsView({
                               </button>
                             </div>
                             {selectedRelease.body.trim() ? (
-                              <div className="max-h-[min(52vh,560px)] overflow-y-auto pr-2 text-xs leading-relaxed text-white/70 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                                {selectedRelease.body}
+                              <div className="max-h-[min(52vh,560px)] overflow-y-auto pr-2 text-xs leading-relaxed text-white/70">
+                                {renderReleaseMarkdown(selectedRelease.body)}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
