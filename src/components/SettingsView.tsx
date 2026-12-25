@@ -466,12 +466,12 @@ export function FpsOverlayOptions({
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
       const source = payload.source;
-      if (source && next[source.rowIndex]?.[source.columnIndex] === payload.moduleId) {
-        next[source.rowIndex].splice(source.columnIndex, 1);
-      }
-      if (next.length >= 8 && next.every((row) => row.length > 0)) return next;
-      next.push([payload.moduleId]);
-      return next;
+      if (!source || next[source.rowIndex]?.[source.columnIndex] !== payload.moduleId) return next;
+      next[source.rowIndex].splice(source.columnIndex, 1);
+      const compacted = next.filter((row) => row.length > 0);
+      if (compacted.length >= 8) return next;
+      compacted.push([payload.moduleId]);
+      return compacted;
     });
   };
 
@@ -576,13 +576,15 @@ export function FpsOverlayOptions({
       const target = didDrag ? findDropTarget(event.clientX, event.clientY) : null;
       modulePointerDragRef.current = null;
       setModulePointerDrag(null);
+      if (didDrag && !current.source) {
+        suppressAvailableClickRef.current = true;
+        window.setTimeout(() => { suppressAvailableClickRef.current = false; }, 0);
+      }
       if (didDrag && target && !(target.kind === "slot"
         && current.source
         && target.rowIndex === current.source.rowIndex
         && target.columnIndex === current.source.columnIndex)) {
         applyPointerDropRef.current(current, target);
-        suppressAvailableClickRef.current = !current.source;
-        window.setTimeout(() => { suppressAvailableClickRef.current = false; }, 0);
       }
     };
 
@@ -773,7 +775,7 @@ export function FpsOverlayOptions({
                             whileTap={{ scale: 0.985 }}
                             transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
                             style={{ touchAction: "none" }}
-                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source.rowIndex === rowIndex && modulePointerDrag.source.columnIndex === columnIndex
+                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
                               ? "z-10 scale-[0.975] opacity-35"
                               : isPointerDropTarget("slot", rowIndex, columnIndex)
                                 ? "z-10 border border-white/80 bg-white/[0.12] shadow-[0_0_26px_rgba(255,255,255,0.18)]"
@@ -804,14 +806,14 @@ export function FpsOverlayOptions({
                           </motion.div>
                         );
                       })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
             {modulePointerDrag?.active && draft.layout.length < 8 && (
               <motion.div
                 data-fps-module-new-row
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                }}
-                onDrop={handleNewRowDrop}
                 animate={isPointerDropTarget("new-row", -1) ? { scale: 1.015, borderColor: "rgba(167,243,208,0.95)", backgroundColor: "rgba(110,231,183,0.13)" } : { scale: 1, borderColor: "rgba(110,231,183,0.35)", backgroundColor: "rgba(110,231,183,0.045)" }}
                 transition={{ type: "spring", stiffness: 420, damping: 28 }}
                 className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-center text-xs font-medium text-emerald-100/70"
