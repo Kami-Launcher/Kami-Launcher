@@ -1280,9 +1280,24 @@ export function SettingsView({
   };
 
   useEffect(() => {
-    if (tab !== "about" || releaseNotes.length > 0) return;
-    void loadReleaseNotes();
-  }, [tab]);
+    if (tab !== "about") return;
+    let active = true;
+    if (releaseNotes.length > 0) return;
+    setLoadingReleaseNotes(true);
+    setReleaseNotesError(null);
+    void api.getReleaseNotes().then((entries) => {
+      if (!active) return;
+      setReleaseNotes(entries);
+      setSelectedReleaseTag((current) => current && entries.some((entry) => entry.tag_name === current)
+        ? current
+        : entries[0]?.tag_name ?? null);
+    }).catch((error: unknown) => {
+      if (active) setReleaseNotesError(String(error));
+    }).finally(() => {
+      if (active) setLoadingReleaseNotes(false);
+    });
+    return () => { active = false; };
+  }, [tab, releaseNotes.length]);
 
   useEffect(() => {
     let active = true;
