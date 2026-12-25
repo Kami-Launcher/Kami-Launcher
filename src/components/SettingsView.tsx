@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
 import { SgdbKeyCard } from "./SgdbKeyCard";
@@ -8,6 +9,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  ChevronDown,
   Check,
   FolderOpen,
   Keyboard,
@@ -21,6 +23,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Gamepad2,
+  GripVertical,
   ShieldCheck,
   Trash2,
   Pin,
@@ -60,6 +63,7 @@ import { ActivityHeatmap } from "./ActivityHeatmap";
 import { LauncherDiagnosticsPanel } from "./LauncherDiagnosticsPanel";
 import { BrandLogo } from "./BrandLogo";
 import SaveManagerPanel from "./SaveManagerPanel";
+import { FpsBenchmarkPanel } from "./FpsBenchmarkPanel";
 import { PluginsPanel } from "./PluginsPanel";
 import { AppearanceStudio } from "./AppearanceStudio";
 import { VignetteEditor } from "./VignetteEditor";
@@ -158,6 +162,859 @@ export function CorbelSwitch({
         transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       />
     </button>
+  );
+}
+
+const FPS_OVERLAY_DEFAULT_LAYOUT = [
+  ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+  ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+];
+
+const FPS_OVERLAY_MODULE_GROUPS = [
+  {
+    label: "Performances FPS",
+    modules: [
+      ["current_fps", "FPS actuel"],
+      ["average_fps", "FPS moyen"],
+      ["one_percent_low", "1 % low"],
+      ["one_tenth_percent_low", "0,1 % low"],
+      ["min_fps", "FPS minimum"],
+      ["max_fps", "FPS maximum"],
+      ["average_frame_time", "Frametime moyen"],
+      ["p99_frame_time", "Frametime P99"],
+      ["frame_time_range", "Plage de frametime"],
+      ["frame_time_buckets", "Buckets de frametime"],
+      ["frame_samples", "Nombre de frames"],
+      ["capture_duration", "Durée de capture"],
+      ["capture_started_at", "Heure de début"],
+      ["capture_phase", "Phase du benchmark"],
+      ["capture_preset", "Préréglage du benchmark"],
+    ],
+  },
+  {
+    label: "Session et capture",
+    modules: [
+      ["game_name", "Nom du jeu"],
+      ["game_id", "Identifiant du jeu"],
+      ["process_name", "Nom du processus"],
+      ["process_id", "Identifiant du processus"],
+      ["comparison_id", "Identifiant de comparaison"],
+      ["capture_id", "Identifiant de capture"],
+      ["target_duration", "Durée cible"],
+      ["warmup_duration", "Durée de préchauffage"],
+      ["frame_time_samples", "Échantillons frametime"],
+    ],
+  },
+  {
+    label: "Processeur et mémoire",
+    modules: [
+      ["cpu_model", "Modèle du processeur"],
+      ["cpu_usage", "Charge CPU"],
+      ["cpu_frequency", "Fréquence CPU"],
+      ["cpu_temperature", "Température CPU"],
+      ["ram_usage", "RAM utilisée"],
+      ["ram_total", "RAM totale"],
+    ],
+  },
+  {
+    label: "Carte graphique",
+    modules: [
+      ["gpu_name", "Nom du GPU"],
+      ["gpu_driver", "Version du pilote GPU"],
+      ["gpu_provider", "Source télémétrie GPU"],
+      ["gpu_usage", "Charge GPU"],
+      ["gpu_temperature", "Température GPU"],
+      ["gpu_power", "Consommation GPU"],
+      ["gpu_core_clock", "Fréquence cœur GPU"],
+      ["gpu_memory_clock", "Fréquence mémoire GPU"],
+      ["gpu_vram", "VRAM utilisée / totale"],
+      ["gpu_fan", "Vitesse des ventilateurs"],
+      ["gpu_samples", "Échantillons GPU"],
+    ],
+  },
+  {
+    label: "Système",
+    modules: [
+      ["hardware_samples", "Échantillons matériels"],
+      ["telemetry_providers", "Fournisseurs de télémétrie"],
+      ["os", "Système d’exploitation"],
+      ["os_build", "Version / build Windows"],
+      ["resolution", "Résolution"],
+      ["motherboard", "Carte mère"],
+      ["battery", "Batterie"],
+    ],
+  },
+] as const;
+
+const FPS_OVERLAY_DEMO_VALUES: Record<string, string> = {
+  current_fps: "142",
+  average_fps: "136",
+  one_percent_low: "98",
+  one_tenth_percent_low: "82",
+  min_fps: "74",
+  max_fps: "188",
+  average_frame_time: "7.04 ms",
+  p99_frame_time: "12.8 ms",
+  gpu_temperature: "67 °C",
+  gpu_usage: "96%",
+  gpu_vram: "7.2 GB / 12 GB",
+  cpu_usage: "48%",
+  ram_usage: "18.4 GB / 32 GB",
+  gpu_power: "218 W",
+  cpu_temperature: "61 °C",
+  cpu_frequency: "4 850 MHz",
+};
+
+type FpsOverlayModuleId = string;
+type FpsOverlayDragPayload = {
+  moduleId: string;
+  source?: { rowIndex: number; columnIndex: number };
+};
+type FpsOverlayDropTarget =
+  | { kind: "insert"; rowIndex: number; insertIndex: number }
+  | { kind: "new-row"; rowIndex: number };
+type FpsOverlayPointerDrag = {
+  pointerId: number;
+  moduleId: string;
+  source?: { rowIndex: number; columnIndex: number };
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  grabX: number;
+  grabY: number;
+  width: number;
+  height: number;
+  active: boolean;
+  target: FpsOverlayDropTarget | null;
+};
+type FpsOverlayDraft = {
+  autoGame: boolean;
+  showOnGameLaunch: boolean;
+  backgroundOpacity: number;
+  textOpacity: number;
+  layout: FpsOverlayModuleId[][];
+};
+
+function compactFpsOverlayLayout(layout: string[][]): string[][] {
+  return layout
+    .slice(0, 8)
+    .map((row) => (Array.isArray(row) ? row.filter((moduleId) => Boolean(moduleId)).slice(0, 8) : []))
+    .filter((row) => row.length > 0);
+}
+
+function cloneFpsOverlayLayout(layout?: string[][] | null): string[][] {
+  const source = Array.isArray(layout) ? layout : FPS_OVERLAY_DEFAULT_LAYOUT;
+  return compactFpsOverlayLayout(source);
+}
+
+export function FpsOverlayOptions({
+  settings,
+  onUpdatePreferences,
+  title = "Personnalisation avancée de l’overlay FPS",
+  scopeLabel = "Valeurs par défaut",
+  onReset,
+  expandedByDefault = false,
+}: {
+  settings: Pick<AppSettings, "fps_overlay_auto_game" | "fps_overlay_show_on_game_launch" | "fps_overlay_background_opacity" | "fps_overlay_text_opacity" | "fps_overlay_layout">;
+  onUpdatePreferences: (patch: Partial<LauncherPreferences>) => Promise<void>;
+  title?: string;
+  scopeLabel?: string;
+  onReset?: () => Promise<void>;
+  expandedByDefault?: boolean;
+}) {
+  const [draft, setDraft] = useState<FpsOverlayDraft>(() => ({
+    autoGame: settings.fps_overlay_auto_game ?? true,
+    showOnGameLaunch: settings.fps_overlay_show_on_game_launch ?? false,
+    backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
+    textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
+    layout: cloneFpsOverlayLayout(settings.fps_overlay_layout),
+  }));
+  const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [modulePointerDrag, setModulePointerDrag] = useState<FpsOverlayPointerDrag | null>(null);
+  const modulePointerDragRef = useRef<FpsOverlayPointerDrag | null>(null);
+  const suppressAvailableClickRef = useRef(false);
+  const draftRevisionRef = useRef(0);
+  const updatePreferencesRef = useRef(onUpdatePreferences);
+
+  useEffect(() => {
+    updatePreferencesRef.current = onUpdatePreferences;
+  }, [onUpdatePreferences]);
+
+  useEffect(() => {
+    if (dirty) return;
+    setDraft({
+      autoGame: settings.fps_overlay_auto_game ?? true,
+      showOnGameLaunch: settings.fps_overlay_show_on_game_launch ?? false,
+      backgroundOpacity: settings.fps_overlay_background_opacity ?? 0.88,
+      textOpacity: settings.fps_overlay_text_opacity ?? 0.88,
+      layout: cloneFpsOverlayLayout(settings.fps_overlay_layout),
+    });
+  }, [
+    dirty,
+    settings.fps_overlay_auto_game,
+    settings.fps_overlay_show_on_game_launch,
+    settings.fps_overlay_background_opacity,
+    settings.fps_overlay_text_opacity,
+    settings.fps_overlay_layout,
+  ]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const timeout = window.setTimeout(() => {
+      const revision = draftRevisionRef.current;
+      void updatePreferencesRef.current({
+        fps_overlay_auto_game: draft.autoGame,
+        fps_overlay_show_on_game_launch: draft.showOnGameLaunch,
+        fps_overlay_background_opacity: draft.backgroundOpacity,
+        fps_overlay_text_opacity: draft.textOpacity,
+        fps_overlay_layout: draft.layout,
+      }).then(() => {
+        // Do not mark newer edits as saved when an older request resolves late.
+        if (revision === draftRevisionRef.current) {
+          setDirty(false);
+          setSaveError(null);
+        }
+      }).catch((error: unknown) => {
+        if (revision === draftRevisionRef.current) setSaveError(String(error));
+      });
+    }, 450);
+    return () => window.clearTimeout(timeout);
+  }, [dirty, draft]);
+
+  const resetOverrides = async () => {
+    if (!onReset) return;
+    draftRevisionRef.current += 1;
+    setDirty(false);
+    setSaveError(null);
+    try {
+      await onReset();
+    } catch (error) {
+      setSaveError(String(error));
+    }
+  };
+
+  const updateDraft = (patch: Partial<FpsOverlayDraft>) => {
+    draftRevisionRef.current += 1;
+    setDraft((current) => ({ ...current, ...patch }));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  const updateLayout = (transform: (layout: string[][]) => string[][]) => {
+    const next = compactFpsOverlayLayout(transform(cloneFpsOverlayLayout(draft.layout)));
+    updateDraft({ layout: next });
+  };
+
+  const displayedModuleCount = draft.layout.reduce((count, row) => count + row.length, 0);
+  const moduleLabel = new Map<string, string>(
+    FPS_OVERLAY_MODULE_GROUPS.flatMap((group) => group.modules.map(([id, label]) => [id, label] as [string, string]))
+  );
+
+  const appendModuleToLayout = (layout: string[][], moduleId: string) => {
+    const next = layout.map((row) => [...row]);
+    const lastRow = next[next.length - 1];
+    if (lastRow && lastRow.length < 8) {
+      lastRow.push(moduleId);
+      return next;
+    }
+    if (next.length >= 8) return next;
+    next.push([moduleId]);
+    return next;
+  };
+
+  const addModule = (moduleId: string) => {
+    updateLayout((layout) => appendModuleToLayout(layout, moduleId));
+  };
+
+  const insertAvailableModule = (moduleId: string, targetRow: number, insertIndex: number) => {
+    updateLayout((layout) => {
+      const next = layout.map((row) => [...row]);
+      const row = next[targetRow];
+      if (!row) {
+        if (next.length < 8) next.splice(Math.max(0, Math.min(targetRow, next.length)), 0, [moduleId]);
+        return next;
+      }
+      if (row.length < 8) {
+        row.splice(Math.max(0, Math.min(insertIndex, row.length)), 0, moduleId);
+      } else if (next.length < 8) {
+        const expandedRow = [...row];
+        expandedRow.splice(Math.max(0, Math.min(insertIndex, expandedRow.length)), 0, moduleId);
+        next[targetRow] = expandedRow.slice(0, 8);
+        next.splice(targetRow + 1, 0, expandedRow.slice(8));
+      }
+      return next;
+    });
+  };
+
+  const addModuleToNewRow = (moduleId: string, rowIndex: number) => {
+    updateLayout((layout) => {
+      if (layout.length >= 8) return layout;
+      const next = layout.map((row) => [...row]);
+      next.splice(Math.max(0, Math.min(rowIndex, next.length)), 0, [moduleId]);
+      return next;
+    });
+  };
+
+  const placeModule = (payload: FpsOverlayDragPayload, targetRow: number, insertIndex: number) => {
+    updateLayout((layout) => {
+      const next = layout.map((row) => [...row]);
+      const source = payload.source;
+      if (!source || next[source.rowIndex]?.[source.columnIndex] !== payload.moduleId) return next;
+
+      const sourceRow = source.rowIndex;
+      const sourceColumn = source.columnIndex;
+      const [moduleId] = next[sourceRow].splice(sourceColumn, 1);
+      let destinationRow = targetRow;
+      let destinationIndex = insertIndex;
+
+      if (next[sourceRow].length === 0) {
+        next.splice(sourceRow, 1);
+        if (sourceRow < destinationRow) destinationRow -= 1;
+      } else if (sourceRow === destinationRow && sourceColumn < destinationIndex) {
+        destinationIndex -= 1;
+      }
+
+      if (destinationRow < 0 || destinationRow > next.length) return layout.map((row) => [...row]);
+      if (!next[destinationRow]) {
+        if (next.length >= 8) return layout.map((row) => [...row]);
+        next.splice(destinationRow, 0, [moduleId]);
+        return next;
+      }
+
+      if (next[destinationRow].length < 8) {
+        next[destinationRow].splice(Math.max(0, Math.min(destinationIndex, next[destinationRow].length)), 0, moduleId);
+      } else if (next.length < 8) {
+        const expandedRow = [...next[destinationRow]];
+        expandedRow.splice(Math.max(0, Math.min(destinationIndex, expandedRow.length)), 0, moduleId);
+        next[destinationRow] = expandedRow.slice(0, 8);
+        next.splice(destinationRow + 1, 0, expandedRow.slice(8));
+      } else {
+        return layout.map((row) => [...row]);
+      }
+      return next;
+    });
+  };
+
+  const moveModuleToNewRow = (payload: FpsOverlayDragPayload, rowIndex: number) => {
+    updateLayout((layout) => {
+      const next = layout.map((row) => [...row]);
+      const source = payload.source;
+      if (!source || next[source.rowIndex]?.[source.columnIndex] !== payload.moduleId) return next;
+      next[source.rowIndex].splice(source.columnIndex, 1);
+      const sourceRowBecameEmpty = next[source.rowIndex].length === 0;
+      const compacted = next.filter((row) => row.length > 0);
+      if (compacted.length >= 8) return layout.map((row) => [...row]);
+      const destinationRow = Math.max(0, Math.min(rowIndex - (sourceRowBecameEmpty && source.rowIndex < rowIndex ? 1 : 0), compacted.length));
+      compacted.splice(destinationRow, 0, [payload.moduleId]);
+      return compacted;
+    });
+  };
+
+  const removeModule = (rowIndex: number, columnIndex: number) => {
+    updateLayout((layout) => {
+      const next = layout.map((row) => [...row]);
+      if (next[rowIndex]) next[rowIndex].splice(columnIndex, 1);
+      return next;
+    });
+  };
+
+  const startModulePointerDrag = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    moduleId: string,
+    source?: { rowIndex: number; columnIndex: number },
+  ) => {
+    if (event.button !== 0 || event.ctrlKey) return;
+    const eventTarget = event.target instanceof Element ? event.target : null;
+    if (eventTarget?.closest("button, a, input, textarea, select, [data-no-module-drag]")) return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const session: FpsOverlayPointerDrag = {
+      pointerId: event.pointerId,
+      moduleId,
+      ...(source ? { source } : {}),
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      grabX: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)),
+      grabY: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)),
+      width: Math.max(112, bounds.width),
+      height: Math.max(62, bounds.height),
+      active: false,
+      target: null,
+    };
+    modulePointerDragRef.current = session;
+    setModulePointerDrag(session);
+  };
+
+  const draftLayoutRef = useRef(draft.layout);
+  draftLayoutRef.current = draft.layout;
+
+  const applyPointerDropRef = useRef<(drag: FpsOverlayPointerDrag, target: FpsOverlayDropTarget) => void>(() => {});
+  applyPointerDropRef.current = (drag, target) => {
+    const payload: FpsOverlayDragPayload = {
+      moduleId: drag.moduleId,
+      ...(drag.source ? { source: drag.source } : {}),
+    };
+    if (target.kind === "insert") {
+      if (drag.source) placeModule(payload, target.rowIndex, target.insertIndex);
+      else insertAvailableModule(drag.moduleId, target.rowIndex, target.insertIndex);
+    } else if (drag.source) {
+      moveModuleToNewRow(payload, target.rowIndex);
+    } else {
+      addModuleToNewRow(drag.moduleId, target.rowIndex);
+    }
+  };
+
+  const trackingModulePointer = modulePointerDrag !== null;
+  useLayoutEffect(() => {
+    if (!trackingModulePointer) return;
+
+    const findDropTarget = (x: number, y: number): FpsOverlayDropTarget | null => {
+      const hit = document.elementFromPoint(x, y);
+      if (!(hit instanceof Element)) return null;
+
+      const newRowZone = hit.closest<HTMLElement>("[data-fps-module-new-row]");
+      if (newRowZone) return { kind: "new-row", rowIndex: draftLayoutRef.current.length };
+
+      const preview = hit.closest<HTMLElement>("[data-fps-module-preview]");
+      if (!preview) return null;
+      const rows = Array.from(preview.querySelectorAll<HTMLElement>("[data-fps-module-row]"));
+      if (rows.length === 0) return { kind: "new-row", rowIndex: 0 };
+
+      const rowRects = rows.map((row) => row.getBoundingClientRect());
+      const containingRow = rowRects.findIndex((rect) => y >= rect.top && y <= rect.bottom);
+      if (containingRow >= 0) {
+        const cards = Array.from(rows[containingRow].querySelectorAll<HTMLElement>("[data-fps-module-slot]"));
+        let insertIndex = cards.length;
+        for (let index = 0; index < cards.length; index += 1) {
+          const rect = cards[index].getBoundingClientRect();
+          if (x < rect.left + rect.width / 2) {
+            insertIndex = index;
+            break;
+          }
+        }
+        return { kind: "insert", rowIndex: containingRow, insertIndex };
+      }
+
+      const nextRow = rowRects.findIndex((rect) => y < rect.top);
+      return { kind: "new-row", rowIndex: nextRow < 0 ? rows.length : nextRow };
+    };
+
+    const move = (event: PointerEvent) => {
+      const current = modulePointerDragRef.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      const distance = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
+      if (!current.active && distance < 6) return;
+
+      const next: FpsOverlayPointerDrag = {
+        ...current,
+        x: event.clientX,
+        y: event.clientY,
+        active: true,
+        target: findDropTarget(event.clientX, event.clientY),
+      };
+      modulePointerDragRef.current = next;
+      setModulePointerDrag(next);
+      event.preventDefault();
+    };
+
+    const finish = (event: PointerEvent) => {
+      const current = modulePointerDragRef.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      const distance = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
+      const didDrag = current.active || distance >= 6;
+      const target = didDrag ? findDropTarget(event.clientX, event.clientY) : null;
+      modulePointerDragRef.current = null;
+      setModulePointerDrag(null);
+      if (didDrag && !current.source) {
+        suppressAvailableClickRef.current = true;
+        window.setTimeout(() => { suppressAvailableClickRef.current = false; }, 0);
+      }
+      const sameSourcePosition = Boolean(target?.kind === "insert" && current.source
+        && target.rowIndex === current.source.rowIndex
+        && (target.insertIndex === current.source.columnIndex
+          || target.insertIndex === current.source.columnIndex + 1));
+      if (didDrag && target && !sameSourcePosition) {
+        applyPointerDropRef.current(current, target);
+      }
+    };
+
+    const cancel = (event?: Event) => {
+      const current = modulePointerDragRef.current;
+      if (event && "pointerId" in event && current && (event as PointerEvent).pointerId !== current.pointerId) return;
+      modulePointerDragRef.current = null;
+      setModulePointerDrag(null);
+    };
+
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      cancel();
+    };
+
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [trackingModulePointer]);
+
+  const isPointerInsertionTarget = (rowIndex: number, insertIndex: number) => {
+    const target = modulePointerDrag?.target;
+    return Boolean(modulePointerDrag?.active && target?.kind === "insert"
+      && target.rowIndex === rowIndex && target.insertIndex === insertIndex);
+  };
+
+  const isPointerNewRowTarget = (rowIndex: number) => {
+    const target = modulePointerDrag?.target;
+    return Boolean(modulePointerDrag?.active && target?.kind === "new-row" && target.rowIndex === rowIndex);
+  };
+
+
+  return (
+    <section data-no-home-swipe className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-white">{title}</div>
+          <p className="mt-1 text-xs text-white/45">
+            Déplace ou échange les cartes dans l’aperçu. Les modules disponibles peuvent être ajoutés plusieurs fois.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-white/55">{scopeLabel}</span>
+          {onReset && <button type="button" onClick={() => void resetOverrides()} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/65 transition hover:bg-white/[0.08]">Réinitialiser</button>}
+        </div>
+      </div>
+
+      <details open={expandedByDefault} className="group rounded-xl border border-white/[0.08] bg-black/10 p-3 sm:p-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 py-1 [&::-webkit-details-marker]:hidden">
+          <div>
+            <div className="text-sm font-semibold text-white">Paramètres de l’overlay</div>
+            <p className="mt-0.5 text-xs text-white/40">Afficher, personnaliser et organiser les informations de l’overlay pour ce jeu.</p>
+          </div>
+          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
+            <ChevronDown className="h-4 w-4" />
+          </span>
+        </summary>
+        <div className="mt-4 flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-white">Afficher lorsqu'une capture FPS est en cours</div>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              Affiche automatiquement l’overlay pendant qu’une mesure FPS est active et le masque lorsque cette mesure s’arrête.
+            </p>
+          </div>
+          <CorbelSwitch
+            on={draft.autoGame}
+            onChange={(value) => updateDraft({ autoGame: value })}
+            label="Afficher l’overlay lorsqu'une capture FPS est en cours"
+          />
+        </div>
+  
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-white">Afficher l'overlay au lancement d'un jeu sans enregistrer</div>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              Démarre PresentMon pour afficher les FPS sans conserver de session : les fichiers temporaires sont supprimés à la fermeture du jeu, sans entrée dans l'historique. Si « Enregistrer la prochaine session » est armé, la vraie capture prend le relais et son CSV est conservé. PresentMon doit être installé.
+            </p>
+          </div>
+          <CorbelSwitch
+            on={draft.showOnGameLaunch}
+            onChange={(value) => updateDraft({ showOnGameLaunch: value })}
+            label="Afficher temporairement l'overlay au lancement d'un jeu sans enregistrer de session"
+          />
+        </div>
+  
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <label className="min-w-0">
+            <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+              <strong>Opacité du fond</strong>
+              <span className="tabular-nums text-white">{Math.round(draft.backgroundOpacity * 100)} %</span>
+            </span>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="1"
+              value={Math.round(draft.backgroundOpacity * 100)}
+              onChange={(event) => updateDraft({ backgroundOpacity: Number(event.target.value) / 100 })}
+              className="mt-3 w-full cursor-pointer accent-white"
+              aria-label="Opacité du fond de l’overlay"
+            />
+            <span className="mt-1 block text-[11px] text-white/40">Règle la transparence du panneau sans modifier le texte.</span>
+          </label>
+  
+          <label className="min-w-0">
+            <span className="flex items-center justify-between gap-3 text-xs font-medium text-white/75">
+              <strong>Opacité du texte</strong>
+              <span className="tabular-nums text-white">{Math.round(draft.textOpacity * 100)} %</span>
+            </span>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="1"
+              value={Math.round(draft.textOpacity * 100)}
+              onChange={(event) => updateDraft({ textOpacity: Number(event.target.value) / 100 })}
+              className="mt-3 w-full cursor-pointer accent-white"
+              aria-label="Opacité du texte de l’overlay"
+            />
+            <span className="mt-1 block text-[11px] text-white/40">Règle la lisibilité des chiffres et libellés indépendamment du fond.</span>
+          </label>
+        </div>
+  
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-white">Disposition des modules</div>
+              <p className="mt-0.5 text-xs text-white/40">Glisse directement les cartes dans l’aperçu pour les déplacer ou les échanger. Utilise × pour retirer une carte.</p>
+            </div>
+            <span className="text-[10px] text-white/35">Dépose sous la grille pour créer une ligne</span>
+          </div>
+
+          <div
+            className="overflow-hidden rounded-xl border p-3 sm:p-4"
+            style={{
+              backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(draft.backgroundOpacity * 100)}%, transparent)`,
+              borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
+            }}
+          >
+            <div className="mb-3 flex min-w-0 items-center justify-between gap-2 pl-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <BrandLogo className="h-3.5 w-3.5 flex-none" />
+                <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                  Kami performance
+                </span>
+                <span className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.1))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                  APERÇU · MODIFIABLE
+                </span>
+              </div>
+              <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.5)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
+                Cyberpunk 2077
+              </span>
+            </div>
+
+            <div
+              data-fps-module-preview
+              className="flex w-full min-w-0 flex-col gap-2 overflow-hidden pb-1"
+              style={{ containerType: "inline-size" }}
+            >
+              {draft.layout.map((row, rowIndex) => {
+                const demoValues = FPS_OVERLAY_DEMO_VALUES;
+                return (
+                  <Fragment key={`preview-row-fragment-${rowIndex}`}>
+                  {isPointerNewRowTarget(rowIndex) && (
+                    <motion.div layout className="flex h-9 min-w-[112px] items-center justify-center rounded-lg border border-dashed border-emerald-200/75 bg-emerald-300/10 text-[10px] font-semibold text-emerald-100/85">
+                      Nouvelle ligne ici
+                    </motion.div>
+                  )}
+                  <div data-fps-module-row={rowIndex} className="flex w-full min-w-0 flex-col gap-1.5">
+                    <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</div>
+
+                    <div
+                      className="grid w-full min-w-0 gap-1.5"
+                      style={{ gridTemplateColumns: `repeat(${row.length + (Array.from({ length: row.length + 1 }, (_, index) => index).some((index) => isPointerInsertionTarget(rowIndex, index)) ? 1 : 0)}, minmax(0, 1fr))` }}
+                    >
+                      {row.map((moduleId, columnIndex) => {
+                        const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
+                        const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
+                        const accent = moduleId === "current_fps";
+                        return (
+                          <Fragment key={`preview-cell-${rowIndex}-${columnIndex}`}>
+                          {isPointerInsertionTarget(rowIndex, columnIndex) && (
+                            <motion.div
+                              layout
+                              className="pointer-events-none min-h-[54px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                              initial={{ opacity: 0, scaleY: 0.5 }}
+                              animate={{ opacity: 1, scaleY: 1 }}
+                              exit={{ opacity: 0, scaleY: 0.5 }}
+                            />
+                          )}
+                          <motion.div
+                            layout
+                            key={`preview-slot-${rowIndex}-${columnIndex}`}
+                            data-fps-module-slot
+                            data-row-index={rowIndex}
+                            data-column-index={columnIndex}
+                            onPointerDown={(event) => startModulePointerDrag(event, moduleId, { rowIndex, columnIndex })}
+                            whileHover={modulePointerDrag?.active ? undefined : { y: -2, scale: 1.018 }}
+                            whileTap={{ scale: 0.985 }}
+                            transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+                            style={{
+                              touchAction: "none",
+                              padding: "clamp(6px, 1.1cqw, 10px)",
+                              minHeight: "clamp(54px, 7cqw, 72px)",
+                            }}
+                            className={`group/slot relative flex min-h-0 min-w-0 max-w-none items-stretch rounded-lg border transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
+                              ? "z-10 scale-[0.975] border-white/40 bg-white/[0.025] opacity-35"
+                              : "border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
+                            }`}
+                            title="Déposer un module ici"
+                          >
+                            <div
+                              className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
+                              title={`Glisser pour déplacer ${label}`}
+                              aria-label={`Déplacer le module ${label}`}
+                            >
+                              <GripVertical className="flex-none text-white/25 transition group-hover/slot:text-white/60" style={{ width: "clamp(8px, 1.4cqw, 14px)", height: "clamp(8px, 1.4cqw, 14px)" }} />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate font-medium uppercase tracking-[0.12em]" style={{ fontSize: "clamp(7px, 0.95cqw, 9px)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                                <div className="mt-1 break-words font-semibold leading-tight tabular-nums" style={{ fontSize: "clamp(10px, 1.8cqw, 16px)", color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeModule(rowIndex, columnIndex)}
+                                title={`Retirer ${label}`}
+                                aria-label={`Retirer le module ${label}`}
+                                className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/25 opacity-60 transition hover:bg-rose-400/15 hover:text-rose-200 hover:opacity-100 focus-visible:opacity-100"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </motion.div>
+                          </Fragment>
+                        );
+                      })}
+                      {isPointerInsertionTarget(rowIndex, row.length) && (
+                        <motion.div
+                          layout
+                          className="pointer-events-none min-h-[54px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                          initial={{ opacity: 0, scaleY: 0.5 }}
+                          animate={{ opacity: 1, scaleY: 1 }}
+                          exit={{ opacity: 0, scaleY: 0.5 }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  </Fragment>
+                );
+              })}
+            </div>
+            {modulePointerDrag?.active && draft.layout.length < 8 && (
+              <motion.div
+                data-fps-module-new-row
+                animate={isPointerNewRowTarget(draft.layout.length) ? { scale: 1.015, borderColor: "rgba(167,243,208,0.95)", backgroundColor: "rgba(110,231,183,0.13)" } : { scale: 1, borderColor: "rgba(110,231,183,0.35)", backgroundColor: "rgba(110,231,183,0.045)" }}
+                transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-center text-xs font-medium text-emerald-100/70"
+                title="Déposer ici pour créer une nouvelle ligne et y déplacer le module"
+              >
+                <Plus className="h-4 w-4" /> Déposer ici pour créer une nouvelle ligne
+              </motion.div>
+            )}
+
+            <p className="mt-3 text-[10px] text-white/35">Dépose entre deux cartes pour insérer un module à cet endroit. Tu peux aussi déposer entre les lignes pour créer une nouvelle ligne.</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-white/[0.08] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold text-white">Modules disponibles</div>
+              <p className="mt-0.5 text-xs text-white/40">
+                {displayedModuleCount} instance(s) affichée(s). Tous les modules restent disponibles : clique pour ajouter ou glisse une nouvelle instance dans l’aperçu.
+              </p>
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] text-white/45">
+              {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)} types
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {FPS_OVERLAY_MODULE_GROUPS.map((group) => (
+              <div key={group.label} className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {group.modules.map(([id, label]) => (
+                    <motion.div
+                      key={id}
+                      layout
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(event) => startModulePointerDrag(event, id)}
+                      onClick={(event) => {
+                        if (suppressAvailableClickRef.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressAvailableClickRef.current = false;
+                          return;
+                        }
+                        addModule(id);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          addModule(id);
+                        }
+                      }}
+                      whileHover={modulePointerDrag?.active ? undefined : { y: -2, scale: 1.012 }}
+                      whileTap={{ scale: 0.985 }}
+                      transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+                      style={{ touchAction: "none" }}
+                      className={`group/available relative flex min-h-[62px] min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors duration-150 cursor-grab active:cursor-grabbing ${modulePointerDrag?.active && !modulePointerDrag.source && modulePointerDrag.moduleId === id
+                        ? "scale-[0.975] opacity-35 border-white/50"
+                        : "border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
+                      }`}
+                      title={`Ajouter une instance de ${label} ou la glisser dans l’aperçu`}
+                      aria-label={`Ajouter une instance de ${label}`}
+                    >
+                      <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/available:text-white/60" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                        <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${id === "current_fps" ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{FPS_OVERLAY_DEMO_VALUES[id] ?? "Exemple"}</div>
+                      </div>
+                      <Plus className="h-4 w-4 flex-none text-white/35 transition group-hover/available:text-white" />
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex min-h-4 items-center justify-end text-[10px]">
+          {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
+            : dirty ? <span className="text-white/35">Enregistrement…</span>
+            : <span className="text-white/25">Paramètres enregistrés</span>}
+        </div>
+        </div>
+      </details>
+      <AnimatePresence>
+        {modulePointerDrag?.active && createPortal(
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92, rotate: -1 }}
+            animate={{ opacity: 0.94, scale: 1.035, rotate: -1.5 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 520, damping: 30 }}
+            aria-hidden="true"
+            className="pointer-events-none fixed z-[130] overflow-hidden rounded-lg border border-white/75 bg-[#101923]/95 shadow-[0_18px_55px_rgba(0,0,0,0.75)] ring-1 ring-white/15"
+            style={{
+              left: modulePointerDrag.x - modulePointerDrag.grabX,
+              top: modulePointerDrag.y - modulePointerDrag.grabY,
+              width: modulePointerDrag.width,
+              height: modulePointerDrag.height,
+            }}
+          >
+            <div className="flex h-full w-full items-center gap-2 px-2.5 py-2">
+              <GripVertical className="h-4 w-4 flex-none text-white/40" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em] text-white/45">{moduleLabel.get(modulePointerDrag.moduleId) ?? modulePointerDrag.moduleId}</div>
+                <div className="mt-1 truncate text-[16px] font-semibold leading-tight tabular-nums text-white">{FPS_OVERLAY_DEMO_VALUES[modulePointerDrag.moduleId] ?? "Exemple"}</div>
+              </div>
+            </div>
+          </motion.div>,
+          document.body
+        )}
+      </AnimatePresence>
+    </section>
   );
 }
 
@@ -3968,6 +4825,19 @@ export function SettingsView({
                     />
                   </div>
 )}
+                </div>
+                <FpsOverlayOptions
+                  settings={settings}
+                  onUpdatePreferences={onUpdatePreferences}
+                  title="Paramètres par défaut de l’overlay FPS"
+                  scopeLabel="Valeurs par défaut"
+                  expandedByDefault
+                />
+                <div
+                  id="fps-benchmark-settings-target"
+                  className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
+                >
+                  <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
                 </div>
               </div>
             )}

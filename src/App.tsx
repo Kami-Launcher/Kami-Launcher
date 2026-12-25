@@ -148,6 +148,17 @@ export default function App() {
     default_sort: "recent",
     hide_unplayed_quick: false,
     minimize_on_launch: false,
+    fps_overlay_auto_game: true,
+    fps_overlay_show_on_game_launch: false,
+    fps_overlay_background_opacity: 0.88,
+    fps_overlay_text_opacity: 0.88,
+    fps_overlay_layout: [
+      ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+      ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+    ],
+    fps_overlay_scale: 1,
+    fps_overlay_position_x: null,
+    fps_overlay_position_y: null,
     process_poll_secs: 3,
     language: detectSystemLanguage(),
     custom_heroes: {},
@@ -433,7 +444,7 @@ export default function App() {
           window.setTimeout(() => row.classList.remove(...highlightClasses), 3500);
         });
       });
-    }, 650);
+    }, 1100);
   }, [openSettings]);
 
   // Back / forward share one routine. The "live" snapshot is updated synchronously here (not only in
@@ -1190,11 +1201,51 @@ export default function App() {
         patch.hide_unplayed_quick ?? settings.hide_unplayed_quick ?? false,
       minimize_on_launch:
         patch.minimize_on_launch ?? settings.minimize_on_launch ?? false,
+      fps_overlay_auto_game:
+        patch.fps_overlay_auto_game ?? settings.fps_overlay_auto_game ?? true,
+      fps_overlay_show_on_game_launch:
+        patch.fps_overlay_show_on_game_launch ?? settings.fps_overlay_show_on_game_launch ?? false,
+      fps_overlay_background_opacity:
+        patch.fps_overlay_background_opacity ?? settings.fps_overlay_background_opacity ?? 0.88,
+      fps_overlay_text_opacity:
+        patch.fps_overlay_text_opacity ?? settings.fps_overlay_text_opacity ?? 0.88,
+      fps_overlay_layout:
+        patch.fps_overlay_layout ?? settings.fps_overlay_layout ?? [
+          ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+          ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+        ],
       process_poll_secs: patch.process_poll_secs ?? settings.process_poll_secs ?? 3,
       // Keep the first-run language prompt pending until the visitor explicitly chooses.
       language: patch.language ?? settings.language,
     };
     const updated = await api.updatePreferences(nextPrefs);
+    setSettings(updated);
+  };
+
+  const handleUpdateGameFpsOverlayPreferences = async (gameId: string, patch: Partial<LauncherPreferences>) => {
+    const current = settings.fps_overlay_game_overrides?.[gameId] ?? {
+      fps_overlay_auto_game: settings.fps_overlay_auto_game ?? true,
+      fps_overlay_show_on_game_launch: settings.fps_overlay_show_on_game_launch ?? false,
+      fps_overlay_background_opacity: settings.fps_overlay_background_opacity ?? 0.88,
+      fps_overlay_text_opacity: settings.fps_overlay_text_opacity ?? 0.88,
+      fps_overlay_layout: settings.fps_overlay_layout ?? [
+        ["current_fps", "average_fps", "one_percent_low", "gpu_temperature"],
+        ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"],
+      ],
+    };
+    const next = {
+      fps_overlay_auto_game: patch.fps_overlay_auto_game ?? current.fps_overlay_auto_game,
+      fps_overlay_show_on_game_launch: patch.fps_overlay_show_on_game_launch ?? current.fps_overlay_show_on_game_launch,
+      fps_overlay_background_opacity: patch.fps_overlay_background_opacity ?? current.fps_overlay_background_opacity,
+      fps_overlay_text_opacity: patch.fps_overlay_text_opacity ?? current.fps_overlay_text_opacity,
+      fps_overlay_layout: patch.fps_overlay_layout ?? current.fps_overlay_layout,
+    };
+    const updated = await api.setGameFpsOverlayPreferences(gameId, next);
+    setSettings(updated);
+  };
+
+  const handleResetGameFpsOverlayPreferences = async (gameId: string) => {
+    const updated = await api.resetGameFpsOverlayPreferences(gameId);
     setSettings(updated);
   };
 
@@ -2043,6 +2094,11 @@ export default function App() {
             }}
             className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
+              const target = event.target;
+              if (target instanceof Element && target.closest("[data-no-home-swipe]")) {
+                heroTouchStartRef.current = null;
+                return;
+              }
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
             }}
@@ -2056,11 +2112,14 @@ export default function App() {
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
             }}
-            onDragStart={(event) => event.preventDefault()}
+            onDragStart={(event) => {
+              const target = event.target;
+              if (!(target instanceof Element) || !target.closest("[data-no-home-swipe]")) event.preventDefault();
+            }}
             onPointerDown={(event) => {
               heroMouseDragStartRef.current = null;
               if (event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element)) return;
-              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed");
+              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed, [data-no-home-swipe]");
               if (!event.currentTarget.contains(event.target) || (control && event.currentTarget.contains(control))) return;
               heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
             }}
@@ -2152,6 +2211,27 @@ export default function App() {
               onCustomizeRpc={setRpcEditorGame}
               discordRpcEnabled={settings.discord_rpc_enabled ?? false}
               onNavigateDiscordRpc={navigateToDiscordRpcSwitch}
+              onOpenPerformanceSettings={() => {
+                 openSettings("boost");
+                 window.setTimeout(() => {
+                   window.requestAnimationFrame(() => {
+                     window.requestAnimationFrame(() => {
+                       const highlightTarget = document.getElementById("fps-presentmon-installation-target");
+                       highlightTarget?.scrollIntoView({ behavior: "smooth", block: "center" });
+                       if (!highlightTarget) return;
+                       const highlightClasses = [
+                         "border-indigo-300/80",
+                         "bg-indigo-400/15",
+                         "shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_0_28px_rgba(129,140,248,0.55)]",
+                         "ring-2",
+                         "ring-indigo-300/40",
+                       ];
+                       highlightTarget.classList.add(...highlightClasses);
+                       window.setTimeout(() => highlightTarget.classList.remove(...highlightClasses), 3500);
+                     });
+                   });
+                 }, 650);
+               }}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
               rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
@@ -2159,6 +2239,22 @@ export default function App() {
               rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover")) : (settings.discord_rpc_kami_artwork ?? "cover")}
               rpcLauncherTheme={selectedGame ? settings.game_discord_rpc_launcher_themes?.[selectedGame.id] ?? settings.discord_rpc_launcher_theme ?? "dark" : settings.discord_rpc_launcher_theme ?? "dark"}
               rpcSmallImageTheme={selectedGame ? settings.game_discord_rpc_small_image_themes?.[selectedGame.id] ?? settings.discord_rpc_small_image_theme ?? "dark" : settings.discord_rpc_small_image_theme ?? "dark"}
+              fpsOverlaySettings={selectedGame ? settings.fps_overlay_game_overrides?.[selectedGame.id] ?? {
+                fps_overlay_auto_game: settings.fps_overlay_auto_game ?? true,
+                fps_overlay_show_on_game_launch: settings.fps_overlay_show_on_game_launch ?? false,
+                fps_overlay_background_opacity: settings.fps_overlay_background_opacity ?? 0.88,
+                fps_overlay_text_opacity: settings.fps_overlay_text_opacity ?? 0.88,
+                fps_overlay_layout: settings.fps_overlay_layout ?? [["current_fps", "average_fps", "one_percent_low", "gpu_temperature"], ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"]],
+              } : {
+                fps_overlay_auto_game: true,
+                fps_overlay_show_on_game_launch: false,
+                fps_overlay_background_opacity: 0.88,
+                fps_overlay_text_opacity: 0.88,
+                fps_overlay_layout: [["current_fps", "average_fps", "one_percent_low", "gpu_temperature"], ["gpu_usage", "gpu_vram", "cpu_usage", "ram_usage"]],
+              }}
+              fpsOverlayHasOverride={Boolean(selectedGame && settings.fps_overlay_game_overrides?.[selectedGame.id])}
+              onUpdateFpsOverlayPreferences={(patch) => selectedGame ? handleUpdateGameFpsOverlayPreferences(selectedGame.id, patch) : Promise.resolve()}
+              onResetFpsOverlayPreferences={() => selectedGame ? handleResetGameFpsOverlayPreferences(selectedGame.id) : Promise.resolve()}
               onRpcKamiOptionChange={async (option: GameDiscordRpcKamiOption, value: string) => {
                 if (!selectedGame) return;
                 const gameId = selectedGame.id;
