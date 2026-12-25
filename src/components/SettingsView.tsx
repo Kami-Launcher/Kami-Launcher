@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEve
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
-import { BrandLogo } from "./BrandLogo";
 import { SgdbKeyCard } from "./SgdbKeyCard";
 import { EgdataKeyCard } from "./EgdataKeyCard";
 import { askConfirm } from "./ConfirmHost";
