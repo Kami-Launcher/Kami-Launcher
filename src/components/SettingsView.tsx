@@ -1296,6 +1296,7 @@ export function SettingsView({
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
   const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
+  const releaseNotesSectionRef = useRef<HTMLElement>(null);
   const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
   const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
   const [checkingAboutUpdate, setCheckingAboutUpdate] = useState(false);
@@ -1312,6 +1313,30 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const showUpdateReleaseNotes = async () => {
+    const update = aboutUpdate ?? availableUpdate;
+    if (!update) return;
+
+    let entries = releaseNotes;
+    if (entries.length === 0) {
+      try {
+        entries = await api.getReleaseNotes();
+        setReleaseNotes(entries);
+      } catch (error) {
+        setReleaseNotesError(String(error));
+      }
+    }
+
+    const normalizedVersion = update.latest_version.replace(/^v/i, "");
+    const matchingRelease = entries.find(
+      (entry) => entry.tag_name.replace(/^v/i, "") === normalizedVersion,
+    );
+    setSelectedReleaseTag(matchingRelease?.tag_name ?? entries[0]?.tag_name ?? null);
+    window.setTimeout(() => {
+      releaseNotesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
   const loadReleaseNotes = async () => {
     setLoadingReleaseNotes(true);
     setReleaseNotesError(null);
@@ -6499,7 +6524,7 @@ export function SettingsView({
                         )}
                         <button
                           type="button"
-                          onClick={() => openAboutUrl((aboutUpdate ?? availableUpdate)!.release_url)}
+                          onClick={() => void showUpdateReleaseNotes()}
                           className="text-xs text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
                         >
                           {pick("Notes de version", "Release notes")}
@@ -6515,7 +6540,7 @@ export function SettingsView({
                   )}
                 </section>
 
-                <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6 flex flex-col gap-4">
+                <section ref={releaseNotesSectionRef} className="scroll-mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6 flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-semibold text-white">{pick("Notes de version", "Release notes")}</h3>
