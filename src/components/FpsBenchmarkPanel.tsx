@@ -165,7 +165,15 @@ const FPS_RESULT_MODULE_GROUPS = [
   ] },
   { label: "Session", modules: [["duration", "Durée de la session"]] },
 ] as const;
-const FPS_RESULT_DEFAULT_MODULES = FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules.map(([id]) => id));
+type FpsResultModuleOption = readonly [id: string, label: string];
+const FPS_RESULT_MODULE_OPTIONS: FpsResultModuleOption[] = FPS_RESULT_MODULE_GROUPS.reduce<FpsResultModuleOption[]>(
+  (options, group) => {
+    options.push(...group.modules);
+    return options;
+  },
+  [],
+);
+const FPS_RESULT_DEFAULT_MODULES: string[] = FPS_RESULT_MODULE_OPTIONS.map(([id]) => id);
 function ResultMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl border border-white/[0.07] bg-black/20 p-3.5"><div className="text-[10px] text-white/40">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums text-white">{value}</div></div>;
 }
@@ -402,8 +410,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         durationSecs: record.duration_secs,
       }));
   const liveHardwareTelemetry = active?.live_hardware_telemetry ?? displayedRecord?.hardware_telemetry ?? null;
-  const resultMetricItems: ResultMetricItem[] = displayedRecord ? FPS_RESULT_MODULE_GROUPS
-    .flatMap((group) => group.modules)
+  const resultMetricItems: ResultMetricItem[] = displayedRecord ? FPS_RESULT_MODULE_OPTIONS
     .filter(([id]) => resultModules.includes(id))
     .flatMap(([id, label]) => {
       if (id.startsWith("hw_")) {
@@ -445,7 +452,7 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
     const series = hardware ? displayedRecord.telemetry_series?.find((item) => item.name === hardware.source) : displayedRecord.telemetry_series?.find((item) => item.name.toLowerCase() === id.toLowerCase());
     if (!series) return [];
     const divisor = id === "hw_ram_used" || id === "hw_gpu_vram" ? 1024 ** 3 : 1;
-    const label = FPS_RESULT_MODULE_GROUPS.flatMap((group) => group.modules).find(([moduleId]) => moduleId === id)?.[1] ?? id;
+    const label = FPS_RESULT_MODULE_OPTIONS.find(([moduleId]) => moduleId === id)?.[1] ?? id;
     return [{ id, label, unit: hardware?.unit ?? "ms", points: series.points.map((point) => ({ elapsed_ms: point.elapsed_ms, value: point.value / divisor })) }];
   }) : [];
   const isSessionActive = active?.phase === "session";
@@ -483,9 +490,9 @@ export function FpsBenchmarkPanel({ games, overlaySettings, showOverlayControls 
         if (!benchmarkDefaults) setBenchmarkDefaults({ mode: config.mode, start_hotkey: config.start_hotkey, stop_hotkey: config.stop_hotkey, preset_name: config.preset_name ?? "" });
         const override = isGameOverride ? gameOverrides[games[0].id] : undefined;
         setGameId(isGameOverride ? games[0].id : (config.game_id || games[0]?.id || ""));
-        setMode(override?.mode ?? defaults.mode);
-        setStartHotkey(override?.start_hotkey ?? defaults.start_hotkey);
-        setStopHotkey(override?.stop_hotkey ?? defaults.stop_hotkey);
+        setMode(override?.mode ?? defaults.mode ?? config.mode ?? "full_session");
+        setStartHotkey(override?.start_hotkey ?? defaults.start_hotkey ?? config.start_hotkey ?? "CTRL+SHIFT+F9");
+        setStopHotkey(override?.stop_hotkey ?? defaults.stop_hotkey ?? config.stop_hotkey ?? "CTRL+SHIFT+F10");
         setPresetName(override?.preset_name ?? defaults.preset_name ?? "");
         setArmed(config.armed);
         setWaitForExit(config.wait_for_exit);

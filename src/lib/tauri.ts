@@ -184,7 +184,7 @@ export interface FpsBenchmarkActive {
   game_id: string;
   game_name: string;
   preset_name: string;
-  phase: "before" | "after" | "session";
+  phase: "before" | "after" | "session" | "overlay";
   process_id: number;
   process_name: string;
   system_info: FpsBenchmarkSystemInfo;
