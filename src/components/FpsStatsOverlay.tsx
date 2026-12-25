@@ -295,9 +295,11 @@ export function FpsStatsOverlay() {
     : undefined;
   const layout = useMemo(() => {
     const source = gameOverlaySettings?.fps_overlay_layout ?? settings?.fps_overlay_layout;
-    return Array.isArray(source) && source.length > 0
-      ? source.slice(0, 8).map((row) => Array.isArray(row) && row.length > 0 ? row.slice(0, 8) : [""])
-      : DEFAULT_LAYOUT;
+    if (!Array.isArray(source)) return DEFAULT_LAYOUT;
+    return source
+      .slice(0, 8)
+      .map((row) => (Array.isArray(row) ? row.filter((moduleId) => Boolean(moduleId)).slice(0, 8) : []))
+      .filter((row) => row.length > 0);
   }, [gameOverlaySettings?.fps_overlay_layout, settings?.fps_overlay_layout]);
   const panelRef = useRef<HTMLElement | null>(null);
   const lastRequestedSizeRef = useRef<string>("");

@@ -258,12 +258,16 @@ type FpsOverlayDraft = {
   layout: FpsOverlayModuleId[][];
 };
 
+function compactFpsOverlayLayout(layout: string[][]): string[][] {
+  return layout
+    .slice(0, 8)
+    .map((row) => (Array.isArray(row) ? row.filter((moduleId) => Boolean(moduleId)).slice(0, 8) : []))
+    .filter((row) => row.length > 0);
+}
+
 function cloneFpsOverlayLayout(layout?: string[][] | null): string[][] {
-  const source = Array.isArray(layout) && layout.length > 0 ? layout : FPS_OVERLAY_DEFAULT_LAYOUT;
-  return source.slice(0, 8).map((row) => {
-    const cells = Array.isArray(row) ? row.slice(0, 8) : [];
-    return cells.length > 0 ? cells : [""];
-  });
+  const source = Array.isArray(layout) ? layout : FPS_OVERLAY_DEFAULT_LAYOUT;
+  return compactFpsOverlayLayout(source);
 }
 
 export function FpsOverlayOptions({
@@ -359,7 +363,7 @@ export function FpsOverlayOptions({
   };
 
   const updateLayout = (transform: (layout: string[][]) => string[][]) => {
-    const next = transform(cloneFpsOverlayLayout(draft.layout));
+    const next = compactFpsOverlayLayout(transform(cloneFpsOverlayLayout(draft.layout)));
     updateDraft({ layout: next });
   };
 
@@ -372,15 +376,13 @@ export function FpsOverlayOptions({
     if (usedModules.has(moduleId)) return;
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
-      for (let rowIndex = 0; rowIndex < next.length; rowIndex += 1) {
-        const emptyIndex = next[rowIndex].findIndex((cell) => !cell);
-        if (emptyIndex >= 0) {
-          next[rowIndex][emptyIndex] = moduleId;
-          return next;
-        }
+      const lastRow = next[next.length - 1];
+      if (lastRow && lastRow.length < 8) {
+        lastRow.push(moduleId);
+        return next;
       }
       if (next.length >= 8) return next;
-      next.push([moduleId, "", "", ""]);
+      next.push([moduleId]);
       return next;
     });
   };
@@ -435,13 +437,13 @@ export function FpsOverlayOptions({
 
   const moveModuleToNewRow = (payload: FpsOverlayDragPayload) => {
     updateLayout((layout) => {
-      if (layout.length >= 8) return layout;
       const next = layout.map((row) => [...row]);
       const source = payload.source;
       if (source && next[source.rowIndex]?.[source.columnIndex] === payload.moduleId) {
-        next[source.rowIndex][source.columnIndex] = "";
+        next[source.rowIndex].splice(source.columnIndex, 1);
       }
-      next.push([payload.moduleId, "", "", ""]);
+      if (next.length >= 8 && next.every((row) => row.length > 0)) return next;
+      next.push([payload.moduleId]);
       return next;
     });
   };
@@ -449,14 +451,10 @@ export function FpsOverlayOptions({
   const removeModule = (rowIndex: number, columnIndex: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
-      if (next[rowIndex]) next[rowIndex][columnIndex] = "";
+      if (next[rowIndex]) next[rowIndex].splice(columnIndex, 1);
       return next;
     });
   };
-
-  const addRow = () => updateLayout((layout) => (
-    layout.length >= 8 ? layout : [...layout, Array.from({ length: 4 }, () => "")]
-  ));
 
   const startModuleDrag = (
     event: ReactDragEvent,
@@ -590,14 +588,7 @@ export function FpsOverlayOptions({
               <div className="text-sm font-semibold text-white">Disposition des modules</div>
               <p className="mt-0.5 text-xs text-white/40">Glisse directement les cartes dans l’aperçu pour les déplacer ou les échanger. Utilise × pour retirer une carte.</p>
             </div>
-            <button
-              type="button"
-              onClick={addRow}
-              disabled={draft.layout.length >= 8}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 text-xs font-semibold text-white/80 transition hover:bg-white/[0.12] disabled:opacity-35"
-            >
-              <Plus className="h-3.5 w-3.5" /> Ajouter une ligne
-            </button>
+            <span className="text-[10px] text-white/35">Dépose sous la grille pour créer une ligne</span>
           </div>
 
           <div
@@ -654,35 +645,29 @@ export function FpsOverlayOptions({
                             }`}
                             title={moduleId ? `Déposer un autre module ici pour échanger avec ${label}` : "Déposer un module ici"}
                           >
-                            {moduleId ? (
-                              <div
-                                draggable
-                                onDragStart={(event) => startModuleDrag(event, moduleId, { rowIndex, columnIndex })}
-                                onDragEnd={() => setDraggedModuleId(null)}
-                                className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
-                                title={`Glisser pour déplacer ${label}`}
-                                aria-label={`Déplacer le module ${label}`}
+                            <div
+                              draggable
+                              onDragStart={(event) => startModuleDrag(event, moduleId, { rowIndex, columnIndex })}
+                              onDragEnd={() => setDraggedModuleId(null)}
+                              className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
+                              title={`Glisser pour déplacer ${label}`}
+                              aria-label={`Déplacer le module ${label}`}
+                            >
+                              <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/slot:text-white/60" />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                                <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeModule(rowIndex, columnIndex)}
+                                title={`Retirer ${label}`}
+                                aria-label={`Retirer le module ${label}`}
+                                className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/25 opacity-60 transition hover:bg-rose-400/15 hover:text-rose-200 hover:opacity-100 focus-visible:opacity-100"
                               >
-                                <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/slot:text-white/60" />
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
-                                  <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => removeModule(rowIndex, columnIndex)}
-                                  title={`Retirer ${label}`}
-                                  aria-label={`Retirer le module ${label}`}
-                                  className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/25 opacity-60 transition hover:bg-rose-400/15 hover:text-rose-200 hover:opacity-100 focus-visible:opacity-100"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex min-h-[62px] w-full items-center justify-center px-2 text-center text-[10px] text-white/25">
-                                <span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Déposer ici</span>
-                              </div>
-                            )}
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
