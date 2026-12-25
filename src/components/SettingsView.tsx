@@ -527,7 +527,7 @@ export function FpsOverlayOptions({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-semibold text-white">Disposition des modules</div>
-              <p className="mt-0.5 text-xs text-white/40">Dépose un module sur une cellule pour le déplacer ou l’échanger.</p>
+              <p className="mt-0.5 text-xs text-white/40">Glisse directement les cartes dans l’aperçu pour les déplacer ou les échanger. Utilise × pour retirer une carte.</p>
             </div>
             <button
               type="button"
@@ -538,7 +538,7 @@ export function FpsOverlayOptions({
               <Plus className="h-3.5 w-3.5" /> Ajouter une ligne
             </button>
           </div>
-  
+
           <div
             className="overflow-hidden rounded-xl border p-3 sm:p-4"
             style={{
@@ -556,100 +556,112 @@ export function FpsOverlayOptions({
                   Kami performance
                 </span>
                 <span className="rounded-full border px-1.5 py-0.5 text-[8px] font-semibold" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.1))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 10%, transparent)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
-                  APERÇU
+                  APERÇU · MODIFIABLE
                 </span>
               </div>
               <span className="max-w-[48%] truncate text-right text-[9px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.5)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
                 Cyberpunk 2077
               </span>
             </div>
-            <div className="flex flex-col gap-1.5">
+
+            <div className="flex flex-col gap-2 overflow-x-auto pb-1">
               {draft.layout.map((row, rowIndex) => {
-                if (!row.some(Boolean)) return null;
+                const demoValues: Record<string, string> = {
+                  current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
+                  min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
+                  gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
+                  cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
+                  cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
+                };
                 return (
-                  <div key={`preview-${rowIndex}`} className="grid w-max max-w-full gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
-                    {row.map((moduleId, columnIndex) => {
-                      if (!moduleId) return <div key={`preview-empty-${rowIndex}-${columnIndex}`} aria-hidden="true" />;
-                      const demoValues: Record<string, string> = {
-                        current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
-                        min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
-                        gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
-                        cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
-                        cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
-                      };
-                      const label = moduleLabel.get(moduleId) ?? moduleId;
-                      const value = demoValues[moduleId] ?? "Exemple";
-                      const accent = moduleId === "current_fps";
-                      return (
-                        <div key={moduleId} className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2" style={{ borderColor: "var(--gl-border, rgba(255,255,255,0.08))", backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)" }}>
-                          <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
-                          <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
-                        </div>
-                      );
-                    })}
+                  <div key={`preview-row-${rowIndex}`} className="flex min-w-max flex-col gap-1.5">
+                    <div className="flex items-center gap-1.5 px-1">
+                      <span className="mr-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => addColumn(rowIndex)}
+                        disabled={row.length >= 8}
+                        className="inline-flex h-6 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 text-[9px] font-medium text-white/55 transition hover:bg-white/[0.1] disabled:opacity-30"
+                        title="Ajouter une cellule à cette ligne"
+                      >
+                        <Plus className="h-3 w-3" /> Colonne
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeColumn(rowIndex)}
+                        disabled={row.length <= 1}
+                        className="inline-flex h-6 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 text-[9px] font-medium text-white/55 transition hover:bg-white/[0.1] disabled:opacity-30"
+                        title="Retirer la dernière cellule de cette ligne"
+                      >
+                        <X className="h-3 w-3" /> Colonne
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeRow(rowIndex)}
+                        disabled={draft.layout.length <= 1}
+                        className="inline-flex h-6 items-center gap-1 rounded-md border border-rose-300/10 bg-rose-300/[0.04] px-2 text-[9px] font-medium text-rose-200/60 transition hover:bg-rose-300/10 disabled:opacity-30"
+                        title="Supprimer cette ligne"
+                      >
+                        <X className="h-3 w-3" /> Ligne
+                      </button>
+                    </div>
+
+                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
+                      {row.map((moduleId, columnIndex) => {
+                        const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
+                        const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
+                        const accent = moduleId === "current_fps";
+                        return (
+                          <div
+                            key={`preview-slot-${rowIndex}-${columnIndex}`}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => handleModuleDrop(event, rowIndex, columnIndex)}
+                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg transition ${moduleId
+                              ? "border border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
+                              : "border border-dashed border-white/20 bg-white/[0.015] hover:border-white/45 hover:bg-white/[0.05]"
+                            }`}
+                            title={moduleId ? `Déposer un autre module ici pour échanger avec ${label}` : "Déposer un module ici"}
+                          >
+                            {moduleId ? (
+                              <div
+                                draggable
+                                onDragStart={(event) => startModuleDrag(event, moduleId)}
+                                className="flex min-w-0 flex-1 cursor-grab items-center gap-2 px-2.5 py-2 active:cursor-grabbing"
+                                title={`Glisser pour déplacer ${label}`}
+                                aria-label={`Déplacer le module ${label}`}
+                              >
+                                <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/slot:text-white/60" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                                  <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeModule(rowIndex, columnIndex)}
+                                  title={`Retirer ${label}`}
+                                  aria-label={`Retirer le module ${label}`}
+                                  className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/25 opacity-60 transition hover:bg-rose-400/15 hover:text-rose-200 hover:opacity-100 focus-visible:opacity-100"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex min-h-[62px] w-full items-center justify-center px-2 text-center text-[10px] text-white/25">
+                                <span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Déposer ici</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
             </div>
-            <p className="mt-3 text-[10px] text-white/35">Aperçu indicatif : les valeurs sont fictives. Le rendu reprend la structure, les tailles, les espacements et les couleurs de l’overlay en jeu.</p>
-          </div>
-  
-          <div className="flex flex-col gap-3">
-            {draft.layout.map((row, rowIndex) => (
-              <div key={rowIndex} className="rounded-xl border border-white/[0.08] bg-black/10 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Ligne {rowIndex + 1} · {row.length} colonne(s)</span>
-                  <div className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => addColumn(rowIndex)} disabled={row.length >= 8} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
-                      <Plus className="h-3 w-3" /> Colonne
-                    </button>
-                    <button type="button" onClick={() => removeColumn(rowIndex)} disabled={row.length <= 1} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-medium text-white/65 hover:bg-white/[0.12] disabled:opacity-35">
-                      <X className="h-3 w-3" /> Colonne
-                    </button>
-                    <button type="button" onClick={() => removeRow(rowIndex)} disabled={draft.layout.length <= 1} title="Supprimer cette ligne" className="inline-flex h-7 items-center gap-1 rounded-md bg-rose-400/10 px-2 text-[10px] font-medium text-rose-200/75 hover:bg-rose-400/20 disabled:opacity-35">
-                      <X className="h-3 w-3" /> Ligne
-                    </button>
-                  </div>
-                </div>
-  
-                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
-                  {row.map((moduleId, columnIndex) => (
-                    <div
-                      key={columnIndex}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) => handleModuleDrop(event, rowIndex, columnIndex)}
-                      className="group relative flex min-h-[62px] min-w-0 items-center rounded-lg border border-dashed border-white/15 bg-white/[0.025] p-2 transition hover:border-white/35 hover:bg-white/[0.06]"
-                    >
-                      {moduleId ? (
-                        <div
-                          draggable
-                          onDragStart={(event) => startModuleDrag(event, moduleId)}
-                          className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
-                          title="Glisser pour déplacer ce module"
-                        >
-                          <GripVertical className="h-4 w-4 flex-none text-white/30" />
-                          <span className="min-w-0 break-words text-[11px] font-medium text-white/85">{moduleLabel.get(moduleId) ?? moduleId}</span>
-                          <button
-                            type="button"
-                            onClick={() => removeModule(rowIndex, columnIndex)}
-                            title="Retirer ce module"
-                            aria-label={`Retirer ${moduleLabel.get(moduleId) ?? moduleId}`}
-                            className="ml-auto flex h-6 w-6 flex-none items-center justify-center rounded-md text-white/35 transition hover:bg-rose-400/15 hover:text-rose-200"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="w-full text-center text-[10px] text-white/25">Déposer un module</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+
+            <p className="mt-3 text-[10px] text-white/35">Glisse une carte pour la déplacer, dépose-la sur une autre pour les échanger, ou utilise × pour la retirer. Les cases vides acceptent aussi les modules disponibles.</p>
           </div>
         </div>
-  
         <details className="group border-t border-white/[0.08] pt-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 transition hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
             <div>
