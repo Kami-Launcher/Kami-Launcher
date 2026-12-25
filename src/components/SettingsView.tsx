@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
@@ -1178,7 +1178,7 @@ interface SettingsViewProps {
 
 // Render common GitHub-flavoured Markdown safely, without injecting raw HTML.
 function renderReleaseMarkdown(markdown: string) {
-  const inline = (value: string): React.ReactNode[] => {
+  const inline = (value: string): ReactNode[] => {
     const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\x60[^\x60]+\x60|!?\[[^\]]+\]\([^\s)]+(?:\s+"[^"]*")?\))/g;
     return value.split(pattern).filter(Boolean).map((part, index) => {
       const link = part.match(/^(!?)\[([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]*)")?\)$/);
@@ -1194,7 +1194,7 @@ function renderReleaseMarkdown(markdown: string) {
     });
   };
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const blocks: React.ReactNode[] = [];
+  const blocks: ReactNode[] = [];
   let paragraph: string[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
   let code: string[] | null = null;
