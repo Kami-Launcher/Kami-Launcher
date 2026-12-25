@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEve
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
+import { BrandLogo } from "./BrandLogo";
 import { SgdbKeyCard } from "./SgdbKeyCard";
 import { EgdataKeyCard } from "./EgdataKeyCard";
 import { askConfirm } from "./ConfirmHost";
@@ -791,10 +792,7 @@ export function FpsOverlayOptions({
           >
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2 pl-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="relative flex h-2 w-2 flex-none">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
-                </span>
+                <BrandLogo className="h-3.5 w-3.5 flex-none" />
                 <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>
                   Kami performance
                 </span>
@@ -807,7 +805,11 @@ export function FpsOverlayOptions({
               </span>
             </div>
 
-            <div data-fps-module-preview className="flex flex-col gap-2 overflow-x-auto pb-1">
+            <div
+              data-fps-module-preview
+              className="flex w-full min-w-0 flex-col gap-2 overflow-hidden pb-1"
+              style={{ containerType: "inline-size" }}
+            >
               {draft.layout.map((row, rowIndex) => {
                 const demoValues = FPS_OVERLAY_DEMO_VALUES;
                 return (
@@ -817,10 +819,13 @@ export function FpsOverlayOptions({
                       Nouvelle ligne ici
                     </motion.div>
                   )}
-                  <div data-fps-module-row={rowIndex} className="flex min-w-max flex-col gap-1.5">
+                  <div data-fps-module-row={rowIndex} className="flex w-full min-w-0 flex-col gap-1.5">
                     <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</div>
 
-                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length + (Array.from({ length: row.length + 1 }, (_, index) => index).some((index) => isPointerInsertionTarget(rowIndex, index)) ? 1 : 0)}, minmax(4px, max-content))` }}>
+                    <div
+                      className="grid w-full min-w-0 gap-1.5"
+                      style={{ gridTemplateColumns: `repeat(${row.length + (Array.from({ length: row.length + 1 }, (_, index) => index).some((index) => isPointerInsertionTarget(rowIndex, index)) ? 1 : 0)}, minmax(0, 1fr))` }}
+                    >
                       {row.map((moduleId, columnIndex) => {
                         const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
                         const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
@@ -830,7 +835,7 @@ export function FpsOverlayOptions({
                           {isPointerInsertionTarget(rowIndex, columnIndex) && (
                             <motion.div
                               layout
-                              className="pointer-events-none min-h-[62px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                              className="pointer-events-none min-h-[54px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
                               initial={{ opacity: 0, scaleY: 0.5 }}
                               animate={{ opacity: 1, scaleY: 1 }}
                               exit={{ opacity: 0, scaleY: 0.5 }}
@@ -846,8 +851,12 @@ export function FpsOverlayOptions({
                             whileHover={modulePointerDrag?.active ? undefined : { y: -2, scale: 1.018 }}
                             whileTap={{ scale: 0.985 }}
                             transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
-                            style={{ touchAction: "none" }}
-                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg border transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
+                            style={{
+                              touchAction: "none",
+                              padding: "clamp(6px, 1.1cqw, 10px)",
+                              minHeight: "clamp(54px, 7cqw, 72px)",
+                            }}
+                            className={`group/slot relative flex min-h-0 min-w-0 max-w-none items-stretch rounded-lg border transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
                               ? "z-10 scale-[0.975] border-white/40 bg-white/[0.025] opacity-35"
                               : "border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
                             }`}
@@ -858,10 +867,10 @@ export function FpsOverlayOptions({
                               title={`Glisser pour déplacer ${label}`}
                               aria-label={`Déplacer le module ${label}`}
                             >
-                              <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/slot:text-white/60" />
+                              <GripVertical className="flex-none text-white/25 transition group-hover/slot:text-white/60" style={{ width: "clamp(8px, 1.4cqw, 14px)", height: "clamp(8px, 1.4cqw, 14px)" }} />
                               <div className="min-w-0 flex-1">
-                                <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
-                                <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
+                                <div className="truncate font-medium uppercase tracking-[0.12em]" style={{ fontSize: "clamp(7px, 0.95cqw, 9px)", color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                                <div className="mt-1 break-words font-semibold leading-tight tabular-nums" style={{ fontSize: "clamp(10px, 1.8cqw, 16px)", color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{value}</div>
                               </div>
                               <button
                                 type="button"
@@ -880,7 +889,7 @@ export function FpsOverlayOptions({
                       {isPointerInsertionTarget(rowIndex, row.length) && (
                         <motion.div
                           layout
-                          className="pointer-events-none min-h-[62px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                          className="pointer-events-none min-h-[54px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
                           initial={{ opacity: 0, scaleY: 0.5 }}
                           animate={{ opacity: 1, scaleY: 1 }}
                           exit={{ opacity: 0, scaleY: 0.5 }}

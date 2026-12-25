@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { BrandLogo } from "./BrandLogo";
 import type {
   FpsBenchmarkActive,
   FpsHardwareGpuSummary,
@@ -554,10 +555,7 @@ export function FpsStatsOverlay() {
       >
         <header className="mb-1.5 flex min-w-0 flex-none items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="relative flex h-2 w-2 flex-none">
-              {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
-              <span className={`relative inline-flex h-2 w-2 rounded-full ${active ? "bg-emerald-300" : "bg-white/25"}`} />
-            </span>
+            <BrandLogo className="h-3.5 w-3.5 flex-none" />
             <span className="truncate text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(textOpacity * 100)}%, transparent)` }}>
               Kami performance
             </span>
