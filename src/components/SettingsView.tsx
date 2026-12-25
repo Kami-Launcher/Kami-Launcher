@@ -625,10 +625,11 @@ export function FpsOverlayOptions({
         suppressAvailableClickRef.current = true;
         window.setTimeout(() => { suppressAvailableClickRef.current = false; }, 0);
       }
-      if (didDrag && target && !(target.kind === "slot"
-        && current.source
+      const sameSourcePosition = Boolean(target?.kind === "insert" && current.source
         && target.rowIndex === current.source.rowIndex
-        && target.columnIndex === current.source.columnIndex)) {
+        && (target.insertIndex === current.source.columnIndex
+          || target.insertIndex === current.source.columnIndex + 1));
+      if (didDrag && target && !sameSourcePosition) {
         applyPointerDropRef.current(current, target);
       }
     };
@@ -838,11 +839,9 @@ export function FpsOverlayOptions({
                             whileTap={{ scale: 0.985 }}
                             transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
                             style={{ touchAction: "none" }}
-                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
-                              ? "z-10 scale-[0.975] opacity-35"
-                              : isPointerDropTarget("slot", rowIndex, columnIndex)
-                                ? "z-10 border border-white/80 bg-white/[0.12] shadow-[0_0_26px_rgba(255,255,255,0.18)]"
-                                : "border border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
+                            className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg border transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source?.rowIndex === rowIndex && modulePointerDrag.source?.columnIndex === columnIndex
+                              ? "z-10 scale-[0.975] border-white/40 bg-white/[0.025] opacity-35"
+                              : "border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
                             }`}
                             title="Déposer un module ici"
                           >
