@@ -457,6 +457,10 @@ pub struct AppSettings {
     pub fps_overlay_position_x: Option<i32>,
     #[serde(default)]
     pub fps_overlay_position_y: Option<i32>,
+    #[serde(default)]
+    pub fps_overlay_width: Option<f64>,
+    #[serde(default)]
+    pub fps_overlay_height: Option<f64>,
     #[serde(default = "default_poll_secs")]
     pub process_poll_secs: u32,
     #[serde(default)]
@@ -563,6 +567,8 @@ impl Default for AppSettings {
             fps_overlay_scale: default_fps_overlay_scale(),
             fps_overlay_position_x: None,
             fps_overlay_position_y: None,
+            fps_overlay_width: None,
+            fps_overlay_height: None,
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
             custom_covers: HashMap::new(),

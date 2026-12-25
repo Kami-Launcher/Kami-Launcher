@@ -371,6 +371,8 @@ export interface AppSettings {
   fps_overlay_scale: number;
   fps_overlay_position_x?: number | null;
   fps_overlay_position_y?: number | null;
+  fps_overlay_width?: number | null;
+  fps_overlay_height?: number | null;
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;

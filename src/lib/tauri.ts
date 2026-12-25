@@ -178,16 +178,6 @@ export interface FpsHardwareTelemetrySummary {
   providers: string[];
 }
 
-export interface FpsOverlayGeometry {
-  overlay_x: number;
-  overlay_y: number;
-  base_width_px: number;
-  base_height_px: number;
-  resize_handle_width_px: number;
-  resize_handle_height_px: number;
-  scale: number;
-}
-
 export interface FpsBenchmarkActive {
   id: string;
   comparison_id: string;
@@ -315,20 +305,12 @@ export const api = {
     invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
   toggleFpsStatsOverlay: () => invoke<boolean>("toggle_fps_stats_overlay"),
   isFpsStatsOverlayVisible: () => invoke<boolean>("is_fps_stats_overlay_visible"),
-  resizeFpsStatsOverlay: (width: number, height: number, scale: number) =>
-    invoke<void>("resize_fps_stats_overlay", { width, height, scale }),
-  beginFpsStatsOverlayDrag: () =>
-    invoke<void>("begin_fps_stats_overlay_drag"),
-  moveFpsStatsOverlayFromDragHandle: (x: number, y: number) =>
-    invoke<void>("move_fps_stats_overlay_from_drag_handle", { x, y }),
-  saveFpsStatsOverlayPosition: () =>
-    invoke<void>("save_fps_stats_overlay_position"),
-  previewFpsOverlayScale: (scale: number) =>
-    invoke<void>("preview_fps_stats_overlay_scale", { scale }),
-  saveFpsOverlayScale: (scale: number) =>
-    invoke<void>("save_fps_stats_overlay_scale", { scale }),
-  getFpsStatsOverlayGeometry: () =>
-    invoke<FpsOverlayGeometry>("get_fps_stats_overlay_geometry"),
+  setFpsStatsOverlayInteractionActive: (active: boolean) =>
+    invoke<void>("set_fps_stats_overlay_interaction_active", { active }),
+  updateFpsStatsOverlayBounds: (x: number, y: number, width: number, height: number) =>
+    invoke<void>("update_fps_stats_overlay_bounds", { x, y, width, height }),
+  saveFpsStatsOverlayBounds: () =>
+    invoke<void>("save_fps_stats_overlay_bounds"),
   installFpsBenchmarkTool: () =>
     invoke<string>("install_fps_benchmark_tool"),
   setFpsBenchmarkToolPath: (path: string) =>

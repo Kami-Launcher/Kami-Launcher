@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import type {
   FpsBenchmarkActive,
@@ -178,29 +179,39 @@ function OverlayStat({
 
   return (
     <div
-      className="flex min-h-[52px] min-w-[112px] max-w-[220px] flex-col justify-center rounded-lg border px-2.5 py-2"
+      className="flex h-full min-h-0 min-w-0 max-w-none flex-col justify-center rounded-lg border"
       style={{
+        padding: "clamp(4px, 1cqw, 10px)",
         borderColor: "var(--gl-border, rgba(255,255,255,0.08))",
         backgroundColor: "color-mix(in srgb, var(--gl-surface, #ffffff) 12%, transparent)",
       }}
     >
       <div
-        className="truncate text-[9px] font-medium uppercase tracking-[0.12em]"
-        style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)` }}
+        className="min-w-0 truncate font-medium uppercase tracking-[0.12em]"
+        style={{
+          fontSize: "clamp(7px, 0.95cqh, 9px)",
+          color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)`,
+        }}
       >
         {label}
       </div>
-      <div className="mt-1 min-w-0">
+      <div className="mt-1 min-h-0 min-w-0">
         <div
-          className="break-words text-[16px] font-semibold leading-tight tabular-nums"
-          style={{ color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(textOpacity * 100)}%, transparent)` }}
+          className="break-words font-semibold leading-tight tabular-nums"
+          style={{
+            fontSize: "clamp(10px, 1.8cqh, 16px)",
+            color: `color-mix(in srgb, ${accent ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(textOpacity * 100)}%, transparent)`,
+          }}
         >
           {primaryValue || value}
         </div>
         {secondaryValue && (
           <div
-            className="mt-0.5 break-words text-[10px] font-medium leading-tight tabular-nums opacity-80"
-            style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.65)) ${Math.round(textOpacity * 100)}%, transparent)` }}
+            className="mt-0.5 break-words font-medium leading-tight tabular-nums opacity-80"
+            style={{
+              fontSize: "clamp(8px, 1.05cqh, 10px)",
+              color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.65)) ${Math.round(textOpacity * 100)}%, transparent)`,
+            }}
           >
             {secondaryValue}
           </div>
@@ -210,12 +221,72 @@ function OverlayStat({
   );
 }
 
+type OverlayResizeEdges = {
+  left: boolean;
+  right: boolean;
+  top: boolean;
+  bottom: boolean;
+};
+
+type OverlayBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type OverlayInteractionSession = {
+  pointerId: number;
+  mode: "move" | "resize";
+  edges: OverlayResizeEdges;
+  startScreenX: number;
+  startScreenY: number;
+  startX: number;
+  startY: number;
+  startWidth: number;
+  startHeight: number;
+  scaleFactor: number;
+  lastBounds: OverlayBounds | null;
+};
+
+const OVERLAY_EDGE_GRAB_SIZE = 12;
+const OVERLAY_MIN_WIDTH = 190;
+const OVERLAY_MIN_HEIGHT = 90;
+const OVERLAY_MAX_WIDTH = 1600;
+const OVERLAY_MAX_HEIGHT = 1000;
+
+function getOverlayResizeEdges(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): OverlayResizeEdges {
+  return {
+    left: x <= OVERLAY_EDGE_GRAB_SIZE,
+    right: x >= width - OVERLAY_EDGE_GRAB_SIZE,
+    top: y <= OVERLAY_EDGE_GRAB_SIZE,
+    bottom: y >= height - OVERLAY_EDGE_GRAB_SIZE,
+  };
+}
+
+function getOverlayCursor(edges: OverlayResizeEdges) {
+  if ((edges.left && edges.top) || (edges.right && edges.bottom)) return "nwse-resize";
+  if ((edges.right && edges.top) || (edges.left && edges.bottom)) return "nesw-resize";
+  if (edges.left || edges.right) return "ew-resize";
+  if (edges.top || edges.bottom) return "ns-resize";
+  return "move";
+}
+
 export function FpsStatsOverlay() {
   const [active, setActive] = useState<FpsBenchmarkActive | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [overlayScale, setOverlayScale] = useState(1);
-  const initialScaleLoadedRef = useRef(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [overlayCursor, setOverlayCursor] = useState("default");
+  const interactionRef = useRef<OverlayInteractionSession | null>(null);
+  const pendingPointerIdRef = useRef<number | null>(null);
+  const pendingBoundsRef = useRef<OverlayBounds | null>(null);
+  const updateFrameRef = useRef(0);
+  const updateQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
@@ -232,10 +303,6 @@ export function FpsStatsOverlay() {
         if (alive) {
           setActive(status);
           setSettings(appSettings);
-          if (!initialScaleLoadedRef.current) {
-            setOverlayScale(Math.min(2, Math.max(0.5, appSettings.fps_overlay_scale ?? 1)));
-            initialScaleLoadedRef.current = true;
-          }
           setRefreshError(null);
         }
       } catch (error) {
@@ -250,17 +317,6 @@ export function FpsStatsOverlay() {
     return () => {
       alive = false;
       window.clearInterval(interval);
-    };
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    const unlisten = listen<number>("fps-overlay-scale-preview", (event) => {
-      if (alive) setOverlayScale(Math.min(2, Math.max(0.5, event.payload)));
-    });
-    return () => {
-      alive = false;
-      void unlisten.then((fn) => fn());
     };
   }, []);
 
@@ -290,6 +346,14 @@ export function FpsStatsOverlay() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (updateFrameRef.current) {
+        window.cancelAnimationFrame(updateFrameRef.current);
+      }
+    };
+  }, []);
+
   const gameOverlaySettings = active?.game_id
     ? settings?.fps_overlay_game_overrides?.[active.game_id]
     : undefined;
@@ -301,74 +365,195 @@ export function FpsStatsOverlay() {
       .map((row) => (Array.isArray(row) ? row.filter((moduleId) => Boolean(moduleId)).slice(0, 8) : []))
       .filter((row) => row.length > 0);
   }, [gameOverlaySettings?.fps_overlay_layout, settings?.fps_overlay_layout]);
-  const panelRef = useRef<HTMLElement | null>(null);
-  const lastRequestedSizeRef = useRef<string>("");
-
-  // Measure unscaled content dimensions. The native window receives the
-  // scaled size while the WebView transforms the complete UI uniformly.
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!initialScaleLoadedRef.current || !panel || typeof ResizeObserver === "undefined") return;
-
-    let animationFrame = 0;
-    let disposed = false;
-
-    const requestNativeResize = () => {
-      window.cancelAnimationFrame(animationFrame);
-      animationFrame = window.requestAnimationFrame(() => {
-        if (disposed) return;
-        // offsetWidth/offsetHeight are unaffected by the CSS scale transform.
-        const width = Math.ceil(panel.offsetWidth + 16);
-        const height = Math.ceil(panel.offsetHeight + 16);
-        const signature = `${width}x${height}@${overlayScale.toFixed(3)}`;
-        if (width <= 0 || height <= 0 || signature === lastRequestedSizeRef.current) return;
-
-        lastRequestedSizeRef.current = signature;
-        void api.resizeFpsStatsOverlay(width, height, overlayScale).catch((error) => {
-          if (lastRequestedSizeRef.current === signature) {
-            lastRequestedSizeRef.current = "";
-            setRefreshError((current) => current ?? String(error));
-          }
-        });
-      });
-    };
-
-    const observer = new ResizeObserver(requestNativeResize);
-    observer.observe(panel);
-    requestNativeResize();
-
-    return () => {
-      disposed = true;
-      observer.disconnect();
-      window.cancelAnimationFrame(animationFrame);
-    };
-  }, [overlayScale, settings?.fps_overlay_scale]);
 
   const backgroundOpacity = Math.min(1, Math.max(0.1, gameOverlaySettings?.fps_overlay_background_opacity ?? settings?.fps_overlay_background_opacity ?? 0.88));
   const textOpacity = Math.min(1, Math.max(0.1, gameOverlaySettings?.fps_overlay_text_opacity ?? settings?.fps_overlay_text_opacity ?? 0.88));
   const moduleValues = useMemo(() => active ? buildModuleValues(active) : {}, [active]);
   const visibleModuleCount = layout.reduce((count, row) => count + row.filter((id) => Boolean(id && moduleValues[id])).length, 0);
 
+  const queueBoundsUpdate = (bounds: OverlayBounds) => {
+    updateQueueRef.current = updateQueueRef.current
+      .catch(() => undefined)
+      .then(() => api.updateFpsStatsOverlayBounds(
+        Math.round(bounds.x),
+        Math.round(bounds.y),
+        bounds.width,
+        bounds.height,
+      ));
+  };
+
+  const flushPendingBounds = () => {
+    if (updateFrameRef.current) {
+      window.cancelAnimationFrame(updateFrameRef.current);
+      updateFrameRef.current = 0;
+    }
+    const bounds = pendingBoundsRef.current;
+    pendingBoundsRef.current = null;
+    if (bounds) queueBoundsUpdate(bounds);
+  };
+
+  const startOverlayInteraction = async (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !event.ctrlKey || interactionRef.current) return;
+
+    event.preventDefault();
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    const localX = event.clientX - rect.left;
+    const localY = event.clientY - rect.top;
+    const edges = getOverlayResizeEdges(localX, localY, rect.width, rect.height);
+    const hasResizeEdge = edges.left || edges.right || edges.top || edges.bottom;
+
+    try {
+      pendingPointerIdRef.current = event.pointerId;
+      target.setPointerCapture(event.pointerId);
+      const currentWindow = getCurrentWindow();
+      const [position, size, scaleFactor] = await Promise.all([
+        currentWindow.outerPosition(),
+        currentWindow.innerSize(),
+        currentWindow.scaleFactor(),
+        api.setFpsStatsOverlayInteractionActive(true),
+      ]);
+
+      if (pendingPointerIdRef.current !== event.pointerId) {
+        void api.setFpsStatsOverlayInteractionActive(false).catch(() => undefined);
+        return;
+      }
+      pendingPointerIdRef.current = null;
+      interactionRef.current = {
+        pointerId: event.pointerId,
+        mode: hasResizeEdge ? "resize" : "move",
+        edges,
+        startScreenX: event.screenX,
+        startScreenY: event.screenY,
+        startX: position.x,
+        startY: position.y,
+        startWidth: size.width / scaleFactor,
+        startHeight: size.height / scaleFactor,
+        scaleFactor,
+        lastBounds: null,
+      };
+      setOverlayCursor(hasResizeEdge ? getOverlayCursor(edges) : "grabbing");
+    } catch (error) {
+      pendingPointerIdRef.current = null;
+      interactionRef.current = null;
+      void api.setFpsStatsOverlayInteractionActive(false).catch(() => undefined);
+      setRefreshError(String(error));
+    }
+  };
+
+  const moveOverlayPointer = (event: ReactPointerEvent<HTMLElement>) => {
+    const session = interactionRef.current;
+    if (!session) {
+      if (event.ctrlKey) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const edges = getOverlayResizeEdges(
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+          rect.width,
+          rect.height,
+        );
+        setOverlayCursor(getOverlayCursor(edges));
+      } else {
+        setOverlayCursor("default");
+      }
+      return;
+    }
+
+    if (event.pointerId !== session.pointerId) return;
+    event.preventDefault();
+
+    const deltaX = event.screenX - session.startScreenX;
+    const deltaY = event.screenY - session.startScreenY;
+    let x = session.startX;
+    let y = session.startY;
+    let width = session.startWidth;
+    let height = session.startHeight;
+
+    if (session.mode === "move") {
+      x += Math.round(deltaX * session.scaleFactor);
+      y += Math.round(deltaY * session.scaleFactor);
+    } else {
+      if (session.edges.left) {
+        width = Math.min(OVERLAY_MAX_WIDTH, Math.max(OVERLAY_MIN_WIDTH, session.startWidth - deltaX));
+        x += Math.round((session.startWidth - width) * session.scaleFactor);
+      } else if (session.edges.right) {
+        width = Math.min(OVERLAY_MAX_WIDTH, Math.max(OVERLAY_MIN_WIDTH, session.startWidth + deltaX));
+      }
+
+      if (session.edges.top) {
+        height = Math.min(OVERLAY_MAX_HEIGHT, Math.max(OVERLAY_MIN_HEIGHT, session.startHeight - deltaY));
+        y += Math.round((session.startHeight - height) * session.scaleFactor);
+      } else if (session.edges.bottom) {
+        height = Math.min(OVERLAY_MAX_HEIGHT, Math.max(OVERLAY_MIN_HEIGHT, session.startHeight + deltaY));
+      }
+    }
+
+    const bounds = { x, y, width, height };
+    session.lastBounds = bounds;
+    pendingBoundsRef.current = bounds;
+    if (!updateFrameRef.current) {
+      updateFrameRef.current = window.requestAnimationFrame(() => {
+        updateFrameRef.current = 0;
+        const nextBounds = pendingBoundsRef.current;
+        pendingBoundsRef.current = null;
+        if (nextBounds) queueBoundsUpdate(nextBounds);
+      });
+    }
+  };
+
+  const finishOverlayInteraction = (event: ReactPointerEvent<HTMLElement>) => {
+    const session = interactionRef.current;
+    if (!session) {
+      if (pendingPointerIdRef.current === event.pointerId) {
+        pendingPointerIdRef.current = null;
+        void api.setFpsStatsOverlayInteractionActive(false).catch(() => undefined);
+      }
+      return;
+    }
+    if (event.pointerId !== session.pointerId) return;
+
+    interactionRef.current = null;
+    flushPendingBounds();
+    updateQueueRef.current = updateQueueRef.current
+      .catch(() => undefined)
+      .then(() => api.saveFpsStatsOverlayBounds())
+      .catch((error) => {
+        setRefreshError(String(error));
+      });
+    setOverlayCursor("default");
+  };
+
+  const handlePointerLeave = () => {
+    if (!interactionRef.current) setOverlayCursor("default");
+  };
+
   return (
     <main
-      className="fps-stats-overlay-root w-max max-w-none select-none p-2"
+      className="fps-stats-overlay-root h-full w-full select-none"
       style={{
+        width: "100vw",
+        height: "100vh",
+        overflow: "hidden",
+        touchAction: "none",
+        cursor: overlayCursor,
         color: "var(--gl-text-primary, #ffffff)",
         backgroundColor: "transparent",
-        width: "max-content",
-        transform: `scale(${overlayScale})`,
-        transformOrigin: "top left",
       }}
+      onPointerDown={(event) => void startOverlayInteraction(event)}
+      onPointerMove={moveOverlayPointer}
+      onPointerUp={finishOverlayInteraction}
+      onPointerCancel={finishOverlayInteraction}
+      onPointerLeave={handlePointerLeave}
     >
       <section
-        ref={panelRef}
-        className="flex w-max max-w-none flex-col overflow-hidden rounded-xl border px-3 py-2.5"
+        className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border p-2"
         style={{
+          containerType: "size",
           backgroundColor: `color-mix(in srgb, var(--gl-glass-solid, #080b12) ${Math.round(backgroundOpacity * 100)}%, transparent)`,
           borderColor: "var(--gl-border, rgba(255,255,255,0.14))",
         }}
       >
-        <header className="mb-2 flex min-w-0 flex-none items-center justify-between gap-2 pl-[32px]">
+        <header className="mb-1.5 flex min-w-0 flex-none items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-2 w-2 flex-none">
               {active && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-60" />}
@@ -395,15 +580,15 @@ export function FpsStatsOverlay() {
 
         {active ? (
           visibleModuleCount > 0 ? (
-            <div className="flex flex-col gap-1.5">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
               {layout.map((row, rowIndex) => {
                 const hasVisibleModules = row.some((moduleId) => Boolean(moduleId && moduleValues[moduleId]));
                 if (!hasVisibleModules) return null;
                 return (
                   <div
                     key={rowIndex}
-                    className="grid w-max gap-1.5"
-                    style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}
+                    className="grid min-h-0 min-w-0 w-full flex-1 gap-1.5"
+                    style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
                   >
                     {row.map((moduleId, columnIndex) => {
                       const module = moduleValues[moduleId];
@@ -424,12 +609,12 @@ export function FpsStatsOverlay() {
               })}
             </div>
           ) : (
-            <div className="flex items-center justify-center py-8 text-center text-[11px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)` }}>
+            <div className="flex min-h-0 flex-1 items-center justify-center py-4 text-center text-[11px]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(textOpacity * 100)}%, transparent)` }}>
               Aucun module affiché. Ajoute des statistiques dans Paramètres → Performance.
             </div>
           )
         ) : (
-          <div className="flex max-w-[340px] flex-col items-center justify-center px-4 py-8 text-center">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center px-4 py-4 text-center">
             <div className="text-[12px] font-semibold" style={{ color: `color-mix(in srgb, var(--gl-text-primary, #ffffff) ${Math.round(textOpacity * 100)}%, transparent)` }}>
               Aucune capture FPS active
             </div>
