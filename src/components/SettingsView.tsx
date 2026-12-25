@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
@@ -246,6 +246,25 @@ const FPS_OVERLAY_MODULE_GROUPS = [
   },
 ] as const;
 
+const FPS_OVERLAY_DEMO_VALUES: Record<string, string> = {
+  current_fps: "142",
+  average_fps: "136",
+  one_percent_low: "98",
+  one_tenth_percent_low: "82",
+  min_fps: "74",
+  max_fps: "188",
+  average_frame_time: "7.04 ms",
+  p99_frame_time: "12.8 ms",
+  gpu_temperature: "67 °C",
+  gpu_usage: "96%",
+  gpu_vram: "7.2 GB / 12 GB",
+  cpu_usage: "48%",
+  ram_usage: "18.4 GB / 32 GB",
+  gpu_power: "218 W",
+  cpu_temperature: "61 °C",
+  cpu_frequency: "4 850 MHz",
+};
+
 type FpsOverlayModuleId = string;
 type FpsOverlayDragPayload = {
   moduleId: string;
@@ -253,12 +272,11 @@ type FpsOverlayDragPayload = {
 };
 type FpsOverlayDropTarget =
   | { kind: "slot"; rowIndex: number; columnIndex: number }
-  | { kind: "clone"; rowIndex: number }
   | { kind: "new-row" };
 type FpsOverlayPointerDrag = {
   pointerId: number;
   moduleId: string;
-  source: { rowIndex: number; columnIndex: number };
+  source?: { rowIndex: number; columnIndex: number };
   startX: number;
   startY: number;
   x: number;
@@ -314,10 +332,9 @@ export function FpsOverlayOptions({
   }));
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [draggedModuleId, setDraggedModuleId] = useState<string | null>(null);
   const [modulePointerDrag, setModulePointerDrag] = useState<FpsOverlayPointerDrag | null>(null);
   const modulePointerDragRef = useRef<FpsOverlayPointerDrag | null>(null);
-  const draggedModulePayloadRef = useRef<FpsOverlayDragPayload | null>(null);
+  const suppressAvailableClickRef = useRef(false);
   const draftRevisionRef = useRef(0);
   const updatePreferencesRef = useRef(onUpdatePreferences);
 
@@ -390,51 +407,43 @@ export function FpsOverlayOptions({
     updateDraft({ layout: next });
   };
 
-  const usedModules = new Set(draft.layout.flat().filter(Boolean));
+  const displayedModuleCount = draft.layout.reduce((count, row) => count + row.length, 0);
   const moduleLabel = new Map<string, string>(
     FPS_OVERLAY_MODULE_GROUPS.flatMap((group) => group.modules.map(([id, label]) => [id, label] as [string, string]))
   );
 
+  const appendModuleToLayout = (layout: string[][], moduleId: string) => {
+    const next = layout.map((row) => [...row]);
+    const lastRow = next[next.length - 1];
+    if (lastRow && lastRow.length < 8) {
+      lastRow.push(moduleId);
+      return next;
+    }
+    if (next.length >= 8) return next;
+    next.push([moduleId]);
+    return next;
+  };
+
   const addModule = (moduleId: string) => {
-    if (usedModules.has(moduleId)) return;
+    updateLayout((layout) => appendModuleToLayout(layout, moduleId));
+  };
+
+  const insertAvailableModule = (moduleId: string, targetRow: number, targetColumn: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
-      const lastRow = next[next.length - 1];
-      if (lastRow && lastRow.length < 8) {
-        lastRow.push(moduleId);
+      const row = next[targetRow];
+      if (!row) return appendModuleToLayout(next, moduleId);
+      if (row.length < 8) {
+        row.splice(Math.max(0, Math.min(targetColumn, row.length)), 0, moduleId);
         return next;
       }
-      if (next.length >= 8) return next;
-      next.push([moduleId]);
+      if (next.length < 8) next.splice(targetRow + 1, 0, [moduleId]);
       return next;
     });
   };
 
-  const readModuleDragPayload = (event: ReactDragEvent): FpsOverlayDragPayload | null => {
-    // WebViews do not always expose custom DataTransfer MIME types during drop.
-    // Keep the exact source cell locally for drags started inside this editor.
-    if (draggedModulePayloadRef.current) return draggedModulePayloadRef.current;
-
-    const encoded = event.dataTransfer.getData("application/x-kami-fps-module");
-    if (encoded) {
-      try {
-        const payload = JSON.parse(encoded) as Partial<FpsOverlayDragPayload>;
-        if (typeof payload.moduleId === "string" && payload.moduleId) {
-          const source = payload.source;
-          if (source && Number.isInteger(source.rowIndex) && Number.isInteger(source.columnIndex)) {
-            return {
-              moduleId: payload.moduleId,
-              source: { rowIndex: source.rowIndex, columnIndex: source.columnIndex },
-            };
-          }
-          return { moduleId: payload.moduleId };
-        }
-      } catch {
-        // Accept the plain-text format used by older drags and external sources.
-      }
-    }
-    const moduleId = event.dataTransfer.getData("text/plain");
-    return moduleId ? { moduleId } : null;
+  const addModuleToNewRow = (moduleId: string) => {
+    updateLayout((layout) => layout.length < 8 ? [...layout.map((row) => [...row]), [moduleId]] : layout);
   };
 
   const placeModule = (payload: FpsOverlayDragPayload, targetRow: number, targetColumn: number) => {
@@ -449,15 +458,6 @@ export function FpsOverlayOptions({
       const displaced = next[targetRow][targetColumn] || "";
       if (sourceRow >= 0) next[sourceRow][sourceColumn] = displaced;
       next[targetRow][targetColumn] = payload.moduleId;
-      return next;
-    });
-  };
-
-  const cloneModuleToRowEnd = (payload: FpsOverlayDragPayload, targetRow: number) => {
-    updateLayout((layout) => {
-      const next = layout.map((row) => [...row]);
-      if (!next[targetRow] || next[targetRow].length >= 8) return next;
-      next[targetRow].push(payload.moduleId);
       return next;
     });
   };
@@ -483,59 +483,20 @@ export function FpsOverlayOptions({
     });
   };
 
-  const startModuleDrag = (
-    event: ReactDragEvent,
-    moduleId: string,
-    source?: { rowIndex: number; columnIndex: number },
-  ) => {
-    const payload: FpsOverlayDragPayload = { moduleId, ...(source ? { source } : {}) };
-    draggedModulePayloadRef.current = payload;
-    event.dataTransfer.effectAllowed = "copyMove";
-    event.dataTransfer.setData("application/x-kami-fps-module", JSON.stringify(payload));
-    event.dataTransfer.setData("text/plain", moduleId);
-    setDraggedModuleId(moduleId);
-  };
-
-  const handleModuleDrop = (event: ReactDragEvent, rowIndex: number, columnIndex: number) => {
-    event.preventDefault();
-    const payload = readModuleDragPayload(event);
-    if (payload) placeModule(payload, rowIndex, columnIndex);
-    draggedModulePayloadRef.current = null;
-    setDraggedModuleId(null);
-  };
-
-  const handleCloneDrop = (event: ReactDragEvent, rowIndex: number) => {
-    event.preventDefault();
-    const payload = readModuleDragPayload(event);
-    if (payload) cloneModuleToRowEnd(payload, rowIndex);
-    draggedModulePayloadRef.current = null;
-    setDraggedModuleId(null);
-  };
-
-  const handleNewRowDrop = (event: ReactDragEvent) => {
-    event.preventDefault();
-    const payload = readModuleDragPayload(event);
-    if (payload) moveModuleToNewRow(payload);
-    draggedModulePayloadRef.current = null;
-    setDraggedModuleId(null);
-  };
-
   const startModulePointerDrag = (
     event: ReactPointerEvent<HTMLDivElement>,
     moduleId: string,
-    rowIndex: number,
-    columnIndex: number,
+    source?: { rowIndex: number; columnIndex: number },
   ) => {
     if (event.button !== 0 || event.ctrlKey) return;
     const eventTarget = event.target instanceof Element ? event.target : null;
     if (eventTarget?.closest("button, a, input, textarea, select, [data-no-module-drag]")) return;
 
     const bounds = event.currentTarget.getBoundingClientRect();
-    const payload: FpsOverlayDragPayload = { moduleId, source: { rowIndex, columnIndex } };
     const session: FpsOverlayPointerDrag = {
       pointerId: event.pointerId,
       moduleId,
-      source: { rowIndex, columnIndex },
+      ...(source ? { source } : {}),
       startX: event.clientX,
       startY: event.clientY,
       x: event.clientX,
@@ -548,16 +509,23 @@ export function FpsOverlayOptions({
       target: null,
     };
     modulePointerDragRef.current = session;
-    draggedModulePayloadRef.current = payload;
     setModulePointerDrag(session);
-    event.preventDefault();
   };
 
-  const applyPointerDropRef = useRef<(payload: FpsOverlayDragPayload, target: FpsOverlayDropTarget) => void>(() => {});
-  applyPointerDropRef.current = (payload, target) => {
-    if (target.kind === "slot") placeModule(payload, target.rowIndex, target.columnIndex);
-    else if (target.kind === "clone") cloneModuleToRowEnd(payload, target.rowIndex);
-    else moveModuleToNewRow(payload);
+  const applyPointerDropRef = useRef<(drag: FpsOverlayPointerDrag, target: FpsOverlayDropTarget) => void>(() => {});
+  applyPointerDropRef.current = (drag, target) => {
+    const payload: FpsOverlayDragPayload = {
+      moduleId: drag.moduleId,
+      ...(drag.source ? { source: drag.source } : {}),
+    };
+    if (target.kind === "slot") {
+      if (drag.source) placeModule(payload, target.rowIndex, target.columnIndex);
+      else insertAvailableModule(drag.moduleId, target.rowIndex, target.columnIndex);
+    } else if (drag.source) {
+      moveModuleToNewRow(payload);
+    } else {
+      addModuleToNewRow(drag.moduleId);
+    }
   };
 
   const trackingModulePointer = modulePointerDrag !== null;
@@ -575,12 +543,6 @@ export function FpsOverlayOptions({
         if (Number.isInteger(rowIndex) && Number.isInteger(columnIndex)) {
           return { kind: "slot", rowIndex, columnIndex };
         }
-      }
-
-      const clone = hit.closest<HTMLElement>("[data-fps-module-clone-row]");
-      if (clone) {
-        const rowIndex = Number(clone.dataset.fpsModuleCloneRow);
-        if (Number.isInteger(rowIndex)) return { kind: "clone", rowIndex };
       }
 
       if (hit.closest("[data-fps-module-new-row]")) return { kind: "new-row" };
@@ -613,13 +575,14 @@ export function FpsOverlayOptions({
       const didDrag = current.active || distance >= 6;
       const target = didDrag ? findDropTarget(event.clientX, event.clientY) : null;
       modulePointerDragRef.current = null;
-      draggedModulePayloadRef.current = null;
       setModulePointerDrag(null);
-      setDraggedModuleId(null);
       if (didDrag && target && !(target.kind === "slot"
+        && current.source
         && target.rowIndex === current.source.rowIndex
         && target.columnIndex === current.source.columnIndex)) {
-        applyPointerDropRef.current({ moduleId: current.moduleId, source: current.source }, target);
+        applyPointerDropRef.current(current, target);
+        suppressAvailableClickRef.current = !current.source;
+        window.setTimeout(() => { suppressAvailableClickRef.current = false; }, 0);
       }
     };
 
@@ -627,9 +590,7 @@ export function FpsOverlayOptions({
       const current = modulePointerDragRef.current;
       if (event && "pointerId" in event && current && (event as PointerEvent).pointerId !== current.pointerId) return;
       modulePointerDragRef.current = null;
-      draggedModulePayloadRef.current = null;
       setModulePointerDrag(null);
-      setDraggedModuleId(null);
     };
 
     const key = (event: KeyboardEvent) => {
@@ -658,7 +619,6 @@ export function FpsOverlayOptions({
     if (target === "slot" && current.target.kind === "slot") {
       return current.target.rowIndex === rowIndex && current.target.columnIndex === columnIndex;
     }
-    if (target === "clone" && current.target.kind === "clone") return current.target.rowIndex === rowIndex;
     return target === "new-row";
   };
 
@@ -669,7 +629,7 @@ export function FpsOverlayOptions({
         <div>
           <div className="text-sm font-semibold text-white">{title}</div>
           <p className="mt-1 text-xs text-white/45">
-            Déplace les cartes dans l’aperçu. Dépose sous les lignes pour en créer une, ou à droite d’une ligne pour cloner le module.
+            Déplace ou échange les cartes dans l’aperçu. Les modules disponibles peuvent être ajoutés plusieurs fois.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -791,18 +751,12 @@ export function FpsOverlayOptions({
 
             <div className="flex flex-col gap-2 overflow-x-auto pb-1">
               {draft.layout.map((row, rowIndex) => {
-                const demoValues: Record<string, string> = {
-                  current_fps: "142", average_fps: "136", one_percent_low: "98", one_tenth_percent_low: "82",
-                  min_fps: "74", max_fps: "188", average_frame_time: "7.04 ms", p99_frame_time: "12.8 ms",
-                  gpu_temperature: "67 °C", gpu_usage: "96%", gpu_vram: "7.2 GB / 12 GB",
-                  cpu_usage: "48%", ram_usage: "18.4 GB / 32 GB", gpu_power: "218 W",
-                  cpu_temperature: "61 °C", cpu_frequency: "4 850 MHz",
-                };
+                const demoValues = FPS_OVERLAY_DEMO_VALUES;
                 return (
                   <div key={`preview-row-${rowIndex}`} className="flex min-w-max flex-col gap-1.5">
                     <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</div>
 
-                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length + (draggedModuleId && row.length < 8 ? 1 : 0)}, minmax(112px, max-content))` }}>
+                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
                       {row.map((moduleId, columnIndex) => {
                         const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
                         const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
@@ -814,9 +768,7 @@ export function FpsOverlayOptions({
                             data-fps-module-slot
                             data-row-index={rowIndex}
                             data-column-index={columnIndex}
-                            onDragOver={(event) => event.preventDefault()}
-                            onDrop={(event) => handleModuleDrop(event, rowIndex, columnIndex)}
-                            onPointerDown={(event) => startModulePointerDrag(event, moduleId, rowIndex, columnIndex)}
+                            onPointerDown={(event) => startModulePointerDrag(event, moduleId, { rowIndex, columnIndex })}
                             whileHover={modulePointerDrag?.active ? undefined : { y: -2, scale: 1.018 }}
                             whileTap={{ scale: 0.985 }}
                             transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
@@ -852,29 +804,7 @@ export function FpsOverlayOptions({
                           </motion.div>
                         );
                       })}
-                      {draggedModuleId && row.length < 8 && (
-                        <motion.div
-                          layout
-                          data-fps-module-clone-row={rowIndex}
-                          onDragOver={(event) => {
-                            event.preventDefault();
-                            event.dataTransfer.dropEffect = "copy";
-                          }}
-                          onDrop={(event) => handleCloneDrop(event, rowIndex)}
-                          animate={isPointerDropTarget("clone", rowIndex) ? { scale: 1.035, borderColor: "rgba(186,230,253,0.9)", backgroundColor: "rgba(125,211,252,0.16)" } : { scale: 1, borderColor: "rgba(125,211,252,0.35)", backgroundColor: "rgba(125,211,252,0.05)" }}
-                          transition={{ type: "spring", stiffness: 420, damping: 28 }}
-                          className="flex min-h-[62px] min-w-[112px] items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 text-center text-[10px] font-medium text-sky-100/70"
-                          title="Déposer ici pour ajouter une copie de ce module à droite"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> Cloner à droite
-                        </motion.div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {draggedModuleId && draft.layout.length < 8 && (
+            {modulePointerDrag?.active && draft.layout.length < 8 && (
               <motion.div
                 data-fps-module-new-row
                 onDragOver={(event) => {
@@ -891,52 +821,74 @@ export function FpsOverlayOptions({
               </motion.div>
             )}
 
-            <p className="mt-3 text-[10px] text-white/35">Dépose une carte sur une autre pour les échanger. La zone à droite clone le module ; celle du bas le déplace dans une nouvelle ligne.</p>
+            <p className="mt-3 text-[10px] text-white/35">Dépose une carte sur une autre pour les échanger. La zone sous l’aperçu crée une nouvelle ligne.</p>
           </div>
         </div>
-        <details className="group border-t border-white/[0.08] pt-4">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 transition hover:bg-white/[0.025] [&::-webkit-details-marker]:hidden">
+        <div className="flex flex-col gap-3 border-t border-white/[0.08] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-semibold text-white">Modules disponibles</div>
-              <p className="mt-0.5 text-xs text-white/40">{usedModules.size} module(s) affiché(s) sur {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)}. Déplie pour ajouter ou glisser des modules dans la grille.</p>
+              <p className="mt-0.5 text-xs text-white/40">
+                {displayedModuleCount} instance(s) affichée(s). Tous les modules restent disponibles : clique pour ajouter ou glisse une nouvelle instance dans l’aperçu.
+              </p>
             </div>
-            <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition group-open:rotate-180">
-              <ChevronDown className="h-4 w-4" />
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] text-white/45">
+              {FPS_OVERLAY_MODULE_GROUPS.reduce((count, group) => count + group.modules.length, 0)} types
             </span>
-          </summary>
-  
-          <div className="mt-3 flex flex-col gap-3">
-            {FPS_OVERLAY_MODULE_GROUPS.map((group) => {
-              const available = group.modules.filter(([id]) => !usedModules.has(id));
-              if (available.length === 0) return null;
-              return (
-                <div key={group.label} className="flex flex-col gap-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
-                  <div className="flex flex-wrap gap-2">
-                    {available.map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        draggable
-                        onDragStart={(event) => startModuleDrag(event, id)}
-                        onDragEnd={() => {
-                                draggedModulePayloadRef.current = null;
-                                setDraggedModuleId(null);
-                              }}
-                        onClick={() => addModule(id)}
-                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/65 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
-                        title="Cliquer pour ajouter ou glisser dans une cellule"
-                      >
-                        <Plus className="h-3 w-3 text-white/35" /> {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
           </div>
-        </details>
-  
+
+          <div className="flex flex-col gap-4">
+            {FPS_OVERLAY_MODULE_GROUPS.map((group) => (
+              <div key={group.label} className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{group.label}</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {group.modules.map(([id, label]) => (
+                    <motion.div
+                      key={id}
+                      layout
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(event) => startModulePointerDrag(event, id)}
+                      onClick={(event) => {
+                        if (suppressAvailableClickRef.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressAvailableClickRef.current = false;
+                          return;
+                        }
+                        addModule(id);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          addModule(id);
+                        }
+                      }}
+                      whileHover={modulePointerDrag?.active ? undefined : { y: -2, scale: 1.012 }}
+                      whileTap={{ scale: 0.985 }}
+                      transition={{ layout: { type: "spring", stiffness: 460, damping: 34 }, default: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+                      style={{ touchAction: "none" }}
+                      className={`group/available relative flex min-h-[62px] min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors duration-150 cursor-grab active:cursor-grabbing ${modulePointerDrag?.active && !modulePointerDrag.source && modulePointerDrag.moduleId === id
+                        ? "scale-[0.975] opacity-35 border-white/50"
+                        : "border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
+                      }`}
+                      title={`Ajouter une instance de ${label} ou la glisser dans l’aperçu`}
+                      aria-label={`Ajouter une instance de ${label}`}
+                    >
+                      <GripVertical className="h-3.5 w-3.5 flex-none text-white/25 transition group-hover/available:text-white/60" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em]" style={{ color: `color-mix(in srgb, var(--gl-text-secondary, rgba(255,255,255,0.55)) ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{label}</div>
+                        <div className="mt-1 break-words text-[16px] font-semibold leading-tight tabular-nums" style={{ color: `color-mix(in srgb, ${id === "current_fps" ? "var(--gl-accent, #bae6fd)" : "var(--gl-text-primary, #ffffff)"} ${Math.round(draft.textOpacity * 100)}%, transparent)` }}>{FPS_OVERLAY_DEMO_VALUES[id] ?? "Exemple"}</div>
+                      </div>
+                      <Plus className="h-4 w-4 flex-none text-white/35 transition group-hover/available:text-white" />
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="flex min-h-4 items-center justify-end text-[10px]">
           {saveError ? <span className="text-rose-300">Erreur d’enregistrement : {saveError}</span>
             : dirty ? <span className="text-white/35">Enregistrement…</span>
@@ -964,20 +916,7 @@ export function FpsOverlayOptions({
               <GripVertical className="h-4 w-4 flex-none text-white/40" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[9px] font-medium uppercase tracking-[0.12em] text-white/45">{moduleLabel.get(modulePointerDrag.moduleId) ?? modulePointerDrag.moduleId}</div>
-                <div className="mt-1 truncate text-[16px] font-semibold leading-tight tabular-nums text-white">{({
-                  current_fps: "142",
-                  average_fps: "136",
-                  one_percent_low: "98",
-                  gpu_temperature: "67 °C",
-                  gpu_usage: "96%",
-                  gpu_vram: "7.2 GB / 12 GB",
-                  cpu_usage: "48%",
-                  ram_usage: "18.4 GB / 32 GB",
-                  gpu_power: "218 W",
-                  cpu_temperature: "61 °C",
-                  cpu_frequency: "4 850 MHz",
-                  average_frame_time: "7.04 ms",
-                } as Record<string, string>)[modulePointerDrag.moduleId] ?? "Exemple"}</div>
+                <div className="mt-1 truncate text-[16px] font-semibold leading-tight tabular-nums text-white">{FPS_OVERLAY_DEMO_VALUES[modulePointerDrag.moduleId] ?? "Exemple"}</div>
               </div>
             </div>
           </motion.div>,
