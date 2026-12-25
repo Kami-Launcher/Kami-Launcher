@@ -45,7 +45,7 @@ mod watcher;
 use fps_benchmark::{cancel_fps_benchmark, export_fps_benchmark_csv, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, get_fps_recording_config, install_fps_benchmark_tool, save_fps_recording_config, set_fps_benchmark_tool_path, start_fps_benchmark, stop_fps_session_recording};
 use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
-    capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
+    capture_clip_frame, check_for_update, get_release_notes, clean_shader_and_temp_cache, compress_for_discord,
     copy_capture_to_clipboard, delete_capture, download_and_install_update, get_boost_status, get_clip_waveform,
     get_app_build_info, get_app_version, get_discord_application_name, get_discord_rpc_status, get_epic_path, get_launcher_diagnostics, export_launcher_diagnostics, get_game_achievements, get_game_details, get_games,
     get_hd_backdrop, get_latest_overlay_toast, get_playtime_analytics, get_prism_instance_details, get_prism_instance_mod_updates, get_prism_instance_modpack_versions, update_prism_instance_modpack, get_prism_instance_asset_metadata, get_prism_instance_files, sync_all_prism_instance_screenshots, get_prism_instance_screenshot_paths, read_prism_instance_text_file, open_prism_instance_location, delete_prism_instance_file, set_prism_instance_mod_enabled, search_prism_modrinth_projects, install_prism_modrinth_project, import_prism_instance_file, import_prism_instance_world, backup_prism_instance_world, read_prism_instance_options, save_prism_instance_options, get_prism_instance_console_log, upload_prism_instance_console_log, get_prism_instance_servers, save_prism_instance_servers, update_prism_instance_mod, read_prism_instance_config, save_prism_instance_config, export_playtime_csv, get_replay_status, get_storage_overview,
@@ -797,6 +797,7 @@ pub fn run() {
             get_app_version,
             get_app_build_info,
             check_for_update,
+            get_release_notes,
             download_and_install_update,
             save_manager::save_manager_status,
             save_manager::save_manager_set_ludusavi_path,

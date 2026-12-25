@@ -71,6 +71,14 @@ export interface AppBuildInfo {
   commitFull: string;
 }
 
+export interface ReleaseNoteEntry {
+  tag_name: string;
+  name: string;
+  published_at: string | null;
+  html_url: string;
+  body: string;
+}
+
 export interface UpdateCheckResult {
   current_version: string;
   latest_version: string;
@@ -631,6 +639,7 @@ export const api = {
   getAppVersion: () => invoke<string>("get_app_version"),
   getAppBuildInfo: () => invoke<AppBuildInfo>("get_app_build_info"),
   checkForUpdate: () => invoke<UpdateCheckResult>("check_for_update"),
+  getReleaseNotes: () => invoke<ReleaseNoteEntry[]>("get_release_notes"),
   downloadAndInstallUpdate: (url: string, filename: string) =>
     invoke<string>("download_and_install_update", { url, filename }),
 };

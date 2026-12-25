@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
@@ -52,7 +52,7 @@ import type {
   VideoCodec,
   StorageOverview,
 } from "../types";
-import { api, formatSize, resolveImageSrc, type AppBuildInfo, type PlayniteImportResult, type UpdateCheckResult } from "../lib/tauri";
+import { api, formatSize, resolveImageSrc, type AppBuildInfo, type PlayniteImportResult, type ReleaseNoteEntry, type UpdateCheckResult } from "../lib/tauri";
 import { dlog } from "../lib/debug";
 import { OVERLAY_FADE, useLeavingGuard } from "../lib/overlayMotion";
 import { LANGUAGE_OPTIONS, useI18n, tr } from "../lib/i18n";
@@ -1175,6 +1175,55 @@ interface SettingsViewProps {
   onClose: () => void;
 }
 
+
+// Render common GitHub-flavoured Markdown safely, without injecting raw HTML.
+function renderReleaseMarkdown(markdown: string) {
+  const inline = (value: string): ReactNode[] => {
+    const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\x60[^\x60]+\x60|!?\[[^\]]+\]\([^\s)]+(?:\s+"[^"]*")?\))/g;
+    return value.split(pattern).filter(Boolean).map((part, index) => {
+      const link = part.match(/^(!?)\[([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]*)")?\)$/);
+      if (link) {
+        if (link[1]) return <span key={index} className="text-white/45">[Image: {link[2]}]</span>;
+        const safeUrl = /^(https?:|mailto:)/i.test(link[3]) ? link[3] : undefined;
+        return safeUrl ? <a key={index} href={safeUrl} target="_blank" rel="noreferrer" title={link[4]} className="text-sky-300 underline underline-offset-2 hover:text-sky-200">{link[2]}</a> : <span key={index}>{link[2]}</span>;
+      }
+      if (/^(\*\*|__).*(\*\*|__)$/.test(part)) return <strong key={index} className="font-semibold text-white/90">{part.slice(2, -2)}</strong>;
+      if (/^(\*|_).*(\*|_)$/.test(part)) return <em key={index}>{part.slice(1, -1)}</em>;
+      if (part.startsWith(String.fromCharCode(96)) && part.endsWith(String.fromCharCode(96))) return <code key={index} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.92em] text-amber-100">{part.slice(1, -1)}</code>;
+      return part;
+    });
+  };
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let paragraph: string[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  let code: string[] | null = null;
+  const flushParagraph = () => { if (paragraph.length) { blocks.push(<p key={blocks.length} className="my-2 first:mt-0 last:mb-0">{inline(paragraph.join(" "))}</p>); paragraph = []; } };
+  const flushList = () => { if (list) { const Tag = list.ordered ? "ol" : "ul"; blocks.push(<Tag key={blocks.length} className={list.ordered ? "my-2 list-decimal pl-5" : "my-2 list-disc pl-5"}>{list.items.map((item, i) => <li key={i} className="my-1">{inline(item)}</li>)}</Tag>); list = null; } };
+  for (const line of lines) {
+    const fence = String.fromCharCode(96).repeat(3);
+    if (line.trim().startsWith(fence) || line.trim().startsWith("~~~")) {
+      flushParagraph(); flushList();
+      if (code) { blocks.push(<pre key={blocks.length} className="my-3 overflow-x-auto rounded-lg bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-emerald-100"><code>{code.join("\n")}</code></pre>); code = null; }
+      else code = [];
+      continue;
+    }
+    if (code) { code.push(line); continue; }
+    if (!line.trim()) { flushParagraph(); flushList(); continue; }
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) { flushParagraph(); flushList(); const cls = heading[1].length <= 2 ? "mt-4 mb-2 text-sm font-bold text-white" : "mt-3 mb-1 text-xs font-bold text-white"; blocks.push(<div key={blocks.length} className={cls}>{inline(heading[2])}</div>); continue; }
+    if (/^\s*(---+|\*\*\*|___)\s*$/.test(line)) { flushParagraph(); flushList(); blocks.push(<hr key={blocks.length} className="my-3 border-white/10" />); continue; }
+    const item = line.match(/^\s*(?:[-+*]|(\d+)[.)])\s+(.+)$/);
+    if (item) { flushParagraph(); const ordered = Boolean(item[1]); if (list && list.ordered !== ordered) flushList(); if (!list) list = { ordered, items: [] }; list.items.push(item[2]); continue; }
+    const quote = line.match(/^\s*>\s?(.*)$/);
+    if (quote) { flushParagraph(); flushList(); blocks.push(<blockquote key={blocks.length} className="my-2 border-l-2 border-white/20 pl-3 text-white/55">{inline(quote[1])}</blockquote>); continue; }
+    flushList(); paragraph.push(line.trim());
+  }
+  flushParagraph(); flushList();
+  if (code) blocks.push(<pre key={blocks.length} className="my-3 overflow-x-auto rounded-lg bg-black/35 p-3 font-mono text-[11px] text-emerald-100"><code>{code.join("\n")}</code></pre>);
+  return <div className="break-words [overflow-wrap:anywhere]">{blocks}</div>;
+}
+
 export function SettingsView({
   settings,
   analytics,
@@ -1245,6 +1294,12 @@ export function SettingsView({
   const [storageError, setStorageError] = useState<string | null>(null);
   const [appBuildInfo, setAppBuildInfo] = useState<AppBuildInfo | null>(null);
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
+  const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
+  const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
+  const [releaseNoteExpanded, setReleaseNoteExpanded] = useState(false);
+  const releaseNotesSectionRef = useRef<HTMLElement>(null);
+  const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
+  const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
   const [checkingAboutUpdate, setCheckingAboutUpdate] = useState(false);
   const [aboutUpdateError, setAboutUpdateError] = useState<string | null>(null);
   const [aboutOpenError, setAboutOpenError] = useState<string | null>(null);
@@ -1259,6 +1314,66 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const showUpdateReleaseNotes = async () => {
+    const update = aboutUpdate ?? availableUpdate;
+    if (!update) return;
+
+    let entries = releaseNotes;
+    if (entries.length === 0) {
+      try {
+        entries = await api.getReleaseNotes();
+        setReleaseNotes(entries);
+      } catch (error) {
+        setReleaseNotesError(String(error));
+      }
+    }
+
+    const normalizedVersion = update.latest_version.replace(/^v/i, "");
+    const matchingRelease = entries.find(
+      (entry) => entry.tag_name.replace(/^v/i, "") === normalizedVersion,
+    );
+    setSelectedReleaseTag(matchingRelease?.tag_name ?? entries[0]?.tag_name ?? null);
+    window.setTimeout(() => {
+      releaseNotesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
+  const loadReleaseNotes = async () => {
+    setLoadingReleaseNotes(true);
+    setReleaseNotesError(null);
+    try {
+      const entries = await api.getReleaseNotes();
+      setReleaseNotes(entries);
+      setSelectedReleaseTag((current) => current && entries.some((entry) => entry.tag_name === current)
+        ? current
+        : entries[0]?.tag_name ?? null);
+    } catch (error) {
+      setReleaseNotesError(String(error));
+    } finally {
+      setLoadingReleaseNotes(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== "about") return;
+    let active = true;
+    if (releaseNotes.length > 0) return;
+    setLoadingReleaseNotes(true);
+    setReleaseNotesError(null);
+    void api.getReleaseNotes().then((entries) => {
+      if (!active) return;
+      setReleaseNotes(entries);
+      setSelectedReleaseTag((current) => current && entries.some((entry) => entry.tag_name === current)
+        ? current
+        : entries[0]?.tag_name ?? null);
+    }).catch((error: unknown) => {
+      if (active) setReleaseNotesError(String(error));
+    }).finally(() => {
+      if (active) setLoadingReleaseNotes(false);
+    });
+    return () => { active = false; };
+  }, [tab, releaseNotes.length]);
+
   useEffect(() => {
     let active = true;
     void api.getAppBuildInfo().then((buildInfo) => {
@@ -6410,7 +6525,7 @@ export function SettingsView({
                         )}
                         <button
                           type="button"
-                          onClick={() => openAboutUrl((aboutUpdate ?? availableUpdate)!.release_url)}
+                          onClick={() => void showUpdateReleaseNotes()}
                           className="text-xs text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
                         >
                           {pick("Notes de version", "Release notes")}
@@ -6423,6 +6538,121 @@ export function SettingsView({
                     <p className="text-xs text-white/35">
                       {pick("Recherchez les dernières versions publiées sur GitHub.", "Check GitHub for the latest published version.")}
                     </p>
+                  )}
+                </section>
+
+                <section ref={releaseNotesSectionRef} className="scroll-mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">{pick("Notes de version", "Release notes")}</h3>
+                      <p className="mt-1 text-xs text-white/45">
+                        {pick("Consultez les nouveautés des dernières versions sans quitter Kami Launcher.", "Read what's new in recent versions without leaving Kami Launcher.")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingReleaseNotes}
+                      onClick={() => void loadReleaseNotes()}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2 text-xs font-medium text-white/75 transition hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${loadingReleaseNotes ? "animate-spin" : ""}`} />
+                      {pick("Actualiser", "Refresh")}
+                    </button>
+                  </div>
+
+                  {releaseNotesError && (
+                    <div role="alert" className="rounded-xl border border-amber-400/15 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-200/90">
+                      {pick("Impossible de charger les notes de version :", "Could not load release notes:")} {releaseNotesError}
+                    </div>
+                  )}
+
+                  {loadingReleaseNotes && releaseNotes.length === 0 && (
+                    <div className="flex items-center gap-2 py-6 text-xs text-white/45">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {pick("Chargement des versions…", "Loading releases…")}
+                    </div>
+                  )}
+
+                  {!loadingReleaseNotes && !releaseNotesError && releaseNotes.length === 0 && (
+                    <p className="py-4 text-xs text-white/40">
+                      {pick("Aucune version publiée pour le moment.", "No published releases yet.")}
+                    </p>
+                  )}
+
+                  {releaseNotes.length > 0 && (
+                    <>
+                      <label className="flex flex-col gap-2 text-xs text-white/55">
+                        {pick("Version", "Version")}
+                        <select
+                          value={selectedReleaseTag ?? releaseNotes[0].tag_name}
+                          onChange={(event) => setSelectedReleaseTag(event.target.value)}
+                          className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white outline-none focus:border-white/25"
+                        >
+                          {releaseNotes.map((release) => (
+                            <option key={release.tag_name} value={release.tag_name} className="bg-zinc-900 text-white">
+                              {release.name} · {release.tag_name}
+                              {release === releaseNotes[0] ? " · " + pick("DERNIÈRE", "LATEST") : ""}
+                              {appBuildInfo && release.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") ? " · " + pick("ACTUELLE", "CURRENT") : ""}
+                              {release.published_at ? ` · ${new Date(release.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US")}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {(() => {
+                        const selectedRelease = releaseNotes.find((release) => release.tag_name === selectedReleaseTag) ?? releaseNotes[0];
+                        const hasLongReleaseNotes = selectedRelease.body.length > 600;
+                        return (
+                          <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:p-5 flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-sm font-semibold text-white">{selectedRelease.name}</h4>
+                                  {selectedRelease === releaseNotes[0] && <span className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-sky-400/15 text-sky-300">{pick("DERNIÈRE", "LATEST")}</span>}
+                                  {appBuildInfo && selectedRelease.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") && <span className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-emerald-400/15 text-emerald-300">{pick("ACTUELLE", "CURRENT")}</span>}
+                                </div>
+                                <p className="mt-1 text-[11px] text-white/40">
+                                  {selectedRelease.published_at ? new Date(selectedRelease.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US", { year: "numeric", month: "long", day: "numeric" }) : selectedRelease.tag_name}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-3">
+{hasLongReleaseNotes && (
+                                <button
+                                  type="button"
+                                  aria-expanded={releaseNoteExpanded}
+                                  onClick={() => setReleaseNoteExpanded((expanded) => !expanded)}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
+                                >
+                                  {releaseNoteExpanded ? pick("Réduire", "Collapse") : pick("Développer", "Expand")}
+                                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${releaseNoteExpanded ? "rotate-180" : ""}`} />
+                                </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openAboutUrl(selectedRelease.html_url)}
+                                  className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
+                                >
+                                  {pick("Voir sur GitHub", "View on GitHub")} <ExternalLink className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                            {selectedRelease.body.trim() ? (
+                              <div className="pr-3 text-xs leading-relaxed text-white/70">
+                                {renderReleaseMarkdown(
+                                  hasLongReleaseNotes && !releaseNoteExpanded
+                                    ? selectedRelease.body
+                                        .split(/\r?\n/)
+                                        .filter((line) => /^#{1,3}\s+/.test(line.trim()))
+                                        .join("\n")
+                                    : selectedRelease.body,
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </>
                   )}
                 </section>
 
