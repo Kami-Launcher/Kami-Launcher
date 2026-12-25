@@ -6580,8 +6580,8 @@ export function SettingsView({
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <h4 className="text-sm font-semibold text-white">{selectedRelease.name}</h4>
-                                  {selectedRelease === releaseNotes[0] && <span className="rounded-full bg-sky-400/15 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-sky-200">{pick("DERNIÈRE", "LATEST")}</span>}
-                                  {appBuildInfo && selectedRelease.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-emerald-200">{pick("ACTUELLE", "CURRENT")}</span>}
+                                  {selectedRelease === releaseNotes[0] && <span className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-sky-400/15 text-sky-300">{pick("DERNIÈRE", "LATEST")}</span>}
+                                  {appBuildInfo && selectedRelease.tag_name.replace(/^v/i, "") === appBuildInfo.displayVersion.replace(/^v/i, "") && <span className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-emerald-400/15 text-emerald-300">{pick("ACTUELLE", "CURRENT")}</span>}
                                 </div>
                                 <p className="mt-1 text-[11px] text-white/40">
                                   {selectedRelease.published_at ? new Date(selectedRelease.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US", { year: "numeric", month: "long", day: "numeric" }) : selectedRelease.tag_name}
