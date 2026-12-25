@@ -407,7 +407,7 @@ export function FpsStatsOverlay() {
                       const module = moduleValues[moduleId];
                       return module ? (
                         <OverlayStat
-                          key={moduleId}
+                          key={`${rowIndex}-${columnIndex}-${moduleId}`}
                           label={module.label}
                           value={module.value}
                           accent={module.accent}
