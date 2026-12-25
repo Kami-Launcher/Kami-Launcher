@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { EpicLaunchLinks } from "./EpicLaunchLinks";
 import { GameIdentityCard } from "./GameIdentityCard";
@@ -271,8 +271,8 @@ type FpsOverlayDragPayload = {
   source?: { rowIndex: number; columnIndex: number };
 };
 type FpsOverlayDropTarget =
-  | { kind: "slot"; rowIndex: number; columnIndex: number }
-  | { kind: "new-row" };
+  | { kind: "insert"; rowIndex: number; insertIndex: number }
+  | { kind: "new-row"; rowIndex: number };
 type FpsOverlayPointerDrag = {
   pointerId: number;
   moduleId: string;
@@ -428,49 +428,78 @@ export function FpsOverlayOptions({
     updateLayout((layout) => appendModuleToLayout(layout, moduleId));
   };
 
-  const insertAvailableModule = (moduleId: string, targetRow: number, targetColumn: number) => {
+  const insertAvailableModule = (moduleId: string, targetRow: number, insertIndex: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
       const row = next[targetRow];
-      if (!row) return appendModuleToLayout(next, moduleId);
-      if (row.length < 8) {
-        row.splice(Math.max(0, Math.min(targetColumn, row.length)), 0, moduleId);
+      if (!row) {
+        if (next.length < 8) next.splice(Math.max(0, Math.min(targetRow, next.length)), 0, [moduleId]);
         return next;
       }
-      if (next.length < 8) next.splice(targetRow + 1, 0, [moduleId]);
+      if (row.length < 8) {
+        row.splice(Math.max(0, Math.min(insertIndex, row.length)), 0, moduleId);
+      } else if (next.length < 8) {
+        next.splice(targetRow + 1, 0, [moduleId]);
+      }
       return next;
     });
   };
 
-  const addModuleToNewRow = (moduleId: string) => {
-    updateLayout((layout) => layout.length < 8 ? [...layout.map((row) => [...row]), [moduleId]] : layout);
+  const addModuleToNewRow = (moduleId: string, rowIndex: number) => {
+    updateLayout((layout) => {
+      if (layout.length >= 8) return layout;
+      const next = layout.map((row) => [...row]);
+      next.splice(Math.max(0, Math.min(rowIndex, next.length)), 0, [moduleId]);
+      return next;
+    });
   };
 
-  const placeModule = (payload: FpsOverlayDragPayload, targetRow: number, targetColumn: number) => {
+  const placeModule = (payload: FpsOverlayDragPayload, targetRow: number, insertIndex: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
-      if (!next[targetRow] || targetColumn < 0 || targetColumn >= next[targetRow].length) return next;
       const source = payload.source;
-      const sourceIsValid = Boolean(source && next[source.rowIndex]?.[source.columnIndex] === payload.moduleId);
-      const sourceRow = sourceIsValid ? source!.rowIndex : -1;
-      const sourceColumn = sourceIsValid ? source!.columnIndex : -1;
-      if (sourceRow === targetRow && sourceColumn === targetColumn) return next;
-      const displaced = next[targetRow][targetColumn] || "";
-      if (sourceRow >= 0) next[sourceRow][sourceColumn] = displaced;
-      next[targetRow][targetColumn] = payload.moduleId;
+      if (!source || next[source.rowIndex]?.[source.columnIndex] !== payload.moduleId) return next;
+
+      const sourceRow = source.rowIndex;
+      const sourceColumn = source.columnIndex;
+      const [moduleId] = next[sourceRow].splice(sourceColumn, 1);
+      let destinationRow = targetRow;
+      let destinationIndex = insertIndex;
+
+      if (next[sourceRow].length === 0) {
+        next.splice(sourceRow, 1);
+        if (sourceRow < destinationRow) destinationRow -= 1;
+      } else if (sourceRow === destinationRow && sourceColumn < destinationIndex) {
+        destinationIndex -= 1;
+      }
+
+      if (destinationRow < 0 || destinationRow > next.length) return layout.map((row) => [...row]);
+      if (!next[destinationRow]) {
+        if (next.length >= 8) return layout.map((row) => [...row]);
+        next.splice(destinationRow, 0, [moduleId]);
+        return next;
+      }
+
+      if (next[destinationRow].length < 8) {
+        next[destinationRow].splice(Math.max(0, Math.min(destinationIndex, next[destinationRow].length)), 0, moduleId);
+      } else if (next.length < 8) {
+        next.splice(destinationRow + 1, 0, [moduleId]);
+      }
       return next;
     });
   };
 
-  const moveModuleToNewRow = (payload: FpsOverlayDragPayload) => {
+  const moveModuleToNewRow = (payload: FpsOverlayDragPayload, rowIndex: number) => {
     updateLayout((layout) => {
       const next = layout.map((row) => [...row]);
       const source = payload.source;
       if (!source || next[source.rowIndex]?.[source.columnIndex] !== payload.moduleId) return next;
       next[source.rowIndex].splice(source.columnIndex, 1);
+      const sourceRowBecameEmpty = next[source.rowIndex].length === 0;
       const compacted = next.filter((row) => row.length > 0);
       if (compacted.length >= 8) return next;
-      compacted.push([payload.moduleId]);
+      const destinationRow = Math.max(0, Math.min(rowIndex - (sourceRowBecameEmpty && source.rowIndex < rowIndex ? 1 : 0), compacted.length));
+      compacted.splice(destinationRow, 0, [payload.moduleId]);
       return compacted;
     });
   };
@@ -512,19 +541,22 @@ export function FpsOverlayOptions({
     setModulePointerDrag(session);
   };
 
+  const draftLayoutRef = useRef(draft.layout);
+  draftLayoutRef.current = draft.layout;
+
   const applyPointerDropRef = useRef<(drag: FpsOverlayPointerDrag, target: FpsOverlayDropTarget) => void>(() => {});
   applyPointerDropRef.current = (drag, target) => {
     const payload: FpsOverlayDragPayload = {
       moduleId: drag.moduleId,
       ...(drag.source ? { source: drag.source } : {}),
     };
-    if (target.kind === "slot") {
-      if (drag.source) placeModule(payload, target.rowIndex, target.columnIndex);
-      else insertAvailableModule(drag.moduleId, target.rowIndex, target.columnIndex);
+    if (target.kind === "insert") {
+      if (drag.source) placeModule(payload, target.rowIndex, target.insertIndex);
+      else insertAvailableModule(drag.moduleId, target.rowIndex, target.insertIndex);
     } else if (drag.source) {
-      moveModuleToNewRow(payload);
+      moveModuleToNewRow(payload, target.rowIndex);
     } else {
-      addModuleToNewRow(drag.moduleId);
+      addModuleToNewRow(drag.moduleId, target.rowIndex);
     }
   };
 
@@ -536,17 +568,31 @@ export function FpsOverlayOptions({
       const hit = document.elementFromPoint(x, y);
       if (!(hit instanceof Element)) return null;
 
-      const slot = hit.closest<HTMLElement>("[data-fps-module-slot]");
-      if (slot) {
-        const rowIndex = Number(slot.dataset.rowIndex);
-        const columnIndex = Number(slot.dataset.columnIndex);
-        if (Number.isInteger(rowIndex) && Number.isInteger(columnIndex)) {
-          return { kind: "slot", rowIndex, columnIndex };
+      const newRowZone = hit.closest<HTMLElement>("[data-fps-module-new-row]");
+      if (newRowZone) return { kind: "new-row", rowIndex: draftLayoutRef.current.length };
+
+      const preview = hit.closest<HTMLElement>("[data-fps-module-preview]");
+      if (!preview) return null;
+      const rows = Array.from(preview.querySelectorAll<HTMLElement>("[data-fps-module-row]"));
+      if (rows.length === 0) return { kind: "new-row", rowIndex: 0 };
+
+      const rowRects = rows.map((row) => row.getBoundingClientRect());
+      const containingRow = rowRects.findIndex((rect) => y >= rect.top && y <= rect.bottom);
+      if (containingRow >= 0) {
+        const cards = Array.from(rows[containingRow].querySelectorAll<HTMLElement>("[data-fps-module-slot]"));
+        let insertIndex = cards.length;
+        for (let index = 0; index < cards.length; index += 1) {
+          const rect = cards[index].getBoundingClientRect();
+          if (x < rect.left + rect.width / 2) {
+            insertIndex = index;
+            break;
+          }
         }
+        return { kind: "insert", rowIndex: containingRow, insertIndex };
       }
 
-      if (hit.closest("[data-fps-module-new-row]")) return { kind: "new-row" };
-      return null;
+      const nextRow = rowRects.findIndex((rect) => y < rect.top);
+      return { kind: "new-row", rowIndex: nextRow < 0 ? rows.length : nextRow };
     };
 
     const move = (event: PointerEvent) => {
@@ -614,13 +660,15 @@ export function FpsOverlayOptions({
     };
   }, [trackingModulePointer]);
 
-  const isPointerDropTarget = (target: FpsOverlayDropTarget["kind"], rowIndex: number, columnIndex?: number) => {
-    const current = modulePointerDrag;
-    if (!current?.active || !current.target || current.target.kind !== target) return false;
-    if (target === "slot" && current.target.kind === "slot") {
-      return current.target.rowIndex === rowIndex && current.target.columnIndex === columnIndex;
-    }
-    return target === "new-row";
+  const isPointerInsertionTarget = (rowIndex: number, insertIndex: number) => {
+    const target = modulePointerDrag?.target;
+    return Boolean(modulePointerDrag?.active && target?.kind === "insert"
+      && target.rowIndex === rowIndex && target.insertIndex === insertIndex);
+  };
+
+  const isPointerNewRowTarget = (rowIndex: number) => {
+    const target = modulePointerDrag?.target;
+    return Boolean(modulePointerDrag?.active && target?.kind === "new-row" && target.rowIndex === rowIndex);
   };
 
 
@@ -750,19 +798,35 @@ export function FpsOverlayOptions({
               </span>
             </div>
 
-            <div className="flex flex-col gap-2 overflow-x-auto pb-1">
+            <div data-fps-module-preview className="flex flex-col gap-2 overflow-x-auto pb-1">
               {draft.layout.map((row, rowIndex) => {
                 const demoValues = FPS_OVERLAY_DEMO_VALUES;
                 return (
-                  <div key={`preview-row-${rowIndex}`} className="flex min-w-max flex-col gap-1.5">
+                  <Fragment key={`preview-row-fragment-${rowIndex}`}>
+                  {isPointerNewRowTarget(rowIndex) && (
+                    <motion.div layout className="flex h-9 min-w-[112px] items-center justify-center rounded-lg border border-dashed border-emerald-200/75 bg-emerald-300/10 text-[10px] font-semibold text-emerald-100/85">
+                      Nouvelle ligne ici
+                    </motion.div>
+                  )}
+                  <div data-fps-module-row={rowIndex} className="flex min-w-max flex-col gap-1.5">
                     <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-white/35">Ligne {rowIndex + 1}</div>
 
-                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(112px, max-content))` }}>
+                    <div className="grid w-max gap-1.5" style={{ gridTemplateColumns: `repeat(${row.length + (Array.from({ length: row.length + 1 }, (_, index) => index).some((index) => isPointerInsertionTarget(rowIndex, index)) ? 1 : 0)}, minmax(4px, max-content))` }}>
                       {row.map((moduleId, columnIndex) => {
                         const label = moduleId ? moduleLabel.get(moduleId) ?? moduleId : "";
                         const value = moduleId ? demoValues[moduleId] ?? "Exemple" : "";
                         const accent = moduleId === "current_fps";
                         return (
+                          <Fragment key={`preview-cell-${rowIndex}-${columnIndex}`}>
+                          {isPointerInsertionTarget(rowIndex, columnIndex) && (
+                            <motion.div
+                              layout
+                              className="pointer-events-none min-h-[62px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                              initial={{ opacity: 0, scaleY: 0.5 }}
+                              animate={{ opacity: 1, scaleY: 1 }}
+                              exit={{ opacity: 0, scaleY: 0.5 }}
+                            />
+                          )}
                           <motion.div
                             layout
                             key={`preview-slot-${rowIndex}-${columnIndex}`}
@@ -803,17 +867,28 @@ export function FpsOverlayOptions({
                               </button>
                             </div>
                           </motion.div>
+                          </Fragment>
                         );
                       })}
+                      {isPointerInsertionTarget(rowIndex, row.length) && (
+                        <motion.div
+                          layout
+                          className="pointer-events-none min-h-[62px] w-1 rounded-full bg-sky-200 shadow-[0_0_16px_rgba(125,211,252,0.75)]"
+                          initial={{ opacity: 0, scaleY: 0.5 }}
+                          animate={{ opacity: 1, scaleY: 1 }}
+                          exit={{ opacity: 0, scaleY: 0.5 }}
+                        />
+                      )}
                     </div>
                   </div>
+                  </Fragment>
                 );
               })}
             </div>
             {modulePointerDrag?.active && draft.layout.length < 8 && (
               <motion.div
                 data-fps-module-new-row
-                animate={isPointerDropTarget("new-row", -1) ? { scale: 1.015, borderColor: "rgba(167,243,208,0.95)", backgroundColor: "rgba(110,231,183,0.13)" } : { scale: 1, borderColor: "rgba(110,231,183,0.35)", backgroundColor: "rgba(110,231,183,0.045)" }}
+                animate={isPointerNewRowTarget(draft.layout.length) ? { scale: 1.015, borderColor: "rgba(167,243,208,0.95)", backgroundColor: "rgba(110,231,183,0.13)" } : { scale: 1, borderColor: "rgba(110,231,183,0.35)", backgroundColor: "rgba(110,231,183,0.045)" }}
                 transition={{ type: "spring", stiffness: 420, damping: 28 }}
                 className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-center text-xs font-medium text-emerald-100/70"
                 title="Déposer ici pour créer une nouvelle ligne et y déplacer le module"
@@ -822,7 +897,7 @@ export function FpsOverlayOptions({
               </motion.div>
             )}
 
-            <p className="mt-3 text-[10px] text-white/35">Dépose une carte sur une autre pour les échanger. La zone sous l’aperçu crée une nouvelle ligne.</p>
+            <p className="mt-3 text-[10px] text-white/35">Dépose entre deux cartes pour insérer un module à cet endroit. Tu peux aussi déposer entre les lignes pour créer une nouvelle ligne.</p>
           </div>
         </div>
         <div className="flex flex-col gap-3 border-t border-white/[0.08] pt-4">
