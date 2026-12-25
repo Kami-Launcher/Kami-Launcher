@@ -275,6 +275,14 @@ export interface CaptureSettings {
   medal_sync_pages: number;
 }
 
+export interface FpsOverlayGamePreferences {
+  fps_overlay_auto_game: boolean;
+  fps_overlay_show_on_game_launch: boolean;
+  fps_overlay_background_opacity: number;
+  fps_overlay_text_opacity: number;
+  fps_overlay_layout: string[][];
+}
+
 export interface LauncherPreferences {
   accent_palette: AccentPalette;
   show_friends: boolean;
@@ -288,6 +296,11 @@ export interface LauncherPreferences {
   default_sort: LibrarySortMode;
   hide_unplayed_quick: boolean;
   minimize_on_launch: boolean;
+  fps_overlay_auto_game: boolean;
+  fps_overlay_show_on_game_launch: boolean;
+  fps_overlay_background_opacity: number;
+  fps_overlay_text_opacity: number;
+  fps_overlay_layout: string[][];
   process_poll_secs: number;
   language?: AppLanguage;
   hero_shuffle_images: Record<string, string[]>;
@@ -348,6 +361,18 @@ export interface AppSettings {
   default_sort: LibrarySortMode;
   hide_unplayed_quick: boolean;
   minimize_on_launch: boolean;
+  fps_overlay_auto_game: boolean;
+  fps_overlay_show_on_game_launch: boolean;
+  fps_overlay_background_opacity: number;
+  fps_overlay_text_opacity: number;
+  fps_overlay_layout: string[][];
+  /** Per-game overrides; absent entries inherit the global FPS overlay defaults. */
+  fps_overlay_game_overrides?: Record<string, FpsOverlayGamePreferences>;
+  fps_overlay_scale: number;
+  fps_overlay_position_x?: number | null;
+  fps_overlay_position_y?: number | null;
+  fps_overlay_width?: number | null;
+  fps_overlay_height?: number | null;
   process_poll_secs: number;
   language?: AppLanguage;
   custom_heroes: Record<string, string>;

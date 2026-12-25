@@ -11,6 +11,9 @@ mod windows_capture;
 #[cfg(target_os = "macos")]
 mod macos_capture;
 mod commands;
+mod fps_benchmark;
+mod fps_overlay;
+mod fps_hardware;
 mod ffmpeg;
 mod diagnostics;
 mod discord_rpc;
@@ -39,6 +42,7 @@ mod valorant;
 mod vdf;
 mod watcher;
 
+use fps_benchmark::{cancel_fps_benchmark, export_fps_benchmark_csv, delete_fps_benchmark_record, get_fps_benchmark_environment, get_fps_benchmark_history, get_fps_benchmark_processes, get_fps_benchmark_status, get_fps_recording_config, install_fps_benchmark_tool, save_fps_recording_config, set_fps_benchmark_tool_path, start_fps_benchmark, stop_fps_session_recording};
 use commands::{
     add_custom_game, add_timeline_bookmark, apply_boost_preset, apply_windows_gaming_baseline,
     capture_clip_frame, check_for_update, clean_shader_and_temp_cache, compress_for_discord,
@@ -53,6 +57,7 @@ use commands::{
     start_replay_buffer, stop_game, stop_replay_buffer, take_screenshot,
     test_overlay_notification, toggle_favorite, set_favorite_order, set_custom_collections, set_game_visibility, toggle_pin_capture, trim_clip, uninstall_app,
     update_boost_settings, update_capture_settings, update_discord_settings, update_preferences,
+    set_game_fps_overlay_preferences, reset_game_fps_overlay_preferences,
     update_profile_customization, update_cloud_sync_settings, update_steam_api_key, test_supabase_connection,
     update_discord_rpc_assets,
     apply_clip_audio_volumes,
@@ -347,6 +352,16 @@ fn reveal_main_window(app: tauri::AppHandle) {
     show_main_window(&app);
 }
 
+#[cfg(target_os = "windows")]
+pub fn run_fps_capture_helper(config: &str) -> i32 {
+    fps_benchmark::run_fps_capture_helper(config)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn run_fps_capture_helper(_config: &str) -> i32 {
+    2
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -615,10 +630,30 @@ pub fn run() {
             export_playtime_csv,
             launch_game,
             get_running_games,
+            get_fps_benchmark_environment,
+            fps_overlay::toggle_fps_stats_overlay,
+            fps_overlay::is_fps_stats_overlay_visible,
+            fps_overlay::set_fps_stats_overlay_interaction_active,
+            fps_overlay::update_fps_stats_overlay_bounds,
+            fps_overlay::save_fps_stats_overlay_bounds,
+            install_fps_benchmark_tool,
+            set_fps_benchmark_tool_path,
+            get_fps_recording_config,
+            save_fps_recording_config,
+            stop_fps_session_recording,
+            get_fps_benchmark_processes,
+            start_fps_benchmark,
+            cancel_fps_benchmark,
+            get_fps_benchmark_status,
+            get_fps_benchmark_history,
+            delete_fps_benchmark_record,
+            export_fps_benchmark_csv,
             stop_game,
             get_settings,
             save_settings,
             update_preferences,
+            set_game_fps_overlay_preferences,
+            reset_game_fps_overlay_preferences,
             update_cloud_sync_settings,
             update_steam_api_key,
             test_supabase_connection,
@@ -779,6 +814,7 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => show_main_window(app_handle),
         tauri::RunEvent::Exit => {
+            fps_benchmark::stop_active_capture(app_handle);
             capture::stop_replay_buffer_process();
             discord_rpc::disconnect_discord_rpc();
             let _ = optimizer::restore_after_game();

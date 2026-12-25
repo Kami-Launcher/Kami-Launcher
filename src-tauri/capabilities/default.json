@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capabilities for Steam Launcher",
-  "windows": ["main", "overlay", "steam-profile-*"],
+  "windows": ["main", "overlay", "steam-profile-*", "fps-stats-overlay", "fps-overlay-*"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

@@ -40,7 +40,9 @@ flate2 = "1"
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
 wasapi = "0.28"
-windows = { version = "0.58", features = ["Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+nvml-wrapper = "0.13"
+adlx-lite = "1.0"
+windows = { version = "0.58", features = ["Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
@@ -57,3 +59,11 @@ libc = "0.2"
 version = "0.25"
 default-features = false
 features = ["jpeg", "png", "webp"]
+
+# Keep native dev builds lighter on Windows ARM64 and other memory-constrained systems.
+# Retain line tables for useful panic backtraces while omitting full dependency symbols.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -39,6 +39,27 @@ fn default_sort() -> String {
     "recent".to_string()
 }
 
+fn default_fps_overlay_opacity() -> f64 { 0.88 }
+
+fn default_fps_overlay_scale() -> f64 { 1.0 }
+
+fn default_fps_overlay_layout() -> Vec<Vec<String>> {
+    vec![
+        vec![
+            "current_fps".to_string(),
+            "average_fps".to_string(),
+            "one_percent_low".to_string(),
+            "gpu_temperature".to_string(),
+        ],
+        vec![
+            "gpu_usage".to_string(),
+            "gpu_vram".to_string(),
+            "cpu_usage".to_string(),
+            "ram_usage".to_string(),
+        ],
+    ]
+}
+
 fn default_poll_secs() -> u32 {
     3
 }
@@ -306,6 +327,20 @@ fn default_plugins_initialized() -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FpsOverlayGamePreferences {
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub steam_api_key: String,
@@ -403,6 +438,29 @@ pub struct AppSettings {
     pub hide_unplayed_quick: bool,
     #[serde(default)]
     pub minimize_on_launch: bool,
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
+    /// Per-game FPS overlay preferences override the global defaults only for that game.
+    #[serde(default)]
+    pub fps_overlay_game_overrides: HashMap<String, FpsOverlayGamePreferences>,
+    #[serde(default = "default_fps_overlay_scale")]
+    pub fps_overlay_scale: f64,
+    #[serde(default)]
+    pub fps_overlay_position_x: Option<i32>,
+    #[serde(default)]
+    pub fps_overlay_position_y: Option<i32>,
+    #[serde(default)]
+    pub fps_overlay_width: Option<f64>,
+    #[serde(default)]
+    pub fps_overlay_height: Option<f64>,
     #[serde(default = "default_poll_secs")]
     pub process_poll_secs: u32,
     #[serde(default)]
@@ -500,6 +558,17 @@ impl Default for AppSettings {
             language: default_language(),
             hide_unplayed_quick: false,
             minimize_on_launch: false,
+            fps_overlay_auto_game: true,
+            fps_overlay_show_on_game_launch: false,
+            fps_overlay_background_opacity: default_fps_overlay_opacity(),
+            fps_overlay_text_opacity: default_fps_overlay_opacity(),
+            fps_overlay_layout: default_fps_overlay_layout(),
+            fps_overlay_game_overrides: HashMap::new(),
+            fps_overlay_scale: default_fps_overlay_scale(),
+            fps_overlay_position_x: None,
+            fps_overlay_position_y: None,
+            fps_overlay_width: None,
+            fps_overlay_height: None,
             process_poll_secs: default_poll_secs(),
             custom_heroes: HashMap::new(),
             custom_covers: HashMap::new(),
@@ -539,6 +608,16 @@ pub struct PreferencesPayload {
     pub default_sort: String,
     pub hide_unplayed_quick: bool,
     pub minimize_on_launch: bool,
+    #[serde(default = "default_true")]
+    pub fps_overlay_auto_game: bool,
+    #[serde(default = "default_false")]
+    pub fps_overlay_show_on_game_launch: bool,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_background_opacity: f64,
+    #[serde(default = "default_fps_overlay_opacity")]
+    pub fps_overlay_text_opacity: f64,
+    #[serde(default = "default_fps_overlay_layout")]
+    pub fps_overlay_layout: Vec<Vec<String>>,
     pub process_poll_secs: u32,
     #[serde(default = "default_language")]
     pub language: String,

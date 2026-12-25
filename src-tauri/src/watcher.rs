@@ -1146,6 +1146,7 @@ pub fn start_background_watcher(app: AppHandle) {
         let mut lol_active_player: Option<String> = None;
         let mut auto_started_replay = false;
         let mut was_game_running = false;
+        let mut fps_overlay_auto_shown_for_game = false;
         let mut cached_games: Vec<Game> = Vec::new();
         let mut cached_games_at: Option<Instant> = None;
         let mut last_cloud_sync = Instant::now() - Duration::from_secs(60);
@@ -1160,9 +1161,36 @@ pub fn start_background_watcher(app: AppHandle) {
             std::thread::sleep(Duration::from_secs(5));
 
             let (running_ids, running_pids) = collect_running_games_and_pids(&app);
+            crate::fps_benchmark::watch_running_games(&app, &running_ids, &running_pids);
             let external_game = detect_active_external_game();
             let any_game_running = !running_ids.is_empty() || external_game.is_some();
             let mut settings = load_settings(&app);
+            let fps_capture_active = crate::fps_benchmark::has_active_capture();
+            let should_show_fps_overlay = any_game_running
+                && fps_capture_active
+                && (settings.fps_overlay_auto_game || settings.fps_overlay_show_on_game_launch);
+
+            // Either preference can reveal the overlay while a real FPS capture
+            // is running. When a saved session is armed, that capture takes
+            // precedence over the temporary, non-persistent overlay-only mode.
+            if should_show_fps_overlay && !fps_overlay_auto_shown_for_game {
+                // Do not take ownership of an overlay the user already opened manually.
+                if !crate::fps_overlay::is_fps_stats_overlay_visible(app.clone()) {
+                    match crate::fps_overlay::set_fps_stats_overlay_visible(&app, true) {
+                        Ok(true) => fps_overlay_auto_shown_for_game = true,
+                        Ok(false) => {}
+                        Err(error) => eprintln!("[FPS Overlay] Auto-show failed: {error}"),
+                    }
+                }
+            } else if fps_overlay_auto_shown_for_game && !should_show_fps_overlay {
+                // Hide only the overlay that this watcher showed automatically.
+                // Keep retrying on later watcher ticks if the native hide fails.
+                match crate::fps_overlay::set_fps_stats_overlay_visible(&app, false) {
+                    Ok(_) => fps_overlay_auto_shown_for_game = false,
+                    Err(error) => eprintln!("[FPS Overlay] Auto-hide failed; will retry: {error}"),
+                }
+            }
+
             let cooldown_secs = settings.capture.auto_clip_cooldown_secs.max(10) as u64;
 
             // 1. Replay buffer lifecycle: start when a game is detected, stop when the

@@ -14,6 +14,7 @@ import type {
   GameDiscordRpcMode,
   GameDiscordRpcKamiArtwork,
   GameDiscordRpcKamiOption,
+  FpsOverlayGamePreferences,
   GameAchievementsSummary,
   GameDetails,
   GameSource,
@@ -122,6 +123,155 @@ export interface MedalClipPage {
   nextOffset: number | null;
 }
 
+export interface FpsBenchmarkProcess {
+  pid: number;
+  name: string;
+  executable_path: string | null;
+}
+
+export interface FpsBenchmarkGpuInfo {
+  name: string | null;
+  driver_version: string | null;
+}
+
+export interface FpsBenchmarkSystemInfo {
+  os_name: string | null;
+  os_version: string | null;
+  os_build: string | null;
+  cpu_name: string | null;
+  total_ram_bytes: number | null;
+  gpus: FpsBenchmarkGpuInfo[];
+  motherboard: string | null;
+  resolution: string | null;
+  battery_percentage: number | null;
+}
+
+export interface FpsHardwareMetricStats {
+  sample_count: number;
+  min: number;
+  average: number;
+  max: number;
+}
+
+export interface FpsHardwareGpuSummary {
+  index: number;
+  name: string | null;
+  provider: string | null;
+  usage_percent: FpsHardwareMetricStats | null;
+  temperature_celsius: FpsHardwareMetricStats | null;
+  power_watts: FpsHardwareMetricStats | null;
+  core_clock_mhz: FpsHardwareMetricStats | null;
+  memory_clock_mhz: FpsHardwareMetricStats | null;
+  memory_used_bytes: FpsHardwareMetricStats | null;
+  memory_total_bytes: number | null;
+  fan_percent: FpsHardwareMetricStats | null;
+}
+
+export interface FpsHardwareTelemetrySummary {
+  sample_count: number;
+  cpu_usage_percent: FpsHardwareMetricStats | null;
+  cpu_frequency_mhz: FpsHardwareMetricStats | null;
+  cpu_temperature_celsius: FpsHardwareMetricStats | null;
+  ram_used_bytes: FpsHardwareMetricStats | null;
+  ram_total_bytes: number | null;
+  gpus: FpsHardwareGpuSummary[];
+  providers: string[];
+}
+
+export interface FpsBenchmarkActive {
+  id: string;
+  comparison_id: string;
+  game_id: string;
+  game_name: string;
+  preset_name: string;
+  phase: "before" | "after" | "session" | "overlay";
+  process_id: number;
+  process_name: string;
+  system_info: FpsBenchmarkSystemInfo;
+  live_hardware_telemetry: FpsHardwareTelemetrySummary | null;
+  started_at_ms: number;
+  duration_secs: number;
+  warmup_secs: number;
+  live_sample_count: number;
+  live_current_fps: number | null;
+  live_average_fps: number | null;
+  live_one_percent_low_fps: number | null;
+  live_one_tenth_percent_low_fps: number | null;
+  live_min_fps: number | null;
+  live_max_fps: number | null;
+  live_frame_times_ms: number[];
+  live_frame_time_bucket_durations_ms: number[];
+}
+
+export interface FpsBenchmarkEnvironment {
+  supported: boolean;
+  presentmon_installed: boolean;
+  presentmon_version: string | null;
+  presentmon_path: string | null;
+  installable: boolean;
+  active: FpsBenchmarkActive | null;
+  message: string | null;
+}
+
+export interface FpsRecordingConfig {
+  game_id: string;
+  mode: "full_session" | "hotkeys";
+  start_hotkey: string;
+  stop_hotkey: string;
+  preset_name: string;
+  armed: boolean;
+  wait_for_exit: boolean;
+}
+
+export interface FpsPresentMonMetric {
+  name: string;
+  count: number;
+  min: number;
+  median: number;
+  mean: number;
+  p95: number;
+  max: number;
+}
+
+export interface FpsTelemetryPoint {
+  elapsed_ms: number;
+  value: number;
+}
+
+export interface FpsTelemetrySeries {
+  name: string;
+  points: FpsTelemetryPoint[];
+}
+
+export interface FpsBenchmarkRecord {
+  id: string;
+  comparison_id: string;
+  game_id: string;
+  game_name: string;
+  preset_name: string;
+  phase: "before" | "after" | "session";
+  created_at_ms: number;
+  duration_secs: number;
+  warmup_secs: number;
+  process_id: number;
+  process_name: string;
+  system_info: FpsBenchmarkSystemInfo;
+  hardware_telemetry: FpsHardwareTelemetrySummary | null;
+  presentmon_metrics: FpsPresentMonMetric[];
+  telemetry_series: FpsTelemetrySeries[];
+  sample_count: number;
+  average_fps: number;
+  one_percent_low_fps: number;
+  one_tenth_percent_low_fps: number | null;
+  min_fps: number | null;
+  max_fps: number | null;
+  p99_frame_time_ms: number;
+  average_frame_time_ms: number;
+  frame_time_source: string;
+  frame_times_ms: number[];
+  frame_time_bucket_durations_ms: number[];
+}
+
 export const api = {
   getPlatformInfo: () => invoke<PlatformInfo>("get_platform_info"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
@@ -151,6 +301,54 @@ export const api = {
     invoke<void>("sync_tray_favorites", { games }),
   toggleTrayFavoritePin: (gameId: string) =>
     invoke<string[]>("toggle_tray_favorite_pin", { gameId }),
+  getFpsBenchmarkEnvironment: () =>
+    invoke<FpsBenchmarkEnvironment>("get_fps_benchmark_environment"),
+  toggleFpsStatsOverlay: () => invoke<boolean>("toggle_fps_stats_overlay"),
+  isFpsStatsOverlayVisible: () => invoke<boolean>("is_fps_stats_overlay_visible"),
+  setFpsStatsOverlayInteractionActive: (active: boolean) =>
+    invoke<void>("set_fps_stats_overlay_interaction_active", { active }),
+  updateFpsStatsOverlayBounds: (x: number, y: number, width: number, height: number) =>
+    invoke<void>("update_fps_stats_overlay_bounds", { x, y, width, height }),
+  saveFpsStatsOverlayBounds: () =>
+    invoke<void>("save_fps_stats_overlay_bounds"),
+  installFpsBenchmarkTool: () =>
+    invoke<string>("install_fps_benchmark_tool"),
+  setFpsBenchmarkToolPath: (path: string) =>
+    invoke<FpsBenchmarkEnvironment>("set_fps_benchmark_tool_path", { path }),
+  getFpsRecordingConfig: () =>
+    invoke<FpsRecordingConfig>("get_fps_recording_config"),
+  saveFpsRecordingConfig: (config: FpsRecordingConfig) =>
+    invoke<FpsRecordingConfig>("save_fps_recording_config", { config }),
+  stopFpsSessionRecording: () =>
+    invoke<FpsBenchmarkRecord | null>("stop_fps_session_recording"),
+  getFpsBenchmarkProcesses: (gameId: string) =>
+    invoke<FpsBenchmarkProcess[]>("get_fps_benchmark_processes", { gameId }),
+  startFpsBenchmark: (input: {
+    gameId: string;
+    processId: number;
+    phase: "before" | "after";
+    comparisonId: string;
+    presetName?: string;
+    durationSecs: number;
+    warmupSecs: number;
+  }) => invoke<FpsBenchmarkActive>("start_fps_benchmark", {
+    gameId: input.gameId,
+    processId: input.processId,
+    phase: input.phase,
+    comparisonId: input.comparisonId,
+    presetName: input.presetName ?? null,
+    durationSecs: input.durationSecs,
+    warmupSecs: input.warmupSecs,
+  }),
+  cancelFpsBenchmark: () => invoke<void>("cancel_fps_benchmark"),
+  getFpsBenchmarkStatus: () =>
+    invoke<FpsBenchmarkActive | null>("get_fps_benchmark_status"),
+  getFpsBenchmarkHistory: (gameId?: string) =>
+    invoke<FpsBenchmarkRecord[]>("get_fps_benchmark_history", { gameId: gameId ?? null }),
+  deleteFpsBenchmarkRecord: (recordId: string) =>
+    invoke<void>("delete_fps_benchmark_record", { recordId }),
+  exportFpsBenchmarkCsv: (recordId: string, outputPath: string) =>
+    invoke<string>("export_fps_benchmark_csv", { recordId, outputPath }),
   getRunningGames: () => invoke<string[]>("get_running_games"),
   stopGame: (id: string, source: GameSource, exePath: string | null) =>
     invoke<void>("stop_game", { id, source, exePath }),
@@ -196,6 +394,10 @@ export const api = {
   gameLauncherSignOut: () => invoke<void>("game_launcher_sign_out"),
   updatePreferences: (preferences: LauncherPreferences) =>
     invoke<AppSettings>("update_preferences", { preferences }),
+  setGameFpsOverlayPreferences: (gameId: string, preferences: FpsOverlayGamePreferences) =>
+    invoke<AppSettings>("set_game_fps_overlay_preferences", { gameId, preferences }),
+  resetGameFpsOverlayPreferences: (gameId: string) =>
+    invoke<AppSettings>("reset_game_fps_overlay_preferences", { gameId }),
   updateProfileCustomization: (profile: ProfileCustomization) =>
     invoke<AppSettings>("update_profile_customization", { profile }),
   updateDiscordSettings: (enabled: boolean, clientId: string, webhookUrl: string, showIdle: boolean, onlySelectedGames: boolean, selectedGameIds: string[]) =>
