@@ -561,7 +561,7 @@ export function FpsOverlayOptions({
   };
 
   const trackingModulePointer = modulePointerDrag !== null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!trackingModulePointer) return;
 
     const findDropTarget = (x: number, y: number): FpsOverlayDropTarget | null => {
@@ -616,7 +616,9 @@ export function FpsOverlayOptions({
       draggedModulePayloadRef.current = null;
       setModulePointerDrag(null);
       setDraggedModuleId(null);
-      if (didDrag && target) {
+      if (didDrag && target && !(target.kind === "slot"
+        && target.rowIndex === current.source.rowIndex
+        && target.columnIndex === current.source.columnIndex)) {
         applyPointerDropRef.current({ moduleId: current.moduleId, source: current.source }, target);
       }
     };
@@ -822,7 +824,7 @@ export function FpsOverlayOptions({
                             className={`group/slot relative flex min-h-[62px] min-w-[112px] max-w-[220px] items-stretch rounded-lg transition-colors duration-150 ${modulePointerDrag?.active && modulePointerDrag.source.rowIndex === rowIndex && modulePointerDrag.source.columnIndex === columnIndex
                               ? "z-10 scale-[0.975] opacity-35"
                               : isPointerDropTarget("slot", rowIndex, columnIndex)
-                                ? "z-10 border-white/80 bg-white/[0.12] shadow-[0_0_26px_rgba(255,255,255,0.18)]"
+                                ? "z-10 border border-white/80 bg-white/[0.12] shadow-[0_0_26px_rgba(255,255,255,0.18)]"
                                 : "border border-white/[0.08] bg-white/[0.035] hover:border-white/30 hover:bg-white/[0.07]"
                             }`}
                             title="Déposer un module ici"
