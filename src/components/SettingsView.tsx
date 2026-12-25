@@ -1296,6 +1296,7 @@ export function SettingsView({
   const [aboutUpdate, setAboutUpdate] = useState<UpdateCheckResult | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
   const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
+  const [releaseNoteExpanded, setReleaseNoteExpanded] = useState(true);
   const releaseNotesSectionRef = useRef<HTMLElement>(null);
   const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
   const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
@@ -6612,21 +6613,32 @@ export function SettingsView({
                                   {selectedRelease.published_at ? new Date(selectedRelease.published_at).toLocaleDateString(lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : lang === "de" ? "de-DE" : lang === "pl" ? "pl-PL" : "en-US", { year: "numeric", month: "long", day: "numeric" }) : selectedRelease.tag_name}
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => openAboutUrl(selectedRelease.html_url)}
-                                className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
-                              >
-                                {pick("Voir sur GitHub", "View on GitHub")} <ExternalLink className="h-3 w-3" />
-                              </button>
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  aria-expanded={releaseNoteExpanded}
+                                  onClick={() => setReleaseNoteExpanded((expanded) => !expanded)}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
+                                >
+                                  {releaseNoteExpanded ? pick("Réduire", "Collapse") : pick("Développer", "Expand")}
+                                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${releaseNoteExpanded ? "rotate-180" : ""}`} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openAboutUrl(selectedRelease.html_url)}
+                                  className="inline-flex items-center gap-1.5 text-[11px] text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white"
+                                >
+                                  {pick("Voir sur GitHub", "View on GitHub")} <ExternalLink className="h-3 w-3" />
+                                </button>
+                              </div>
                             </div>
-                            {selectedRelease.body.trim() ? (
-                              <div className="max-h-[min(52vh,560px)] overflow-y-auto pr-2 text-xs leading-relaxed text-white/70">
+                            {releaseNoteExpanded && (selectedRelease.body.trim() ? (
+                              <div className="max-h-[min(60vh,640px)] overflow-y-auto overscroll-contain pr-3 text-xs leading-relaxed text-white/70 [scrollbar-width:thin]">
                                 {renderReleaseMarkdown(selectedRelease.body)}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
-                            )}
+                            ))}
                           </div>
                         );
                       })()}
