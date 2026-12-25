@@ -268,12 +268,14 @@ export function FpsOverlayOptions({
   title = "Personnalisation avancée de l’overlay FPS",
   scopeLabel = "Valeurs par défaut",
   onReset,
+  expandedByDefault = false,
 }: {
   settings: Pick<AppSettings, "fps_overlay_auto_game" | "fps_overlay_show_on_game_launch" | "fps_overlay_background_opacity" | "fps_overlay_text_opacity" | "fps_overlay_layout">;
   onUpdatePreferences: (patch: Partial<LauncherPreferences>) => Promise<void>;
   title?: string;
   scopeLabel?: string;
   onReset?: () => Promise<void>;
+  expandedByDefault?: boolean;
 }) {
   const [draft, setDraft] = useState<FpsOverlayDraft>(() => ({
     autoGame: settings.fps_overlay_auto_game ?? true,
@@ -430,7 +432,7 @@ export function FpsOverlayOptions({
   };
 
   return (
-    <section className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
+    <section data-no-home-swipe className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-sm font-semibold text-white">{title}</div>
@@ -444,7 +446,7 @@ export function FpsOverlayOptions({
         </div>
       </div>
 
-      <details className="group rounded-xl border border-white/[0.08] bg-black/10 p-3 sm:p-4">
+      <details open={expandedByDefault} className="group rounded-xl border border-white/[0.08] bg-black/10 p-3 sm:p-4">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 py-1 [&::-webkit-details-marker]:hidden">
           <div>
             <div className="text-sm font-semibold text-white">Paramètres de l’overlay</div>
@@ -4506,6 +4508,13 @@ export function SettingsView({
                   </div>
 )}
                 </div>
+                <FpsOverlayOptions
+                  settings={settings}
+                  onUpdatePreferences={onUpdatePreferences}
+                  title="Paramètres par défaut de l’overlay FPS"
+                  scopeLabel="Valeurs par défaut"
+                  expandedByDefault
+                />
                 <div
                   id="fps-benchmark-settings-target"
                   className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"

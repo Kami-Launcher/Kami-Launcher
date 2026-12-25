@@ -2094,6 +2094,11 @@ export default function App() {
             }}
             className="relative z-10 h-full w-full overflow-y-auto no-scrollbar select-none"
             onTouchStart={(event) => {
+              const target = event.target;
+              if (target instanceof Element && target.closest("[data-no-home-swipe]")) {
+                heroTouchStartRef.current = null;
+                return;
+              }
               const touch = event.changedTouches[0];
               if (touch) heroTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
             }}
@@ -2107,11 +2112,14 @@ export default function App() {
               if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
               stepQuickDockGame(dx < 0 ? 1 : -1);
             }}
-            onDragStart={(event) => event.preventDefault()}
+            onDragStart={(event) => {
+              const target = event.target;
+              if (!(target instanceof Element) || !target.closest("[data-no-home-swipe]")) event.preventDefault();
+            }}
             onPointerDown={(event) => {
               heroMouseDragStartRef.current = null;
               if (event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element)) return;
-              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed");
+              const control = event.target.closest("button, a, input, textarea, select, video, label, [role='dialog'], [role='slider'], .overflow-x-auto, .fixed, [data-no-home-swipe]");
               if (!event.currentTarget.contains(event.target) || (control && event.currentTarget.contains(control))) return;
               heroMouseDragStartRef.current = { x: event.clientX, y: event.clientY };
             }}
