@@ -6664,7 +6664,8 @@ export function SettingsView({
                                   const renderSection = (section: ReleaseSection): ReactNode => {
                                     const content = section.body.join('\n').trim();
                                     const hasContent = Boolean(content) || section.children.length > 0;
-                                    const expanded = releaseNoteExpanded || Boolean(expandedReleaseSections[section.key]);
+                                    const defaultExpanded = section.level === 1 || (section.level === 2 && section.children.some((child) => child.level === 3));
+                                    const expanded = releaseNoteExpanded || defaultExpanded || Boolean(expandedReleaseSections[section.key]);
                                     const panelClass = section.level === 1
                                       ? 'rounded-2xl border border-white/[0.13] bg-white/[0.075] p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl'
                                       : section.level === 2
@@ -6674,7 +6675,7 @@ export function SettingsView({
                                       <section key={section.key} className={panelClass}>
                                         <div className='flex items-center gap-2'>
                                           <h5 className={section.level === 1 ? 'text-sm font-bold text-white' : section.level === 2 ? 'text-[13px] font-semibold text-white/90' : 'text-xs font-semibold text-white/85'}>{renderReleaseMarkdown(section.heading)}</h5>
-                                          {hasContent && hasLongReleaseNotes && !releaseNoteExpanded && <button type='button' aria-expanded={expanded} onClick={() => setExpandedReleaseSections((current) => ({ ...current, [section.key]: !current[section.key] }))} className='ml-auto rounded-full p-1 text-white/55 transition hover:bg-white/10 hover:text-white' aria-label={expanded ? pick('Réduire', 'Collapse') : pick('Développer', 'Expand')}><ChevronDown className={'h-3.5 w-3.5 transition-transform ' + (expanded ? 'rotate-180' : '-rotate-90')} /></button>}
+                                          {section.level !== 1 && hasContent && hasLongReleaseNotes && !releaseNoteExpanded && <button type='button' aria-expanded={expanded} onClick={() => setExpandedReleaseSections((current) => ({ ...current, [section.key]: !current[section.key] }))} className='ml-auto rounded-full p-1 text-white/55 transition hover:bg-white/10 hover:text-white' aria-label={expanded ? pick('Réduire', 'Collapse') : pick('Développer', 'Expand')}><ChevronDown className={'h-3.5 w-3.5 transition-transform ' + (expanded ? 'rotate-180' : '-rotate-90')} /></button>}
                                         </div>
                                         {(!hasLongReleaseNotes || releaseNoteExpanded || expanded) && content && <div className='mt-2 text-white/70'>{renderReleaseMarkdown(content)}</div>}
                                         {(!hasLongReleaseNotes || releaseNoteExpanded || expanded) && section.children.length > 0 && <div className='mt-2 flex flex-col gap-2'>{section.children.map(renderSection)}</div>}
