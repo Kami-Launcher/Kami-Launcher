@@ -6653,8 +6653,8 @@ export function SettingsView({
                                   const roots: ReleaseSection[] = [];
                                   const stack: ReleaseSection[] = [];
                                   const preamble: string[] = [];
-                                  selectedRelease.body.split(/\\r?\\n/).forEach((line) => {
-                                    const match = line.match(/^(#{1,3})\\s+(.+)$/);
+                                  selectedRelease.body.split(/\r?\n/).forEach((line) => {
+                                    const match = line.match(/^(#{1,3})\s+(.+)$/);
                                     if (!match) { (stack[stack.length - 1]?.body ?? preamble).push(line); return; }
                                     const section: ReleaseSection = { heading: match[2], level: match[1].length, key: selectedRelease.tag_name + '-' + roots.length + '-' + stack.length + '-' + match[2], body: [], children: [] };
                                     while (stack.length && stack[stack.length - 1].level >= section.level) stack.pop();
@@ -6662,7 +6662,7 @@ export function SettingsView({
                                     stack.push(section);
                                   });
                                   const renderSection = (section: ReleaseSection): ReactNode => {
-                                    const content = section.body.join('\\n').trim();
+                                    const content = section.body.join('\n').trim();
                                     const hasContent = Boolean(content) || section.children.length > 0;
                                     const expanded = releaseNoteExpanded || Boolean(expandedReleaseSections[section.key]);
                                     const panelClass = section.level === 1
@@ -6681,7 +6681,7 @@ export function SettingsView({
                                       </section>
                                     );
                                   };
-                                  return <div className='flex flex-col gap-3'>{preamble.length > 0 && <div>{renderReleaseMarkdown(preamble.join('\\n'))}</div>}{roots.map(renderSection)}</div>;
+                                  return <div className='flex flex-col gap-3'>{preamble.length > 0 && <div>{renderReleaseMarkdown(preamble.join('\n'))}</div>}{roots.map(renderSection)}</div>;
                                 })()}
                               </div>
                             ) : (
