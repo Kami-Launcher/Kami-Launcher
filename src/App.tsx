@@ -581,6 +581,7 @@ export default function App() {
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [releaseNotesPopup, setReleaseNotesPopup] = useState<UpdateCheckResult | null>(null);
+  const [releaseNotesPopup, setReleaseNotesPopup] = useState<UpdateCheckResult | null>(null);
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -1875,6 +1876,34 @@ export default function App() {
   };
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const pendingRaw = localStorage.getItem("kami_pending_update_release_notes");
+        if (!pendingRaw) return;
+        const pending = JSON.parse(pendingRaw) as UpdateCheckResult;
+        const installedVersion = (await api.getAppVersion()).replace(/^[vV]/, "");
+        const targetVersion = pending.latest_version.replace(/^[vV]/, "");
+        if (cancelled || installedVersion !== targetVersion) return;
+        const releases = await api.getReleaseNotes();
+        const release = releases.find((entry) => entry.tag_name.replace(/^[vV]/, "") === targetVersion);
+        if (cancelled) return;
+        setReleaseNotesPopup({
+          ...pending,
+          current_version: installedVersion,
+          latest_version: targetVersion,
+          notes: release?.body ?? pending.notes,
+          release_url: release?.html_url ?? pending.release_url,
+        });
+        localStorage.removeItem("kami_pending_update_release_notes");
+      } catch {
+        // Keep the pending marker if startup verification or release lookup is temporarily unavailable.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       void api
         .checkForUpdate()
@@ -1918,6 +1947,7 @@ export default function App() {
           `Downloading Kami Launcher v${targetUpdate.latest_version}...`
         )
       );
+      localStorage.setItem("kami_pending_update_release_notes", JSON.stringify(targetUpdate));
       await api.downloadAndInstallUpdate(
         targetUpdate.download_url,
         targetUpdate.asset_name
@@ -1928,7 +1958,6 @@ export default function App() {
           "Installer launched!"
         )
       );
-      setReleaseNotesPopup(targetUpdate);
     } catch (err) {
       showToast(
         pick(
