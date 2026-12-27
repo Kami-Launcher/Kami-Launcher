@@ -5642,7 +5642,7 @@ pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
         .map_err(|e| format!("Client HTTP erreur: {e}"))?;
 
     let resp = client
-        .get("https://api.github.com/repos/LeNomade75/Kami-Launcher/releases/latest")
+        .get("https://api.github.com/repos/Kami-Launcher/Kami-Launcher/releases/latest")
         .header("User-Agent", format!("KamiLauncher/{current_version}"))
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -5696,7 +5696,7 @@ pub async fn get_release_notes() -> Result<Vec<ReleaseNoteEntry>, String> {
         .map_err(|error| format!("Client HTTP erreur: {error}"))?;
 
     let response = client
-        .get("https://api.github.com/repos/LeNomade75/Kami-Launcher/releases?per_page=30")
+        .get("https://api.github.com/repos/Kami-Launcher/Kami-Launcher/releases?per_page=30")
         .header("User-Agent", "KamiLauncher-ReleaseNotes")
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -5737,7 +5737,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String, filename: 
         .map_err(|_| "URL de mise à jour invalide.".to_string())?;
     let allowed_initial_url = parsed_url.scheme() == "https"
         && parsed_url.host_str() == Some("github.com")
-        && parsed_url.path().starts_with("/LeNomade75/Kami-Launcher/releases/download/");
+        && parsed_url.path().starts_with("/Kami-Launcher/Kami-Launcher/releases/download/");
     if !allowed_initial_url {
         return Err("La mise à jour doit provenir des releases HTTPS officielles de Kami Launcher.".to_string());
     }
