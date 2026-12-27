@@ -6648,54 +6648,41 @@ export function SettingsView({
                             </div>
                             {selectedRelease.body.trim() ? (
                               <div className="pr-3 text-xs leading-relaxed text-white/70">
-                                {hasLongReleaseNotes && !releaseNoteExpanded ? (() => {
-                                  const sections: { heading: string; body: string[]; level: number; key: string }[] = [];
-                                  selectedRelease.body.split(/\r?\n/).forEach((line) => {
-                                    const match = line.match(/^(#{1,3})\s+(.+)$/);
-                                    if (match) {
-                                      sections.push({
-                                        heading: match[2],
-                                        body: [],
-                                        level: match[1].length,
-                                        key: `${selectedRelease.tag_name}-${sections.length}`,
-                                      });
-                                    } else if (sections.length > 0) {
-                                      sections[sections.length - 1].body.push(line);
-                                    }
+                                {(() => {
+                                  type ReleaseSection = { heading: string; level: number; key: string; body: string[]; children: ReleaseSection[] };
+                                  const roots: ReleaseSection[] = [];
+                                  const stack: ReleaseSection[] = [];
+                                  const preamble: string[] = [];
+                                  selectedRelease.body.split(/\\r?\\n/).forEach((line) => {
+                                    const match = line.match(/^(#{1,3})\\s+(.+)$/);
+                                    if (!match) { (stack[stack.length - 1]?.body ?? preamble).push(line); return; }
+                                    const section: ReleaseSection = { heading: match[2], level: match[1].length, key: selectedRelease.tag_name + '-' + roots.length + '-' + stack.length + '-' + match[2], body: [], children: [] };
+                                    while (stack.length && stack[stack.length - 1].level >= section.level) stack.pop();
+                                    if (stack.length) stack[stack.length - 1].children.push(section); else roots.push(section);
+                                    stack.push(section);
                                   });
-                                  return sections.map((section) => {
-                                    const expanded = Boolean(expandedReleaseSections[section.key]);
+                                  const renderSection = (section: ReleaseSection): ReactNode => {
+                                    const content = section.body.join('\\n').trim();
+                                    const hasContent = Boolean(content) || section.children.length > 0;
+                                    const expanded = releaseNoteExpanded || Boolean(expandedReleaseSections[section.key]);
+                                    const panelClass = section.level === 1
+                                      ? 'rounded-2xl border border-white/[0.13] bg-white/[0.075] p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl'
+                                      : section.level === 2
+                                        ? 'mt-3 rounded-xl border border-white/[0.11] bg-white/[0.055] p-3 sm:p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-lg'
+                                        : 'mt-2 rounded-lg border border-white/[0.09] bg-black/15 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-md';
                                     return (
-                                      <div key={section.key} className="border-b border-white/[0.07] last:border-0">
-                                        {section.body.join("\n").trim() ? (
-                                          <>
-                                            <button
-                                              type="button"
-                                              aria-expanded={expanded}
-                                              onClick={() => setExpandedReleaseSections((current) => ({
-                                                ...current,
-                                                [section.key]: !current[section.key],
-                                              }))}
-                                              className="flex w-full items-center gap-2 py-2.5 text-left font-semibold text-white/85 transition hover:text-white"
-                                            >
-                                              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${expanded ? "rotate-180" : "-rotate-90"}`} />
-                                              <span className={section.level === 1 ? "text-sm" : section.level === 2 ? "text-[13px]" : "text-xs"}>{renderReleaseMarkdown(section.heading)}</span>
-                                            </button>
-                                            {expanded && (
-                                              <div className="pb-3 pl-5 text-white/70">
-                                                {renderReleaseMarkdown(section.body.join("\n"))}
-                                              </div>
-                                            )}
-                                          </>
-                                        ) : (
-                                          <div className={`py-2.5 font-semibold text-white/85 ${section.level === 1 ? "text-sm" : section.level === 2 ? "text-[13px]" : "text-xs"}`}>
-                                            {renderReleaseMarkdown(section.heading)}
-                                          </div>
-                                        )}
-                                      </div>
+                                      <section key={section.key} className={panelClass}>
+                                        <div className='flex items-center gap-2'>
+                                          <h5 className={section.level === 1 ? 'text-sm font-bold text-white' : section.level === 2 ? 'text-[13px] font-semibold text-white/90' : 'text-xs font-semibold text-white/85'}>{renderReleaseMarkdown(section.heading)}</h5>
+                                          {hasContent && hasLongReleaseNotes && !releaseNoteExpanded && <button type='button' aria-expanded={expanded} onClick={() => setExpandedReleaseSections((current) => ({ ...current, [section.key]: !current[section.key] }))} className='ml-auto rounded-full p-1 text-white/55 transition hover:bg-white/10 hover:text-white' aria-label={expanded ? pick('Réduire', 'Collapse') : pick('Développer', 'Expand')}><ChevronDown className={'h-3.5 w-3.5 transition-transform ' + (expanded ? 'rotate-180' : '-rotate-90')} /></button>}
+                                        </div>
+                                        {(!hasLongReleaseNotes || releaseNoteExpanded || expanded) && content && <div className='mt-2 text-white/70'>{renderReleaseMarkdown(content)}</div>}
+                                        {(!hasLongReleaseNotes || releaseNoteExpanded || expanded) && section.children.length > 0 && <div className='mt-2 flex flex-col gap-2'>{section.children.map(renderSection)}</div>}
+                                      </section>
                                     );
-                                  });
-                                })() : renderReleaseMarkdown(selectedRelease.body)}
+                                  };
+                                  return <div className='flex flex-col gap-3'>{preamble.length > 0 && <div>{renderReleaseMarkdown(preamble.join('\\n'))}</div>}{roots.map(renderSection)}</div>;
+                                })()}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
