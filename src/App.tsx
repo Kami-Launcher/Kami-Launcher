@@ -581,7 +581,6 @@ export default function App() {
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [releaseNotesPopup, setReleaseNotesPopup] = useState<UpdateCheckResult | null>(null);
-  const [releaseNotesPopup, setReleaseNotesPopup] = useState<UpdateCheckResult | null>(null);
   const heroScrollRef = useRef<HTMLDivElement>(null);
   const heroTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const heroMouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
