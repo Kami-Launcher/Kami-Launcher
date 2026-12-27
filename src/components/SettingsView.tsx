@@ -1297,6 +1297,7 @@ export function SettingsView({
   const [releaseNotes, setReleaseNotes] = useState<ReleaseNoteEntry[]>([]);
   const [selectedReleaseTag, setSelectedReleaseTag] = useState<string | null>(null);
   const [releaseNoteExpanded, setReleaseNoteExpanded] = useState(false);
+  const [expandedReleaseSections, setExpandedReleaseSections] = useState<Record<string, boolean>>({});
   const releaseNotesSectionRef = useRef<HTMLElement>(null);
   const [loadingReleaseNotes, setLoadingReleaseNotes] = useState(false);
   const [releaseNotesError, setReleaseNotesError] = useState<string | null>(null);
@@ -6637,14 +6638,46 @@ export function SettingsView({
                             </div>
                             {selectedRelease.body.trim() ? (
                               <div className="pr-3 text-xs leading-relaxed text-white/70">
-                                {renderReleaseMarkdown(
-                                  hasLongReleaseNotes && !releaseNoteExpanded
-                                    ? selectedRelease.body
-                                        .split(/\r?\n/)
-                                        .filter((line) => /^#{1,3}\s+/.test(line.trim()))
-                                        .join("\n")
-                                    : selectedRelease.body,
-                                )}
+                                {hasLongReleaseNotes && !releaseNoteExpanded ? (() => {
+                                  const sections: { heading: string; body: string[]; level: number; key: string }[] = [];
+                                  selectedRelease.body.split(/\r?\n/).forEach((line) => {
+                                    const match = line.match(/^(#{1,3})\s+(.+)$/);
+                                    if (match) {
+                                      sections.push({
+                                        heading: match[2],
+                                        body: [],
+                                        level: match[1].length,
+                                        key: `${selectedRelease.tag_name}-${sections.length}`,
+                                      });
+                                    } else if (sections.length > 0) {
+                                      sections[sections.length - 1].body.push(line);
+                                    }
+                                  });
+                                  return sections.map((section) => {
+                                    const expanded = Boolean(expandedReleaseSections[section.key]);
+                                    return (
+                                      <div key={section.key} className="border-b border-white/[0.07] last:border-0">
+                                        <button
+                                          type="button"
+                                          aria-expanded={expanded}
+                                          onClick={() => setExpandedReleaseSections((current) => ({
+                                            ...current,
+                                            [section.key]: !current[section.key],
+                                          }))}
+                                          className="flex w-full items-center gap-2 py-2.5 text-left font-semibold text-white/85 transition hover:text-white"
+                                        >
+                                          <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${expanded ? "rotate-180" : "-rotate-90"}`} />
+                                          <span className={section.level === 1 ? "text-sm" : section.level === 2 ? "text-[13px]" : "text-xs"}>{renderReleaseMarkdown(section.heading)}</span>
+                                        </button>
+                                        {expanded && section.body.join("\n").trim() && (
+                                          <div className="pb-3 pl-5 text-white/70">
+                                            {renderReleaseMarkdown(section.body.join("\n"))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  });
+                                })() : renderReleaseMarkdown(selectedRelease.body)}
                               </div>
                             ) : (
                               <p className="text-xs text-white/40">{pick("Aucune note n’a été ajoutée à cette version.", "No notes were added for this release.")}</p>
