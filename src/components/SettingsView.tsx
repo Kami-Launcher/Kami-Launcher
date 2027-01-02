@@ -10,7 +10,6 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ChevronDown,
-  Check,
   FolderOpen,
   Keyboard,
   Plus,
