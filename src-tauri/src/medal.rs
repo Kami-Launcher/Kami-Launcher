@@ -835,6 +835,7 @@ pub async fn medal_prepare_cache_pages(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String> {
     let directory = medal_cache_directory(&app)?;
+    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut clips = read_medal_cached_clip_list(&directory)?;
     let next_offset = read_medal_next_offset(&directory, clips.len())?;
     for clip in &mut clips {
