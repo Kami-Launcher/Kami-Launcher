@@ -1445,6 +1445,56 @@ export function SettingsView({
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
+  const [discordSaveError, setDiscordSaveError] = useState<string | null>(null);
+  const discordSettingsSignature = JSON.stringify([
+    discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames,
+  ]);
+  const lastDiscordSettingsSignatureRef = useRef(discordSettingsSignature);
+  const discordSaveVersionRef = useRef(0);
+  const discordSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (discordSettingsSignature === lastDiscordSettingsSignatureRef.current) return;
+    const saveVersion = ++discordSaveVersionRef.current;
+    const snapshot = {
+      enabled: discordEnabled,
+      clientId: discordClientId,
+      webhookUrl,
+      showIdle: discordShowIdle,
+      onlySelectedGames: discordOnlySelected,
+      selectedGameIds: [...discordSelectedGames],
+    };
+    const timer = window.setTimeout(() => {
+      if (saveVersion !== discordSaveVersionRef.current) return;
+      lastDiscordSettingsSignatureRef.current = discordSettingsSignature;
+      setSavingDiscord(true);
+      setDiscordSaveError(null);
+      discordSaveQueueRef.current = discordSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          await onUpdateDiscordSettings(
+            snapshot.enabled,
+            snapshot.clientId,
+            snapshot.webhookUrl,
+            snapshot.showIdle,
+            snapshot.onlySelectedGames,
+            snapshot.selectedGameIds,
+          );
+          const status = await api.getDiscordRpcStatus();
+          if (saveVersion === discordSaveVersionRef.current) setRpcStatus(status);
+        })
+        .catch((error) => {
+          if (saveVersion === discordSaveVersionRef.current) {
+            setDiscordSaveError(String(error));
+            lastDiscordSettingsSignatureRef.current = "";
+          }
+        })
+        .finally(() => {
+          if (saveVersion === discordSaveVersionRef.current) setSavingDiscord(false);
+        });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [discordSettingsSignature, onUpdateDiscordSettings]);
   const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
   const [discordRpcHighlight, setDiscordRpcHighlight] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
@@ -6134,39 +6184,12 @@ export function SettingsView({
                     </div>
                   )}
 
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={savingDiscord}
-                      onClick={async () => {
-                        setSavingDiscord(true);
-                        try {
-                          await onUpdateDiscordSettings(discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames);
-                          const st = await api.getDiscordRpcStatus();
-                          setRpcStatus(st);
-                        } finally {
-                          setSavingDiscord(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-100 transition disabled:opacity-50"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {savingDiscord
-                          ? pick(
-                              "Enregistrement...",
-                              "Saving...",
-                              "Guardando...",
-                              "Speichern..."
-                            )
-                          : pick(
-                              "Enregistrer Discord",
-                              "Save Discord settings",
-                              "Guardar Discord",
-                              "Discord speichern"
-                            )}
-                      </span>
-                    </button>
+                  <div className="flex justify-end" role="status" aria-live="polite">
+                    <p className={`text-xs ${discordSaveError ? "text-red-300" : "text-white/45"}`}>
+                      {savingDiscord
+                        ? pick("Enregistrement automatique…", "Saving automatically…", "Guardando automáticamente…", "Automatisch speichern…")
+                        : discordSaveError ?? pick("Les modifications sont enregistrées automatiquement.", "Changes are saved automatically.", "Los cambios se guardan automáticamente.", "Änderungen werden automatisch gespeichert.")}
+                    </p>
                   </div>
                 </div>
 
