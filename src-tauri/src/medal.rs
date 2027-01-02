@@ -526,18 +526,14 @@ fn read_medal_cached_clip_slice(directory: &Path, offset: usize) -> Result<Vec<M
         let _ = std::fs::remove_file(&page_path);
     }
 
-    // Migrate the legacy single-file cache once, then keep every 100-clip page
-    // on disk so later openings and page changes only deserialize the visible slice.
+    // Migrate or rebuild only the requested page. The startup warmup command
+    // prepares all pages before the user opens Captures.
     let all_clips = read_medal_cached_clip_list(directory)?;
-    for (page_index, page) in all_clips.chunks(PAGE_SIZE).enumerate() {
-        let page_offset = page_index * PAGE_SIZE;
-        let cached_path = medal_cached_page_path(directory, page_offset);
-        if !cached_path.is_file() {
-            write_medal_cached_page(directory, page_offset, page)?;
-        }
+    let clips: Vec<MedalClip> = all_clips.iter().skip(offset).take(PAGE_SIZE).cloned().collect();
+    if !clips.is_empty() {
+        write_medal_cached_page(directory, offset, &clips)?;
     }
-
-    Ok(all_clips.iter().skip(offset).take(PAGE_SIZE).cloned().collect())
+    Ok(clips)
 }
 
 fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Option<usize>, String> {
@@ -752,6 +748,13 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut in
         }
     }
     invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
+    for (page_index, page) in clips.iter().skip(first_invalid_offset).collect::<Vec<_>>().chunks(PAGE_SIZE).enumerate() {
+        let page_offset = first_invalid_offset + page_index * PAGE_SIZE;
+        let page_clips: Vec<MedalClip> = page.iter().map(|clip| (*clip).clone()).collect();
+        if write_medal_cached_page(&directory, page_offset, &page_clips).is_err() {
+            let _ = std::fs::remove_file(medal_cached_page_path(&directory, page_offset));
+        }
+    }
 
     Ok(())
 }
@@ -829,7 +832,11 @@ pub async fn medal_prepare_cache_pages(app: AppHandle) -> Result<(), String> {
     }
 
     let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    read_medal_cached_clip_slice(&directory, 0).map(|_| ())
+    let clips = read_medal_cached_clip_list(&directory)?;
+    for (page_index, page) in clips.chunks(PAGE_SIZE).enumerate() {
+        write_medal_cached_page(&directory, page_index * PAGE_SIZE, page)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
