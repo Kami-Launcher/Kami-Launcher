@@ -11,6 +11,7 @@ export function DiscordRpcPreview({
   game,
   profile,
   gameCoverUrl,
+  gameIconUrl,
   mode,
   kamiArtwork = "cover",
   launcherTheme,
@@ -22,6 +23,7 @@ export function DiscordRpcPreview({
   game: Game;
   profile?: GameDiscordRpcProfile;
   gameCoverUrl?: string;
+  gameIconUrl?: string;
   mode: GameDiscordRpcMode;
   kamiArtwork?: GameDiscordRpcKamiArtwork;
   launcherTheme: "dark" | "light";
@@ -35,11 +37,12 @@ export function DiscordRpcPreview({
   const { pick } = useI18n();
   const customProfile = mode === "custom" && profile ? profile : undefined;
   const hasPresence = mode === "kami" || Boolean(customProfile);
-  const resolvedGameCoverUrl = gameCoverUrl?.trim() || game.cover_url;
+  const resolvedGameCoverUrl = gameCoverUrl?.trim() || (isPublicRpcImage(game.cover_source_url) ? game.cover_source_url : game.cover_url);
+  const resolvedGameIconUrl = gameIconUrl?.trim() || (isPublicRpcImage(game.icon_url) ? game.icon_url : "");
   const selectedGameArtUrl = kamiArtwork === "cover"
     ? resolvedGameCoverUrl
     : kamiArtwork === "icon"
-      ? (isPublicRpcImage(game.icon_url) ? game.icon_url : resolvedGameCoverUrl)
+      ? (isPublicRpcImage(resolvedGameIconUrl) ? resolvedGameIconUrl : null)
       : null;
   const selectedGameArt = mode === "kami" && selectedGameArtUrl && isPublicRpcImage(selectedGameArtUrl)
     ? selectedGameArtUrl.trim()
