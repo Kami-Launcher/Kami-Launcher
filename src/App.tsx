@@ -223,12 +223,12 @@ export default function App() {
 
   useEffect(() => {
     if (!settingsReady || games.length === 0) return;
-    void Promise.all([
-      api.syncDiscordRpcCoverUrls(discordRpcCoverUrls),
-      api.syncDiscordRpcIconUrls(discordRpcIconUrls),
-    ]).catch(() => {
-      // RPC art synchronization is best-effort; library and launch behavior stay independent.
-    });
+    // Serialize these settings writes: both commands persist the full settings object.
+    void api.syncDiscordRpcCoverUrls(discordRpcCoverUrls)
+      .then(() => api.syncDiscordRpcIconUrls(discordRpcIconUrls))
+      .catch(() => {
+        // RPC art synchronization is best-effort; library and launch behavior stay independent.
+      });
   }, [settingsReady, games.length, discordRpcCoverUrls, discordRpcIconUrls]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(INITIAL_DEMO_SETTINGS_TAB);
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
