@@ -177,6 +177,7 @@ export function CapturesView({
     setMedalClips(resolved);
   }, []);
   const [medalCacheLoading, setMedalCacheLoading] = useState(false);
+  const [medalTotalCount, setMedalTotalCount] = useState<number | null>(null);
   const [loadingMoreMedal, setLoadingMoreMedal] = useState(false);
   const medalLoadingMoreRef = useRef(false);
   const [medalCacheNextOffset, setMedalCacheNextOffset] = useState<number | null>(null);
@@ -275,6 +276,7 @@ export function CapturesView({
           const cachedPage = await api.medalCachedClipsPage(0);
           if (!active) return;
           setMedalClipList(cachedPage.clips);
+          setMedalTotalCount(cachedPage.totalCount);
           medalCacheNextOffsetRef.current = cachedPage.nextCacheOffset;
           setMedalCacheNextOffset(cachedPage.nextCacheOffset);
           medalNetworkNextOffsetRef.current = cachedPage.nextMedalOffset;
@@ -288,6 +290,7 @@ export function CapturesView({
             const refreshedPage = await api.medalCachedClipsPage(0);
             if (!active) return;
             setMedalClipList((current) => mergeLoadedMedalClips(current, refreshedPage.clips));
+            setMedalTotalCount(refreshedPage.totalCount);
             if (!medalSearchLoadedRef.current &&
               (medalCacheNextOffsetRef.current === null || medalCacheNextOffsetRef.current <= 100)) {
               medalCacheNextOffsetRef.current = refreshedPage.nextCacheOffset;
@@ -303,6 +306,7 @@ export function CapturesView({
           const cachedPage = await api.medalCachedClips();
           if (!active) return;
           setMedalClipList(cachedPage.clips);
+          setMedalTotalCount(cachedPage.clips.length);
           medalCacheNextOffsetRef.current = null;
           setMedalCacheNextOffset(null);
           medalNetworkNextOffsetRef.current = null;
@@ -338,6 +342,7 @@ export function CapturesView({
             if (!active) return;
             medalSearchLoadedRef.current = true;
             setMedalClipList(cachedPage.clips);
+            setMedalTotalCount(cachedPage.clips.length);
             medalCacheNextOffsetRef.current = null;
             setMedalCacheNextOffset(null);
             medalNetworkNextOffsetRef.current = cachedPage.nextOffset;
@@ -361,6 +366,7 @@ export function CapturesView({
     void api.medalCachedClipsPage(0).then((cachedPage) => {
       if (!active) return;
       setMedalClipList(cachedPage.clips);
+      setMedalTotalCount(cachedPage.totalCount);
       medalCacheNextOffsetRef.current = cachedPage.nextCacheOffset;
       setMedalCacheNextOffset(cachedPage.nextCacheOffset);
       medalNetworkNextOffsetRef.current = cachedPage.nextMedalOffset;
@@ -379,6 +385,7 @@ export function CapturesView({
 
   const handleMedalClipsChange = useCallback((nextClips: MedalClip[]) => {
     setMedalClipList(nextClips);
+    setMedalTotalCount(nextClips.length);
   }, [setMedalClipList]);
 
   useEffect(() => {
@@ -763,7 +770,7 @@ export function CapturesView({
       id: "screenshot",
       label: `${pick("Screens", "Shots", "Capturas", "Shots")} (${captures.filter((c) => c.kind === "screenshot").length})`,
     },
-    { id: "medal", label: `Medal (${medalClips.length})` },
+    { id: "medal", label: `Medal (${medalTotalCount === null ? "…" : medalTotalCount.toLocaleString(locale)})` },
   ];
   const filterIdx = filters.findIndex((f) => f.id === filter);
 
