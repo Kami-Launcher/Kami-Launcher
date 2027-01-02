@@ -73,6 +73,7 @@ interface GameDossierProps {
   onOpenPerformanceSettings: () => void;
   rpcProfile?: GameDiscordRpcProfile;
   rpcGameCoverUrl?: string;
+  rpcGameIconUrl?: string;
   rpcMode: GameDiscordRpcMode;
   rpcKamiArtwork: GameDiscordRpcKamiArtwork;
   rpcLauncherTheme: "dark" | "light";
@@ -210,6 +211,7 @@ export function GameDossier({
   onOpenPerformanceSettings,
   rpcProfile,
   rpcGameCoverUrl,
+  rpcGameIconUrl,
   rpcMode,
   rpcKamiArtwork,
   rpcLauncherTheme,
@@ -2381,6 +2383,7 @@ export function GameDossier({
             game={game}
             profile={rpcProfile}
             gameCoverUrl={rpcGameCoverUrl}
+            gameIconUrl={rpcGameIconUrl}
             mode={rpcMode}
             kamiArtwork={rpcKamiArtwork}
             launcherTheme={rpcLauncherTheme}
