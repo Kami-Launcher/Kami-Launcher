@@ -1440,6 +1440,9 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       };
       break;
     }
+    case "medal_prepare_cache_pages":
+      result = null;
+      break;
     case "medal_list_clips": {
       result = demoMedalPage(Number(args.offset ?? 0));
       break;
