@@ -314,7 +314,12 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
 
     let directory = medal_cache_directory(&app)?;
     // A damaged local cache must not prevent a successful Medal page from loading.
-    let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
+    let mut all_clips = tauri::async_runtime::spawn_blocking({
+        let directory = directory.clone();
+        move || read_medal_cached_clip_list(&directory).unwrap_or_default()
+    })
+    .await
+    .map_err(|error| format!("Lecture du cache Medal interrompue : {error}"))?;
     let cache_len_before_page = all_clips.len();
     let cached_offset = read_medal_next_offset(&directory, all_clips.len())
         .unwrap_or(Some(all_clips.len()));
@@ -335,7 +340,7 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
 
     // Cache the accumulated metadata and thumbnails, but never block clip display on cache errors.
     // Advance the persisted cursor only after the cache is safely written.
-    if persist_medal_cache(&app, &mut all_clips, cache_len_before_page).await.is_ok() {
+    if persist_medal_cache(&app, all_clips, cache_len_before_page).await.is_ok() {
         let _ = write_medal_next_offset(&directory, saved_offset);
     }
 
@@ -448,7 +453,12 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
     }
 
     let directory = medal_cache_directory(&app)?;
-    let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
+    let mut all_clips = tauri::async_runtime::spawn_blocking({
+        let directory = directory.clone();
+        move || read_medal_cached_clip_list(&directory).unwrap_or_default()
+    })
+    .await
+    .map_err(|error| format!("Lecture du cache Medal interrompue : {error}"))?;
     // Move the history cursor past the pages now cached, but never move it backwards
     // when the user has already loaded a deeper part (or the entire library).
     let saved_offset = read_medal_next_offset(&directory, all_clips.len())
@@ -461,7 +471,7 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
     };
 
     merge_recent_medal_clips(&mut all_clips, recent_clips.clone());
-    persist_medal_cache(&app, &mut all_clips, 0).await?;
+    persist_medal_cache(&app, all_clips, 0).await?;
     write_medal_next_offset(&directory, next_offset)?;
 
     Ok(MedalClipPage {
@@ -652,7 +662,7 @@ async fn download_medal_thumbnail(
     Some(path.to_string_lossy().into_owned())
 }
 
-async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut invalidate_from_offset: usize) -> Result<(), String> {
+async fn persist_medal_cache(app: &AppHandle, mut clips: Vec<MedalClip>, mut invalidate_from_offset: usize) -> Result<(), String> {
     let directory = medal_cache_directory(app)?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
@@ -694,92 +704,94 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut in
         }
     }
 
-    // Keep only thumbnails belonging to the most recent cached clips.
-    let cached_ids: HashSet<String> = clips
-        .iter()
-        .take(MAX_CACHED_THUMBNAILS)
-        .filter(|clip| Path::new(&clip.thumbnail).starts_with(&directory))
-        .map(|clip| clip.id.clone())
-        .collect();
-    if let Ok(entries) = std::fs::read_dir(&directory) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let is_thumbnail = path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| ["jpg", "png", "webp"].contains(&extension));
-            let clip_id = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
-            if is_thumbnail && !cached_ids.contains(clip_id) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
-    }
-
-    // Merge against the latest on-disk list while holding the write lock. A
-    // concurrent recent-sync or older-page request may have added clips after
-    // this operation first read the cache; never let the later writer erase them.
-    let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    if let Ok(previous_clips) = read_medal_cached_clip_list(&directory) {
-        let mut positions: HashMap<String, usize> = clips.iter()
-            .enumerate()
-            .map(|(index, clip)| (clip.id.clone(), index))
+    // The full cache merge, sorting and disk writes can be CPU/IO intensive
+    // for libraries with thousands of clips. Run that part outside Tauri's
+    // async executor as well.
+    tauri::async_runtime::spawn_blocking(move || {
+        // Keep only thumbnails belonging to the most recent cached clips.
+        let cached_ids: HashSet<String> = clips
+            .iter()
+            .take(MAX_CACHED_THUMBNAILS)
+            .filter(|clip| Path::new(&clip.thumbnail).starts_with(&directory))
+            .map(|clip| clip.id.clone())
             .collect();
-
-        for previous in previous_clips {
-            if let Some(index) = positions.get(&previous.id).copied() {
-                let current = &mut clips[index];
-                current.pinned = previous.pinned;
-                let current_has_local_thumbnail = !current.thumbnail.starts_with("http://")
-                    && !current.thumbnail.starts_with("https://")
-                    && !current.thumbnail.is_empty()
-                    && Path::new(&current.thumbnail).is_file();
-                let previous_has_local_thumbnail = !previous.thumbnail.starts_with("http://")
-                    && !previous.thumbnail.starts_with("https://")
-                    && !previous.thumbnail.is_empty()
-                    && Path::new(&previous.thumbnail).is_file();
-                if previous_has_local_thumbnail && !current_has_local_thumbnail {
-                    current.thumbnail = previous.thumbnail;
+        if let Ok(entries) = std::fs::read_dir(&directory) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let is_thumbnail = path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| ["jpg", "png", "webp"].contains(&extension));
+                let clip_id = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
+                if is_thumbnail && !cached_ids.contains(clip_id) {
+                    let _ = std::fs::remove_file(path);
                 }
-            } else {
-                positions.insert(previous.id.clone(), clips.len());
-                clips.push(previous);
-                // A concurrent insert can shift every cached page boundary.
-                invalidate_from_offset = 0;
             }
         }
-    }
-    clips.sort_by(|left, right| right.created.cmp(&left.created));
 
-    let cache_file = directory.join("clips.json");
-    let serialized = serde_json::to_vec(clips)
-        .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
-    std::fs::write(cache_file, serialized)
-        .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
-    write_medal_cached_count(&directory, clips.len())?;
+        // Merge against the latest on-disk list while holding the write lock.
+        let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        if let Ok(previous_clips) = read_medal_cached_clip_list(&directory) {
+            let mut positions: HashMap<String, usize> = clips.iter()
+                .enumerate()
+                .map(|(index, clip)| (clip.id.clone(), index))
+                .collect();
 
-    // Appending older clips does not change earlier page boundaries. Keep those
-    // pages warm, updating the first two when thumbnail paths were refreshed.
-    let first_invalid_offset = (invalidate_from_offset / PAGE_SIZE) * PAGE_SIZE;
-    for page_offset in (0..first_invalid_offset.min(MAX_CACHED_THUMBNAILS)).step_by(PAGE_SIZE) {
-        let page_path = medal_cached_page_path(&directory, page_offset);
-        if !page_path.is_file() || page_offset >= clips.len() {
-            continue;
+            for previous in previous_clips {
+                if let Some(index) = positions.get(&previous.id).copied() {
+                    let current = &mut clips[index];
+                    current.pinned = previous.pinned;
+                    let current_has_local_thumbnail = !current.thumbnail.starts_with("http://")
+                        && !current.thumbnail.starts_with("https://")
+                        && !current.thumbnail.is_empty()
+                        && Path::new(&current.thumbnail).is_file();
+                    let previous_has_local_thumbnail = !previous.thumbnail.starts_with("http://")
+                        && !previous.thumbnail.starts_with("https://")
+                        && !previous.thumbnail.is_empty()
+                        && Path::new(&previous.thumbnail).is_file();
+                    if previous_has_local_thumbnail && !current_has_local_thumbnail {
+                        current.thumbnail = previous.thumbnail;
+                    }
+                } else {
+                    positions.insert(previous.id.clone(), clips.len());
+                    clips.push(previous);
+                    invalidate_from_offset = 0;
+                }
+            }
         }
-        let page_end = (page_offset + PAGE_SIZE).min(clips.len());
-        if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
-            let _ = std::fs::remove_file(page_path);
-        }
-    }
-    invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
-    let rebuild_from = first_invalid_offset.min(clips.len());
-    for (page_index, page) in clips[rebuild_from..].chunks(PAGE_SIZE).enumerate() {
-        let page_offset = rebuild_from + page_index * PAGE_SIZE;
-        if write_medal_cached_page(&directory, page_offset, page).is_err() {
-            let _ = std::fs::remove_file(medal_cached_page_path(&directory, page_offset));
-        }
-    }
+        clips.sort_by(|left, right| right.created.cmp(&left.created));
 
-    Ok(())
+        let cache_file = directory.join("clips.json");
+        let serialized = serde_json::to_vec(&clips)
+            .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
+        std::fs::write(cache_file, serialized)
+            .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+        write_medal_cached_count(&directory, clips.len())?;
+
+        let first_invalid_offset = (invalidate_from_offset / PAGE_SIZE) * PAGE_SIZE;
+        for page_offset in (0..first_invalid_offset.min(MAX_CACHED_THUMBNAILS)).step_by(PAGE_SIZE) {
+            let page_path = medal_cached_page_path(&directory, page_offset);
+            if !page_path.is_file() || page_offset >= clips.len() {
+                continue;
+            }
+            let page_end = (page_offset + PAGE_SIZE).min(clips.len());
+            if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
+                let _ = std::fs::remove_file(page_path);
+            }
+        }
+        invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
+        let rebuild_from = first_invalid_offset.min(clips.len());
+        for (page_index, page) in clips[rebuild_from..].chunks(PAGE_SIZE).enumerate() {
+            let page_offset = rebuild_from + page_index * PAGE_SIZE;
+            if write_medal_cached_page(&directory, page_offset, page).is_err() {
+                let _ = std::fs::remove_file(medal_cached_page_path(&directory, page_offset));
+            }
+        }
+
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("Enregistrement asynchrone du cache Medal interrompu : {error}"))?
 }
 
 #[tauri::command]
