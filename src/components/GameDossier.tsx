@@ -45,6 +45,7 @@ import {
 import type { Game, GameArtKind, GameAchievementsSummary, GameDetails, GameDiscordRpcKamiArtwork, GameDiscordRpcKamiOption, GameDiscordRpcMode, GameDiscordRpcProfile, FpsOverlayGamePreferences, LauncherPreferences, PrismInstanceDetails, PrismInstanceAsset, PrismInstalledMod, PrismModrinthProject, PrismModpackVersion, PrismServerEntry } from "../types";
 import { api, formatLastPlayed, formatMinutesShort, formatPlaytime, formatSize, resolveImageSrc } from "../lib/tauri";
 import { PLATFORM_LABELS } from "../lib/platforms";
+import { usePlatformInfo } from "../lib/platformInfo";
 import { useI18n } from "../lib/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { sumDaysInWindow } from "./StatsCharts";
@@ -222,6 +223,8 @@ export function GameDossier({
   onRpcKamiOptionChange,
 }: GameDossierProps) {
   const { pick, locale } = useI18n();
+  const platform = usePlatformInfo();
+  const isMacOS = platform?.os === "macos" || (typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac"));
   const [confirmResetFor, setConfirmResetFor] = useState<string | null>(null);
   // Which kind of picture the IGDB gallery is open for (one at a time).
   const [galleryKind, setGalleryKind] = useState<PickerKind | null>(null);
@@ -2386,20 +2389,24 @@ export function GameDossier({
           />
         </div>
         </fieldset>
-        <div className="mt-6 border-t border-white/[0.08] pt-6">
-          <FpsOverlayOptions
-            key={game?.id ?? "no-game"}
-            settings={fpsOverlaySettings}
-            onUpdatePreferences={onUpdateFpsOverlayPreferences}
-            title="Overlay FPS pour ce jeu"
-            scopeLabel={fpsOverlayHasOverride ? "Personnalisation du jeu" : "Hérite des valeurs par défaut"}
-            onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
-          />
-        </div>
-        {game && (
-          <div className="mt-6 border-t border-white/[0.08] pt-6">
-            <FpsBenchmarkPanel key={game.id} games={[game]} scope="game" showOverlayControls={false} onOpenPerformanceSettings={onOpenPerformanceSettings} />
-          </div>
+        {!isMacOS && (
+          <>
+            <div className="mt-6 border-t border-white/[0.08] pt-6">
+              <FpsOverlayOptions
+                key={game?.id ?? "no-game"}
+                settings={fpsOverlaySettings}
+                onUpdatePreferences={onUpdateFpsOverlayPreferences}
+                title="Overlay FPS pour ce jeu"
+                scopeLabel={fpsOverlayHasOverride ? "Personnalisation du jeu" : "Hérite des valeurs par défaut"}
+                onReset={fpsOverlayHasOverride ? onResetFpsOverlayPreferences : undefined}
+              />
+            </div>
+            {game && (
+              <div className="mt-6 border-t border-white/[0.08] pt-6">
+                <FpsBenchmarkPanel key={game.id} games={[game]} scope="game" showOverlayControls={false} onOpenPerformanceSettings={onOpenPerformanceSettings} />
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
