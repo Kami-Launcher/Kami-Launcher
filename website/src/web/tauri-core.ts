@@ -1430,6 +1430,16 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "medal_cached_clips":
       result = demoMedalPage();
       break;
+    case "medal_cached_clips_page": {
+      const offset = Math.max(0, Number(args.offset ?? 0));
+      const page = demoMedalPage(offset);
+      result = {
+        clips: page.clips,
+        nextCacheOffset: page.clips.length === 100 ? offset + page.clips.length : null,
+        nextMedalOffset: page.nextOffset,
+      };
+      break;
+    }
     case "medal_list_clips": {
       result = demoMedalPage(Number(args.offset ?? 0));
       break;
