@@ -771,7 +771,7 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
 
 #[tauri::command]
 pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<MedalCachedClipPage, String> {
-    if offset > 1_000_000 {
+    if offset > 1_000_000 || offset % PAGE_SIZE != 0 {
         return Err("Position de pagination Medal invalide.".into());
     }
 
