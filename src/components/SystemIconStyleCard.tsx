@@ -84,15 +84,6 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const isTray = target === "tray";
   const label = isTray ? pick("Icône du Tray / barre des menus", "Tray / menu bar icon")
     : platform?.os === "macos" ? pick("Icône du Dock", "Dock icon") : pick("Icône de la barre des tâches", "Taskbar icon");
-  const applyStyle = async (nextStyle: SystemIconStyle) => {
-    setBusy(true); setNotice(null);
-    try {
-      const png = await makePng(nextStyle);
-      if (isTray) await api.updateTrayIcon(png, false); else await api.updateAppIcon(png);
-      setNotice({ ok: true, text: pick("Icône mise à jour.", "Icon updated.") });
-    } catch (error) { setNotice({ ok: false, text: String(error) }); }
-    finally { setBusy(false); }
-  };
   useEffect(() => {
     if (!pendingStyle) return;
     const applyId = ++latestApplyIdRef.current;
