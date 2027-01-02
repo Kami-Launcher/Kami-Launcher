@@ -833,8 +833,11 @@ pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<Me
     }
 
     let cached_total = read_medal_cached_count(&directory)?;
-    let next_cache_offset = offset.checked_add(clips.len())
-        .filter(|next_offset| *next_offset < cached_total);
+    let next_cache_offset = if clips.len() == PAGE_SIZE {
+        offset.checked_add(PAGE_SIZE).filter(|next_offset| *next_offset < cached_total)
+    } else {
+        None
+    };
     let next_medal_offset = read_medal_next_offset(&directory, offset.saturating_add(clips.len()))?;
 
     Ok(MedalCachedClipPage {
