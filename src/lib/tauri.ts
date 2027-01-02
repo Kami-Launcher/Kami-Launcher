@@ -639,6 +639,7 @@ export const api = {
   medalOpenLogin: () => invoke<void>("medal_open_login"),
   medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
   medalCachedClipsPage: (offset: number) => invoke<MedalCachedClipPage>("medal_cached_clips_page", { offset }),
+  medalPrepareCachePages: () => invoke<void>("medal_prepare_cache_pages"),
   medalTogglePin: (clipId: string) => invoke<boolean>("medal_toggle_pin", { clipId }),
   medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
   medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
