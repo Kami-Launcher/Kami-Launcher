@@ -60,11 +60,11 @@ function GameDockIcon({
         aria-label={game.name}
         aria-pressed={isSelected}
         title={isVertical(zone) ? game.name : undefined}
-        className={`relative w-9 h-9 rounded-full transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
+        className={`relative w-7 h-7 rounded-full transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
           isSelected ? "gl-nav-selected text-zinc-950" : "text-white/60 hover:text-white hover:bg-white/10"
         }`}
       >
-        {isSelected && <DockSelectionIndicator layoutId="game-dock-pill" />}
+        {isSelected && <DockSelectionIndicator layoutId="game-dock-pill" className="-inset-1" />}
         <div
           className="relative z-10 w-7 h-7 rounded-full overflow-hidden flex items-center justify-center"
           style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
