@@ -62,6 +62,8 @@ async function makePng(style: SystemIconStyle) {
 
 export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const { pick } = useI18n(); const platform = usePlatformInfo();
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   const [stored, setStored] = useLocalPref<SystemIconStyle>(KEYS[target], DEFAULT_STYLE);
   const style = useMemo(() => normalizeSystemIconStyle(stored), [stored]);
   const [pendingStyle, setPendingStyle] = useState<SystemIconStyle | null>(null);
@@ -100,7 +102,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
           if (isTray) await api.updateTrayIcon(png, false);
           else await api.updateAppIcon(png);
           if (applyId === latestApplyIdRef.current) {
-            setNotice({ ok: true, text: pick("Icône mise à jour.", "Icon updated.") });
+            setNotice({ ok: true, text: pickRef.current("Icône mise à jour.", "Icon updated.") });
             setPendingStyle(null);
             setBusy(false);
           }
@@ -114,7 +116,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [pendingStyle, isTray, pick]);
+  }, [pendingStyle, isTray]);
   const resetToDefault = () => updateStyle({ ...DEFAULT_STYLE });
   return <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
     <div><div className="text-xs font-medium text-white/45 uppercase tracking-wider">{label}</div>
