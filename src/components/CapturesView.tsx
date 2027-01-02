@@ -183,6 +183,7 @@ export function CapturesView({
   const medalCacheNextOffsetRef = useRef<number | null>(null);
   const [medalNetworkNextOffset, setMedalNetworkNextOffset] = useState<number | null>(null);
   const medalNetworkNextOffsetRef = useRef<number | null>(null);
+  const medalSearchLoadedRef = useRef(false);
   const [allPageStart, setAllPageStart] = useState(0);
   const [medalPreview, setMedalPreview] = useState<MedalClip | null>(null);
   const [medalStreamUrl, setMedalStreamUrl] = useState<string | null>(null);
@@ -287,7 +288,8 @@ export function CapturesView({
             const refreshedPage = await api.medalCachedClipsPage(0);
             if (!active) return;
             setMedalClipList((current) => mergeLoadedMedalClips(current, refreshedPage.clips));
-            if (medalCacheNextOffsetRef.current === null || medalCacheNextOffsetRef.current <= 100) {
+            if (!medalSearchLoadedRef.current &&
+              (medalCacheNextOffsetRef.current === null || medalCacheNextOffsetRef.current <= 100)) {
               medalCacheNextOffsetRef.current = refreshedPage.nextCacheOffset;
               setMedalCacheNextOffset(refreshedPage.nextCacheOffset);
             }
@@ -316,6 +318,53 @@ export function CapturesView({
       active = false;
     };
   }, [filter, setMedalClipList]);
+
+  useEffect(() => {
+    if (filter !== "all") {
+      medalSearchLoadedRef.current = false;
+      return;
+    }
+
+    const query = searchQuery.trim();
+    let active = true;
+    if (query) {
+      medalSearchLoadedRef.current = true;
+      const timer = window.setTimeout(() => {
+        void (async () => {
+          try {
+            // Search the full local metadata index only when the user asks for it.
+            const cachedPage = await api.medalCachedClips();
+            if (!active) return;
+            setMedalClipList(cachedPage.clips);
+            medalCacheNextOffsetRef.current = null;
+            setMedalCacheNextOffset(null);
+            medalNetworkNextOffsetRef.current = cachedPage.nextOffset;
+            setMedalNetworkNextOffset(cachedPage.nextOffset);
+          } catch (reason) {
+            if (active) setMedalPlaybackError(String(reason));
+          }
+        })();
+      }, 250);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
+    }
+
+    if (!medalSearchLoadedRef.current) return;
+    medalSearchLoadedRef.current = false;
+    void api.medalCachedClipsPage(0).then((cachedPage) => {
+      if (!active) return;
+      setMedalClipList(cachedPage.clips);
+      medalCacheNextOffsetRef.current = cachedPage.nextCacheOffset;
+      setMedalCacheNextOffset(cachedPage.nextCacheOffset);
+      medalNetworkNextOffsetRef.current = cachedPage.nextMedalOffset;
+      setMedalNetworkNextOffset(cachedPage.nextMedalOffset);
+    }).catch((reason) => {
+      if (active) setMedalPlaybackError(String(reason));
+    });
+    return () => { active = false; };
+  }, [filter, searchQuery, setMedalClipList]);
 
   useEffect(() => {
     setAllPageStart(0);
