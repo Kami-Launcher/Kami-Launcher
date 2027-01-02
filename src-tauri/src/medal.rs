@@ -483,6 +483,26 @@ fn medal_cached_page_path(directory: &Path, offset: usize) -> PathBuf {
     directory.join("pages").join(format!("{offset}.json"))
 }
 
+fn write_medal_cached_count(directory: &Path, count: usize) -> Result<(), String> {
+    std::fs::write(directory.join("clip-count.txt"), count.to_string())
+        .map_err(|error| format!("Écriture du nombre de clips Medal impossible : {error}"))
+}
+
+fn read_medal_cached_count(directory: &Path) -> Result<usize, String> {
+    let count_file = directory.join("clip-count.txt");
+    match std::fs::read_to_string(&count_file) {
+        Ok(value) => value.trim().parse::<usize>()
+            .map_err(|error| format!("Nombre de clips Medal invalide : {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Migrate older caches that predate the count manifest.
+            let count = read_medal_cached_clip_list(directory)?.len();
+            write_medal_cached_count(directory, count)?;
+            Ok(count)
+        }
+        Err(error) => Err(format!("Lecture du nombre de clips Medal impossible : {error}")),
+    }
+}
+
 fn invalidate_medal_cached_pages_from(directory: &Path, offset: usize) {
     let pages_directory = directory.join("pages");
     let first_invalid_offset = (offset / PAGE_SIZE) * PAGE_SIZE;
@@ -529,6 +549,7 @@ fn read_medal_cached_clip_slice(directory: &Path, offset: usize) -> Result<Vec<M
     // Migrate or rebuild only the requested page. The startup warmup command
     // prepares all pages before the user opens Captures.
     let all_clips = read_medal_cached_clip_list(directory)?;
+    write_medal_cached_count(directory, all_clips.len())?;
     let clips: Vec<MedalClip> = all_clips.iter().skip(offset).take(PAGE_SIZE).cloned().collect();
     if !clips.is_empty() {
         write_medal_cached_page(directory, offset, &clips)?;
@@ -733,6 +754,7 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut in
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+    write_medal_cached_count(&directory, clips.len())?;
 
     // Appending older clips does not change earlier page boundaries. Keep those
     // pages warm, updating the first two when thumbnail paths were refreshed.
@@ -810,11 +832,9 @@ pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<Me
         }
     }
 
-    let next_cache_offset = if clips.len() == PAGE_SIZE {
-        Some(offset.saturating_add(clips.len()))
-    } else {
-        None
-    };
+    let cached_total = read_medal_cached_count(&directory)?;
+    let next_cache_offset = offset.checked_add(clips.len())
+        .filter(|next_offset| *next_offset < cached_total);
     let next_medal_offset = read_medal_next_offset(&directory, offset.saturating_add(clips.len()))?;
 
     Ok(MedalCachedClipPage {
@@ -833,6 +853,7 @@ pub async fn medal_prepare_cache_pages(app: AppHandle) -> Result<(), String> {
 
     let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let clips = read_medal_cached_clip_list(&directory)?;
+    write_medal_cached_count(&directory, clips.len())?;
     for (page_index, page) in clips.chunks(PAGE_SIZE).enumerate() {
         write_medal_cached_page(&directory, page_index * PAGE_SIZE, page)?;
     }
@@ -844,6 +865,7 @@ pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String>
     let directory = medal_cache_directory(&app)?;
     let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut clips = read_medal_cached_clip_list(&directory)?;
+    write_medal_cached_count(&directory, clips.len())?;
     let next_offset = read_medal_next_offset(&directory, clips.len())?;
     for clip in &mut clips {
         if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
@@ -975,6 +997,7 @@ mod tests {
         assert_eq!(second.len(), 100);
         assert_eq!(third.first().map(|clip| clip.id.as_str()), Some("clip-200"));
         assert_eq!(third.len(), 5);
+        assert_eq!(read_medal_cached_count(&directory).unwrap(), 205);
         assert!(medal_cached_page_path(&directory, 0).is_file());
         assert!(medal_cached_page_path(&directory, 100).is_file());
         assert!(medal_cached_page_path(&directory, 200).is_file());
