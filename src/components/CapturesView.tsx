@@ -92,7 +92,7 @@ function mergeLoadedMedalClips(existing: MedalClip[], incoming: MedalClip[]): Me
       ...current,
       ...clip,
       pinned: current.pinned,
-      thumbnail: cachedThumbnail ?? clip.thumbnail ?? current.thumbnail,
+      thumbnail: cachedThumbnail ?? (clip.thumbnail || current.thumbnail),
     });
   }
   return [...merged.values()].sort((a, b) => Number(b.created) - Number(a.created));
@@ -307,7 +307,6 @@ export function CapturesView({
           const cachedPage = await api.medalCachedClips();
           if (!active) return;
           setMedalClipList(cachedPage.clips);
-          medalCacheNextOffsetRef.current = null;
           medalCacheNextOffsetRef.current = null;
           setMedalCacheNextOffset(null);
           medalNetworkNextOffsetRef.current = null;
@@ -1294,7 +1293,11 @@ export function CapturesView({
                         onClick={async () => {
                           const nextStart = allPageStart + 100;
                           await loadMedalClipsThrough(nextStart + 100);
-                          const availableCount = filtered.length + medalClipsRef.current.length;
+                          const query = searchQuery.trim().toLocaleLowerCase();
+                          const matchingMedalCount = medalClipsRef.current.filter((clip) =>
+                            !query || `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query)
+                          ).length;
+                          const availableCount = filtered.length + matchingMedalCount;
                           if (availableCount > nextStart) setAllPageStart(nextStart);
                         }}
                         disabled={loadingMoreMedal || (allPageStart + 100 >= allMedia.length && medalCacheNextOffset === null && medalNetworkNextOffset === null)}
