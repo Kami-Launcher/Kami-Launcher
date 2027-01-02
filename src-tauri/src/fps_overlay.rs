@@ -324,7 +324,13 @@ fn set_fps_stats_overlay_visible_on_main(
 
 /// Apply an overlay visibility change on Tauri's main thread.
 pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<bool, String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, visible);\n        return Ok(false);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (sender, receiver) = std::sync::mpsc::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
         let result = set_fps_stats_overlay_visible_on_main(&callback_app, visible);
@@ -335,15 +341,23 @@ pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<b
     receiver
         .recv_timeout(std::time::Duration::from_secs(8))
         .map_err(|error| format!("Aucune réponse du thread principal pour l’overlay FPS : {error}"))?
+    }
 }
 
 #[tauri::command]
 pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
-    let visible = app
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;\n        return Ok(false);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let visible = app
         .get_webview_window(WINDOW_LABEL)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false);
     set_fps_stats_overlay_visible(&app, !visible)
+    }
 }
 
 #[tauri::command]
@@ -351,7 +365,13 @@ pub fn set_fps_stats_overlay_interaction_active(
     app: AppHandle,
     active: bool,
 ) -> Result<(), String> {
-    set_interaction_active(active);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, active);\n        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        set_interaction_active(active);
     let capture_input = active || is_control_pressed();
 
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -371,6 +391,7 @@ pub fn set_fps_stats_overlay_interaction_active(
     receiver
         .recv_timeout(std::time::Duration::from_secs(8))
         .map_err(|error| format!("Aucune réponse du thread principal pour l’interaction : {error}"))?
+    }
 }
 
 #[tauri::command]
@@ -381,7 +402,13 @@ pub fn update_fps_stats_overlay_bounds(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    set_base_content_size(width, height);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, x, y, width, height);\n        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        set_base_content_size(width, height);
     let (width, height) = base_content_size();
 
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -411,11 +438,18 @@ pub fn update_fps_stats_overlay_bounds(
     receiver
         .recv_timeout(std::time::Duration::from_secs(8))
         .map_err(|error| format!("Aucune réponse du thread principal pour la géométrie : {error}"))?
+    }
 }
 
 #[tauri::command]
 pub fn save_fps_stats_overlay_bounds(app: AppHandle) -> Result<(), String> {
-    let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;\n        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         set_interaction_active(false);
         return Ok(());
     };
@@ -442,11 +476,19 @@ pub fn save_fps_stats_overlay_bounds(app: AppHandle) -> Result<(), String> {
     });
 
     save_result
+    }
 }
 
 #[tauri::command]
 pub fn is_fps_stats_overlay_visible(app: AppHandle) -> bool {
-    app.get_webview_window(WINDOW_LABEL)
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;\n        return false;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.get_webview_window(WINDOW_LABEL)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false)
+    }
 }
