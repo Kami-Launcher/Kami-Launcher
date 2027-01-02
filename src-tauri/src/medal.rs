@@ -921,6 +921,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn legacy_medal_cache_is_split_into_reusable_100_clip_pages() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "kami-medal-cache-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+
+        let clips: Vec<MedalClip> = (0..205)
+            .map(|index| stored_clip(&format!("clip-{index}"), &format!("Clip {index}")))
+            .collect();
+        std::fs::write(directory.join("clips.json"), serde_json::to_vec(&clips).unwrap()).unwrap();
+
+        let first = read_medal_cached_clip_slice(&directory, 0).unwrap();
+        let second = read_medal_cached_clip_slice(&directory, 100).unwrap();
+        let third = read_medal_cached_clip_slice(&directory, 200).unwrap();
+
+        assert_eq!(first.len(), 100);
+        assert_eq!(second.first().map(|clip| clip.id.as_str()), Some("clip-100"));
+        assert_eq!(second.len(), 100);
+        assert_eq!(third.first().map(|clip| clip.id.as_str()), Some("clip-200"));
+        assert_eq!(third.len(), 5);
+        assert!(medal_cached_page_path(&directory, 0).is_file());
+        assert!(medal_cached_page_path(&directory, 100).is_file());
+        assert!(medal_cached_page_path(&directory, 200).is_file());
+
+        invalidate_medal_cached_pages_from(&directory, 150);
+        assert!(medal_cached_page_path(&directory, 0).is_file());
+        assert!(!medal_cached_page_path(&directory, 100).exists());
+        assert!(!medal_cached_page_path(&directory, 200).exists());
+
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
     fn sample_clip(owner_id: &str, privacy: i64, has_access: bool) -> Value {
         json!({
             "contentId": "clip_123",
