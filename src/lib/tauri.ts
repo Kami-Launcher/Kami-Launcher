@@ -133,6 +133,8 @@ export interface MedalClipPage {
 
 export interface MedalCachedClipPage {
   clips: MedalClip[];
+  /** Total number of Medal clips known to the local cache, not the current page size. */
+  totalCount: number;
   nextCacheOffset: number | null;
   nextMedalOffset: number | null;
 }
