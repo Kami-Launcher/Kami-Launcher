@@ -131,6 +131,12 @@ export interface MedalClipPage {
   nextOffset: number | null;
 }
 
+export interface MedalCachedClipPage {
+  clips: MedalClip[];
+  nextCacheOffset: number | null;
+  nextMedalOffset: number | null;
+}
+
 export interface FpsBenchmarkProcess {
   pid: number;
   name: string;
@@ -632,6 +638,7 @@ export const api = {
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   medalOpenLogin: () => invoke<void>("medal_open_login"),
   medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
+  medalCachedClipsPage: (offset: number) => invoke<MedalCachedClipPage>("medal_cached_clips_page", { offset }),
   medalTogglePin: (clipId: string) => invoke<boolean>("medal_toggle_pin", { clipId }),
   medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
   medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
