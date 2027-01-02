@@ -5,6 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { shortcutPreviewUrl, type ShortcutStyle } from "../lib/shortcutIcon";
 import { DiscordRpcPreview } from "./DiscordRpcPreview";
 import { api } from "../lib/tauri";
+import { getDiscordRpcCoverUrl, getDiscordRpcIconUrl } from "../lib/discordRpcArtwork";
 
 type RpcArtworkTheme = "dark" | "light";
 type ArtworkVariant = { file: string; size: number; style: ShortcutStyle; label: string; background: "solid" | "transparent" };
@@ -37,6 +38,8 @@ export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onNav
   const [overrideSettings, setOverrideSettings] = useState(settings);
   useEffect(() => setOverrideSettings(settings), [settings]);
   const variants = useMemo(() => [...Object.values(LAUNCHER_ARTWORK), ...Object.values(SMALL_ARTWORK)], []);
+  const gameCoverUrl = game ? getDiscordRpcCoverUrl(game, settings.custom_covers?.[game.id]) : undefined;
+  const gameIconUrl = game ? getDiscordRpcIconUrl(game, settings.custom_icons?.[game.id]) : undefined;
   const previews = useMemo(() => Object.fromEntries(variants.map(v => [v.file, shortcutPreviewUrl(v.style, v.size)])) as Record<string, string>, [variants]);
 
   useEffect(() => {
@@ -107,7 +110,7 @@ export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onNav
             </div>
             <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => {})}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => {})}</div></div>
             <div className="flex flex-col gap-2 opacity-40 pointer-events-none"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => {})}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => {})}<p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div></div>
-            {game && <div className="opacity-40 pointer-events-none rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
+            {game && <div className="opacity-40 pointer-events-none rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} gameCoverUrl={gameCoverUrl} gameIconUrl={gameIconUrl} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
             <button type="button" onClick={onNavigateDiscordRpc} className="w-fit text-xs text-white/80 underline underline-offset-4 hover:text-white">{pick("Aller au switch Discord RPC", "Go to Discord RPC switch")}</button>
           </div>}
         </div>
@@ -119,7 +122,7 @@ export function DiscordRpcAppearanceCard({ settings, game, games, enabled, onNav
       </div>
       <div className="flex flex-col gap-2"><div className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Grande image du launcher", "Launcher large image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(LAUNCHER_ARTWORK.dark, launcherTheme === "dark", () => void applyAppearance("dark", smallImageTheme, artwork))}{artworkTile(LAUNCHER_ARTWORK.light, launcherTheme === "light", () => void applyAppearance("light", smallImageTheme, artwork))}</div></div>
       <div className="flex flex-col gap-2"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{pick("Petite image transparente", "Transparent small image")}</div><div className="grid gap-3 sm:grid-cols-2">{artworkTile(SMALL_ARTWORK.dark, smallImageTheme === "dark", () => void applyAppearance(launcherTheme, "dark", artwork))}{artworkTile(SMALL_ARTWORK.light, smallImageTheme === "light", () => void applyAppearance(launcherTheme, "light", artwork))}</div><p className="text-[10px] text-white/40">{pick("La petite image est affichée uniquement avec une jaquette automatique ou lorsqu’un profil RPC personnalisé fournit sa propre image.", "The small image is only shown with an automatic game cover or when a custom RPC profile supplies its own image.")}</p></div>
-      {game && <div className="rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
+      {game && <div className="rounded-xl border border-white/10 bg-black/20 p-3"><div className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white/50">{pick("Aperçu Discord · EXEMPLE", "Discord preview · EXAMPLE")}</div><DiscordRpcPreview game={game} gameCoverUrl={gameCoverUrl} gameIconUrl={gameIconUrl} mode="kami" kamiArtwork={artwork} launcherTheme={launcherTheme} smallImageTheme={smallImageTheme} /></div>}
       {notice && <p className="text-xs text-white/70">{notice}</p>}
       <div className="rounded-xl border border-white/10 bg-black/15 p-3">
         <button type="button" onClick={() => setOverridesOpen(v => !v)} className="flex w-full items-center justify-between text-left text-xs font-semibold text-white/75"><span>{pick("Jeux avec un override", "Games with overrides")} ({overrideIds.length})</span><span>{overridesOpen ? "−" : "+"}</span></button>
