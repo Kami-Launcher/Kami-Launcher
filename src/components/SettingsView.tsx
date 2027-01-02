@@ -1315,6 +1315,7 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const isMacOS = platform?.os === "macos" || (typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac"));
   const showUpdateReleaseNotes = async () => {
     const update = aboutUpdate ?? availableUpdate;
     if (!update) return;
@@ -4942,19 +4943,23 @@ export function SettingsView({
                   </div>
 )}
                 </div>
-                <FpsOverlayOptions
-                  settings={settings}
-                  onUpdatePreferences={onUpdatePreferences}
-                  title="Paramètres par défaut de l’overlay FPS"
-                  scopeLabel="Valeurs par défaut"
-                  expandedByDefault
-                />
-                <div
-                  id="fps-benchmark-settings-target"
-                  className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
-                >
-                  <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
-                </div>
+                {!isMacOS && (
+                  <>
+                    <FpsOverlayOptions
+                      settings={settings}
+                      onUpdatePreferences={onUpdatePreferences}
+                      title="Paramètres par défaut de l’overlay FPS"
+                      scopeLabel="Valeurs par défaut"
+                      expandedByDefault
+                    />
+                    <div
+                      id="fps-benchmark-settings-target"
+                      className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
+                    >
+                      <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
