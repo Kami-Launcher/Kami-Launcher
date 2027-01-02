@@ -795,36 +795,40 @@ async fn persist_medal_cache(app: &AppHandle, mut clips: Vec<MedalClip>, mut inv
 }
 
 #[tauri::command]
-pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String> {
+pub async fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String> {
     if clip_id.is_empty() || !clip_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err("Identifiant de clip Medal invalide.".into());
     }
 
-    let directory = medal_cache_directory(&app)?;
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
-    let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    let mut clips = read_medal_cached_clip_list(&directory)?;
-    let clip_index = clips.iter().position(|clip| clip.id == clip_id)
-        .ok_or_else(|| "Ce clip Medal n'est pas présent dans le cache local. Synchronise d'abord tes clips.".to_string())?;
-    clips[clip_index].pinned = !clips[clip_index].pinned;
-    let pinned = clips[clip_index].pinned;
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = medal_cache_directory(&app)?;
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+        let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let mut clips = read_medal_cached_clip_list(&directory)?;
+        let clip_index = clips.iter().position(|clip| clip.id == clip_id)
+            .ok_or_else(|| "Ce clip Medal n'est pas présent dans le cache local. Synchronise d'abord tes clips.".to_string())?;
+        clips[clip_index].pinned = !clips[clip_index].pinned;
+        let pinned = clips[clip_index].pinned;
 
-    let serialized = serde_json::to_vec(&clips)
-        .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
-    let cache_file = directory.join("clips.json");
-    std::fs::write(cache_file, serialized)
-        .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
-    let page_offset = (clip_index / PAGE_SIZE) * PAGE_SIZE;
-    let page_path = medal_cached_page_path(&directory, page_offset);
-    if page_path.is_file() {
-        let page_end = (page_offset + PAGE_SIZE).min(clips.len());
-        if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
-            let _ = std::fs::remove_file(page_path);
+        let serialized = serde_json::to_vec(&clips)
+            .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
+        let cache_file = directory.join("clips.json");
+        std::fs::write(cache_file, serialized)
+            .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+        let page_offset = (clip_index / PAGE_SIZE) * PAGE_SIZE;
+        let page_path = medal_cached_page_path(&directory, page_offset);
+        if page_path.is_file() {
+            let page_end = (page_offset + PAGE_SIZE).min(clips.len());
+            if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
+                let _ = std::fs::remove_file(page_path);
+            }
         }
-    }
 
-    Ok(pinned)
+        Ok(pinned)
+    })
+    .await
+    .map_err(|error| format!("Mise à jour asynchrone de l'épingle Medal interrompue : {error}"))?
 }
 
 #[tauri::command]
