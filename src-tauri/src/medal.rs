@@ -507,6 +507,11 @@ fn write_medal_cached_page(directory: &Path, offset: usize, clips: &[MedalClip])
         .map_err(|error| format!("Sérialisation d'une page Medal impossible : {error}"))?;
     std::fs::write(&temporary_path, serialized)
         .map_err(|error| format!("Écriture d'une page Medal impossible : {error}"))?;
+    // Windows does not replace an existing destination with rename().
+    if path.exists() {
+        std::fs::remove_file(&path)
+            .map_err(|error| format!("Remplacement d'une page Medal impossible : {error}"))?;
+    }
     std::fs::rename(&temporary_path, &path)
         .map_err(|error| format!("Validation d'une page Medal impossible : {error}"))?;
     Ok(())
