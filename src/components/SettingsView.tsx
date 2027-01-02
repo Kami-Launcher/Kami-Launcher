@@ -1452,18 +1452,20 @@ export function SettingsView({
     discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames,
   ]);
   const lastDiscordSettingsSignatureRef = useRef(discordSettingsSignature);
-  const discordSaveVersionRef = useRef(0);
+  const currentDiscordSettingsSignatureRef = useRef(discordSettingsSignature);
+  currentDiscordSettingsSignatureRef.current = discordSettingsSignature;
+  const discordSaveCountRef = useRef(0);
   const discordSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (discordSettingsSignature === lastDiscordSettingsSignatureRef.current) return;
-    const saveVersion = ++discordSaveVersionRef.current;
     const [enabled, clientId, savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds] =
       JSON.parse(discordSettingsSignature) as [boolean, string, string, boolean, boolean, string[]];
     const snapshot = { enabled, clientId, webhookUrl: savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds };
     const timer = window.setTimeout(() => {
-      if (saveVersion !== discordSaveVersionRef.current) return;
+      if (currentDiscordSettingsSignatureRef.current !== discordSettingsSignature) return;
       lastDiscordSettingsSignatureRef.current = discordSettingsSignature;
+      discordSaveCountRef.current += 1;
       setSavingDiscord(true);
       setDiscordSaveError(null);
       discordSaveQueueRef.current = discordSaveQueueRef.current
@@ -1479,18 +1481,19 @@ export function SettingsView({
           );
           try {
             const status = await api.getDiscordRpcStatus();
-            if (saveVersion === discordSaveVersionRef.current) setRpcStatus(status);
+            if (currentDiscordSettingsSignatureRef.current === discordSettingsSignature) setRpcStatus(status);
           } catch {
             // The settings are already saved; a status refresh failure must not mark the save as failed.
           }
         })
         .catch((error) => {
-          if (saveVersion === discordSaveVersionRef.current) {
+          if (currentDiscordSettingsSignatureRef.current === discordSettingsSignature) {
             setDiscordSaveError(String(error));
           }
         })
         .finally(() => {
-          if (saveVersion === discordSaveVersionRef.current) setSavingDiscord(false);
+          discordSaveCountRef.current = Math.max(0, discordSaveCountRef.current - 1);
+          if (discordSaveCountRef.current === 0) setSavingDiscord(false);
         });
     }, 500);
     return () => window.clearTimeout(timer);
