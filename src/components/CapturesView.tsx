@@ -533,6 +533,7 @@ export function CapturesView({
 
         if (cacheOffset !== null) {
           const cachedPage = await api.medalCachedClipsPage(cacheOffset);
+          setMedalTotalCount(cachedPage.totalCount);
           remoteOffset = cachedPage.nextMedalOffset;
           if (cachedPage.clips.length > 0) {
             loaded = mergeLoadedMedalClips(loaded, cachedPage.clips);
@@ -558,6 +559,8 @@ export function CapturesView({
         const nextPage = await api.medalListClips(requestedOffset);
         loaded = mergeLoadedMedalClips(loaded, nextPage.clips);
         setMedalClipList(loaded);
+        const updatedCachePage = await api.medalCachedClipsPage(0);
+        setMedalTotalCount(updatedCachePage.totalCount);
         remoteOffset = nextPage.nextOffset;
         cacheOffset = null;
         medalCacheNextOffsetRef.current = null;
