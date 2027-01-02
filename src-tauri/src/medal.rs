@@ -634,7 +634,7 @@ async fn download_medal_thumbnail(
     Some(path.to_string_lossy().into_owned())
 }
 
-async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip], invalidate_from_offset: usize) -> Result<(), String> {
+async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut invalidate_from_offset: usize) -> Result<(), String> {
     let directory = medal_cache_directory(app)?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
@@ -697,20 +697,40 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip], invalidat
         }
     }
 
-    // A pin may have changed while thumbnails were downloading. Merge the latest
-    // locally persisted pin flags before writing so refreshes never undo user pins.
+    // Merge against the latest on-disk list while holding the write lock. A
+    // concurrent recent-sync or older-page request may have added clips after
+    // this operation first read the cache; never let the later writer erase them.
     let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     if let Ok(previous_clips) = read_medal_cached_clip_list(&directory) {
-        let previous_pins: HashMap<String, bool> = previous_clips
-            .into_iter()
-            .map(|clip| (clip.id, clip.pinned))
+        let mut positions: HashMap<String, usize> = clips.iter()
+            .enumerate()
+            .map(|(index, clip)| (clip.id.clone(), index))
             .collect();
-        for clip in clips.iter_mut() {
-            if let Some(pinned) = previous_pins.get(&clip.id) {
-                clip.pinned = *pinned;
+
+        for previous in previous_clips {
+            if let Some(index) = positions.get(&previous.id).copied() {
+                let current = &mut clips[index];
+                current.pinned = previous.pinned;
+                let current_has_local_thumbnail = !current.thumbnail.starts_with("http://")
+                    && !current.thumbnail.starts_with("https://")
+                    && !current.thumbnail.is_empty()
+                    && Path::new(&current.thumbnail).is_file();
+                let previous_has_local_thumbnail = !previous.thumbnail.starts_with("http://")
+                    && !previous.thumbnail.starts_with("https://")
+                    && !previous.thumbnail.is_empty()
+                    && Path::new(&previous.thumbnail).is_file();
+                if previous_has_local_thumbnail && !current_has_local_thumbnail {
+                    current.thumbnail = previous.thumbnail;
+                }
+            } else {
+                positions.insert(previous.id.clone(), clips.len());
+                clips.push(previous);
+                // A concurrent insert can shift every cached page boundary.
+                invalidate_from_offset = 0;
             }
         }
     }
+    clips.sort_by(|left, right| right.created.cmp(&left.created));
 
     let cache_file = directory.join("clips.json");
     let serialized = serde_json::to_vec(clips)
