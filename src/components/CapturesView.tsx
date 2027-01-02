@@ -1285,7 +1285,9 @@ export function CapturesView({
                       <button
                         type="button"
                         onClick={async () => {
-                          const nextStart = allPageStart + 100;
+                          // If a cached Medal page contains fewer than 100 visible entries,
+                          // continue from the actual end instead of skipping the gap.
+                          const nextStart = Math.min(allPageStart + 100, allMedia.length);
                           await loadMedalClipsThrough(nextStart + 100);
                           const query = searchQuery.trim().toLocaleLowerCase();
                           const matchingMedalCount = medalClipsRef.current.filter((clip) =>
