@@ -1,7 +1,5 @@
 use reqwest::Client;
-use serde::de::{IgnoredAny, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
-use std::fmt;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -53,39 +51,6 @@ pub struct MedalCachedClipPage {
     pub clips: Vec<MedalClip>,
     pub next_cache_offset: Option<usize>,
     pub next_medal_offset: Option<usize>,
-}
-
-struct MedalClipSliceVisitor {
-    skip: usize,
-    take: usize,
-}
-
-impl<'de> Visitor<'de> for MedalClipSliceVisitor {
-    type Value = Vec<MedalClip>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a list of cached Medal clips")
-    }
-
-    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
-    where
-        A: SeqAccess<'de>,
-    {
-        for _ in 0..self.skip {
-            if sequence.next_element::<IgnoredAny>()?.is_none() {
-                return Ok(Vec::new());
-            }
-        }
-
-        let mut clips = Vec::with_capacity(self.take);
-        for _ in 0..self.take {
-            match sequence.next_element::<MedalClip>()? {
-                Some(clip) => clips.push(clip),
-                None => break,
-            }
-        }
-        Ok(clips)
-    }
 }
 
 #[tauri::command]
@@ -349,6 +314,7 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
     let directory = medal_cache_directory(&app)?;
     // A damaged local cache must not prevent a successful Medal page from loading.
     let mut all_clips = read_medal_cached_clip_list(&directory).unwrap_or_default();
+    let cache_len_before_page = all_clips.len();
     let cached_offset = read_medal_next_offset(&directory, all_clips.len())
         .unwrap_or(Some(all_clips.len()));
     let mut known_ids: HashSet<String> = all_clips.iter().map(|clip| clip.id.clone()).collect();
@@ -368,7 +334,7 @@ pub async fn medal_list_clips(app: AppHandle, offset: usize) -> Result<MedalClip
 
     // Cache the accumulated metadata and thumbnails, but never block clip display on cache errors.
     // Advance the persisted cursor only after the cache is safely written.
-    if persist_medal_cache(&app, &mut all_clips).await.is_ok() {
+    if persist_medal_cache(&app, &mut all_clips, cache_len_before_page).await.is_ok() {
         let _ = write_medal_next_offset(&directory, saved_offset);
     }
 
@@ -494,7 +460,7 @@ pub async fn medal_sync_recent_clips(app: AppHandle, pages: u32) -> Result<Medal
     };
 
     merge_recent_medal_clips(&mut all_clips, recent_clips.clone());
-    persist_medal_cache(&app, &mut all_clips).await?;
+    persist_medal_cache(&app, &mut all_clips, 0).await?;
     write_medal_next_offset(&directory, next_offset)?;
 
     Ok(MedalClipPage {
@@ -517,9 +483,18 @@ fn medal_cached_page_path(directory: &Path, offset: usize) -> PathBuf {
     directory.join("pages").join(format!("{offset}.json"))
 }
 
-fn invalidate_medal_cached_pages(directory: &Path) {
+fn invalidate_medal_cached_pages_from(directory: &Path, offset: usize) {
     let pages_directory = directory.join("pages");
-    let _ = std::fs::remove_dir_all(pages_directory);
+    let first_invalid_offset = (offset / PAGE_SIZE) * PAGE_SIZE;
+    let Ok(entries) = std::fs::read_dir(pages_directory) else { return; };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let page_offset = path.file_stem().and_then(|value| value.to_str())
+            .and_then(|value| value.parse::<usize>().ok());
+        if page_offset.is_some_and(|value| value >= first_invalid_offset) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn write_medal_cached_page(directory: &Path, offset: usize, clips: &[MedalClip]) -> Result<(), String> {
@@ -546,22 +521,18 @@ fn read_medal_cached_clip_slice(directory: &Path, offset: usize) -> Result<Vec<M
         let _ = std::fs::remove_file(&page_path);
     }
 
-    let cache_file = directory.join("clips.json");
-    let file = match std::fs::File::open(cache_file) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("Lecture du cache Medal impossible : {error}")),
-    };
+    // Migrate the legacy single-file cache once, then keep every 100-clip page
+    // on disk so later openings and page changes only deserialize the visible slice.
+    let all_clips = read_medal_cached_clip_list(directory)?;
+    for (page_index, page) in all_clips.chunks(PAGE_SIZE).enumerate() {
+        let page_offset = page_index * PAGE_SIZE;
+        let cached_path = medal_cached_page_path(directory, page_offset);
+        if !cached_path.is_file() {
+            write_medal_cached_page(directory, page_offset, page)?;
+        }
+    }
 
-    // Stream from disk and stop parsing as soon as the requested page is read.
-    // IgnoredAny skips older records without allocating MedalClip structs for them.
-    let reader = std::io::BufReader::new(file);
-    let mut deserializer = serde_json::Deserializer::from_reader(reader);
-    let clips = deserializer
-        .deserialize_seq(MedalClipSliceVisitor { skip: offset, take: PAGE_SIZE })
-        .map_err(|error| format!("Cache Medal illisible : {error}"))?;
-    write_medal_cached_page(directory, offset, &clips)?;
-    Ok(clips)
+    Ok(all_clips.iter().skip(offset).take(PAGE_SIZE).cloned().collect())
 }
 
 fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Option<usize>, String> {
@@ -658,7 +629,7 @@ async fn download_medal_thumbnail(
     Some(path.to_string_lossy().into_owned())
 }
 
-async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result<(), String> {
+async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip], invalidate_from_offset: usize) -> Result<(), String> {
     let directory = medal_cache_directory(app)?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
@@ -741,7 +712,7 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
-    invalidate_medal_cached_pages(&directory);
+    invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
 
     Ok(())
 }
@@ -757,17 +728,22 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
         .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
     let _write_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut clips = read_medal_cached_clip_list(&directory)?;
-    let clip = clips.iter_mut().find(|clip| clip.id == clip_id)
+    let clip_index = clips.iter().position(|clip| clip.id == clip_id)
         .ok_or_else(|| "Ce clip Medal n'est pas présent dans le cache local. Synchronise d'abord tes clips.".to_string())?;
-    clip.pinned = !clip.pinned;
-    let pinned = clip.pinned;
+    clips[clip_index].pinned = !clips[clip_index].pinned;
+    let pinned = clips[clip_index].pinned;
 
     let serialized = serde_json::to_vec(&clips)
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
     let cache_file = directory.join("clips.json");
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
-    invalidate_medal_cached_pages(&directory);
+    let page_offset = (clip_index / PAGE_SIZE) * PAGE_SIZE;
+    let page_path = medal_cached_page_path(&directory, page_offset);
+    if page_path.is_file() {
+        let page_end = (page_offset + PAGE_SIZE).min(clips.len());
+        write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end])?;
+    }
 
     Ok(pinned)
 }
