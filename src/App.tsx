@@ -1461,18 +1461,11 @@ export default function App() {
     try {
       const updated = await api.updateDiscordSettings(enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds);
       setSettings(updated);
-      showToast(
-        pick(
-          "Paramètres Discord enregistrés",
-          "Discord settings saved",
-          "Ajustes de Discord guardados",
-          "Discord-Einstellungen gespeichert"
-        )
-      );
     } catch (err) {
       showToast(
         `${pick("Erreur Discord", "Discord error", "Error de Discord", "Discord-Fehler")}: ${String(err)}`
       );
+      throw err;
     }
   };
 
