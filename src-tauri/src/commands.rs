@@ -2491,6 +2491,44 @@ pub fn sync_discord_rpc_cover_urls(
 }
 
 #[tauri::command]
+pub fn sync_discord_rpc_icon_urls(
+    app: AppHandle,
+    icon_urls: HashMap<String, String>,
+) -> Result<(), String> {
+    if icon_urls.len() > 10_000 {
+        return Err("Trop d’icônes Discord RPC à synchroniser.".to_string());
+    }
+
+    let mut resolved = HashMap::with_capacity(icon_urls.len());
+    for (game_id, url) in icon_urls {
+        let clean_id = game_id.trim();
+        let clean_url = url.trim();
+        if clean_id.is_empty() || clean_id.len() > 256 {
+            return Err("Identifiant de jeu invalide pour l’icône Discord RPC.".to_string());
+        }
+        if clean_url.is_empty() {
+            continue;
+        }
+        if clean_url.len() > 2048 {
+            return Err("URL d’icône Discord RPC trop longue.".to_string());
+        }
+        let parsed = reqwest::Url::parse(clean_url)
+            .map_err(|_| "URL d’icône Discord RPC invalide.".to_string())?;
+        if parsed.scheme() != "https" || parsed.host_str().is_none() {
+            return Err("Les icônes Discord RPC doivent utiliser une URL HTTPS publique.".to_string());
+        }
+        resolved.insert(clean_id.to_string(), clean_url.to_string());
+    }
+
+    let mut settings = load_settings(&app);
+    if settings.game_discord_rpc_icon_urls == resolved {
+        return Ok(());
+    }
+    settings.game_discord_rpc_icon_urls = resolved;
+    save_settings_to_disk(&app, &settings)
+}
+
+#[tauri::command]
 pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String> {
     let mut settings = load_settings(&app);
     settings.custom_games.retain(|g| g.id != game_id);
@@ -2500,6 +2538,7 @@ pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String>
     settings.game_discord_rpc_launcher_themes.remove(&game_id);
     settings.game_discord_rpc_small_image_themes.remove(&game_id);
     settings.game_discord_rpc_cover_urls.remove(&game_id);
+    settings.game_discord_rpc_icon_urls.remove(&game_id);
     settings.favorites.retain(|id| id != &game_id);
     save_settings_to_disk(&app, &settings)
 }
@@ -5642,7 +5681,7 @@ pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
         .map_err(|e| format!("Client HTTP erreur: {e}"))?;
 
     let resp = client
-        .get("https://api.github.com/repos/LeNomade75/Kami-Launcher/releases/latest")
+        .get("https://api.github.com/repos/Kami-Launcher/Kami-Launcher/releases/latest")
         .header("User-Agent", format!("KamiLauncher/{current_version}"))
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -5679,13 +5718,65 @@ pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
     })
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ReleaseNoteEntry {
+    pub tag_name: String,
+    pub name: String,
+    pub published_at: Option<String>,
+    pub html_url: String,
+    pub body: String,
+}
+
+#[tauri::command]
+pub async fn get_release_notes() -> Result<Vec<ReleaseNoteEntry>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|error| format!("Client HTTP erreur: {error}"))?;
+
+    let response = client
+        .get("https://api.github.com/repos/Kami-Launcher/Kami-Launcher/releases?per_page=30")
+        .header("User-Agent", "KamiLauncher-ReleaseNotes")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|error| format!("Chargement des notes de version impossible: {error}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!("GitHub API HTTP {}", response.status()));
+    }
+
+    let releases: Vec<serde_json::Value> = response
+        .json()
+        .await
+        .map_err(|error| format!("Réponse des versions invalide: {error}"))?;
+
+    Ok(releases.into_iter().filter_map(|release| {
+        // Draft and prerelease entries are not part of the public stable release history.
+        if release.get("draft").and_then(serde_json::Value::as_bool).unwrap_or(true)
+            || release.get("prerelease").and_then(serde_json::Value::as_bool).unwrap_or(false) {
+            return None;
+        }
+        Some(ReleaseNoteEntry {
+            tag_name: release.get("tag_name")?.as_str()?.to_string(),
+            name: release.get("name").and_then(serde_json::Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| release.get("tag_name").and_then(serde_json::Value::as_str).unwrap_or("Release"))
+                .to_string(),
+            published_at: release.get("published_at").and_then(serde_json::Value::as_str).map(str::to_string),
+            html_url: release.get("html_url")?.as_str()?.to_string(),
+            body: release.get("body").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+        })
+    }).collect())
+}
+
 #[tauri::command]
 pub async fn download_and_install_update(app: AppHandle, url: String, filename: String) -> Result<String, String> {
     let parsed_url = reqwest::Url::parse(&url)
         .map_err(|_| "URL de mise à jour invalide.".to_string())?;
     let allowed_initial_url = parsed_url.scheme() == "https"
         && parsed_url.host_str() == Some("github.com")
-        && parsed_url.path().starts_with("/LeNomade75/Kami-Launcher/releases/download/");
+        && parsed_url.path().starts_with("/Kami-Launcher/Kami-Launcher/releases/download/");
     if !allowed_initial_url {
         return Err("La mise à jour doit provenir des releases HTTPS officielles de Kami Launcher.".to_string());
     }

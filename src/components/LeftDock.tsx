@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { motion } from "framer-motion";
+import { DockSelectionIndicator } from "./DockSelectionIndicator";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Activity, Compass, Cpu, Dices, GripHorizontal, GripVertical, LayoutGrid, Maximize, Palette, Play, RotateCw, Save, SlidersHorizontal, SunMoon, Gauge } from "lucide-react";
 import type { ViewMode } from "../types";
@@ -217,13 +217,7 @@ export function LeftDock({
                       isActive ? "gl-nav-selected text-zinc-950" : "text-white/60 hover:text-white hover:bg-white/10"
                     }`}
                   >
-                    {isActive && (
-                      <motion.span
-                        layoutId="left-dock-pill"
-                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                        className="gl-nav-selection absolute inset-0 rounded-full bg-white shadow-sm"
-                      />
-                    )}
+                    {isActive && <DockSelectionIndicator layoutId="left-dock-pill" />}
                     <Icon className="relative z-10 w-[18px] h-[18px]" strokeWidth={1.75} />
                   </button>
                 );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Gamepad2, GripHorizontal, GripVertical, LayoutGrid } from "lucide-react";
 import type { Game } from "../types";
@@ -12,6 +12,7 @@ import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
 import { useIconStyle } from "../lib/iconStyle";
 import { RoundIconImage } from "./RoundIconImage";
+import { DockSelectionIndicator } from "./DockSelectionIndicator";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
@@ -57,24 +58,30 @@ function GameDockIcon({
         type="button"
         onClick={onClick}
         aria-label={game.name}
+        aria-pressed={isSelected}
         title={isVertical(zone) ? game.name : undefined}
-        className={`relative w-7 h-7 rounded-full overflow-hidden transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
-          isSelected ? "opacity-100 scale-[1.18]" : "opacity-70 hover:opacity-100"
+        className={`relative isolate w-7 h-7 rounded-full transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
+          isSelected ? "gl-nav-selected text-zinc-950" : "text-white/60 hover:text-white"
         }`}
-        style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
-        {activeSrc ? (
-          <RoundIconImage
-            src={activeSrc}
-            alt={game.name}
-            zoom={iconStyle.zoom(game.id)}
-            dx={iconStyle.dx(game.id)}
-            dy={iconStyle.dy(game.id)}
-            onError={() => setImgIdx((prev) => prev + 1)}
-          />
-        ) : (
-          <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
-        )}
+        {isSelected && <DockSelectionIndicator layoutId="game-dock-pill" className="-inset-0.5" behindContent />}
+        <div
+          className="relative z-10 w-7 h-7 rounded-full overflow-hidden flex items-center justify-center"
+          style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
+        >
+          {activeSrc ? (
+            <RoundIconImage
+              src={activeSrc}
+              alt={game.name}
+              zoom={iconStyle.zoom(game.id)}
+              dx={iconStyle.dx(game.id)}
+              dy={iconStyle.dy(game.id)}
+              onError={() => setImgIdx((prev) => prev + 1)}
+            />
+          ) : (
+            <Gamepad2 className="w-4 h-4 text-white/90" strokeWidth={1.75} />
+          )}
+        </div>
       </button>
       <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 gl-nav-glass z-50 whitespace-nowrap px-2.5 py-1 rounded-lg border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
         {game.name}
@@ -171,8 +178,18 @@ export function HeroQuickDock({
               </button>
             )}
             <div className={`flex items-center gap-1.5 no-scrollbar p-1.5 -m-1.5 ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
-              {games.map((game) => (
-                <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
+              {games.map((game, index) => (
+                <Fragment key={game.id}>
+                  {index > 0 && games[index - 1].is_favorite && !game.is_favorite && (
+                    <div
+                      aria-hidden="true"
+                      className={vertical
+                        ? "w-5 h-px bg-white/25 my-1 shrink-0 rounded-full"
+                        : "h-5 w-px bg-white/25 mx-1 shrink-0 rounded-full"}
+                    />
+                  )}
+                  <GameDockIcon game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
+                </Fragment>
               ))}
             </div>
             <div className={vertical ? "w-5 border-t border-white/10 my-0.5 shrink-0" : "h-5 border-l border-white/10 mx-0.5 shrink-0"} />

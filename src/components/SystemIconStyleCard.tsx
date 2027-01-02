@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalPref } from "../lib/localPref";
 import { ColorDot } from "./ColorDot";
 import { api } from "../lib/tauri";
@@ -62,13 +62,23 @@ async function makePng(style: SystemIconStyle) {
 
 export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const { pick } = useI18n(); const platform = usePlatformInfo();
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   const [stored, setStored] = useLocalPref<SystemIconStyle>(KEYS[target], DEFAULT_STYLE);
-  const style = normalizeSystemIconStyle(stored);
+  const style = useMemo(() => normalizeSystemIconStyle(stored), [stored]);
+  const [pendingStyle, setPendingStyle] = useState<SystemIconStyle | null>(null);
+  const applyQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const latestApplyIdRef = useRef(0);
+  const updateStyle = (nextStyle: SystemIconStyle) => {
+    const normalized = normalizeSystemIconStyle(nextStyle);
+    setStored(normalized);
+    setPendingStyle(normalized);
+  };
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const image = useMemo(() => makePreview(style), [style]);
   const defaultImage = useMemo(() => makePreview(DEFAULT_STYLE), []);
-  const choose = (preset: LogoPreset) => setStored({ ...style, preset });
+  const choose = (preset: LogoPreset) => updateStyle({ ...style, preset });
   const entries: [LogoPreset, string][] = [
     ...(Object.entries(LOGO_PRESET_LABELS) as [LogoPreset, string][]).map(([preset, label]): [LogoPreset, string] => [preset, tr(label)]),
     ["custom", pick("Personnalisé", "Custom")],
@@ -76,20 +86,38 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
   const isTray = target === "tray";
   const label = isTray ? pick("Icône du Tray / barre des menus", "Tray / menu bar icon")
     : platform?.os === "macos" ? pick("Icône du Dock", "Dock icon") : pick("Icône de la barre des tâches", "Taskbar icon");
-  const applyStyle = async (nextStyle: SystemIconStyle) => {
-    setBusy(true); setNotice(null);
-    try {
-      const png = await makePng(nextStyle);
-      if (isTray) await api.updateTrayIcon(png, false); else await api.updateAppIcon(png);
-      setNotice({ ok: true, text: pick("Icône mise à jour.", "Icon updated.") });
-    } catch (error) { setNotice({ ok: false, text: String(error) }); }
-    finally { setBusy(false); }
-  };
-  const apply = () => applyStyle(style);
-  const resetToDefault = () => {
-    setStored({ ...DEFAULT_STYLE });
-    void applyStyle({ ...DEFAULT_STYLE });
-  };
+  useEffect(() => {
+    if (!pendingStyle) return;
+    const applyId = ++latestApplyIdRef.current;
+    const nextStyle = pendingStyle;
+    const timer = window.setTimeout(() => {
+      setBusy(true);
+      setNotice(null);
+      applyQueueRef.current = applyQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          const png = await makePng(nextStyle);
+          // Skip stale renders before writing the icon. Newer edits are queued after this one.
+          if (applyId !== latestApplyIdRef.current) return;
+          if (isTray) await api.updateTrayIcon(png, false);
+          else await api.updateAppIcon(png);
+          if (applyId === latestApplyIdRef.current) {
+            setNotice({ ok: true, text: pickRef.current("Icône mise à jour.", "Icon updated.") });
+            setPendingStyle(null);
+            setBusy(false);
+          }
+        })
+        .catch((error) => {
+          if (applyId === latestApplyIdRef.current) {
+            setNotice({ ok: false, text: String(error) });
+            setPendingStyle(null);
+            setBusy(false);
+          }
+        });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [pendingStyle, isTray]);
+  const resetToDefault = () => updateStyle({ ...DEFAULT_STYLE });
   return <div className="rounded-2xl bg-white/[0.05] p-5 flex flex-col gap-4">
     <div><div className="text-xs font-medium text-white/45 uppercase tracking-wider">{label}</div>
       <p className="mt-1 text-xs text-white/50">{pick("Personnalisation indépendante du logo et de l’autre icône, avec les mêmes styles, couleurs et réglages que la section Logo.", "Independent from the logo and the other icon, with the same styles, colours and controls as the Logo section.")}</p></div>
@@ -117,8 +145,8 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
       </div>
     </div>
     {style.preset === "custom" && <div className="flex flex-wrap items-center gap-6 text-xs">
-      <label className="flex items-center gap-2.5"><ColorDot value={style.body} onChange={body => setStored({ ...style, body })} label={pick("Corps : choisir la couleur", "Body: choose colour")} size={32}/><span className="text-white/80">{pick("Corps", "Body")}</span></label>
-      <label className="flex items-center gap-2.5"><ColorDot value={style.eyes} onChange={eyes => setStored({ ...style, eyes })} label={pick("Yeux : choisir la couleur", "Eyes: choose colour")} size={32}/><span className="text-white/80">{pick("Yeux", "Eyes")}</span></label>
+      <label className="flex items-center gap-2.5"><ColorDot value={style.body} onChange={body => updateStyle({ ...style, body })} label={pick("Corps : choisir la couleur", "Body: choose colour")} size={32}/><span className="text-white/80">{pick("Corps", "Body")}</span></label>
+      <label className="flex items-center gap-2.5"><ColorDot value={style.eyes} onChange={eyes => updateStyle({ ...style, eyes })} label={pick("Yeux : choisir la couleur", "Eyes: choose colour")} size={32}/><span className="text-white/80">{pick("Yeux", "Eyes")}</span></label>
     </div>}
     <div className="rounded-xl bg-white/[0.04] p-3">
       <div className="mb-2 flex items-center justify-between gap-3 text-xs">
@@ -128,7 +156,7 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
       <div className="inline-flex rounded-full bg-white/[0.06] gl-track p-1 gap-1" role="group" aria-label={pick("Fond transparent ou coloré", "Transparent or coloured background")}>
         {([["transparent", pick("Transparent", "Transparent")], ["color", pick("Fond coloré", "Coloured background")]] as const).map(([mode, modeLabel]) => (
           <button key={mode} type="button" aria-pressed={style.backgroundMode === mode}
-            onClick={() => setStored({ ...style, backgroundMode: mode })}
+            onClick={() => updateStyle({ ...style, backgroundMode: mode })}
             className={`px-3.5 h-7 rounded-full text-xs font-semibold transition ${style.backgroundMode === mode ? "bg-white text-zinc-950" : "text-white/65 hover:text-white"}`}>
             {modeLabel}
           </button>
@@ -136,12 +164,11 @@ export function SystemIconStyleCard({ target }: { target: IconTarget }) {
       </div>
       {style.backgroundMode === "color" && (
         <div className="mt-3 flex items-center gap-2.5 text-xs">
-          <ColorDot value={style.backgroundColor} onChange={backgroundColor => setStored({ ...style, backgroundColor })} label={pick("Choisir la couleur du fond", "Choose background colour")} size={32}/>
+          <ColorDot value={style.backgroundColor} onChange={backgroundColor => updateStyle({ ...style, backgroundColor })} label={pick("Choisir la couleur du fond", "Choose background colour")} size={32}/>
           <span className="text-white/80">{pick("Couleur du fond", "Background colour")}</span>
         </div>
       )}
     </div>
-    <div><button type="button" onClick={() => void apply()} disabled={busy} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-white/90 disabled:opacity-50">{busy ? pick("En cours…", "Working…") : pick("Appliquer", "Apply")}</button></div>
-    {notice && <p className={`text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>}
+    {(busy || notice) && <p role="status" aria-live="polite" className={`text-xs ${notice && !notice.ok ? "text-red-300" : "text-emerald-300"}`}>{busy ? pick("Mise à jour automatique…", "Applying automatically…") : notice?.text}</p>}
   </div>;
 }

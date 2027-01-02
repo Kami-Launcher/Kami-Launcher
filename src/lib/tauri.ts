@@ -71,6 +71,14 @@ export interface AppBuildInfo {
   commitFull: string;
 }
 
+export interface ReleaseNoteEntry {
+  tag_name: string;
+  name: string;
+  published_at: string | null;
+  html_url: string;
+  body: string;
+}
+
 export interface UpdateCheckResult {
   current_version: string;
   latest_version: string;
@@ -121,6 +129,14 @@ export interface MedalClip {
 export interface MedalClipPage {
   clips: MedalClip[];
   nextOffset: number | null;
+}
+
+export interface MedalCachedClipPage {
+  clips: MedalClip[];
+  /** Total number of Medal clips known to the local cache, not the current page size. */
+  totalCount: number;
+  nextCacheOffset: number | null;
+  nextMedalOffset: number | null;
 }
 
 export interface FpsBenchmarkProcess {
@@ -406,6 +422,7 @@ export const api = {
     invoke<AppSettings>("update_discord_rpc_assets", { launcherTheme, smallImageTheme, artwork }),
   getDiscordApplicationName: (applicationId: string) => invoke<string | null>("get_discord_application_name", { applicationId }),
   syncDiscordRpcCoverUrls: (coverUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_cover_urls", { coverUrls }),
+  syncDiscordRpcIconUrls: (iconUrls: Record<string, string>) => invoke<void>("sync_discord_rpc_icon_urls", { iconUrls }),
   setGameDiscordRpcProfile: (gameId: string, profile: GameDiscordRpcProfile) => invoke<AppSettings>("set_game_discord_rpc_profile", { gameId, profile }),
   setGameDiscordRpcMode: (gameId: string, mode: GameDiscordRpcMode) => invoke<void>("set_game_discord_rpc_mode", { gameId, mode }),
   setGameDiscordRpcKamiOption: (gameId: string, option: GameDiscordRpcKamiOption, value: string) => invoke<void>("set_game_discord_rpc_kami_option", { gameId, option, value }),
@@ -623,6 +640,8 @@ export const api = {
   openCapturesFolder: () => invoke<void>("open_captures_folder"),
   medalOpenLogin: () => invoke<void>("medal_open_login"),
   medalCachedClips: () => invoke<MedalClipPage>("medal_cached_clips"),
+  medalCachedClipsPage: (offset: number) => invoke<MedalCachedClipPage>("medal_cached_clips_page", { offset }),
+  medalPrepareCachePages: () => invoke<void>("medal_prepare_cache_pages"),
   medalTogglePin: (clipId: string) => invoke<boolean>("medal_toggle_pin", { clipId }),
   medalListClips: (offset: number) => invoke<MedalClipPage>("medal_list_clips", { offset }),
   medalSyncRecentClips: (pages: number) => invoke<MedalClipPage>("medal_sync_recent_clips", { pages }),
@@ -631,13 +650,23 @@ export const api = {
   getAppVersion: () => invoke<string>("get_app_version"),
   getAppBuildInfo: () => invoke<AppBuildInfo>("get_app_build_info"),
   checkForUpdate: () => invoke<UpdateCheckResult>("check_for_update"),
+  getReleaseNotes: () => invoke<ReleaseNoteEntry[]>("get_release_notes"),
   downloadAndInstallUpdate: (url: string, filename: string) =>
     invoke<string>("download_and_install_update", { url, filename }),
 };
 
 export function resolveImageSrc(url: string | null | undefined): string {
   if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
+  // Keep URLs already converted by Tauri (and other browser-supported sources)
+  // intact. HeroBackdrop may resolve a source before passing it through its
+  // slide normalizer, so converting an asset URL twice breaks local images.
+  if (
+    url.startsWith("http://") ||
+    url.startsWith("https://") ||
+    url.startsWith("asset:") ||
+    url.startsWith("data:") ||
+    url.startsWith("blob:")
+  ) {
     return url;
   }
   return convertFileSrc(url);

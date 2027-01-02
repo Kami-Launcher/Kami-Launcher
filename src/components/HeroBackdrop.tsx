@@ -138,14 +138,8 @@ export function HeroBackdrop({
     }
   }, [game?.id, activeSrc]);
 
-  // Shuffle only the wallpapers explicitly selected for this game.
-  useEffect(() => {
-    if (dimmed || shuffleImages.length <= 1 || slides.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setSlideIndex((prev) => pickRandomIndex(slides, slides[prev]));
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [dimmed, slides, shuffleImages.length]);
+  // Shuffle changes only when the selected game changes (selectionKey).
+  // Do not rotate wallpapers on a timer while the same game remains selected.
   // Preload upcoming slide so transitions stay instant and flicker-free
   useEffect(() => {
     if (slides.length <= 1) return;
