@@ -22,12 +22,10 @@ export function getDiscordRpcCoverUrl(game: Game, customCover?: string | null): 
 
 /** Public image Discord can fetch for the game's Steam/provider icon. */
 export function getDiscordRpcIconUrl(game: Game, customIcon?: string | null): string | undefined {
-  // A local custom icon intentionally has no Discord URL; don't leak the original Steam icon.
-  if (customIcon?.trim()) {
-    return isPublicHttpsUrl(customIcon) ? customIcon.trim() : undefined;
-  }
+  if (isPublicHttpsUrl(customIcon)) return customIcon.trim();
   if (isPublicHttpsUrl(game.icon_url)) return game.icon_url.trim();
 
+  // Local thumbnails cannot be fetched by Discord, so Steam games use their public CDN icon.
   const appId = steamAppId(game);
   return appId
     ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`
