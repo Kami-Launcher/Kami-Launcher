@@ -1880,6 +1880,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "reveal_main_window":
     case "sync_tray_favorites":
     case "sync_discord_rpc_cover_urls":
+    case "sync_discord_rpc_icon_urls":
     case "open_app_data_folder":
     case "open_game_folder":
     case "open_captures_folder":
