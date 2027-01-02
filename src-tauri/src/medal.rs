@@ -717,6 +717,20 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip], invalidat
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+
+    // Appending older clips does not change earlier page boundaries. Keep those
+    // pages warm, updating the first two when thumbnail paths were refreshed.
+    let first_invalid_offset = (invalidate_from_offset / PAGE_SIZE) * PAGE_SIZE;
+    for page_offset in (0..first_invalid_offset.min(MAX_CACHED_THUMBNAILS)).step_by(PAGE_SIZE) {
+        let page_path = medal_cached_page_path(&directory, page_offset);
+        if !page_path.is_file() || page_offset >= clips.len() {
+            continue;
+        }
+        let page_end = (page_offset + PAGE_SIZE).min(clips.len());
+        if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
+            let _ = std::fs::remove_file(page_path);
+        }
+    }
     invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
 
     Ok(())
@@ -754,7 +768,7 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
 }
 
 #[tauri::command]
-pub fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<MedalCachedClipPage, String> {
+pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<MedalCachedClipPage, String> {
     if offset > 1_000_000 {
         return Err("Position de pagination Medal invalide.".into());
     }
