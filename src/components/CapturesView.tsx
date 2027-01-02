@@ -269,8 +269,8 @@ export function CapturesView({
     void (async () => {
       try {
         if (filter === "all") {
-          // Read only the first 100 locally cached clips; do not deserialize the
-          // complete Medal history just to paint the combined "All" feed.
+          // Read the first cached page. Legacy single-file caches are migrated
+          // into 100-clip page files on first access; later openings read only this page.
           const cachedPage = await api.medalCachedClipsPage(0);
           if (!active) return;
           setMedalClipList(cachedPage.clips);
