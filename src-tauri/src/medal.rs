@@ -1,5 +1,7 @@
 use reqwest::Client;
-use serde::{Deserialize, Serialize};
+use serde::de::{IgnoredAny, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::fmt;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -41,6 +43,49 @@ pub struct MedalClip {
 pub struct MedalClipPage {
     pub clips: Vec<MedalClip>,
     pub next_offset: Option<usize>,
+}
+
+/// A local page can have a separate cache cursor and Medal's remote pagination cursor.
+/// This matters because Medal can filter entries, so the two offsets are not interchangeable.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MedalCachedClipPage {
+    pub clips: Vec<MedalClip>,
+    pub next_cache_offset: Option<usize>,
+    pub next_medal_offset: Option<usize>,
+}
+
+struct MedalClipSliceVisitor {
+    skip: usize,
+    take: usize,
+}
+
+impl<'de> Visitor<'de> for MedalClipSliceVisitor {
+    type Value = Vec<MedalClip>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a list of cached Medal clips")
+    }
+
+    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        for _ in 0..self.skip {
+            if sequence.next_element::<IgnoredAny>()?.is_none() {
+                return Ok(Vec::new());
+            }
+        }
+
+        let mut clips = Vec::with_capacity(self.take);
+        for _ in 0..self.take {
+            match sequence.next_element::<MedalClip>()? {
+                Some(clip) => clips.push(clip),
+                None => break,
+            }
+        }
+        Ok(clips)
+    }
 }
 
 #[tauri::command]
@@ -468,6 +513,56 @@ fn read_medal_cached_clip_list(directory: &Path) -> Result<Vec<MedalClip>, Strin
     }
 }
 
+fn medal_cached_page_path(directory: &Path, offset: usize) -> PathBuf {
+    directory.join("pages").join(format!("{offset}.json"))
+}
+
+fn invalidate_medal_cached_pages(directory: &Path) {
+    let pages_directory = directory.join("pages");
+    let _ = std::fs::remove_dir_all(pages_directory);
+}
+
+fn write_medal_cached_page(directory: &Path, offset: usize, clips: &[MedalClip]) -> Result<(), String> {
+    let pages_directory = directory.join("pages");
+    std::fs::create_dir_all(&pages_directory)
+        .map_err(|error| format!("Création des pages de cache Medal impossible : {error}"))?;
+    let path = medal_cached_page_path(directory, offset);
+    let temporary_path = path.with_extension("json.tmp");
+    let serialized = serde_json::to_vec(clips)
+        .map_err(|error| format!("Sérialisation d'une page Medal impossible : {error}"))?;
+    std::fs::write(&temporary_path, serialized)
+        .map_err(|error| format!("Écriture d'une page Medal impossible : {error}"))?;
+    std::fs::rename(&temporary_path, &path)
+        .map_err(|error| format!("Validation d'une page Medal impossible : {error}"))?;
+    Ok(())
+}
+
+fn read_medal_cached_clip_slice(directory: &Path, offset: usize) -> Result<Vec<MedalClip>, String> {
+    let page_path = medal_cached_page_path(directory, offset);
+    if let Ok(contents) = std::fs::read(&page_path) {
+        if let Ok(clips) = serde_json::from_slice::<Vec<MedalClip>>(&contents) {
+            return Ok(clips);
+        }
+        let _ = std::fs::remove_file(&page_path);
+    }
+
+    let cache_file = directory.join("clips.json");
+    let contents = match std::fs::read(cache_file) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Lecture du cache Medal impossible : {error}")),
+    };
+
+    // Parse only the requested slice. IgnoredAny skips older records without
+    // allocating MedalClip structs for the entire library.
+    let mut deserializer = serde_json::Deserializer::from_slice(&contents);
+    let clips = deserializer
+        .deserialize_seq(MedalClipSliceVisitor { skip: offset, take: PAGE_SIZE })
+        .map_err(|error| format!("Cache Medal illisible : {error}"))?;
+    write_medal_cached_page(directory, offset, &clips)?;
+    Ok(clips)
+}
+
 fn read_medal_next_offset(directory: &Path, cached_count: usize) -> Result<Option<usize>, String> {
     let cursor_file = directory.join("next-offset.txt");
     match std::fs::read_to_string(cursor_file) {
@@ -645,6 +740,7 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut [MedalClip]) -> Result
         .map_err(|error| format!("Sérialisation du cache Medal impossible : {error}"))?;
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+    invalidate_medal_cached_pages(&directory);
 
     Ok(())
 }
@@ -670,8 +766,41 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
     let cache_file = directory.join("clips.json");
     std::fs::write(cache_file, serialized)
         .map_err(|error| format!("Écriture du cache Medal impossible : {error}"))?;
+    invalidate_medal_cached_pages(&directory);
 
     Ok(pinned)
+}
+
+#[tauri::command]
+pub fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<MedalCachedClipPage, String> {
+    if offset > 1_000_000 {
+        return Err("Position de pagination Medal invalide.".into());
+    }
+
+    let directory = medal_cache_directory(&app)?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+
+    let mut clips = read_medal_cached_clip_slice(&directory, offset)?;
+    for clip in &mut clips {
+        if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
+            clip.thumbnail.clear();
+        }
+    }
+
+    let next_cache_offset = if clips.len() == PAGE_SIZE {
+        Some(offset.saturating_add(clips.len()))
+    } else {
+        None
+    };
+    let next_medal_offset = read_medal_next_offset(&directory, offset.saturating_add(clips.len()))?;
+
+    Ok(MedalCachedClipPage {
+        clips,
+        next_cache_offset,
+        next_medal_offset,
+    })
 }
 
 #[tauri::command]
