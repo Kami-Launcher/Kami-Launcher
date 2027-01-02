@@ -1435,6 +1435,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
       const page = demoMedalPage(offset);
       result = {
         clips: page.clips,
+        totalCount: demoMedalClips.length,
         nextCacheOffset: page.clips.length === 100 ? offset + page.clips.length : null,
         nextMedalOffset: page.nextOffset,
       };
