@@ -1458,14 +1458,9 @@ export function SettingsView({
   useEffect(() => {
     if (discordSettingsSignature === lastDiscordSettingsSignatureRef.current) return;
     const saveVersion = ++discordSaveVersionRef.current;
-    const snapshot = {
-      enabled: discordEnabled,
-      clientId: discordClientId,
-      webhookUrl,
-      showIdle: discordShowIdle,
-      onlySelectedGames: discordOnlySelected,
-      selectedGameIds: [...discordSelectedGames],
-    };
+    const [enabled, clientId, savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds] =
+      JSON.parse(discordSettingsSignature) as [boolean, string, string, boolean, boolean, string[]];
+    const snapshot = { enabled, clientId, webhookUrl: savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds };
     const timer = window.setTimeout(() => {
       if (saveVersion !== discordSaveVersionRef.current) return;
       lastDiscordSettingsSignatureRef.current = discordSettingsSignature;
@@ -1482,8 +1477,12 @@ export function SettingsView({
             snapshot.onlySelectedGames,
             snapshot.selectedGameIds,
           );
-          const status = await api.getDiscordRpcStatus();
-          if (saveVersion === discordSaveVersionRef.current) setRpcStatus(status);
+          try {
+            const status = await api.getDiscordRpcStatus();
+            if (saveVersion === discordSaveVersionRef.current) setRpcStatus(status);
+          } catch {
+            // The settings are already saved; a status refresh failure must not mark the save as failed.
+          }
         })
         .catch((error) => {
           if (saveVersion === discordSaveVersionRef.current) {
