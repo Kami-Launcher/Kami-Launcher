@@ -43,6 +43,7 @@ import { resolveVignette, useVignetteStore } from "./lib/vignette";
 import { useApplyPanelGlass } from "./lib/panelGlass";
 import { useDockLayoutValue } from "./lib/dockLayout";
 import { useLocalPref } from "./lib/localPref";
+import { getDiscordRpcCoverUrl, getDiscordRpcIconUrl } from "./lib/discordRpcArtwork";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { LanguagePrompt } from "./components/LanguagePrompt";
 import {
@@ -205,23 +206,30 @@ export default function App() {
   const discordRpcCoverUrls = useMemo(() => {
     const urls: Record<string, string> = {};
     for (const game of games) {
-      // SteamGridDB/user-picked artwork is kept as its original URL in settings;
-      // IGDB identities are merged into game.cover_url in the frontend.
-      const candidate = settings.custom_covers?.[game.id]?.trim()
-        ?? game.cover_source_url?.trim()
-        ?? game.cover_url?.trim()
-        ?? "";
-      if (/^https:\/\/\S+$/i.test(candidate)) urls[game.id] = candidate;
+      const candidate = getDiscordRpcCoverUrl(game, settings.custom_covers?.[game.id]);
+      if (candidate) urls[game.id] = candidate;
     }
     return urls;
   }, [games, settings.custom_covers]);
 
+  const discordRpcIconUrls = useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const game of games) {
+      const candidate = getDiscordRpcIconUrl(game, settings.custom_icons?.[game.id]);
+      if (candidate) urls[game.id] = candidate;
+    }
+    return urls;
+  }, [games, settings.custom_icons]);
+
   useEffect(() => {
     if (!settingsReady || games.length === 0) return;
-    void api.syncDiscordRpcCoverUrls(discordRpcCoverUrls).catch(() => {
+    void Promise.all([
+      api.syncDiscordRpcCoverUrls(discordRpcCoverUrls),
+      api.syncDiscordRpcIconUrls(discordRpcIconUrls),
+    ]).catch(() => {
       // RPC art synchronization is best-effort; library and launch behavior stay independent.
     });
-  }, [settingsReady, games.length, discordRpcCoverUrls]);
+  }, [settingsReady, games.length, discordRpcCoverUrls, discordRpcIconUrls]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(INITIAL_DEMO_SETTINGS_TAB);
   const [gamepadNavigationEnabled, setGamepadNavigationEnabled] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -2265,7 +2273,8 @@ export default function App() {
                  }, 650);
                }}
               rpcProfile={selectedGame ? settings.game_discord_rpc_profiles?.[selectedGame.id] : undefined}
-              rpcGameCoverUrl={selectedGame ? settings.custom_covers?.[selectedGame.id] ?? selectedGame.cover_source_url ?? selectedGame.cover_url : undefined}
+              rpcGameCoverUrl={selectedGame ? discordRpcCoverUrls[selectedGame.id] : undefined}
+              rpcGameIconUrl={selectedGame ? discordRpcIconUrls[selectedGame.id] : undefined}
               rpcFallbackApplicationId={settings.discord_client_id ?? ""}
               rpcMode={selectedGame ? (settings.game_discord_rpc_modes?.[selectedGame.id] ?? (settings.game_discord_rpc_profiles?.[selectedGame.id]?.enabled ? "custom" : "kami")) : "kami"}
               rpcKamiArtwork={selectedGame ? settings.game_discord_rpc_kami_artwork_modes?.[selectedGame.id] ?? (settings.discord_rpc_kami_artwork ?? (settings.discord_rpc_use_game_cover === false ? "launcher" : "cover")) : (settings.discord_rpc_kami_artwork ?? "cover")}
