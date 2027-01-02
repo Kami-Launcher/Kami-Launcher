@@ -547,15 +547,16 @@ fn read_medal_cached_clip_slice(directory: &Path, offset: usize) -> Result<Vec<M
     }
 
     let cache_file = directory.join("clips.json");
-    let contents = match std::fs::read(cache_file) {
-        Ok(contents) => contents,
+    let file = match std::fs::File::open(cache_file) {
+        Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(format!("Lecture du cache Medal impossible : {error}")),
     };
 
-    // Parse only the requested slice. IgnoredAny skips older records without
-    // allocating MedalClip structs for the entire library.
-    let mut deserializer = serde_json::Deserializer::from_slice(&contents);
+    // Stream from disk and stop parsing as soon as the requested page is read.
+    // IgnoredAny skips older records without allocating MedalClip structs for them.
+    let reader = std::io::BufReader::new(file);
+    let mut deserializer = serde_json::Deserializer::from_reader(reader);
     let clips = deserializer
         .deserialize_seq(MedalClipSliceVisitor { skip: offset, take: PAGE_SIZE })
         .map_err(|error| format!("Cache Medal illisible : {error}"))?;
