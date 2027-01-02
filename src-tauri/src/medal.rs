@@ -761,7 +761,9 @@ pub fn medal_toggle_pin(app: AppHandle, clip_id: String) -> Result<bool, String>
     let page_path = medal_cached_page_path(&directory, page_offset);
     if page_path.is_file() {
         let page_end = (page_offset + PAGE_SIZE).min(clips.len());
-        write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end])?;
+        if write_medal_cached_page(&directory, page_offset, &clips[page_offset..page_end]).is_err() {
+            let _ = std::fs::remove_file(page_path);
+        }
     }
 
     Ok(pinned)
