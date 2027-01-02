@@ -748,10 +748,10 @@ async fn persist_medal_cache(app: &AppHandle, clips: &mut Vec<MedalClip>, mut in
         }
     }
     invalidate_medal_cached_pages_from(&directory, invalidate_from_offset);
-    for (page_index, page) in clips.iter().skip(first_invalid_offset).collect::<Vec<_>>().chunks(PAGE_SIZE).enumerate() {
-        let page_offset = first_invalid_offset + page_index * PAGE_SIZE;
-        let page_clips: Vec<MedalClip> = page.iter().map(|clip| (*clip).clone()).collect();
-        if write_medal_cached_page(&directory, page_offset, &page_clips).is_err() {
+    let rebuild_from = first_invalid_offset.min(clips.len());
+    for (page_index, page) in clips[rebuild_from..].chunks(PAGE_SIZE).enumerate() {
+        let page_offset = rebuild_from + page_index * PAGE_SIZE;
+        if write_medal_cached_page(&directory, page_offset, page).is_err() {
             let _ = std::fs::remove_file(medal_cached_page_path(&directory, page_offset));
         }
     }
