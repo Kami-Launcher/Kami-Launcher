@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Gamepad2, GripHorizontal, GripVertical, LayoutGrid } from "lucide-react";
 import type { Game } from "../types";
@@ -171,8 +171,18 @@ export function HeroQuickDock({
               </button>
             )}
             <div className={`flex items-center gap-1.5 no-scrollbar p-1.5 -m-1.5 ${vertical ? "flex-col overflow-y-auto min-h-0" : "overflow-x-auto"}`}>
-              {games.map((game) => (
-                <GameDockIcon key={game.id} game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
+              {games.map((game, index) => (
+                <Fragment key={game.id}>
+                  {index > 0 && games[index - 1].is_favorite && !game.is_favorite && (
+                    <div
+                      aria-hidden="true"
+                      className={vertical
+                        ? "w-5 h-px bg-white/25 my-1 shrink-0 rounded-full"
+                        : "h-5 w-px bg-white/25 mx-1 shrink-0 rounded-full"}
+                    />
+                  )}
+                  <GameDockIcon game={game} isSelected={game.id === selectedGameId} onClick={() => onSelectGame(game)} zone={zone} />
+                </Fragment>
               ))}
             </div>
             <div className={vertical ? "w-5 border-t border-white/10 my-0.5 shrink-0" : "h-5 border-l border-white/10 mx-0.5 shrink-0"} />
