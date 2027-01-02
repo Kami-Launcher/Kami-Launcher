@@ -12,6 +12,7 @@ import { useI18n, tr } from "../lib/i18n";
 import { useLocalPref } from "../lib/localPref";
 import { useIconStyle } from "../lib/iconStyle";
 import { RoundIconImage } from "./RoundIconImage";
+import { DockSelectionIndicator } from "./DockSelectionIndicator";
 import { DEFAULT_DOCK_ARROWS, DOCK_ARROWS_KEY, type DockArrows } from "../lib/dockArrows";
 
 function GameDockIcon({
@@ -66,24 +67,30 @@ function GameDockIcon({
         type="button"
         onClick={onClick}
         aria-label={game.name}
+        aria-pressed={isSelected}
         title={isVertical(zone) ? game.name : undefined}
-        className={`relative w-7 h-7 rounded-full overflow-hidden transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
-          isSelected ? "opacity-100 scale-[1.18]" : "opacity-70 hover:opacity-100"
+        className={`relative w-9 h-9 rounded-full transform-gpu will-change-transform [backface-visibility:hidden] transition-[opacity,transform] duration-200 flex items-center justify-center ${
+          isSelected ? "gl-nav-selected text-zinc-950" : "text-white/60 hover:text-white hover:bg-white/10"
         }`}
-        style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
       >
-        {activeSrc ? (
-          <RoundIconImage
-            src={activeSrc}
-            alt={game.name}
-            zoom={iconStyle.zoom(game.id)}
-            dx={iconStyle.dx(game.id)}
-            dy={iconStyle.dy(game.id)}
-            onError={() => setImgIdx((prev) => prev + 1)}
-          />
-        ) : (
-          <Gamepad2 className="w-4 h-4 text-white/60" strokeWidth={1.75} />
-        )}
+        {isSelected && <DockSelectionIndicator layoutId="game-dock-pill" />}
+        <div
+          className="relative z-10 w-7 h-7 rounded-full overflow-hidden flex items-center justify-center"
+          style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
+        >
+          {activeSrc ? (
+            <RoundIconImage
+              src={activeSrc}
+              alt={game.name}
+              zoom={iconStyle.zoom(game.id)}
+              dx={iconStyle.dx(game.id)}
+              dy={iconStyle.dy(game.id)}
+              onError={() => setImgIdx((prev) => prev + 1)}
+            />
+          ) : (
+            <Gamepad2 className="w-4 h-4 text-white/90" strokeWidth={1.75} />
+          )}
+        </div>
       </button>
       <div className={`pointer-events-none opacity-0 group-hover/dockitem:opacity-100 transition-opacity duration-150 absolute ${isTop(zone) ? "top-11" : "bottom-11"} left-1/2 -translate-x-1/2 gl-nav-glass z-50 whitespace-nowrap px-2.5 py-1 rounded-lg border border-white/10 text-[11px] font-medium text-white shadow-2xl`}>
         {game.name}
