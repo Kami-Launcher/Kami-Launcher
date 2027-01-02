@@ -328,13 +328,14 @@ export function CapturesView({
     const query = searchQuery.trim();
     let active = true;
     if (query) {
-      medalSearchLoadedRef.current = true;
+      if (medalSearchLoadedRef.current) return;
       const timer = window.setTimeout(() => {
         void (async () => {
           try {
             // Search the full local metadata index only when the user asks for it.
             const cachedPage = await api.medalCachedClips();
             if (!active) return;
+            medalSearchLoadedRef.current = true;
             setMedalClipList(cachedPage.clips);
             medalCacheNextOffsetRef.current = null;
             setMedalCacheNextOffset(null);
@@ -1337,7 +1338,8 @@ export function CapturesView({
                           // If a cached Medal page contains fewer than 100 visible entries,
                           // continue from the actual end instead of skipping the gap.
                           const nextStart = Math.min(allPageStart + 100, allMedia.length);
-                          await loadMedalClipsThrough(nextStart + 100);
+                          const medalTargetCount = Math.max(0, nextStart + 100 - filtered.length);
+                          await loadMedalClipsThrough(medalTargetCount);
                           const query = searchQuery.trim().toLocaleLowerCase();
                           const matchingMedalCount = medalClipsRef.current.filter((clip) =>
                             !query || `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query)
@@ -1345,7 +1347,7 @@ export function CapturesView({
                           const availableCount = filtered.length + matchingMedalCount;
                           if (availableCount > nextStart) setAllPageStart(nextStart);
                         }}
-                        disabled={loadingMoreMedal || (allPageStart + 100 >= allMedia.length && medalCacheNextOffset === null && medalNetworkNextOffset === null)}
+                        disabled={medalCacheLoading || loadingMoreMedal || (allPageStart + 100 >= allMedia.length && medalCacheNextOffset === null && medalNetworkNextOffset === null)}
                         className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
                       >
                         {loadingMoreMedal
