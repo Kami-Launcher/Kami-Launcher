@@ -291,14 +291,8 @@ export function CapturesView({
               medalCacheNextOffsetRef.current = refreshedPage.nextCacheOffset;
               setMedalCacheNextOffset(refreshedPage.nextCacheOffset);
             }
-            if (refreshedPage.nextMedalOffset !== null) {
-              const currentRemoteOffset = medalNetworkNextOffsetRef.current;
-              const nextRemoteOffset = currentRemoteOffset === null
-                ? refreshedPage.nextMedalOffset
-                : Math.max(currentRemoteOffset, refreshedPage.nextMedalOffset);
-              medalNetworkNextOffsetRef.current = nextRemoteOffset;
-              setMedalNetworkNextOffset(nextRemoteOffset);
-            }
+            medalNetworkNextOffsetRef.current = refreshedPage.nextMedalOffset;
+            setMedalNetworkNextOffset(refreshedPage.nextMedalOffset);
           } catch {
             // Offline or signed-out sessions still retain their local Medal cache.
           }
@@ -476,7 +470,7 @@ export function CapturesView({
 
         if (cacheOffset !== null) {
           const cachedPage = await api.medalCachedClipsPage(cacheOffset);
-          remoteOffset = cachedPage.nextMedalOffset ?? remoteOffset;
+          remoteOffset = cachedPage.nextMedalOffset;
           if (cachedPage.clips.length > 0) {
             loaded = mergeLoadedMedalClips(loaded, cachedPage.clips);
             setMedalClipList(loaded);
