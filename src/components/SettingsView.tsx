@@ -1446,6 +1446,8 @@ export function SettingsView({
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
   const [discordSaveError, setDiscordSaveError] = useState<string | null>(null);
+  const onUpdateDiscordSettingsRef = useRef(onUpdateDiscordSettings);
+  onUpdateDiscordSettingsRef.current = onUpdateDiscordSettings;
   const discordSettingsSignature = JSON.stringify([
     discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames,
   ]);
@@ -1472,7 +1474,7 @@ export function SettingsView({
       discordSaveQueueRef.current = discordSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
-          await onUpdateDiscordSettings(
+          await onUpdateDiscordSettingsRef.current(
             snapshot.enabled,
             snapshot.clientId,
             snapshot.webhookUrl,
@@ -1486,7 +1488,6 @@ export function SettingsView({
         .catch((error) => {
           if (saveVersion === discordSaveVersionRef.current) {
             setDiscordSaveError(String(error));
-            lastDiscordSettingsSignatureRef.current = "";
           }
         })
         .finally(() => {
@@ -1494,7 +1495,7 @@ export function SettingsView({
         });
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [discordSettingsSignature, onUpdateDiscordSettings]);
+  }, [discordSettingsSignature]);
   const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
   const [discordRpcHighlight, setDiscordRpcHighlight] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
