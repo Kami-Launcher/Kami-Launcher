@@ -326,7 +326,8 @@ fn set_fps_stats_overlay_visible_on_main(
 pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = (app, visible);\n        return Ok(false);
+        let _ = (app, visible);
+        return Ok(false);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -348,7 +349,8 @@ pub fn set_fps_stats_overlay_visible(app: &AppHandle, visible: bool) -> Result<b
 pub async fn toggle_fps_stats_overlay(app: AppHandle) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = app;\n        return Ok(false);
+        let _ = app;
+        return Ok(false);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -367,7 +369,8 @@ pub fn set_fps_stats_overlay_interaction_active(
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = (app, active);\n        return Ok(());
+        let _ = (app, active);
+        return Ok(());
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -404,7 +407,8 @@ pub fn update_fps_stats_overlay_bounds(
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = (app, x, y, width, height);\n        return Ok(());
+        let _ = (app, x, y, width, height);
+        return Ok(());
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -445,7 +449,8 @@ pub fn update_fps_stats_overlay_bounds(
 pub fn save_fps_stats_overlay_bounds(app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = app;\n        return Ok(());
+        let _ = app;
+        return Ok(());
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -483,7 +488,8 @@ pub fn save_fps_stats_overlay_bounds(app: AppHandle) -> Result<(), String> {
 pub fn is_fps_stats_overlay_visible(app: AppHandle) -> bool {
     #[cfg(target_os = "macos")]
     {
-        let _ = app;\n        return false;
+        let _ = app;
+        return false;
     }
     #[cfg(not(target_os = "macos"))]
     {
