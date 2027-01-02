@@ -646,7 +646,16 @@ export const api = {
 
 export function resolveImageSrc(url: string | null | undefined): string {
   if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
+  // Keep URLs already converted by Tauri (and other browser-supported sources)
+  // intact. HeroBackdrop may resolve a source before passing it through its
+  // slide normalizer, so converting an asset URL twice breaks local images.
+  if (
+    url.startsWith("http://") ||
+    url.startsWith("https://") ||
+    url.startsWith("asset:") ||
+    url.startsWith("data:") ||
+    url.startsWith("blob:")
+  ) {
     return url;
   }
   return convertFileSrc(url);
