@@ -2496,7 +2496,7 @@ pub fn sync_discord_rpc_icon_urls(
     icon_urls: HashMap<String, String>,
 ) -> Result<(), String> {
     if icon_urls.len() > 10_000 {
-        return Err("Trop de icônes Discord RPC à synchroniser.".to_string());
+        return Err("Trop d’icônes Discord RPC à synchroniser.".to_string());
     }
 
     let mut resolved = HashMap::with_capacity(icon_urls.len());
@@ -2504,16 +2504,16 @@ pub fn sync_discord_rpc_icon_urls(
         let clean_id = game_id.trim();
         let clean_url = url.trim();
         if clean_id.is_empty() || clean_id.len() > 256 {
-            return Err("Identifiant de jeu invalide pour la icône Discord RPC.".to_string());
+            return Err("Identifiant de jeu invalide pour l’icône Discord RPC.".to_string());
         }
         if clean_url.is_empty() {
             continue;
         }
         if clean_url.len() > 2048 {
-            return Err("URL de icône Discord RPC trop longue.".to_string());
+            return Err("URL d’icône Discord RPC trop longue.".to_string());
         }
         let parsed = reqwest::Url::parse(clean_url)
-            .map_err(|_| "URL de icône Discord RPC invalide.".to_string())?;
+            .map_err(|_| "URL d’icône Discord RPC invalide.".to_string())?;
         if parsed.scheme() != "https" || parsed.host_str().is_none() {
             return Err("Les icônes Discord RPC doivent utiliser une URL HTTPS publique.".to_string());
         }
@@ -2538,6 +2538,7 @@ pub fn remove_custom_game(app: AppHandle, game_id: String) -> Result<(), String>
     settings.game_discord_rpc_launcher_themes.remove(&game_id);
     settings.game_discord_rpc_small_image_themes.remove(&game_id);
     settings.game_discord_rpc_cover_urls.remove(&game_id);
+    settings.game_discord_rpc_icon_urls.remove(&game_id);
     settings.favorites.retain(|id| id != &game_id);
     save_settings_to_disk(&app, &settings)
 }
