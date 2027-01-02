@@ -330,6 +330,7 @@ export function CapturesView({
     if (query) {
       if (medalSearchLoadedRef.current) return;
       const timer = window.setTimeout(() => {
+        setMedalCacheLoading(true);
         void (async () => {
           try {
             // Search the full local metadata index only when the user asks for it.
@@ -343,6 +344,8 @@ export function CapturesView({
             setMedalNetworkNextOffset(cachedPage.nextOffset);
           } catch (reason) {
             if (active) setMedalPlaybackError(String(reason));
+          } finally {
+            if (active) setMedalCacheLoading(false);
           }
         })();
       }, 250);
@@ -354,6 +357,7 @@ export function CapturesView({
 
     if (!medalSearchLoadedRef.current) return;
     medalSearchLoadedRef.current = false;
+    setMedalCacheLoading(true);
     void api.medalCachedClipsPage(0).then((cachedPage) => {
       if (!active) return;
       setMedalClipList(cachedPage.clips);
@@ -363,6 +367,8 @@ export function CapturesView({
       setMedalNetworkNextOffset(cachedPage.nextMedalOffset);
     }).catch((reason) => {
       if (active) setMedalPlaybackError(String(reason));
+    }).finally(() => {
+      if (active) setMedalCacheLoading(false);
     });
     return () => { active = false; };
   }, [filter, searchQuery, setMedalClipList]);
@@ -1213,7 +1219,7 @@ export function CapturesView({
                 </div>
               )}
 
-              {medalCacheLoading && medalClips.length === 0 && filtered.length === 0 && (
+              {medalCacheLoading && allMedia.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-5 text-xs text-white/45">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   {pick("Chargement des clips Medal…", "Loading Medal clips…", "Cargando clips de Medal…", "Medal-Clips werden geladen…")}
