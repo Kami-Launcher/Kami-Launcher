@@ -49,6 +49,7 @@ pub struct MedalClipPage {
 #[serde(rename_all = "camelCase")]
 pub struct MedalCachedClipPage {
     pub clips: Vec<MedalClip>,
+    pub total_count: usize,
     pub next_cache_offset: Option<usize>,
     pub next_medal_offset: Option<usize>,
 }
@@ -820,62 +821,79 @@ pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<Me
         return Err("Position de pagination Medal invalide.".into());
     }
 
-    let directory = medal_cache_directory(&app)?;
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
-    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    // Cache migration, JSON decoding and file validation are disk/CPU work.
+    // Keep them off Tauri's async executor so opening "All" never stalls it.
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = medal_cache_directory(&app)?;
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("Création du cache Medal impossible : {error}"))?;
+        let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
 
-    let mut clips = read_medal_cached_clip_slice(&directory, offset)?;
-    for clip in &mut clips {
-        if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
-            clip.thumbnail.clear();
+        let mut clips = read_medal_cached_clip_slice(&directory, offset)?;
+        for clip in &mut clips {
+            if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
+                clip.thumbnail.clear();
+            }
         }
-    }
 
-    let cached_total = read_medal_cached_count(&directory)?;
-    let next_cache_offset = if clips.len() == PAGE_SIZE {
-        offset.checked_add(PAGE_SIZE).filter(|next_offset| *next_offset < cached_total)
-    } else {
-        None
-    };
-    let next_medal_offset = read_medal_next_offset(&directory, offset.saturating_add(clips.len()))?;
+        let total_count = read_medal_cached_count(&directory)?;
+        let next_cache_offset = if clips.len() == PAGE_SIZE {
+            offset.checked_add(PAGE_SIZE).filter(|next_offset| *next_offset < total_count)
+        } else {
+            None
+        };
+        let next_medal_offset = read_medal_next_offset(&directory, offset.saturating_add(clips.len()))?;
 
-    Ok(MedalCachedClipPage {
-        clips,
-        next_cache_offset,
-        next_medal_offset,
+        Ok(MedalCachedClipPage {
+            clips,
+            total_count,
+            next_cache_offset,
+            next_medal_offset,
+        })
     })
+    .await
+    .map_err(|error| format!("Lecture asynchrone du cache Medal interrompue : {error}"))?
 }
 
 #[tauri::command]
 pub async fn medal_prepare_cache_pages(app: AppHandle) -> Result<(), String> {
-    let directory = medal_cache_directory(&app)?;
-    if !directory.join("clips.json").is_file() {
-        return Ok(());
-    }
+    // Migrate the full legacy cache only on a worker thread. This is intentionally
+    // fire-and-forget from the frontend and must never block the application UI.
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = medal_cache_directory(&app)?;
+        if !directory.join("clips.json").is_file() {
+            return Ok(());
+        }
 
-    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    let clips = read_medal_cached_clip_list(&directory)?;
-    write_medal_cached_count(&directory, clips.len())?;
-    for (page_index, page) in clips.chunks(PAGE_SIZE).enumerate() {
-        write_medal_cached_page(&directory, page_index * PAGE_SIZE, page)?;
-    }
-    Ok(())
+        let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let clips = read_medal_cached_clip_list(&directory)?;
+        write_medal_cached_count(&directory, clips.len())?;
+        for (page_index, page) in clips.chunks(PAGE_SIZE).enumerate() {
+            write_medal_cached_page(&directory, page_index * PAGE_SIZE, page)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("Préparation asynchrone du cache Medal interrompue : {error}"))?
 }
 
 #[tauri::command]
 pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String> {
-    let directory = medal_cache_directory(&app)?;
-    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    let mut clips = read_medal_cached_clip_list(&directory)?;
-    write_medal_cached_count(&directory, clips.len())?;
-    let next_offset = read_medal_next_offset(&directory, clips.len())?;
-    for clip in &mut clips {
-        if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
-            clip.thumbnail.clear();
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = medal_cache_directory(&app)?;
+        let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let mut clips = read_medal_cached_clip_list(&directory)?;
+        write_medal_cached_count(&directory, clips.len())?;
+        let next_offset = read_medal_next_offset(&directory, clips.len())?;
+        for clip in &mut clips {
+            if !clip.thumbnail.starts_with("https://") && !Path::new(&clip.thumbnail).is_file() {
+                clip.thumbnail.clear();
+            }
         }
-    }
-    Ok(MedalClipPage { clips, next_offset })
+        Ok(MedalClipPage { clips, next_offset })
+    })
+    .await
+    .map_err(|error| format!("Lecture asynchrone du cache Medal interrompue : {error}"))?
 }
 
 fn playable_video_url(value: &Value) -> Option<String> {
