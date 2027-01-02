@@ -1430,6 +1430,20 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "medal_cached_clips":
       result = demoMedalPage();
       break;
+    case "medal_cached_clips_page": {
+      const offset = Math.max(0, Number(args.offset ?? 0));
+      const page = demoMedalPage(offset);
+      result = {
+        clips: page.clips,
+        totalCount: demoMedalClips.length,
+        nextCacheOffset: page.clips.length === 100 ? offset + page.clips.length : null,
+        nextMedalOffset: page.nextOffset,
+      };
+      break;
+    }
+    case "medal_prepare_cache_pages":
+      result = null;
+      break;
     case "medal_list_clips": {
       result = demoMedalPage(Number(args.offset ?? 0));
       break;
@@ -1880,6 +1894,7 @@ export async function invoke<T = unknown>(command: string, args: Record<string, 
     case "reveal_main_window":
     case "sync_tray_favorites":
     case "sync_discord_rpc_cover_urls":
+    case "sync_discord_rpc_icon_urls":
     case "open_app_data_folder":
     case "open_game_folder":
     case "open_captures_folder":

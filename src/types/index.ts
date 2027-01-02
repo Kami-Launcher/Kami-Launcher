@@ -392,6 +392,8 @@ export interface AppSettings {
   game_discord_rpc_small_image_themes?: Record<string, "dark" | "light">;
   /** Final public game-cover URLs after Steam, SteamGridDB, IGDB and EGData artwork selection. */
   game_discord_rpc_cover_urls?: Record<string, string>;
+  /** Public game-icon URLs synced for Discord RPC; local thumbnail paths are never sent to Discord. */
+  game_discord_rpc_icon_urls?: Record<string, string>;
   enabled_plugins?: string[];
   plugins_initialized?: boolean;
 }

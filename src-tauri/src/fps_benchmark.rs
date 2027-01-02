@@ -714,15 +714,38 @@ fn write_config(app: &AppHandle, config: &FpsBenchmarkConfig) -> Result<(), Stri
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+pub fn load_recording_config(_app: &AppHandle) -> FpsRecordingConfig {
+    FpsRecordingConfig::default()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn load_recording_config(app: &AppHandle) -> FpsRecordingConfig {
     read_config(app).recording
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn get_fps_recording_config(_app: AppHandle) -> FpsRecordingConfig {
+    FpsRecordingConfig::default()
+}
+
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub fn get_fps_recording_config(app: AppHandle) -> FpsRecordingConfig {
     read_config(&app).recording
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn save_fps_recording_config(
+    _app: AppHandle,
+    _config: FpsRecordingConfig,
+) -> Result<FpsRecordingConfig, String> {
+    Err("Le benchmark FPS est temporairement désactivé sur macOS.".to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub fn save_fps_recording_config(
     app: AppHandle,
@@ -2412,6 +2435,12 @@ fn update_game_presence(is_running: bool, missing_since: &mut Option<Instant>, n
     now.duration_since(*missing_at) >= Duration::from_secs(5)
 }
 
+#[cfg(target_os = "macos")]
+pub fn watch_running_games(_app: &AppHandle, _running_ids: &[String], _running_pids: &[u32]) {
+    // FPS capture and automatic recording are paused on macOS until a native implementation exists.
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn watch_running_games(app: &AppHandle, running_ids: &[String], running_pids: &[u32]) {
     if let Err(error) = finalize_if_finished(app) {
         fps_log!("watch.finalize", "ERREUR finalisation automatique: {error}");

@@ -1315,6 +1315,7 @@ export function SettingsView({
   };
   const { pick, lang } = useI18n();
   const platform = usePlatformInfo();
+  const isMacOS = platform?.os === "macos" || (typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac"));
   const showUpdateReleaseNotes = async () => {
     const update = aboutUpdate ?? availableUpdate;
     if (!update) return;
@@ -1444,6 +1445,59 @@ export function SettingsView({
   const [discordSelectedGames, setDiscordSelectedGames] = useState<string[]>(settings.discord_rpc_selected_games ?? []);
   const [rpcStatus, setRpcStatus] = useState<DiscordRpcStatus | null>(null);
   const [savingDiscord, setSavingDiscord] = useState(false);
+  const [discordSaveError, setDiscordSaveError] = useState<string | null>(null);
+  const onUpdateDiscordSettingsRef = useRef(onUpdateDiscordSettings);
+  onUpdateDiscordSettingsRef.current = onUpdateDiscordSettings;
+  const discordSettingsSignature = JSON.stringify([
+    discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames,
+  ]);
+  const lastDiscordSettingsSignatureRef = useRef(discordSettingsSignature);
+  const currentDiscordSettingsSignatureRef = useRef(discordSettingsSignature);
+  currentDiscordSettingsSignatureRef.current = discordSettingsSignature;
+  const discordSaveCountRef = useRef(0);
+  const discordSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (discordSettingsSignature === lastDiscordSettingsSignatureRef.current) return;
+    const [enabled, clientId, savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds] =
+      JSON.parse(discordSettingsSignature) as [boolean, string, string, boolean, boolean, string[]];
+    const snapshot = { enabled, clientId, webhookUrl: savedWebhookUrl, showIdle, onlySelectedGames, selectedGameIds };
+    const timer = window.setTimeout(() => {
+      if (currentDiscordSettingsSignatureRef.current !== discordSettingsSignature) return;
+      lastDiscordSettingsSignatureRef.current = discordSettingsSignature;
+      discordSaveCountRef.current += 1;
+      setSavingDiscord(true);
+      setDiscordSaveError(null);
+      discordSaveQueueRef.current = discordSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          await onUpdateDiscordSettingsRef.current(
+            snapshot.enabled,
+            snapshot.clientId,
+            snapshot.webhookUrl,
+            snapshot.showIdle,
+            snapshot.onlySelectedGames,
+            snapshot.selectedGameIds,
+          );
+          try {
+            const status = await api.getDiscordRpcStatus();
+            if (currentDiscordSettingsSignatureRef.current === discordSettingsSignature) setRpcStatus(status);
+          } catch {
+            // The settings are already saved; a status refresh failure must not mark the save as failed.
+          }
+        })
+        .catch((error) => {
+          if (currentDiscordSettingsSignatureRef.current === discordSettingsSignature) {
+            setDiscordSaveError(String(error));
+          }
+        })
+        .finally(() => {
+          discordSaveCountRef.current = Math.max(0, discordSaveCountRef.current - 1);
+          if (discordSaveCountRef.current === 0) setSavingDiscord(false);
+        });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [discordSettingsSignature]);
   const [discordUnavailableOpen, setDiscordUnavailableOpen] = useState(false);
   const [discordRpcHighlight, setDiscordRpcHighlight] = useState(false);
   const [boostStatus, setBoostStatus] = useState<BoostStatus | null>(null);
@@ -4942,19 +4996,23 @@ export function SettingsView({
                   </div>
 )}
                 </div>
-                <FpsOverlayOptions
-                  settings={settings}
-                  onUpdatePreferences={onUpdatePreferences}
-                  title="Paramètres par défaut de l’overlay FPS"
-                  scopeLabel="Valeurs par défaut"
-                  expandedByDefault
-                />
-                <div
-                  id="fps-benchmark-settings-target"
-                  className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
-                >
-                  <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
-                </div>
+                {!isMacOS && (
+                  <>
+                    <FpsOverlayOptions
+                      settings={settings}
+                      onUpdatePreferences={onUpdatePreferences}
+                      title="Paramètres par défaut de l’overlay FPS"
+                      scopeLabel="Valeurs par défaut"
+                      expandedByDefault
+                    />
+                    <div
+                      id="fps-benchmark-settings-target"
+                      className="rounded-2xl border border-transparent border-t border-white/[0.08] pt-5 transition-all duration-500"
+                    >
+                      <FpsBenchmarkPanel games={games} scope="defaults" showOverlayControls={false} />
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -6129,39 +6187,12 @@ export function SettingsView({
                     </div>
                   )}
 
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={savingDiscord}
-                      onClick={async () => {
-                        setSavingDiscord(true);
-                        try {
-                          await onUpdateDiscordSettings(discordEnabled, discordClientId, webhookUrl, discordShowIdle, discordOnlySelected, discordSelectedGames);
-                          const st = await api.getDiscordRpcStatus();
-                          setRpcStatus(st);
-                        } finally {
-                          setSavingDiscord(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-100 transition disabled:opacity-50"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {savingDiscord
-                          ? pick(
-                              "Enregistrement...",
-                              "Saving...",
-                              "Guardando...",
-                              "Speichern..."
-                            )
-                          : pick(
-                              "Enregistrer Discord",
-                              "Save Discord settings",
-                              "Guardar Discord",
-                              "Discord speichern"
-                            )}
-                      </span>
-                    </button>
+                  <div className="flex justify-end" role="status" aria-live="polite">
+                    <p className={`text-xs ${discordSaveError ? "text-red-300" : "text-white/45"}`}>
+                      {savingDiscord
+                        ? pick("Enregistrement automatique…", "Saving automatically…", "Guardando automáticamente…", "Automatisch speichern…")
+                        : discordSaveError ?? pick("Les modifications sont enregistrées automatiquement.", "Changes are saved automatically.", "Los cambios se guardan automáticamente.", "Änderungen werden automatisch gespeichert.")}
+                    </p>
                   </div>
                 </div>
 

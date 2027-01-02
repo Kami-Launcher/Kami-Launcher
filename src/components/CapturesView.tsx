@@ -77,6 +77,27 @@ function formatCaptureDate(unixSec: number, locale: string): string {
   });
 }
 
+function mergeLoadedMedalClips(existing: MedalClip[], incoming: MedalClip[]): MedalClip[] {
+  const merged = new Map(existing.map((clip) => [clip.id, clip]));
+  for (const clip of incoming) {
+    const current = merged.get(clip.id);
+    if (!current) {
+      merged.set(clip.id, clip);
+      continue;
+    }
+    const cachedThumbnail = current.thumbnail && !/^https?:\/\//i.test(current.thumbnail)
+      ? current.thumbnail
+      : null;
+    merged.set(clip.id, {
+      ...current,
+      ...clip,
+      pinned: current.pinned,
+      thumbnail: cachedThumbnail ?? (clip.thumbnail || current.thumbnail),
+    });
+  }
+  return [...merged.values()].sort((a, b) => Number(b.created) - Number(a.created));
+}
+
 // Thumbnails that already loaded once this session: skip the fade so reopening the view doesn't flash
 const loadedThumbs = new Set<string>();
 
@@ -149,7 +170,21 @@ export function CapturesView({
   const [renameError, setRenameError] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<CaptureItem | null>(null);
   const [medalClips, setMedalClips] = useState<MedalClip[]>([]);
+  const medalClipsRef = useRef<MedalClip[]>([]);
+  const setMedalClipList = useCallback((next: MedalClip[] | ((current: MedalClip[]) => MedalClip[])) => {
+    const resolved = typeof next === "function" ? next(medalClipsRef.current) : next;
+    medalClipsRef.current = resolved;
+    setMedalClips(resolved);
+  }, []);
   const [medalCacheLoading, setMedalCacheLoading] = useState(false);
+  const [medalTotalCount, setMedalTotalCount] = useState<number | null>(null);
+  const [loadingMoreMedal, setLoadingMoreMedal] = useState(false);
+  const medalLoadingMoreRef = useRef(false);
+  const [medalCacheNextOffset, setMedalCacheNextOffset] = useState<number | null>(null);
+  const medalCacheNextOffsetRef = useRef<number | null>(null);
+  const [medalNetworkNextOffset, setMedalNetworkNextOffset] = useState<number | null>(null);
+  const medalNetworkNextOffsetRef = useRef<number | null>(null);
+  const medalSearchLoadedRef = useRef(false);
   const [allPageStart, setAllPageStart] = useState(0);
   const [medalPreview, setMedalPreview] = useState<MedalClip | null>(null);
   const [medalStreamUrl, setMedalStreamUrl] = useState<string | null>(null);
@@ -232,21 +267,50 @@ export function CapturesView({
     let active = true;
     setAllPageStart(0);
     setMedalCacheLoading(true);
+    setMedalPlaybackError(null);
     void (async () => {
       try {
-        const cachedPage = await api.medalCachedClips();
-        if (active) setMedalClips(cachedPage.clips);
-
-        // Keep the lightweight refresh only when opening "All"; pinned view uses
-        // the latest locally stored pin state without an extra network request.
         if (filter === "all") {
+          // Read the first cached page. Legacy single-file caches are migrated
+          // into 100-clip page files on first access; later openings read only this page.
+          const cachedPage = await api.medalCachedClipsPage(0);
+          if (!active) return;
+          setMedalClipList(cachedPage.clips);
+          setMedalTotalCount(cachedPage.totalCount);
+          medalCacheNextOffsetRef.current = cachedPage.nextCacheOffset;
+          setMedalCacheNextOffset(cachedPage.nextCacheOffset);
+          medalNetworkNextOffsetRef.current = cachedPage.nextMedalOffset;
+          setMedalNetworkNextOffset(cachedPage.nextMedalOffset);
+          setMedalCacheLoading(false);
+
+          // Refresh the newest Medal page in the background. Cached clips remain
+          // visible and the current combined-feed page is never reset.
           try {
             await api.medalSyncRecentClips(1);
-            const refreshedPage = await api.medalCachedClips();
-            if (active) setMedalClips(refreshedPage.clips);
+            const refreshedPage = await api.medalCachedClipsPage(0);
+            if (!active) return;
+            setMedalClipList((current) => mergeLoadedMedalClips(current, refreshedPage.clips));
+            setMedalTotalCount(refreshedPage.totalCount);
+            if (!medalSearchLoadedRef.current &&
+              (medalCacheNextOffsetRef.current === null || medalCacheNextOffsetRef.current <= 100)) {
+              medalCacheNextOffsetRef.current = refreshedPage.nextCacheOffset;
+              setMedalCacheNextOffset(refreshedPage.nextCacheOffset);
+            }
+            medalNetworkNextOffsetRef.current = refreshedPage.nextMedalOffset;
+            setMedalNetworkNextOffset(refreshedPage.nextMedalOffset);
           } catch {
             // Offline or signed-out sessions still retain their local Medal cache.
           }
+        } else {
+          // Pinned view needs the entire local index because pins may be old.
+          const cachedPage = await api.medalCachedClips();
+          if (!active) return;
+          setMedalClipList(cachedPage.clips);
+          setMedalTotalCount(cachedPage.clips.length);
+          medalCacheNextOffsetRef.current = null;
+          setMedalCacheNextOffset(null);
+          medalNetworkNextOffsetRef.current = null;
+          setMedalNetworkNextOffset(null);
         }
       } catch {
         // A missing Medal cache should not hide local captures.
@@ -257,15 +321,72 @@ export function CapturesView({
     return () => {
       active = false;
     };
-  }, [filter]);
+  }, [filter, setMedalClipList]);
+
+  useEffect(() => {
+    if (filter !== "all") {
+      medalSearchLoadedRef.current = false;
+      return;
+    }
+
+    const query = searchQuery.trim();
+    let active = true;
+    if (query) {
+      if (medalSearchLoadedRef.current) return;
+      const timer = window.setTimeout(() => {
+        setMedalCacheLoading(true);
+        void (async () => {
+          try {
+            // Search the full local metadata index only when the user asks for it.
+            const cachedPage = await api.medalCachedClips();
+            if (!active) return;
+            medalSearchLoadedRef.current = true;
+            setMedalClipList(cachedPage.clips);
+            setMedalTotalCount(cachedPage.clips.length);
+            medalCacheNextOffsetRef.current = null;
+            setMedalCacheNextOffset(null);
+            medalNetworkNextOffsetRef.current = cachedPage.nextOffset;
+            setMedalNetworkNextOffset(cachedPage.nextOffset);
+          } catch (reason) {
+            if (active) setMedalPlaybackError(String(reason));
+          } finally {
+            if (active) setMedalCacheLoading(false);
+          }
+        })();
+      }, 250);
+      return () => {
+        active = false;
+        window.clearTimeout(timer);
+      };
+    }
+
+    if (!medalSearchLoadedRef.current) return;
+    medalSearchLoadedRef.current = false;
+    setMedalCacheLoading(true);
+    void api.medalCachedClipsPage(0).then((cachedPage) => {
+      if (!active) return;
+      setMedalClipList(cachedPage.clips);
+      setMedalTotalCount(cachedPage.totalCount);
+      medalCacheNextOffsetRef.current = cachedPage.nextCacheOffset;
+      setMedalCacheNextOffset(cachedPage.nextCacheOffset);
+      medalNetworkNextOffsetRef.current = cachedPage.nextMedalOffset;
+      setMedalNetworkNextOffset(cachedPage.nextMedalOffset);
+    }).catch((reason) => {
+      if (active) setMedalPlaybackError(String(reason));
+    }).finally(() => {
+      if (active) setMedalCacheLoading(false);
+    });
+    return () => { active = false; };
+  }, [filter, searchQuery, setMedalClipList]);
 
   useEffect(() => {
     setAllPageStart(0);
   }, [gameFilter, searchQuery, filter]);
 
   const handleMedalClipsChange = useCallback((nextClips: MedalClip[]) => {
-    setMedalClips(nextClips);
-  }, []);
+    setMedalClipList(nextClips);
+    setMedalTotalCount(nextClips.length);
+  }, [setMedalClipList]);
 
   useEffect(() => {
     setAudioPreview(null);
@@ -396,10 +517,73 @@ export function CapturesView({
     });
   }, [filtered, medalClips]);
 
+  const loadMedalClipsThrough = useCallback(async (targetCount: number) => {
+    if (filter !== "all" || medalLoadingMoreRef.current || medalClipsRef.current.length >= targetCount) return;
+    medalLoadingMoreRef.current = true;
+    setLoadingMoreMedal(true);
+    setMedalPlaybackError(null);
+
+    let loaded = medalClipsRef.current;
+    let cacheOffset = medalCacheNextOffsetRef.current;
+    let remoteOffset = medalNetworkNextOffsetRef.current;
+    let safety = 0;
+    try {
+      while (loaded.length < targetCount && safety < 100) {
+        safety += 1;
+
+        if (cacheOffset !== null) {
+          const cachedPage = await api.medalCachedClipsPage(cacheOffset);
+          setMedalTotalCount(cachedPage.totalCount);
+          remoteOffset = cachedPage.nextMedalOffset;
+          if (cachedPage.clips.length > 0) {
+            loaded = mergeLoadedMedalClips(loaded, cachedPage.clips);
+            setMedalClipList(loaded);
+            cacheOffset = cachedPage.nextCacheOffset;
+            medalCacheNextOffsetRef.current = cacheOffset;
+            setMedalCacheNextOffset(cacheOffset);
+            medalNetworkNextOffsetRef.current = remoteOffset;
+            setMedalNetworkNextOffset(remoteOffset);
+            continue;
+          }
+
+          // No more cached records at this offset: continue from Medal's remote cursor.
+          cacheOffset = null;
+          medalCacheNextOffsetRef.current = null;
+          setMedalCacheNextOffset(null);
+          medalNetworkNextOffsetRef.current = remoteOffset;
+          setMedalNetworkNextOffset(remoteOffset);
+        }
+
+        if (remoteOffset === null) break;
+        const requestedOffset = remoteOffset;
+        const nextPage = await api.medalListClips(requestedOffset);
+        loaded = mergeLoadedMedalClips(loaded, nextPage.clips);
+        setMedalClipList(loaded);
+        const updatedCachePage = await api.medalCachedClipsPage(0);
+        setMedalTotalCount(updatedCachePage.totalCount);
+        remoteOffset = nextPage.nextOffset;
+        cacheOffset = null;
+        medalCacheNextOffsetRef.current = null;
+        setMedalCacheNextOffset(null);
+        medalNetworkNextOffsetRef.current = remoteOffset;
+        setMedalNetworkNextOffset(remoteOffset);
+
+        if (remoteOffset !== null && remoteOffset <= requestedOffset) {
+          throw new Error("La pagination Medal n'a pas avancé. Le chargement a été arrêté.");
+        }
+      }
+    } catch (reason) {
+      setMedalPlaybackError(String(reason));
+    } finally {
+      medalLoadingMoreRef.current = false;
+      setLoadingMoreMedal(false);
+    }
+  }, [filter, setMedalClipList]);
+
   const toggleMedalPin = async (clip: MedalClip) => {
     try {
       const pinned = await api.medalTogglePin(clip.id);
-      setMedalClips((current) =>
+      setMedalClipList((current) =>
         current.map((item) => item.id === clip.id ? { ...item, pinned } : item)
       );
       setMedalPlaybackError(null);
@@ -589,7 +773,7 @@ export function CapturesView({
       id: "screenshot",
       label: `${pick("Screens", "Shots", "Capturas", "Shots")} (${captures.filter((c) => c.kind === "screenshot").length})`,
     },
-    { id: "medal", label: `Medal (${medalClips.length})` },
+    { id: "medal", label: `Medal (${medalTotalCount === null ? "…" : medalTotalCount.toLocaleString(locale)})` },
   ];
   const filterIdx = filters.findIndex((f) => f.id === filter);
 
@@ -1045,7 +1229,7 @@ export function CapturesView({
                 </div>
               )}
 
-              {medalCacheLoading && medalClips.length === 0 && (
+              {medalCacheLoading && allMedia.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-5 text-xs text-white/45">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   {pick("Chargement des clips Medal…", "Loading Medal clips…", "Cargando clips de Medal…", "Medal-Clips werden geladen…")}
@@ -1150,7 +1334,7 @@ export function CapturesView({
                       ))}
                   </div>
 
-                  {allMedia.length > 100 && (
+                  {(allMedia.length > 100 || (filter === "all" && (medalCacheNextOffset !== null || medalNetworkNextOffset !== null))) && (
                     <div className="flex items-center justify-center gap-4 py-2">
                       <button
                         type="button"
@@ -1166,12 +1350,26 @@ export function CapturesView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setAllPageStart((current) => Math.min(allMedia.length - 1, current + 100))}
-                        disabled={allPageStart + 100 >= allMedia.length}
+                        onClick={async () => {
+                          // If a cached Medal page contains fewer than 100 visible entries,
+                          // continue from the actual end instead of skipping the gap.
+                          const nextStart = Math.min(allPageStart + 100, allMedia.length);
+                          const medalTargetCount = Math.max(0, nextStart + 100 - filtered.length);
+                          await loadMedalClipsThrough(medalTargetCount);
+                          const query = searchQuery.trim().toLocaleLowerCase();
+                          const matchingMedalCount = medalClipsRef.current.filter((clip) =>
+                            !query || `${clip.title} ${clip.game} ${clip.id}`.toLocaleLowerCase().includes(query)
+                          ).length;
+                          const availableCount = filtered.length + matchingMedalCount;
+                          if (availableCount > nextStart) setAllPageStart(nextStart);
+                        }}
+                        disabled={medalCacheLoading || loadingMoreMedal || (allPageStart + 100 >= allMedia.length && medalCacheNextOffset === null && medalNetworkNextOffset === null)}
                         className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-35"
                       >
-                        {pick("Suivant", "Next", "Siguiente", "Weiter")}
-                        <ChevronRight className="h-4 w-4" />
+                        {loadingMoreMedal
+                          ? pick("Chargement…", "Loading…", "Cargando…", "Laden…")
+                          : pick("Suivant", "Next", "Siguiente", "Weiter")}
+                        {loadingMoreMedal ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-4 w-4" />}
                       </button>
                     </div>
                   )}

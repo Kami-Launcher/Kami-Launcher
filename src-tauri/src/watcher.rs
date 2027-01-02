@@ -1480,13 +1480,20 @@ pub fn start_background_watcher(app: AppHandle) {
                 let synchronized_cover_url = selected_game_id
                     .and_then(|id| settings.game_discord_rpc_cover_urls.get(id))
                     .map(String::as_str);
+                let synchronized_icon_url = selected_game_id
+                    .and_then(|id| settings.game_discord_rpc_icon_urls.get(id))
+                    .map(String::as_str);
                 let game_art_candidate = active_game_obj
                     .and_then(|game| match kami_artwork {
                         "cover" => synchronized_cover_url
                             .or(game.cover_source_url.as_deref())
                             .or(Some(game.cover_url.as_str())),
-                        "icon" if game.icon_url.trim().starts_with("https://") => Some(game.icon_url.as_str()),
-                        "icon" => synchronized_cover_url
+                        "icon" => synchronized_icon_url
+                            .or_else(|| {
+                                game.icon_url.trim().starts_with("https://")
+                                    .then_some(game.icon_url.as_str())
+                            })
+                            .or(synchronized_cover_url)
                             .or(game.cover_source_url.as_deref())
                             .or(Some(game.cover_url.as_str())),
                         _ => None,
