@@ -64,7 +64,7 @@ function GameDockIcon({
           isSelected ? "gl-nav-selected text-zinc-950" : "text-white/60 hover:text-white"
         }`}
       >
-        {isSelected && <DockSelectionIndicator layoutId="game-dock-pill" className="-inset-0.5" />}
+        {isSelected && <DockSelectionIndicator className="-inset-0.5" sharedLayout={false} />}
         <div
           className="relative z-10 w-7 h-7 rounded-full overflow-hidden flex items-center justify-center"
           style={{ backgroundColor: iconStyle.bg(game.id) || "transparent" }}
