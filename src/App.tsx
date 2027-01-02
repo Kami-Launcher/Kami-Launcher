@@ -2531,19 +2531,19 @@ export default function App() {
               <motion.div
                 initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98 }}
                 role="dialog" aria-modal="true" aria-labelledby="update-release-notes-title"
-                className="gl-nav-dock flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 shadow-2xl backdrop-blur-2xl"
+                className="gl-nav-glass flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 shadow-2xl"
               >
-                <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
+                <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
                   <div>
                     <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-300/80">{pick("Mise à jour lancée", "Update started")}</div>
                     <h2 id="update-release-notes-title" className="mt-1 text-lg font-bold text-white">{pick("Notes de version · v" + releaseNotesPopup.latest_version, "Release notes · v" + releaseNotesPopup.latest_version)}</h2>
                   </div>
                   <button type="button" onClick={() => setReleaseNotesPopup(null)} aria-label={pick("Fermer", "Close")} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white">×</button>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 text-sm leading-7 text-white/75">
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm leading-7 text-white/75">
                   {releaseNotesPopup.notes.trim() ? <div className="release-notes-markdown" dangerouslySetInnerHTML={{ __html: renderReleaseNotesMarkdown(releaseNotesPopup.notes) }} /> : <p className="text-white/45">{pick("Aucune note de version disponible.", "No release notes are available.")}</p>}
                 </div>
-                <div className="flex justify-end border-t border-white/10 px-6 py-4">
+                <div className="flex justify-end border-t border-white/10 px-5 py-3">
                   <button type="button" onClick={() => setReleaseNotesPopup(null)} className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200">{pick("Fermer", "Close")}</button>
                 </div>
               </motion.div>
