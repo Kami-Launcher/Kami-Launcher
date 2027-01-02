@@ -794,6 +794,7 @@ pub fn run() {
             medal::medal_sync_recent_clips,
             medal::medal_cached_clips,
             medal::medal_cached_clips_page,
+            medal::medal_prepare_cache_pages,
             medal::medal_toggle_pin,
             medal::medal_clip_stream,
             get_app_version,
