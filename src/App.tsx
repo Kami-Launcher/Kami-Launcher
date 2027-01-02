@@ -1458,15 +1458,8 @@ export default function App() {
     onlySelectedGames: boolean,
     selectedGameIds: string[]
   ) => {
-    try {
-      const updated = await api.updateDiscordSettings(enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds);
-      setSettings(updated);
-    } catch (err) {
-      showToast(
-        `${pick("Erreur Discord", "Discord error", "Error de Discord", "Discord-Fehler")}: ${String(err)}`
-      );
-      throw err;
-    }
+    const updated = await api.updateDiscordSettings(enabled, clientId, webhookUrl, showIdle, onlySelectedGames, selectedGameIds);
+    setSettings(updated);
   };
 
   const handleUpdateDiscordRpcAssets = async (
