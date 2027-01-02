@@ -59,6 +59,41 @@ const GameDossier = lazy(() => import("./components/GameDossier").then((m) => ({
 const GameRpcEditor = lazy(() => import("./components/GameRpcEditor").then((m) => ({ default: m.GameRpcEditor })));
 const CapturesView = lazy(() => import("./components/CapturesView").then((m) => ({ default: m.CapturesView })));
 
+function renderReleaseNotesMarkdown(markdown: string): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const inline = (s: string) => {
+    let v = esc(s);
+    v = v.replace(/\x60([^\x60]+)\x60/g, '<code class="rounded bg-white/10 px-1 text-emerald-200">$1</code>');
+    v = v.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-emerald-300 underline underline-offset-4">$1</a>');
+    v = v.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
+    v = v.replace(/__(.+?)__/g, '<strong class="font-semibold text-white">$1</strong>');
+    v = v.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    v = v.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    v = v.replace(/_([^_\n]+)_/g, '<em>$1</em>');
+    return v;
+  };
+  const out: string[] = [];
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  let para: string[] = [], items: string[] = [], listTag = "", code: string[] = [], fenced = false;
+  const flushPara = () => { if (para.length) out.push('<p class="my-3 leading-7">' + inline(para.join(" ")) + "</p>"); para = []; };
+  const flushList = () => { if (items.length) out.push("<" + listTag + ' class="my-3 list-outside space-y-1.5 pl-6 ' + (listTag === "ol" ? "list-decimal" : "list-disc") + '">' + items.map(x => '<li class="pl-1 leading-7">' + inline(x) + "</li>").join("") + "</" + listTag + ">"); items = []; listTag = ""; };
+  for (const line of lines) {
+    if (fenced) { if (/^\s*\x60\x60\x60/.test(line)) { out.push('<pre class="my-4 overflow-x-auto rounded-xl bg-black/50 p-4 text-xs leading-6 text-emerald-100"><code>' + esc(code.join("\n")) + "</code></pre>"); code = []; fenced = false; } else code.push(line); continue; }
+    if (/^\s*\x60\x60\x60/.test(line)) { flushPara(); flushList(); fenced = true; continue; }
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+    const h = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    if (h) { flushPara(); flushList(); const tag = h[1].length <= 2 ? "h3" : "h4"; out.push('<' + tag + ' class="mt-6 mb-2 text-lg font-bold tracking-tight text-white">' + inline(h[2]) + "</" + tag + ">"); continue; }
+    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) { flushPara(); flushList(); out.push('<hr class="my-5 border-white/10" />'); continue; }
+    const q = line.match(/^\s*>\s?(.*)$/);
+    if (q) { flushPara(); flushList(); out.push('<blockquote class="my-3 border-l-2 border-emerald-400/50 pl-4 text-white/60">' + inline(q[1]) + "</blockquote>"); continue; }
+    const li = line.match(/^\s*[-+*]\s+(.+)$/) || line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (li) { flushPara(); const tag = /^\s*\d/.test(line) ? "ol" : "ul"; if (listTag && listTag !== tag) flushList(); listTag = tag; items.push(li[1]); continue; }
+    flushList(); para.push(line.trim());
+  }
+  if (fenced) out.push('<pre class="my-4 overflow-x-auto rounded-xl bg-black/50 p-4 text-xs"><code>' + esc(code.join("\n")) + "</code></pre>");
+  flushPara(); flushList(); return out.join("");
+}
+
 const BACK_BUTTON_AUTO_HIDE_KEY = "game-launcher.back-button-auto-hide-seconds";
 const BACK_BUTTON_AUTO_HIDE_OPTIONS = [0, 3, 5, 8, 15] as const;
 const SETTINGS_TAB_MEMORY_KEY = "game-launcher.settings-last-tab";
@@ -2506,7 +2541,7 @@ export default function App() {
                   <button type="button" onClick={() => setReleaseNotesPopup(null)} aria-label={pick("Fermer", "Close")} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white">×</button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 text-sm leading-7 text-white/75">
-                  {releaseNotesPopup.notes.trim() ? <div className="whitespace-pre-wrap">{releaseNotesPopup.notes}</div> : <p className="text-white/45">{pick("Aucune note de version disponible.", "No release notes are available.")}</p>}
+                  {releaseNotesPopup.notes.trim() ? <div className="release-notes-markdown" dangerouslySetInnerHTML={{ __html: renderReleaseNotesMarkdown(releaseNotesPopup.notes) }} /> : <p className="text-white/45">{pick("Aucune note de version disponible.", "No release notes are available.")}</p>}
                 </div>
                 <div className="flex justify-end border-t border-white/10 px-6 py-4">
                   <button type="button" onClick={() => setReleaseNotesPopup(null)} className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200">{pick("Fermer", "Close")}</button>
