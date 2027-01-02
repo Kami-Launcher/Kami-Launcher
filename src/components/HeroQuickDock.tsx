@@ -53,6 +53,15 @@ function GameDockIcon({
 
   return (
     <div data-game-id={game.id} data-game-name={game.name} className="relative group/dockitem shrink-0">
+      {isSelected && (
+        <motion.span
+          layoutId="game-dock-selection"
+          initial={false}
+          transition={{ type: "spring", stiffness: 460, damping: 34 }}
+          aria-hidden="true"
+          className="absolute -inset-[3px] rounded-full border-2 border-white shadow-[0_0_8px_rgba(255,255,255,0.2)] pointer-events-none"
+        />
+      )}
       <button
         type="button"
         onClick={onClick}
