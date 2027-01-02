@@ -104,11 +104,8 @@ type NavigationSnapshot = {
 export default function App() {
   useEffect(() => {
     restoreAppearanceProfile();
-    // Migrate the legacy Medal list into 100-clip disk pages before the user opens Captures.
-    const timer = window.setTimeout(() => {
-      void api.medalPrepareCachePages().catch(() => undefined);
-    }, 750);
-    return () => window.clearTimeout(timer);
+    // Start the legacy Medal cache migration early, without blocking the UI.
+    void api.medalPrepareCachePages().catch(() => undefined);
   }, []);
   const [rawGames, setGames] = useState<Game[]>([]);
   // Raised when EGData brought something new, so the open game page reads it again.
