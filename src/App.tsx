@@ -102,7 +102,14 @@ type NavigationSnapshot = {
 };
 
 export default function App() {
-  useEffect(() => { restoreAppearanceProfile(); }, []);
+  useEffect(() => {
+    restoreAppearanceProfile();
+    // Migrate the legacy Medal list into 100-clip disk pages before the user opens Captures.
+    const timer = window.setTimeout(() => {
+      void api.medalPrepareCachePages().catch(() => undefined);
+    }, 750);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [rawGames, setGames] = useState<Game[]>([]);
   // Raised when EGData brought something new, so the open game page reads it again.
   const [epicMetadataVersion, setEpicMetadataVersion] = useState(0);
