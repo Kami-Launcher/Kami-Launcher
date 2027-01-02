@@ -800,6 +800,17 @@ pub async fn medal_cached_clips_page(app: AppHandle, offset: usize) -> Result<Me
 }
 
 #[tauri::command]
+pub async fn medal_prepare_cache_pages(app: AppHandle) -> Result<(), String> {
+    let directory = medal_cache_directory(&app)?;
+    if !directory.join("clips.json").is_file() {
+        return Ok(());
+    }
+
+    let _read_guard = MEDAL_CACHE_WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    read_medal_cached_clip_slice(&directory, 0).map(|_| ())
+}
+
+#[tauri::command]
 pub async fn medal_cached_clips(app: AppHandle) -> Result<MedalClipPage, String> {
     let directory = medal_cache_directory(&app)?;
     let mut clips = read_medal_cached_clip_list(&directory)?;
