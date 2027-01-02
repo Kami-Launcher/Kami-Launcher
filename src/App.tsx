@@ -2531,7 +2531,7 @@ export default function App() {
               <motion.div
                 initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98 }}
                 role="dialog" aria-modal="true" aria-labelledby="update-release-notes-title"
-                className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-zinc-950/95 shadow-2xl"
+                className="gl-nav-dock flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 shadow-2xl backdrop-blur-2xl"
               >
                 <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
                   <div>
